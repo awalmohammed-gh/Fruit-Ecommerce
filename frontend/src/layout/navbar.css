@@ -1,0 +1,133 @@
+/* The storefront navbar: the same on every page. Page stylesheets must not restyle it. */
+.store-navbar{--nav-green:#1d3a24;--nav-text:#2b3a2e;--nav-muted:#5d6a5f;--nav-line:#ece2d3;--nav-orange:#e96500;--nav-cream:#fcf8f2;
+  position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--nav-cream) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--nav-line);transition:box-shadow .25s,border-color .25s}
+/* Lifts off the page once it scrolls. */
+.store-navbar.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
+.nav-bar{display:flex;align-items:center;gap:28px;height:76px;max-width:1240px;margin-inline:auto;padding-inline:32px}
+
+/* Brand */
+.nav-brand{display:inline-flex;align-items:center;gap:12px;flex-shrink:0;font-family:var(--font-serif);font-size:26px;line-height:1;letter-spacing:.04em;color:var(--nav-green);border-radius:12px}
+.nav-brand:focus-visible{outline:2px solid var(--nav-orange);outline-offset:4px}
+
+/* Page links. The current page gets an orange bar under it. */
+.nav-links{display:flex;align-items:center;gap:6px}
+.nav-link{position:relative;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:20px;font-size:15px;font-weight:500;color:var(--nav-muted);transition:color .2s,background .2s}
+.nav-link:hover,.nav-link[aria-expanded=true]{color:var(--nav-green);background:#f1ece2}
+.nav-link.is-active{color:var(--nav-green);font-weight:600}
+.nav-link.is-active:after{content:"";position:absolute;left:12px;right:12px;bottom:2px;height:2px;border-radius:2px;background:var(--nav-orange)}
+.nav-link:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
+.nav-link svg{width:15px;height:15px;transition:transform .2s}
+.nav-link[aria-expanded=true] svg{transform:rotate(180deg)}
+
+/* Search */
+.nav-search{position:relative;flex:1;min-width:180px;max-width:440px;margin-left:auto}
+.nav-search input{width:100%;height:46px;padding:0 44px 0 44px;border-radius:30px;border:1px solid #ddd3c3;background:#fff;font-size:14px;color:var(--nav-text);transition:border-color .2s,box-shadow .2s}
+.nav-search input::placeholder{color:#8a8f86}
+.nav-search input::-webkit-search-cancel-button{display:none}
+.nav-search input:hover{border-color:#cbbfa9}
+.nav-search input:focus{outline:none;border-color:#7f9a74;box-shadow:0 0 0 4px #7f9a7426}
+.nav-search>svg{position:absolute;left:16px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:#7b8178;pointer-events:none}
+/* "/" focuses the search box from anywhere on the page; the hint shows while it's empty. */
+.nav-search kbd{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;border:1px solid #e3dacb;background:#faf6ef;font:600 12px/1 var(--font-sans,inherit);color:#8a8f86;pointer-events:none}
+.nav-search input:focus~kbd{display:none}
+.nav-search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#7b8178}
+.nav-search-clear:hover{background:#f1ece2;color:var(--nav-green)}
+.nav-search-clear svg{width:16px;height:16px}
+
+/* Icons on the right */
+.nav-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;color:var(--nav-green)}
+.nav-icon-btn{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--nav-green);transition:background .2s}
+.nav-icon-btn:hover{background:#f1ece2}
+.nav-icon-btn:focus-visible,.nav-cart:focus-visible,.nav-signin:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
+.nav-icon-btn svg{width:22px;height:22px;stroke-width:1.8}
+.nav-burger{display:none;margin-left:-8px}
+/* Basket: the icon with a count, plus the running total on wide screens. */
+.nav-cart{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 9px;border-radius:24px;color:var(--nav-green);transition:background .2s}
+.nav-cart:hover{background:#f1ece2}
+.nav-cart-icon{position:relative;display:grid;place-items:center}
+.nav-cart-icon svg{width:22px;height:22px;stroke-width:1.8}
+.nav-badge{position:absolute;top:-7px;right:-9px;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:20px;border:2px solid var(--nav-cream);background:#c85323;color:#fff;font-size:10px;font-weight:700;line-height:1}
+.nav-cart-total{font-size:14px;font-weight:600;color:var(--nav-text);padding-left:4px}
+.nav-cart.has-items{background:#f1ece2;padding-right:14px}
+.nav-cart.has-items:hover{background:#e9e2d4}
+.nav-signin{display:inline-flex;align-items:center;gap:8px;height:40px;margin-left:4px;padding:0 16px 0 12px;border-radius:24px;background:var(--nav-green);color:#fff;font-size:14px;font-weight:600;transition:background .2s}
+.nav-signin:hover{background:#2a4d31}
+.nav-signin svg{width:18px;height:18px}
+.nav-account-loading{width:40px;height:40px;border-radius:50%;background:#efe9de;animation:nav-pulse 1.6s ease-in-out infinite}
+@keyframes nav-pulse{50%{opacity:.45}}
+
+/* Categories: a two-column panel with each category's photo and how many products it has. */
+.nav-categories{position:relative}
+.nav-mega{position:absolute;top:calc(100% + 14px);left:50%;z-index:50;width:600px;padding:18px;border-radius:20px;border:1px solid var(--nav-line);background:#fff;box-shadow:0 24px 60px #4a35141f;transform:translate(-50%,-6px);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility .18s}
+.nav-mega.is-open{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.nav-mega-title{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--nav-orange);padding:0 8px 10px}
+.nav-mega-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+.nav-mega-item{display:flex;align-items:center;gap:12px;padding:8px;border-radius:14px;transition:background .15s}
+.nav-mega-item:hover,.nav-mega-item:focus-visible{background:#f7f2ea;outline:none}
+.nav-mega-item.is-current{background:#eef3e8}
+.nav-mega-photo{display:grid;place-items:center;width:46px;height:46px;flex-shrink:0;border-radius:50%;overflow:hidden;border:2px solid #fff;background:linear-gradient(135deg,#f8e7d3,#fbf0e3);box-shadow:0 4px 10px #9b79451f;color:var(--nav-green)}
+.nav-mega-photo img{width:100%;height:100%;object-fit:cover}
+.nav-mega-photo svg{width:20px;height:20px}
+.nav-mega-name{display:block;font-size:15px;font-weight:600;color:var(--nav-text)}
+.nav-mega-count{display:block;font-size:12px;color:#8a857d;margin-top:2px}
+.nav-mega-foot{display:flex;justify-content:space-between;gap:12px;margin-top:12px;padding:14px 8px 2px;border-top:1px solid #f1ebe1}
+.nav-mega-foot a{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--nav-green)}
+.nav-mega-foot a:last-child{color:#c25400}
+.nav-mega-foot a:hover{text-decoration:underline;text-underline-offset:3px}
+.nav-mega-foot svg{width:16px;height:16px}
+
+/* Search under the bar on phones */
+.nav-search-row{display:none}
+
+/* Phone menu */
+.nav-menu{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1)}
+.nav-menu.is-open{grid-template-rows:1fr;border-top:1px solid var(--nav-line)}
+.nav-menu-inner{overflow:hidden}
+.nav-menu-body{max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 20px}
+.nav-menu-links{display:flex;flex-direction:column;gap:2px}
+.nav-menu-link{display:flex;align-items:center;gap:14px;height:48px;padding:0 12px;border-radius:14px;font-size:16px;font-weight:500;color:var(--nav-text)}
+.nav-menu-link svg{width:20px;height:20px;color:#6c7a6e}
+.nav-menu-link:hover{background:#f4efe6}
+.nav-menu-link.is-active{background:#eef3e8;color:var(--nav-green);font-weight:600}
+.nav-menu-link.is-active svg{color:var(--nav-orange)}
+.nav-menu-title{margin:18px 12px 10px;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--nav-orange)}
+.nav-menu-cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;padding:0 4px}
+.nav-menu-cat{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:12px;font-weight:500;line-height:1.25;color:var(--nav-text)}
+.nav-menu-cat .nav-mega-photo{width:56px;height:56px}
+.nav-menu-cat.is-current .nav-mega-photo{border-color:var(--nav-orange)}
+.nav-menu-account{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--nav-line)}
+.nav-menu-account a{display:grid;place-items:center;height:46px;border-radius:24px;font-size:14px;font-weight:600}
+.nav-menu-account a:first-child{background:var(--nav-green);color:#fff}
+.nav-menu-account a:last-child{border:1.5px solid var(--nav-green);color:var(--nav-green)}
+
+/* Tablet: links move into the menu. */
+@media(max-width:1023px){
+  .nav-links{display:none}
+  .nav-burger{display:grid}
+  .nav-bar{gap:16px;padding-inline:24px}
+  .nav-cart-total{display:none}
+  .nav-cart.has-items{background:transparent;padding-right:9px}
+}
+@media(min-width:1024px){.nav-menu{display:none}}
+/* Phones: a 64px bar, and the search box on its own row, which tucks away while scrolling down. */
+@media(max-width:767px){
+  .nav-bar{height:64px;gap:10px;padding-inline:16px}
+  .nav-brand{font-size:22px;gap:10px}
+  .nav-bar>.nav-search{display:none}
+  .nav-actions{margin-left:auto;gap:2px}
+  .nav-signin{width:40px;padding:0;justify-content:center;margin-left:2px}
+  .nav-signin span{display:none}
+  /* The search strip sticks under the 64px bar and slides behind it while scrolling down. Sliding (not
+     collapsing) keeps the page the same height, so the browser never re-adjusts the scroll position. */
+  .store-navbar{border-bottom-color:transparent}
+  .store-navbar.is-scrolled{box-shadow:none}
+  .store-navbar.is-scrolled.is-search-hidden{box-shadow:0 8px 24px #4a35140f}
+  .nav-search-row{display:block;position:sticky;top:64px;z-index:39;padding:0 16px 12px;background:color-mix(in srgb,var(--nav-cream,#fcf8f2) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid #ece2d3;transition:transform .25s ease,box-shadow .25s}
+  .nav-search-row.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
+  .nav-search-row.is-hidden{transform:translateY(calc(-100% - 1px));box-shadow:none}
+  .nav-search-row .nav-search{max-width:none;margin:0}
+  /* 16px stops iPhones zooming the page when the search box is focused. */
+  .nav-search input{height:44px;font-size:16px}
+  .nav-search kbd{display:none}
+}
+@media(prefers-reduced-motion:reduce){.store-navbar,.nav-mega,.nav-menu,.nav-search-row,.nav-link svg{transition:none}}

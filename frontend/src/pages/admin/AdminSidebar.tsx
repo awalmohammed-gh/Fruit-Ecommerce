@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { ArrowUpRightIcon, LeafIcon, XIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import { ArrowUpRightIcon, XIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import StoreIcon from "../../components/brand/StoreIcon";
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import toast from "../../components/toast/toast";
 import { adminNavigation } from "./lib/navigation";
@@ -34,7 +35,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
       <aside id="admin-sidebar" className={`${styles.sidebar} ${open ? styles.sidebarOpen : ""}`} aria-label="Admin">
         <div className={styles.brandRow}>
           <Link to="/admin/dashboard" className={styles.brand} onClick={onClose} aria-label="GreenFarm management dashboard">
-            <span className={styles.brandIcon}><LeafIcon size={18} aria-hidden="true" /></span>
+            <StoreIcon size={34} />
             <span>Green<strong>Farm</strong><span className={styles.brandLabel}>MANAGEMENT</span></span>
           </Link>
           <button type="button" className={`${ui.iconButton} ${styles.closeButton}`} onClick={onClose} aria-label="Close menu">

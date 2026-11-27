@@ -48,9 +48,9 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
         aria-controls="navbar-account-menu"
         aria-expanded={open}
         aria-label="Account menu"
-        className="flex items-center gap-1.5 p-1 rounded-full hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30"
+        className="flex items-center gap-1.5 h-10 pl-1 pr-2 rounded-full hover:bg-[#f1ece2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-orange"
       >
-        {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-7 text-sm" /> : <UserIcon className="size-5 text-zinc-900" aria-hidden="true" />}
+        {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-8 text-sm" /> : <UserIcon className="size-5 text-zinc-900" aria-hidden="true" />}
         <ChevronDownIcon
           className={`size-3 text-zinc-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         />
@@ -95,7 +95,7 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
             className="flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-500 hover:text-app-error hover:bg-red-50 w-full transition-colors"
           >
             <LogOutIcon size={16} />
-            {loggingOut ? "Signing out..." : "Logout"}
+            {loggingOut ? "Signing out…" : "Sign out"}
           </button>
         </div>
         </> : <>

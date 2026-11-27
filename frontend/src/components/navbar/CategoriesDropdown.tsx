@@ -1,66 +1,52 @@
-import { ChevronDownIcon, LayoutGridIcon, ShoppingBasketIcon } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { useStoreCategories } from "../../hooks/useStoreCategories";
+import { ArrowRightIcon, ChevronDownIcon, ShoppingBasketIcon, TagIcon } from "lucide-react";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { Link } from "react-router-dom";
 import { useClickOutside } from "../../hooks/useClickOutside";
-import { dropdownPanel } from "./navConfig";
 import { sizedImage } from "../../utils/links";
+import { useActiveCategory, useMenuCategories } from "./useMenuCategories";
 
 const CategoriesDropdown = () => {
   const [open, setOpen] = useState(false);
-  const { categories } = useStoreCategories();
+  const categories = useMenuCategories();
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  // The closed menu is only hidden, so its pictures would otherwise download with every page, competing
-  // with the hero image. They load the first time the menu opens and stay for the closing animation.
+  // The closed panel is only hidden, so its photos would otherwise download with every page, competing
+  // with the hero image. They load the first time it opens and stay for the closing animation.
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
   useClickOutside(ref, close, open);
-
-  const { pathname } = useLocation();
-  const [searchParams] = useSearchParams();
-  const activeSlug = pathname.startsWith("/category/") ? pathname.slice("/category/".length) : pathname === "/products" ? searchParams.get("category") : null;
+  const activeSlug = useActiveCategory();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && open) { close(); button.current?.focus(); }
+  };
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={`flex items-center gap-1 text-sm font-medium rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 ${
-          activeSlug
-            ? "text-app-orange border-b-2 border-app-green pb-0.5"
-            : "text-gray-600 hover:text-app-green"
-        }`}
-      >
-        Categories
-        <ChevronDownIcon
-          className={`size-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        />
+    <div ref={ref} className="nav-categories" onKeyDown={onKeyDown}>
+      <button ref={button} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="nav-categories-panel"
+        className={`nav-link${activeSlug ? " is-active" : ""}`}>
+        Categories <ChevronDownIcon aria-hidden="true" />
       </button>
 
-      <div
-        role="menu"
-        className={`absolute left-1/2 -translate-x-1/2 top-full mt-3 w-60 bg-white rounded-xl shadow-lg border border-app-border py-2 z-50 origin-top ${dropdownPanel(open)}`}
-      >
-        {categories.map((cat) => (
-          <Link
-            key={cat.slug}
-            role="menuitem"
-            to={`/category/${encodeURIComponent(cat.slug)}`}
-            onClick={close}
-            className={`dropdown-link ${activeSlug === cat.slug ? "text-app-green! font-medium bg-green-50" : ""}`}
-          >
-            {cat.image && opened ? <img src={sizedImage(cat.image, 40)} alt="" width={20} height={20} className="size-5 object-contain" /> : cat.image ? <span className="size-5" aria-hidden="true" /> : <ShoppingBasketIcon className="size-5 p-0.5 text-app-green/60" aria-hidden="true" />}
-            {cat.name}
-          </Link>
-        ))}
-        <div className="border-t border-app-border mt-1 pt-1">
-          <Link role="menuitem" to="/products" onClick={close} className="dropdown-link font-medium text-app-green!">
-            <LayoutGridIcon size={16} />
-            All Categories
-          </Link>
+      <div id="nav-categories-panel" className={`nav-mega${open ? " is-open" : ""}`} inert={!open}>
+        <p className="nav-mega-title">Shop by category</p>
+        <div className="nav-mega-grid">
+          {categories.map((category) => (
+            <Link key={category.slug} to={`/category/${encodeURIComponent(category.slug)}`} onClick={close}
+              className={`nav-mega-item${activeSlug === category.slug ? " is-current" : ""}`} aria-current={activeSlug === category.slug ? "page" : undefined}>
+              <span className="nav-mega-photo" aria-hidden="true">
+                {category.photo ? opened && <img src={sizedImage(category.photo, 96)} alt="" width={46} height={46} /> : <ShoppingBasketIcon />}
+              </span>
+              <span className="min-w-0">
+                <span className="nav-mega-name">{category.name}</span>
+                <span className="nav-mega-count">{category.productCount} {category.productCount === 1 ? "product" : "products"}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+        <div className="nav-mega-foot">
+          <Link to="/products" onClick={close}>Browse all products <ArrowRightIcon aria-hidden="true" /></Link>
+          <Link to="/deals" onClick={close}><TagIcon aria-hidden="true" />Today's deals</Link>
         </div>
       </div>
     </div>

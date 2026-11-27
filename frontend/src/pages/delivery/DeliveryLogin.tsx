@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { BikeIcon, LoaderCircleIcon } from "lucide-react";
+import { LoaderCircleIcon } from "lucide-react";
+import StoreIcon from "../../components/brand/StoreIcon";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import deliveryIllustration from "../../assets/delivery-login.jpg";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
@@ -45,7 +46,7 @@ export default function DeliveryLogin() {
         <div className="w-full max-w-md">
           <div className="text-center mb-8">
             <Link to="/" className="inline-flex items-center gap-2 mb-4">
-              <BikeIcon className="size-7 text-app-green" aria-hidden="true" />
+              <StoreIcon size={36} />
               <span className="text-2xl font-semibold text-app-green">GreenFarm</span>
             </Link>
             <h1 className="text-2xl font-semibold text-app-green mb-2">Delivery partner sign in</h1>

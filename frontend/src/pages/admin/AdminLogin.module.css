@@ -2,7 +2,6 @@
 .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 28px 40px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: #1b3022; text-decoration: none; font-size: 23px; font-weight: 600; letter-spacing: -0.8px; }
 .brand strong { color: #39784a; font-weight: 750; }
-.brandMark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #1b3022; color: #d3e9b8; }
 .back { display: inline-flex; align-items: center; gap: 8px; color: #6b746e; font-size: 13px; text-decoration: none; }
 .back:hover { color: #1b3022; }
 .main { flex: 1; display: grid; place-items: center; padding: 30px 20px 72px; }
@@ -43,7 +42,6 @@
 @media (max-width: 520px) {
   .header { padding: 22px 20px; }
   .brand { font-size: 21px; }
-  .brandMark { width: 30px; height: 30px; }
   .back { font-size: 12px; }
   .main { padding: 20px 16px 40px; }
   .card { padding: 28px 24px; border-radius: 20px; }

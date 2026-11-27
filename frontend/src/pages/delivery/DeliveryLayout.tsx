@@ -1,7 +1,8 @@
 import { Suspense, useState } from "react";
 import NotificationBell from "../../components/notifications/NotificationBell";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";
-import { HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, TruckIcon, UserIcon } from "lucide-react";
+import { HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, UserIcon } from "lucide-react";
+import StoreIcon from "../../components/brand/StoreIcon";
 import toast from "../../components/toast/toast";
 import type { PartnerApplication } from "../../frontApisRoute/delivery";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
@@ -32,7 +33,7 @@ export const usePartner = () => useOutletContext<PartnerContext>();
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link to="/delivery-partner/dashboard" className="flex items-center gap-2.5 min-w-0" aria-label="GreenFarm driver workspace">
-      <span className="size-9 rounded-xl bg-app-green text-white flex-center shrink-0"><TruckIcon className="size-5" aria-hidden="true" /></span>
+      <StoreIcon size={36} />
       {!compact && (
         <span className="leading-tight min-w-0">
           <span className="block font-semibold text-app-green">GreenFarm</span>

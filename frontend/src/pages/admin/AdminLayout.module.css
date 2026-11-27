@@ -16,7 +16,6 @@
 .brandRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 68px; padding: 0 18px; border-bottom: 1px solid var(--gf-border-soft); flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--gf-ink); text-decoration: none; font-size: 18px; font-weight: 700; line-height: 1.1; }
 .brand strong { color: var(--gf-focus); }
-.brandIcon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--gf-solid); color: var(--gf-solid-icon); }
 .brandLabel { display: block; margin-top: 4px; color: var(--gf-muted); font-size: 9px; font-weight: 600; letter-spacing: 1.8px; }
 .closeButton { display: none; }
 /* contain: reaching the end of the sidebar list doesn't start scrolling or bouncing the page behind it. */

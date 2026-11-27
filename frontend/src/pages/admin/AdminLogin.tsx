@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent, type KeyboardEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeftIcon, ArrowRightIcon, EyeIcon, EyeOffIcon, LeafIcon, LoaderCircleIcon, LockIcon, MailIcon, ShieldCheckIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon, LockIcon, MailIcon, ShieldCheckIcon } from "lucide-react";
+import StoreIcon from "../../components/brand/StoreIcon";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import styles from "./AdminLogin.module.css";
 
@@ -32,7 +33,7 @@ export default function AdminLogin() {
   return <div className={styles.page}>
     <header className={styles.header}>
       <Link to="/" className={styles.brand} aria-label="GreenFarm home">
-        <span className={styles.brandMark}><LeafIcon size={19} aria-hidden="true" /></span>
+        <StoreIcon size={36} />
         <span>Green<strong>Farm</strong></span>
       </Link>
       <Link to="/" className={styles.back}><ArrowLeftIcon size={14} aria-hidden="true" />Back to store</Link>

@@ -1,5 +1,5 @@
-import { MenuIcon, SearchIcon, ShoppingBagIcon, XIcon } from "lucide-react";
-import React, { useCallback, useRef, useState } from "react";
+import { LogInIcon, MenuIcon, SearchIcon, ShoppingCartIcon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
@@ -9,119 +9,131 @@ import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
 import { navLinks } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
+import StoreIcon from "../components/brand/StoreIcon";
+import "./navbar.css";
+
+const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
+
+// A product search box. There are two (in the bar, and under it on phones); "/" focuses whichever is showing.
+function NavSearch({ onSearched }: { onSearched: () => void }) {
+  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = query.trim();
+    if (!text) return;
+    navigate(`/search?q=${encodeURIComponent(text)}`);
+    setQuery("");
+    onSearched();
+  };
+  return (
+    <form onSubmit={submit} role="search" className="nav-search">
+      <input type="search" enterKeyHint="search" placeholder="Search fresh produce, dairy, pantry…" aria-label="Search products" aria-keyshortcuts="/"
+        value={query} onChange={(event) => setQuery(event.target.value)} />
+      <SearchIcon aria-hidden="true" />
+      {query ? <button type="button" className="nav-search-clear" onClick={() => setQuery("")} aria-label="Clear search"><XIcon aria-hidden="true" /></button>
+        : <kbd aria-hidden="true">/</kbd>}
+    </form>
+  );
+}
 
 const Navbar = () => {
   const { user, isAuthenticated, loading: authLoading, error: authError, retrySession } = useCustomerAuth();
-  const { cartCount } = useCart();
-  const [searchQuery, setSearchQuery] = useState("");
+  const { cartCount, items } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [searchHidden, setSearchHidden] = useState(false);
   const navRef = useRef<HTMLElement>(null);
-  const navigate = useNavigate();
-  const { search } = useLocation();
+  const location = useLocation();
+  const { search, pathname } = location;
   const hasCategory = new URLSearchParams(search).has("category");
+  const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
   useClickOutside(navRef, closeMobileMenu, mobileMenuOpen);
 
-  const handleSearch = (e: React.SubmitEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchQuery("");
-      closeMobileMenu();
-    }
-  };
+  // Shadow once the page moves; on phones the search row tucks away while scrolling down and returns on the way up.
+  useEffect(() => {
+    let last = window.scrollY, frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      setScrolled(y > 4);
+      if (Math.abs(y - last) > 8) { setSearchHidden(y > last && y > 160); last = y; }
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+  }, []);
 
-  const navLinkClass = (isActive: boolean) =>
-    `text-sm font-medium transition-colors duration-300 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 ${
-      isActive
-        ? "text-app-orange border-b-2 border-app-green pb-0.5"
-        : "text-gray-600 hover:text-app-green"
-    }`;
+  // "/" jumps to the search box, unless the shopper is already typing somewhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, select, [contenteditable=true]")) return;
+      const input = [...document.querySelectorAll<HTMLInputElement>(".nav-search input")].find((element) => element.offsetParent !== null);
+      if (!input) return;
+      event.preventDefault();
+      setSearchHidden(false);
+      input.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  const searchForm = (className: string) => (
-    <form onSubmit={handleSearch} role="search" className={className}>
-      <div className="relative w-full">
-        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-zinc-500" />
-        <input
-          type="text"
-          placeholder="Search fresh produce..."
-          aria-label="Search products"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 text-sm bg-green-50 rounded-full ring ring-green/15 focus:ring-2 focus:ring-app-green/30 transition-shadow"
-        />
-      </div>
-    </form>
-  );
+  const linkClass = ({ isActive }: { isActive: boolean }) => `nav-link${isActive ? " is-active" : ""}`;
 
+  const hideSearch = searchHidden && !mobileMenuOpen;
   return (
-    <nav ref={navRef} className="sticky top-0 z-40 bg-white border-b border-app-border shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center h-16 gap-2 sm:gap-3 lg:gap-8">
-        {/* Hamburger (tablet & mobile) */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((prev) => !prev)}
-          aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={mobileMenuOpen}
-          className="lg:hidden -ml-1 p-1.5 rounded-lg text-zinc-900 hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30"
-        >
-          {mobileMenuOpen ? <XIcon className="size-5" /> : <MenuIcon className="size-5" />}
+    <>
+    <nav ref={navRef} aria-label="Main" className={`store-navbar${scrolled ? " is-scrolled" : ""}${hideSearch ? " is-search-hidden" : ""}`}>
+      <div className="nav-bar">
+        {/* Menu (tablet and phone) */}
+        <button type="button" className="nav-icon-btn nav-burger" onClick={() => setMobileMenuOpen((open) => !open)}
+          aria-label={mobileMenuOpen ? "Close menu" : "Open menu"} aria-expanded={mobileMenuOpen} aria-controls="nav-menu">
+          {mobileMenuOpen ? <XIcon aria-hidden="true" /> : <MenuIcon aria-hidden="true" />}
         </button>
 
-        <Link to={"/"} onClick={closeMobileMenu} className="text-[20px] sm:text-[22px] font-semibold shrink-0">
-          Green<span className="font-bold text-green-700">Farm</span>
+        <Link to="/" onClick={closeMobileMenu} className="nav-brand" aria-label="GreenFarm home">
+          <StoreIcon size={36} /><span aria-hidden="true">GreenFarm</span>
         </Link>
 
-        {/* Desktop links */}
-        <div className="hidden lg:flex items-center gap-8">
+        <div className="nav-links">
           {navLinks.slice(0, 2).map((link) => (
-            <NavLink
-              key={link.path}
-              to={link.path}
-              end
-              className={({ isActive }) => navLinkClass(isActive && !hasCategory)}
-            >
-              {link.name}
-            </NavLink>
+            <NavLink key={link.path} to={link.path} end className={({ isActive }) => linkClass({ isActive: isActive && !hasCategory })}>{link.name}</NavLink>
           ))}
           <CategoriesDropdown />
-          {navLinks.slice(2).map((link) => (
-            <NavLink key={link.path} to={link.path} className={({ isActive }) => navLinkClass(isActive)}>
-              {link.name}
-            </NavLink>
-          ))}
+          {navLinks.slice(2).map((link) => <NavLink key={link.path} to={link.path} className={linkClass}>{link.name}</NavLink>)}
         </div>
 
-        {/* Inline search (md+) */}
-        {searchForm("hidden md:flex flex-1 max-w-sm ml-auto")}
+        <NavSearch onSearched={closeMobileMenu} />
 
-        {/* Right side */}
-        <div className="flex items-center gap-2 sm:gap-3 ml-auto md:ml-0 shrink-0">
+        <div className="nav-actions">
           {user && !authLoading && <NotificationBell key={`${user._id}:${JSON.stringify(user.preferences?.notifications)}`} account="customer" ownerId={user._id} />}
-          <Link
-            to="/cart"
-            onClick={() => { closeMobileMenu(); window.scrollTo(0, 0); }}
-            aria-label={`Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}`}
-            className="relative p-1.5 rounded-full hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30"
-          >
-            <ShoppingBagIcon className="size-5 text-zinc-900" />
-            {cartCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-app-orange text-white text-[10px] font-semibold rounded-full flex-center">
-                {cartCount > 99 ? "99+" : cartCount}
-              </span>
-            )}
+          <Link to="/cart" onClick={() => { closeMobileMenu(); window.scrollTo(0, 0); }} className={`nav-cart${cartCount > 0 ? " has-items" : ""}`}
+            aria-label={cartCount > 0 ? `Basket, ${cartCount} item${cartCount === 1 ? "" : "s"}, ${money(subtotal)}` : "Basket, empty"}>
+            <span className="nav-cart-icon">
+              <ShoppingCartIcon aria-hidden="true" />
+              {cartCount > 0 && <span className="nav-badge" aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span>}
+            </span>
+            {cartCount > 0 && <span className="nav-cart-total" aria-hidden="true">{money(subtotal)}</span>}
           </Link>
-
-          {authLoading ? <span role="status" aria-label="Loading account" className="size-8 rounded-full bg-green-50 animate-pulse" /> : authError ? <button onClick={retrySession} className="text-xs text-app-green" title={authError}>Retry account</button> : <UserMenu key={user?._id ?? "guest"} user={user} />}
+          {authLoading ? <span role="status" aria-label="Loading account" className="nav-account-loading" />
+            : authError ? <button type="button" onClick={retrySession} className="nav-link" title={authError}>Retry account</button>
+            : user ? <UserMenu key={user._id} user={user} />
+            : <Link to="/login" state={{ from: pathname + search }} className="nav-signin"><LogInIcon aria-hidden="true" /><span>Sign in</span></Link>}
         </div>
       </div>
-
-      {/* Search below the bar on small screens */}
-      {searchForm("md:hidden px-4 sm:px-6 pb-3")}
 
       <MobileMenu open={mobileMenuOpen} onClose={closeMobileMenu} isAuthenticated={isAuthenticated || authLoading || !!authError} />
     </nav>
+    {/* Phones: search on its own strip, sticky just under the bar. It slides up behind the bar while scrolling
+        down instead of collapsing, so the page never changes height under the shopper's finger. */}
+    <div className={`nav-search-row${hideSearch ? " is-hidden" : ""}${scrolled ? " is-scrolled" : ""}`} inert={hideSearch}>
+      <NavSearch onSearched={closeMobileMenu} />
+    </div>
+    </>
   );
 };
 

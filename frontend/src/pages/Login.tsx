@@ -1,3 +1,4 @@
+import StoreIcon from "../components/brand/StoreIcon";
 import { heroSectionData } from "../assets/assets";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
@@ -43,8 +44,9 @@ const Login = () => {
           <div className="text-center">
             <Link
               to={"/"}
-              className="inline-flex items-center gap-2 mb-8 group"
+              className="inline-flex items-center gap-3 mb-8 group"
             >
+              <StoreIcon size={44} />
               <p className="text-3xl text-black font-semibold tracking-tight">
                 Green<span className="font-bold text-green-600">Farm</span>
               </p>
