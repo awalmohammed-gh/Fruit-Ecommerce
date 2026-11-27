@@ -61,6 +61,14 @@
 .imagePreview img { width: 100%; height: 100%; object-fit: contain; padding: 12px; box-sizing: border-box; }
 .imagePreview svg { width: 26px; height: 26px; margin: 0 auto 6px; display: block; }
 .uploadRow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.galleryGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.galleryTile { position: relative; aspect-ratio: 1; border: 1px solid var(--gf-border); border-radius: 10px; background: var(--gf-surface-2); overflow: hidden; }
+.galleryTile img { width: 100%; height: 100%; object-fit: cover; }
+.galleryTile button { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .6); color: #fff; cursor: pointer; }
+.galleryTile button svg { width: 13px; height: 13px; }
+.galleryAdd { display: grid; place-items: center; align-content: center; aspect-ratio: 1; border: 1px dashed var(--gf-border-strong); border-radius: 10px; background: transparent; color: var(--gf-muted); cursor: pointer; font-size: 11px; }
+.galleryAdd:hover:not(:disabled) { color: var(--gf-text); border-color: var(--gf-muted); }
+.galleryAdd svg { width: 18px; height: 18px; margin: 0 auto 4px; display: block; }
 .fileInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .summaryList { margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .summaryList div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

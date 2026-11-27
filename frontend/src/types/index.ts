@@ -24,6 +24,10 @@ export interface Product {
     slug?: string;
     seoTitle?: string;
     seoDescription?: string;
+    /** More photos for the product page, after the main image. Not sent with product cards. */
+    gallery?: string[];
+    /** Storage instructions for the product page; empty when the admin hasn't written any. */
+    storage?: string;
     createdAt: string;
     updatedAt?: string;
 }

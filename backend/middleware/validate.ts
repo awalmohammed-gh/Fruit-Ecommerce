@@ -1,6 +1,6 @@
 import { HttpError } from './errors.js';
 import { regions } from '../config/regions.js';
-import { categorySlug } from '../models/Product.js';
+import { MAX_GALLERY_PHOTOS, categorySlug } from '../models/Product.js';
 import { slugify } from '../models/Category.js';
 import { AVAILABILITY, ID_TYPES, MOTORISED, TRANSPORT_TYPES } from '../models/DeliveryPartner.js';
 import { orderLimits } from '../config/orderLimits.js';
@@ -79,7 +79,7 @@ const cents = (value: number) => Math.round(value * 100) / 100;
 export interface ProductFields {
   name?: string; description?: string; unit?: string; category?: string; image?: string;
   price?: number; originalPrice?: number | null; stock?: number; isOrganic?: boolean;
-  seoTitle?: string; seoDescription?: string;
+  seoTitle?: string; seoDescription?: string; gallery?: string[]; storage?: string;
 }
 // rating, reviewCount, discount and timestamps are deliberately not read from the body.
 export function product(body: unknown, partial = false) {
@@ -109,14 +109,30 @@ export function product(body: unknown, partial = false) {
   // Optional search-engine overrides (empty = use the name and description).
   if (body.seoTitle !== undefined) fields.seoTitle = text(body, 'seoTitle', { max: 70 });
   if (body.seoDescription !== undefined) fields.seoDescription = text(body, 'seoDescription', { max: 160 });
+  // Product page extras: more photos, and storage instructions (empty hides that panel).
+  if (body.gallery !== undefined) fields.gallery = gallery(body.gallery);
+  if (body.storage !== undefined) fields.storage = text(body, 'storage', { max: 600 });
   return fields;
 }
+// A list of up to MAX_GALLERY_PHOTOS image URLs, in the order they're shown. Blanks and repeats are dropped.
+function gallery(value: unknown) {
+  if (!Array.isArray(value)) throw new HttpError(400, 'gallery must be a list of image URLs');
+  const photos = [...new Set(value.map((item, index) => {
+    if (typeof item !== 'string') throw new HttpError(400, 'gallery must be a list of image URLs');
+    return checkImageUrl(item.trim(), `gallery photo ${index + 1}`);
+  }).filter(Boolean))];
+  if (photos.length > MAX_GALLERY_PHOTOS) throw new HttpError(400, `A product can have up to ${MAX_GALLERY_PHOTOS} extra photos`);
+  return photos;
+}
 function imageUrl(body: Body, key: string, required: boolean) {
-  const value = text(body, key, { required, max: 2048 });
+  return checkImageUrl(text(body, key, { required, max: 2048 }), key);
+}
+function checkImageUrl(value: string, label: string) {
   if (!value) return value;
+  if (value.length > 2048) throw new HttpError(400, `${label} is too long`);
   let url: URL;
-  try { url = new URL(value); } catch { throw new HttpError(400, `${key} must be an image URL`); }
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new HttpError(400, `${key} must be an image URL`);
+  try { url = new URL(value); } catch { throw new HttpError(400, `${label} must be an image URL`); }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new HttpError(400, `${label} must be an image URL`);
   return value;
 }
 // The slug is derived from the name unless one is supplied; updates can't change it.

@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeftIcon, ImageIcon, LoaderCircleIcon, SaveIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { ArrowLeftIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SaveIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
 import toast from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
@@ -18,9 +18,12 @@ import { date, money } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
-interface FormState { name: string; description: string; category: string; unit: string; price: string; originalPrice: string; stock: string; image: string; isOrganic: boolean; seoTitle: string; seoDescription: string }
+interface FormState { name: string; description: string; category: string; unit: string; price: string; originalPrice: string; stock: string; image: string; isOrganic: boolean; seoTitle: string; seoDescription: string; gallery: string[]; storage: string }
 
-const blank: FormState = { name: "", description: "", category: "", unit: "", price: "", originalPrice: "", stock: "0", image: "", isOrganic: false, seoTitle: "", seoDescription: "" };
+// Extra photos shown after the main image on the product page (the API allows the same number).
+const MAX_GALLERY_PHOTOS = 4;
+
+const blank: FormState = { name: "", description: "", category: "", unit: "", price: "", originalPrice: "", stock: "0", image: "", isOrganic: false, seoTitle: "", seoDescription: "", gallery: [], storage: "" };
 
 function fromProduct(product: AdminProduct): FormState {
   return {
@@ -28,6 +31,7 @@ function fromProduct(product: AdminProduct): FormState {
     price: String(product.price), originalPrice: product.originalPrice > product.price ? String(product.originalPrice) : "",
     stock: String(product.stock), image: product.image, isOrganic: product.isOrganic,
     seoTitle: product.seoTitle ?? "", seoDescription: product.seoDescription ?? "",
+    gallery: product.gallery ?? [], storage: product.storage ?? "",
   };
 }
 
@@ -79,6 +83,8 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const errors = validate(form);
   const shown = (key: keyof FormState) => (submitted ? errors[key] : undefined);
@@ -105,6 +111,25 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
     }
   };
 
+  // Extra photos: each upload is added to the end; the product page shows them in this order.
+  const uploadPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) return void toast.error("Images must be 2 MB or smaller");
+    setUploadingPhoto(true);
+    try {
+      const { url } = await uploadsApi.image(file);
+      setForm((current) => ({ ...current, gallery: [...current.gallery, url].slice(0, MAX_GALLERY_PHOTOS) }));
+      toast.success("Photo added");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+  const removePhoto = (url: string) => setForm((current) => ({ ...current, gallery: current.gallery.filter((photo) => photo !== url) }));
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitted(true);
@@ -115,6 +140,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
       image: form.image.trim(), price, originalPrice: form.originalPrice.trim() ? Number(form.originalPrice) : null,
       stock, isOrganic: form.isOrganic,
       seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(),
+      gallery: form.gallery, storage: form.storage.trim(),
     };
     setSaving(true);
     try {
@@ -169,6 +195,12 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
                   <textarea id="product-description" className={ui.textarea} maxLength={1000} value={form.description} onChange={(event) => set("description", event.target.value)}
                     placeholder="Creamy and delicious, perfect for pizzas and sandwiches, rich in calcium" {...field("description")} />
                   {error("description") || <span className={ui.hint}>Separate key benefits with commas. {form.description.length}/1000</span>}
+                </div>
+                <div className={`${ui.field} ${ui.span2}`}>
+                  <label className={ui.label} htmlFor="product-storage">Storage instructions <span className={ui.optional}>(optional)</span></label>
+                  <textarea id="product-storage" className={ui.textarea} maxLength={600} value={form.storage} onChange={(event) => set("storage", event.target.value)}
+                    placeholder="e.g. Keep refrigerated at 1–4°C. Once opened, use within 3 days." />
+                  <span className={ui.hint}>Shown under "Storage instructions" on the product page. Leave blank to hide it. {form.storage.length}/600</span>
                 </div>
                 <div className={ui.field}>
                   <label className={ui.label} htmlFor="product-category">Category</label>
@@ -252,6 +284,24 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
                   <input id="product-image" className={ui.input} type="url" value={form.image} onChange={(event) => set("image", event.target.value)} placeholder="https://…" {...field("image")} />
                   {error("image")}
                 </div>
+                <div className={ui.field}>
+                  <span className={ui.label} id="gallery-label">More photos <span className={ui.optional}>(optional, up to {MAX_GALLERY_PHOTOS})</span></span>
+                  <div className={styles.galleryGrid} role="group" aria-labelledby="gallery-label">
+                    {form.gallery.map((photo, index) => (
+                      <div key={photo} className={styles.galleryTile}>
+                        <img src={photo} alt={`Extra photo ${index + 1}`} />
+                        <button type="button" onClick={() => removePhoto(photo)} aria-label={`Remove photo ${index + 1}`} disabled={saving}><XIcon aria-hidden="true" /></button>
+                      </div>
+                    ))}
+                    {form.gallery.length < MAX_GALLERY_PHOTOS && (
+                      <button type="button" className={styles.galleryAdd} onClick={() => galleryInput.current?.click()} disabled={uploadingPhoto || saving}>
+                        <span>{uploadingPhoto ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}{uploadingPhoto ? "Uploading…" : "Add photo"}</span>
+                      </button>
+                    )}
+                  </div>
+                  <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} onChange={uploadPhoto} tabIndex={-1} aria-hidden="true" />
+                  <span className={ui.hint}>Shown as thumbnails under the main image on the product page.</span>
+                </div>
               </div>
             </Panel>
 
@@ -275,7 +325,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
           )}
           <div className={styles.actionBarEnd}>
             <Link to="/admin/products" className={`${ui.button} ${ui.secondary}`}>Cancel</Link>
-            <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={saving || uploading}>
+            <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={saving || uploading || uploadingPhoto}>
               {saving ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <SaveIcon aria-hidden="true" />}
               {saving ? "Saving…" : product ? "Update product" : "Save product"}
             </button>

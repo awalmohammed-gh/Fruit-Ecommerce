@@ -1,14 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { LoaderCircleIcon, StarIcon } from "lucide-react";
+import { LoaderCircleIcon, PencilIcon, StarIcon } from "lucide-react";
 import toast from "../toast/toast";
 import { reviewsApi, type Review } from "../../frontApisRoute/reviews";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { useResource } from "../../hooks/useResource";
 
 const Stars = ({ value, size = "size-4" }: { value: number; size?: string }) => (
-  <span className="flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
-    {[1, 2, 3, 4, 5].map((star) => <StarIcon key={star} aria-hidden="true" className={`${size} ${star <= Math.round(value) ? "text-app-warning fill-app-warning" : "text-app-border"}`} />)}
+  <span className="flex items-center gap-0.5" role="img" aria-label={`${value} out of 5 stars`}>
+    {[1, 2, 3, 4, 5].map((star) => <StarIcon key={star} aria-hidden="true" className={`${size} ${star <= Math.round(value) ? "text-app-warning fill-app-warning" : "text-[#d9d4cc] fill-[#d9d4cc]"}`} />)}
   </span>
 );
 
@@ -16,7 +16,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 const reviewDate = (value: string) => new Date(value).toLocaleDateString("en-GH", { day: "numeric", month: "short", year: "numeric" });
 
 // Customers who received the product can leave (or update) one review.
-function ReviewForm({ productId, existing, onSaved }: { productId: string; existing: Review | null; onSaved: () => void }) {
+function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: string; existing: Review | null; onSaved: () => void; onCancel: () => void }) {
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [comment, setComment] = useState(existing?.comment ?? "");
   const [saving, setSaving] = useState(false);
@@ -37,9 +37,9 @@ function ReviewForm({ productId, existing, onSaved }: { productId: string; exist
   };
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-app-border bg-white p-5 mb-8">
+    <form onSubmit={submit} className="pd-form">
       <p className="text-sm font-semibold text-app-green">{existing ? "Update your review" : "You bought this. How was it?"}</p>
-      <div className="flex items-center gap-1 mt-3" role="radiogroup" aria-label="Your rating">
+      <div className="flex items-center gap-1 mt-2" role="radiogroup" aria-label="Your rating">
         {[1, 2, 3, 4, 5].map((star) => (
           <button key={star} type="button" role="radio" aria-checked={rating === star} aria-label={`${star} star${star === 1 ? "" : "s"}`} onClick={() => setRating(star)} className="p-1 rounded-md hover:bg-amber-50">
             <StarIcon className={`size-6 ${star <= rating ? "text-app-warning fill-app-warning" : "text-app-border"}`} aria-hidden="true" />
@@ -48,19 +48,24 @@ function ReviewForm({ productId, existing, onSaved }: { productId: string; exist
       </div>
       <label htmlFor="review-comment" className="sr-only">Your review</label>
       <textarea id="review-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1000} rows={3} placeholder="What did you like? How was the freshness? (optional)"
-        className="w-full mt-3 px-4 py-3 text-sm rounded-xl border border-app-border focus:border-app-green focus:ring-2 focus:ring-app-green/10 outline-none resize-y" />
-      <button type="submit" disabled={!rating || saving} className="mt-3 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-app-green text-white text-sm font-semibold hover:bg-app-green-light disabled:opacity-50">
-        {saving && <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />}{existing ? "Update review" : "Post review"}
-      </button>
+        className="w-full mt-2 px-4 py-3 text-sm rounded-xl border border-app-border bg-white focus:border-app-green focus:ring-2 focus:ring-app-green/10 outline-none resize-y" />
+      <div className="flex flex-wrap gap-2 mt-3">
+        <button type="submit" disabled={!rating || saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-app-green text-white text-sm font-semibold hover:bg-app-green-light disabled:opacity-50">
+          {saving && <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />}{existing ? "Update review" : "Post review"}
+        </button>
+        <button type="button" onClick={onCancel} disabled={saving} className="px-5 py-2.5 rounded-full text-sm font-semibold text-app-green hover:bg-green-50">Cancel</button>
+      </div>
     </form>
   );
 }
 
+/** The product page's reviews card: summary, the reviews themselves, and "Write a review" for whoever can. */
 export default function ReviewsSection({ productId, onChanged }: { productId: string; onChanged?: () => void }) {
   const { user } = useCustomerAuth();
   const location = useLocation();
   const [pages, setPages] = useState(1);
   const [version, setVersion] = useState(0);
+  const [writing, setWriting] = useState(false);
   const isCustomer = !!user;
   const list = useResource(`reviews:${productId}:${pages}:${version}`, async () => {
     // Load every page shown so far, so "Show more" appends instead of replacing.
@@ -70,67 +75,78 @@ export default function ReviewsSection({ productId, onChanged }: { productId: st
   const mine = useResource(`my-review:${productId}:${isCustomer}:${version}`, () => (isCustomer ? reviewsApi.mine(productId) : Promise.resolve(null)));
   const summary = list.data?.summary;
   const maxCount = Math.max(1, ...Object.values(summary?.stars ?? {}));
+  const canReview = !!mine.data?.canReview;
+  const existing = mine.data?.review ?? null;
+
+  // "Write a review": signs a guest in (and brings them back), or opens the form for a customer who received it.
+  const writeButton = (label: string) => !user
+    ? <Link to="/login" state={{ from: location.pathname + location.search }} className="pd-write"><PencilIcon aria-hidden="true" />{label}</Link>
+    : canReview && !writing ? <button type="button" className="pd-write" onClick={() => setWriting(true)}><PencilIcon aria-hidden="true" />{existing ? "Edit your review" : label}</button>
+    : null;
+  const form = writing && canReview && <ReviewForm key={existing?._id ?? "new"} productId={productId} existing={existing}
+    onCancel={() => setWriting(false)} onSaved={() => { setWriting(false); setVersion((value) => value + 1); onChanged?.(); }} />;
 
   return (
-    <section className="mt-10" aria-labelledby="reviews-heading">
-      <h2 id="reviews-heading" className="text-2xl font-semibold text-app-green mb-6">Customer Reviews</h2>
-      <div className="bg-white/50 rounded-2xl p-6 md:p-8">
-        {mine.data?.canReview && <ReviewForm key={mine.data.review?._id ?? "new"} productId={productId} existing={mine.data.review} onSaved={() => { setVersion((value) => value + 1); onChanged?.(); }} />}
+    <section className="pd-reviews-card" aria-labelledby="reviews-heading">
+      <div className="pd-reviews-head">
+        <h2 id="reviews-heading">Customer Reviews</h2>
+        {summary && <span>{summary.count} review{summary.count === 1 ? "" : "s"}</span>}
+      </div>
 
-        {list.error ? (
-          <div role="alert" className="text-sm text-red-700">{list.error} <button type="button" onClick={list.reload} className="underline">Try again</button></div>
-        ) : !summary ? (
-          <p role="status" className="text-sm text-app-text-light">Loading reviews…</p>
-        ) : summary.count === 0 ? (
-          <p className="text-sm text-app-text-light">
-            No reviews yet. Reviews come from customers who have received this product.
-            {!user && <> <Link to="/login" state={{ from: location.pathname + location.search }} className="text-app-green font-semibold hover:underline">Sign in</Link> to review your past orders.</>}
-          </p>
-        ) : (
-          <>
-            <div className="flex flex-col md:flex-row gap-8 mb-8 pb-8 border-b border-app-border">
-              <div className="flex-center flex-col md:min-w-[160px] lg:w-1/3">
-                <span className="text-5xl font-semibold text-app-green">{summary.average.toFixed(1)}</span>
-                <div className="mt-2 mb-1"><Stars value={summary.average} /></div>
-                <span className="text-sm text-zinc-600">{summary.count} review{summary.count === 1 ? "" : "s"}</span>
-              </div>
-              <div className="flex-1 space-y-2">
-                {([5, 4, 3, 2, 1] as const).map((star) => (
-                  <div key={star} className="flex items-center gap-3">
-                    <span className="text-sm text-zinc-600 w-8 text-right">{star} ★</span>
-                    <div className="flex-1 h-2.5 bg-app-border rounded-full overflow-hidden">
-                      <div className="h-full bg-app-warning rounded-full transition-all duration-500" style={{ width: `${(summary.stars[star] / maxCount) * 100}%` }} />
-                    </div>
-                    <span className="text-xs text-zinc-600 w-6">{summary.stars[star]}</span>
-                  </div>
-                ))}
-              </div>
+      {list.error ? (
+        <div role="alert" className="text-sm text-red-700 mt-4">{list.error} <button type="button" onClick={list.reload} className="underline">Try again</button></div>
+      ) : !summary ? (
+        <p role="status" className="pd-reviews-note">Loading reviews…</p>
+      ) : summary.count === 0 ? (
+        <div className="pd-reviews-empty">
+          <Stars value={0} size="size-6" />
+          <p>No reviews yet</p>
+          <p>Be the first to review this product after purchase.</p>
+          {writeButton("Write a review")}
+          {form}
+        </div>
+      ) : (
+        <>
+          <div className="pd-score">
+            <div className="pd-score-big">
+              <strong>{summary.average.toFixed(1)}</strong>
+              <Stars value={summary.average} />
+              <span>{summary.count} review{summary.count === 1 ? "" : "s"}</span>
             </div>
-            <div className="space-y-6">
-              {list.data!.reviews.map((review) => (
-                <div key={review._id} className="flex gap-4">
-                  <div className="size-10 rounded-full bg-app-green/10 text-app-green flex-center shrink-0 text-sm font-semibold" aria-hidden="true">{initials(review.authorName)}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center flex-wrap gap-2 mb-1">
-                      <span className="text-sm font-semibold text-app-text">{review.authorName}</span>
-                      <span className="text-xs text-zinc-600">·</span>
-                      <span className="text-xs text-zinc-600">{reviewDate(review.createdAt)}</span>
-                      <span className="text-xs text-app-green">· Verified purchase</span>
-                    </div>
-                    <div className="mb-2"><Stars value={review.rating} size="size-3.5" /></div>
-                    {review.comment && <p className="text-sm text-zinc-600 leading-relaxed">{review.comment}</p>}
-                  </div>
+            <div className="pd-bars">
+              {([5, 4, 3, 2, 1] as const).map((star) => (
+                <div key={star} className="pd-bar">
+                  <span>{star} ★</span>
+                  <div><span style={{ width: `${(summary.stars[star] / maxCount) * 100}%` }} /></div>
+                  <span>{summary.stars[star]}</span>
                 </div>
               ))}
             </div>
-            {list.data!.pagination.page < list.data!.pagination.totalPages && (
-              <button type="button" onClick={() => setPages((value) => value + 1)} disabled={list.loading} className="mt-6 px-5 py-2.5 rounded-full border border-app-border text-sm font-semibold text-app-green hover:bg-green-50 disabled:opacity-50">
-                {list.loading ? "Loading…" : "Show more reviews"}
-              </button>
-            )}
-          </>
-        )}
-      </div>
+          </div>
+          {(writeButton("Write a review") || form) && <div className="mt-4">{writeButton("Write a review")}{form}</div>}
+          <div>
+            {list.data!.reviews.map((review) => (
+              <article key={review._id} className="pd-review">
+                <div className="pd-avatar" aria-hidden="true">{initials(review.authorName)}</div>
+                <div className="min-w-0">
+                  <div className="pd-review-meta">
+                    <strong>{review.authorName}</strong><span>·</span><span>{reviewDate(review.createdAt)}</span><em>· Verified purchase</em>
+                  </div>
+                  <div className="mt-1"><Stars value={review.rating} size="size-3.5" /></div>
+                  {review.comment && <p>{review.comment}</p>}
+                </div>
+              </article>
+            ))}
+          </div>
+          {list.data!.pagination.page < list.data!.pagination.totalPages && (
+            <button type="button" onClick={() => setPages((value) => value + 1)} disabled={list.loading} className="pd-more">
+              {list.loading ? "Loading…" : "Show more reviews"}
+            </button>
+          )}
+        </>
+      )}
+      {/* Signed in but hasn't received it: say why there's no button rather than hiding it silently. */}
+      {user && mine.data && !canReview && !!summary?.count && <p className="pd-reviews-note">You can review this product once it has been delivered to you.</p>}
     </section>
   );
 }

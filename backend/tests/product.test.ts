@@ -206,3 +206,26 @@ test('delete validates the ID and reports missing products', async () => {
   await admin.delete(`/api/products/${cheeseId}`).set(header).expect(404);
   await request(app).get(`/api/products/${cheeseId}`).expect(404);
 });
+
+test('product page extras: up to four gallery photos and storage instructions, never on cards', async () => {
+  const photo = (n: number) => `https://res.cloudinary.com/demo/image/upload/carrot-${n}.jpg`;
+  const created = await admin.post('/api/products').set(header).send({ ...cheese, name: 'Carrot 500g', category: 'fruits-vegetables',
+    gallery: [photo(1), ` ${photo(2)} `, photo(1), ''], storage: '  Keep refrigerated. Use within a week.  ' }).expect(201);
+  // Trimmed, blanks and repeats dropped, order kept.
+  assert.deepEqual(created.body.product.gallery, [photo(1), photo(2)]);
+  assert.equal(created.body.product.storage, 'Keep refrigerated. Use within a week.');
+  const { slug, _id } = created.body.product;
+  const page = await request(app).get(`/api/products/${slug}`).expect(200);
+  assert.deepEqual(page.body.product.gallery, [photo(1), photo(2)]);
+  // Product cards don't carry the page-only fields.
+  const card = (await request(app).get('/api/products?view=card&q=carrot').expect(200)).body.products[0];
+  assert.equal(card.gallery, undefined); assert.equal(card.storage, undefined);
+  // A partial update that doesn't mention them leaves them alone; an empty list or text clears them.
+  await admin.patch(`/api/products/${_id}`).set(header).send({ stock: 5 }).expect(200);
+  assert.deepEqual((await Product.findById(_id))!.gallery, [photo(1), photo(2)]);
+  const cleared = await admin.patch(`/api/products/${_id}`).set(header).send({ gallery: [], storage: '' }).expect(200);
+  assert.deepEqual(cleared.body.product.gallery, []); assert.equal(cleared.body.product.storage, '');
+  for (const gallery of [[1, 2, 3, 4, 5].map(photo), 'not-a-list', ['javascript:alert(1)'], [42]])
+    await admin.patch(`/api/products/${_id}`).set(header).send({ gallery }).expect(400);
+  await admin.patch(`/api/products/${_id}`).set(header).send({ storage: 'x'.repeat(601) }).expect(400);
+});

@@ -1,17 +1,20 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { Product } from "../types";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import Loading from "../components/card/Loading";
-import { ArrowRight, Check, ChevronRight, Leaf, Minus, Plus, ShoppingBag, Star, Truck, Package, Tag } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, Leaf, Lock, Minus, Package, Plus, ShieldCheck, ShoppingBag, ShoppingCart, Snowflake, Star, Truck, type LucideIcon } from "lucide-react";
 import RelatedProduct from "../components/common/RelatedProduct";
 import ReviewsSection from "../components/common/ReviewsSection";
+import ProductGallery from "../components/product/ProductGallery";
+import { usePricing } from "../hooks/usePricing";
+import "./product.css";
 import { motion } from "motion/react";
 import { ease, fadeUp, revealOnScroll, stagger } from "../components/common/motion";
-import { categoryPath, productPath, sizedImage } from "../utils/links";
+import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
 import { MAX_PER_PRODUCT, maxQuantity } from "../utils/orderLimits";
 
@@ -19,18 +22,43 @@ const MotionLink = motion.create(Link);
 
 const currency = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
+// The description's comma-separated benefits ("Sweet and crunchy, Good for eyesight, ...") as a list.
+const benefitsOf = (description: string) => description.split(/,\s*/).map((part) => part.trim().replace(/\.$/, "")).filter(Boolean)
+  .map((part) => part[0]!.toUpperCase() + part.slice(1));
+
+// One collapsible information panel. Closed panels are inert, so their content isn't reachable by keyboard.
+function InfoPanel({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="pd-panel" data-open={open}>
+      <h3>
+        <button type="button" className="pd-panel-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
+          <Icon aria-hidden="true" />{title}<ChevronDown aria-hidden="true" />
+        </button>
+      </h3>
+      <div id={id} role="region" aria-label={title} className="pd-panel-body" inert={!open}>
+        <div className="pd-panel-inner"><div className="pd-panel-content">{children}</div></div>
+      </div>
+    </div>
+  );
+}
+
 const ProductDetails = ({ product, onReviewChanged }: { product: Product; onReviewChanged: () => void }) => {
   const { items, addToCart, updateQuantity, removeFromCart, setIsCartOpen } = useCart();
+  const { pricing } = usePricing();
   const [quantity, setQuantity] = useState(1);
   const cartItem = items.find((item) => item.product._id === product._id);
   const displayQuantity = cartItem?.quantity ?? quantity;
   const available = product.stock > 0;
+  const lowStock = available && product.stock < 10;
   const { categories, nameOf } = useStoreCategories();
   const category = categories.find((item) => item.slug === product.category);
   const categoryName = category?.name || nameOf(product.category);
   // Products whose category is disabled or not set up link to the shop instead of a missing page.
   const categoryLink = category ? categoryPath(product.category) : "/products";
   const onSale = product.originalPrice > product.price;
+  const benefits = benefitsOf(product.description);
   const changeQuantity = (value: number) => {
     if (cartItem) {
       if (value <= 0) removeFromCart(product._id);
@@ -39,133 +67,120 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
   };
   const primaryAction = () => (cartItem ? setIsCartOpen(true) : addToCart(product, quantity));
   const primaryLabel = !available ? "Out of stock" : cartItem ? "View your cart" : "Add to cart";
-
-  const details = [
-    { label: "Category", value: categoryName },
-    { label: "Unit", value: product.unit },
-    { label: "Organic", value: product.isOrganic ? "Yes" : "No" },
-    { label: "Availability", value: available ? `${product.stock} in stock` : "Out of stock" },
-  ];
-
-  const quantityStepper = (
-    <div role="group" aria-labelledby="quantity-label" className="flex items-center justify-between rounded-full border border-app-border bg-white shrink-0 w-36">
-      <button type="button" aria-label={cartItem && displayQuantity === 1 ? "Remove from cart" : "Decrease quantity"} onClick={() => changeQuantity(displayQuantity - 1)} disabled={!available || (!cartItem && displayQuantity <= 1)} className="size-12 flex-center rounded-full hover:bg-green-50 disabled:opacity-40 disabled:hover:bg-transparent"><Minus className="size-4" /></button>
-      <output className="text-base font-semibold text-app-green" aria-live="polite">{displayQuantity}</output>
-      <button type="button" aria-label="Increase quantity" onClick={() => changeQuantity(displayQuantity + 1)} disabled={!available || displayQuantity >= maxQuantity(product)} className="size-12 flex-center rounded-full hover:bg-green-50 disabled:opacity-40 disabled:hover:bg-transparent"><Plus className="size-4" /></button>
-    </div>
-  );
+  const total = currency(product.price * displayQuantity);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 pb-28 lg:pb-10">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-app-text-light mb-6">
-        <Link to="/" className="hover:text-app-green">Home</Link>
-        <ChevronRight className="size-3" aria-hidden="true" />
-        <Link to="/products" className="hover:text-app-green">Shop</Link>
-        <ChevronRight className="size-3" aria-hidden="true" />
-        <Link to={categoryLink} className="hover:text-app-green capitalize">{categoryName}</Link>
-        <ChevronRight className="size-3" aria-hidden="true" />
-        <span aria-current="page" className="text-app-green font-medium truncate max-w-48">{product.name}</span>
+    <div className="pd">
+      <nav aria-label="Breadcrumb" className="pd-crumbs">
+        <Link to="/">Home</Link>
+        <ChevronRight aria-hidden="true" />
+        <Link to="/products">Products</Link>
+        <ChevronRight aria-hidden="true" />
+        <Link to={categoryLink}>{categoryName}</Link>
+        <ChevronRight aria-hidden="true" />
+        <span aria-current="page">{product.name}</span>
       </nav>
 
-      <div className="grid lg:grid-cols-2 gap-6 lg:gap-12 items-start">
-        {/* Image */}
-        <div className="lg:sticky lg:top-24">
-          <motion.div className="relative aspect-square min-w-0 rounded-3xl bg-[#f4f5f0] flex-center p-10 sm:p-16 overflow-hidden"
-            initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7, ease }}>
-            <div aria-hidden="true" className="absolute inset-12 rounded-full bg-white/60 blur-2xl" />
-            <img src={sizedImage(product.image, 1000)} alt={`${product.name} product image`} fetchPriority="high" width={600} height={600} className={`relative w-full h-full object-contain drop-shadow-xl ${available ? "" : "opacity-50 grayscale"}`} />
-            <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-              {product.isOrganic && <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs text-app-green font-semibold shadow-sm"><Leaf className="size-3.5" aria-hidden="true" />Organic</span>}
-              {product.discount > 0 && <span className="rounded-full bg-orange-100 text-orange-800 text-xs font-semibold px-3 py-1.5">{product.discount}% off</span>}
-            </div>
-          </motion.div>
-        </div>
+      <div className="pd-grid">
+        <motion.div className="pd-gallery" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease }}>
+          <ProductGallery product={product} />
+        </motion.div>
 
-        {/* Info: each block fades up in reading order. */}
-        <motion.div className="min-w-0" initial="hidden" animate="show" variants={stagger(0.07, 0.15)}>
-          <MotionLink variants={fadeUp} to={categoryLink} className="inline-flex items-center gap-2 rounded-full bg-green-50 border border-app-green/10 pl-1 pr-3 py-1 text-xs font-semibold text-app-green hover:bg-app-green hover:text-white transition-colors">
-            {category?.image && <span className="size-6 rounded-full bg-white flex-center"><img src={sizedImage(category.image, 32)} alt="" className="size-4 object-contain" /></span>}
-            {categoryName}
-          </MotionLink>
-          <motion.h1 variants={fadeUp} className="font-serif text-3xl sm:text-4xl lg:text-5xl text-app-green leading-tight mt-4">{product.name}</motion.h1>
-
+        {/* Details: each block fades up in reading order. */}
+        <motion.div className="pd-info" initial="hidden" animate="show" variants={stagger(0.06, 0.1)}>
+          <MotionLink variants={fadeUp} to={categoryLink} className="pd-chip"><Leaf aria-hidden="true" />{categoryName}</MotionLink>
+          <motion.h1 variants={fadeUp} className="pd-title">{product.name}</motion.h1>
           {product.rating > 0 && (
-            <motion.a variants={fadeUp} href="#product-reviews" className="inline-flex items-center gap-2 text-sm text-app-text-light mt-4 hover:text-app-green transition-colors">
+            <motion.a variants={fadeUp} href="#product-reviews" className="pd-rating">
               <span className="flex gap-0.5" aria-hidden="true">
-                {[1, 2, 3, 4, 5].map((s) => <Star key={s} className={`size-4 ${s <= Math.round(product.rating) ? "fill-amber-500 text-amber-600" : "text-app-border"}`} />)}
+                {[1, 2, 3, 4, 5].map((star) => <Star key={star} className={`size-4 ${star <= Math.round(product.rating) ? "fill-amber-500 text-amber-600" : "text-[#d9d4cc] fill-[#d9d4cc]"}`} />)}
               </span>
-              <span className="font-semibold text-app-green">{product.rating}</span>
-              <span>· {product.reviewCount} reviews</span>
+              <strong>{product.rating}</strong><span>({product.reviewCount} review{product.reviewCount === 1 ? "" : "s"})</span>
             </motion.a>
           )}
+          <motion.p variants={fadeUp} className="pd-lede">{product.description}</motion.p>
 
-          <motion.p variants={fadeUp} className="text-sm sm:text-base leading-relaxed text-gray-600 mt-5">{product.description}</motion.p>
-
-          {/* Purchase card */}
-          <motion.div variants={fadeUp} className="mt-6 rounded-3xl border border-app-border bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-3xl sm:text-4xl font-bold text-app-green">{currency(product.price)}</span>
-              {onSale && <span className="text-base line-through text-app-text-light">{currency(product.originalPrice)}</span>}
-              <span className="text-sm text-app-text-light">/ {product.unit}</span>
+          <motion.div variants={fadeUp}>
+            <div className="pd-rule" />
+            <div className="pd-price">
+              <span className="pd-price-now">{currency(product.price)}</span>
+              {onSale && <span className="pd-price-was"><span className="sr-only">Was </span>{currency(product.originalPrice)}</span>}
+              {onSale && <span className="pd-save">Save {currency(product.originalPrice - product.price)} ({product.discount}%)</span>}
             </div>
-            {onSale && <p className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 text-orange-800 text-xs font-semibold px-3 py-1 mt-3"><Tag className="size-3" aria-hidden="true" />You save {currency(product.originalPrice - product.price)} per {product.unit}</p>}
+            {!available ? <p className="pd-stock out"><CircleX aria-hidden="true" />Currently out of stock</p>
+              : lowStock ? <p className="pd-stock low"><CircleAlert aria-hidden="true" />Only {product.stock} left. Order soon</p>
+              : <p className="pd-stock in"><CircleCheck aria-hidden="true" />In stock and ready for delivery</p>}
+            <div className="pd-rule" />
+          </motion.div>
 
-            <div className="flex items-center gap-2 text-sm mt-4">
-              {available ? (
-                <span className="inline-flex items-center gap-2 text-app-green"><span className="size-2 rounded-full bg-app-success" aria-hidden="true" />{product.stock < 10 ? `Only ${product.stock} left. Order soon` : "In stock · ready for your basket"}</span>
-              ) : <span className="inline-flex items-center gap-2 text-red-700"><span className="size-2 rounded-full bg-app-error" aria-hidden="true" />Currently out of stock</span>}
-            </div>
-
-            <div className="border-t border-app-border mt-5 pt-5">
-              <p className="block text-xs font-semibold uppercase tracking-widest text-app-text-light mb-3" id="quantity-label">Quantity {cartItem ? "in your cart" : ""}</p>
-              <div className="flex flex-col sm:flex-row gap-3">
-                {quantityStepper}
-                <button type="button" onClick={primaryAction} disabled={!available} className="flex-1 min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-app-green text-white font-semibold text-sm px-6 hover:bg-app-green-light shadow-lg shadow-app-green/20 disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed">
-                  {cartItem ? <Check className="size-4" aria-hidden="true" /> : <ShoppingBag className="size-4" aria-hidden="true" />}
+          <motion.div variants={fadeUp}>
+            <div className="pd-buy">
+              <span className="pd-buy-label" id="quantity-label">Quantity<span className="sr-only">{cartItem ? " in your cart" : ""}</span></span>
+              <div role="group" aria-labelledby="quantity-label" className="pd-stepper">
+                <button type="button" aria-label={cartItem && displayQuantity === 1 ? "Remove from cart" : "Decrease quantity"} onClick={() => changeQuantity(displayQuantity - 1)} disabled={!available || (!cartItem && displayQuantity <= 1)}><Minus aria-hidden="true" /></button>
+                <output aria-live="polite">{displayQuantity}</output>
+                <button type="button" aria-label="Increase quantity" onClick={() => changeQuantity(displayQuantity + 1)} disabled={!available || displayQuantity >= maxQuantity(product)}><Plus aria-hidden="true" /></button>
+              </div>
+              <button type="button" onClick={primaryAction} disabled={!available} className="pd-add">
+                {cartItem ? <Check aria-hidden="true" /> : <ShoppingCart aria-hidden="true" />}
+                <span>
                   {primaryLabel}
                   {/* Re-keyed on quantity so the running total ticks when it changes. */}
-                  {available && <motion.span key={displayQuantity} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="text-white/70">· {currency(product.price * displayQuantity)}</motion.span>}
-                </button>
-              </div>
-              {displayQuantity >= maxQuantity(product) && available && <p role="status" className="text-xs text-app-text-light mt-3">{product.stock > MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${product.stock} available.`}</p>}
+                  {available && <motion.span key={displayQuantity} className="pd-add-total inline-block" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>&nbsp;– {total}</motion.span>}
+                </span>
+              </button>
             </div>
+            {displayQuantity >= maxQuantity(product) && available && <p role="status" className="pd-limit">{product.stock > MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${product.stock} available.`}</p>}
+            <div className="pd-rule" />
           </motion.div>
 
-          {/* Perks */}
-          <motion.div variants={fadeUp} className="grid sm:grid-cols-2 gap-3 mt-4">
-            <div className="flex items-start gap-3 rounded-2xl bg-white border border-app-border p-4">
-              <span className="size-10 rounded-full bg-green-50 flex-center shrink-0"><Truck className="size-5 text-app-green" aria-hidden="true" /></span>
-              <div><p className="text-sm font-semibold text-app-green">Delivered to your door</p><p className="text-xs text-app-text-light mt-1">Delivery fees shown at checkout</p></div>
-            </div>
-            <Link to={categoryLink} className="group flex items-start gap-3 rounded-2xl bg-white border border-app-border p-4 hover:border-app-green/30">
-              <span className="size-10 rounded-full bg-orange-50 flex-center shrink-0"><Package className="size-5 text-app-orange-dark" aria-hidden="true" /></span>
-              <div><p className="text-sm font-semibold text-app-green">Keep exploring</p><p className="inline-flex items-center gap-1 text-xs text-app-text-light mt-1 group-hover:text-app-green">Shop {categoryName} <ArrowRight className="size-3" aria-hidden="true" /></p></div>
-            </Link>
+          <motion.div variants={fadeUp} className="pd-perks">
+            <div className="pd-perk"><Truck aria-hidden="true" /><div><p>Delivered to your doorstep</p><p>Delivery fees shown at checkout.</p></div></div>
+            <div className="pd-perk"><ShieldCheck aria-hidden="true" /><div><p>Fresh &amp; quality assured</p><p>Sourced from trusted farms.</p></div></div>
+            {product.isOrganic
+              ? <div className="pd-perk"><Leaf aria-hidden="true" /><div><p>Certified organic</p><p>Grown the natural way.</p></div></div>
+              : <div className="pd-perk"><Lock aria-hidden="true" /><div><p>Secure payment</p><p>Pay safely &amp; conveniently.</p></div></div>}
           </motion.div>
 
-          {/* Details */}
-          <motion.div variants={fadeUp} className="mt-6 rounded-2xl border border-app-border bg-white">
-            <h2 className="px-5 py-3 border-b border-app-border text-xs font-semibold uppercase tracking-widest text-app-text-light">Product details</h2>
-            <dl className="divide-y divide-app-border">
-              {details.map(({ label, value }) => (
-                <div key={label} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
-                  <dt className="text-app-text-light">{label}</dt>
-                  <dd className="font-medium text-app-green capitalize text-right">{value}</dd>
-                </div>
-              ))}
-            </dl>
+          <motion.div variants={fadeUp} className="pd-panels">
+            <InfoPanel icon={Leaf} title="About this product">
+              {benefits.length > 1
+                ? <ul>{benefits.map((benefit) => <li key={benefit}><Check aria-hidden="true" />{benefit}</li>)}</ul>
+                : <p>{product.description}</p>}
+            </InfoPanel>
+            <InfoPanel icon={Package} title="Product information">
+              <dl className="pd-facts">
+                <dt>Category</dt><dd>{categoryName}</dd>
+                <dt>Unit</dt><dd>{product.unit}</dd>
+                <dt>Organic</dt><dd>{product.isOrganic ? "Yes" : "No"}</dd>
+                <dt>Availability</dt><dd>{available ? `${product.stock} in stock` : "Out of stock"}</dd>
+              </dl>
+            </InfoPanel>
+            {product.storage && <InfoPanel icon={Snowflake} title="Storage instructions"><p className="whitespace-pre-line">{product.storage}</p></InfoPanel>}
+            <InfoPanel icon={Truck} title="Delivery information">
+              {pricing ? (
+                <ul>
+                  <li><Check aria-hidden="true" />Free delivery on orders over {currency(pricing.freeDeliveryOver)}.</li>
+                  <li><Check aria-hidden="true" />Orders below that pay a flat {currency(pricing.deliveryFee)} delivery fee.</li>
+                  <li><Check aria-hidden="true" />We deliver across Accra, and the exact total is confirmed at checkout.</li>
+                </ul>
+              ) : <p>Delivery fees are shown at checkout.</p>}
+            </InfoPanel>
           </motion.div>
+        </motion.div>
+
+        <motion.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="pd-reviews">
+          <ReviewsSection productId={product._id} onChanged={onReviewChanged} />
         </motion.div>
       </div>
 
-      <motion.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="scroll-mt-36 mt-12 sm:mt-16 rounded-3xl border border-app-border bg-white px-4 sm:px-8 pb-6"><ReviewsSection productId={product._id} onChanged={onReviewChanged} /></motion.div>
       <RelatedProduct category={product.category} excludeId={product._id} />
 
       {/* Mobile sticky purchase bar */}
       <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={{ duration: 0.45, ease, delay: 0.3 }} className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-app-border bg-white/95 backdrop-blur px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center gap-3">
           <div className="min-w-0">
-            <p className="text-lg font-bold text-app-green leading-none">{currency(product.price * displayQuantity)}</p>
+            <p className="text-lg font-bold text-app-green leading-none">{total}</p>
             <p className="text-xs text-app-text-light mt-1">{displayQuantity} × {product.unit}</p>
           </div>
           <button type="button" onClick={primaryAction} disabled={!available} className="ml-auto min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-app-green text-white font-semibold text-sm px-6 hover:bg-app-green-light disabled:opacity-40 disabled:cursor-not-allowed">

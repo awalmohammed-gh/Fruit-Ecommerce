@@ -16,6 +16,9 @@ export function discountFor(price: number, originalPrice: number) {
 
 const wholeNumber = { validator: Number.isInteger, message: '{PATH} must be a whole number' };
 
+// Extra photos on top of the main image (the product page shows up to five in all).
+export const MAX_GALLERY_PHOTOS = 4;
+
 const schema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
   description: { type: String, required: true, trim: true, maxlength: 1000 },
@@ -23,6 +26,13 @@ const schema = new mongoose.Schema({
   // Equal to price when the product isn't on sale, so clients can always compare the two.
   originalPrice: { type: Number, min: 0 },
   image: { type: String, required: true, trim: true, maxlength: 2048 },
+  // Up to four more photos for the product page gallery. The main image is always shown first; cards use only it.
+  gallery: {
+    type: [{ type: String, trim: true, maxlength: 2048 }], default: [],
+    validate: { validator: (photos: string[]) => photos.length <= MAX_GALLERY_PHOTOS, message: `A product can have up to ${MAX_GALLERY_PHOTOS} extra photos` },
+  },
+  // Optional "Storage instructions" shown on the product page; empty hides that panel.
+  storage: { type: String, trim: true, default: '', maxlength: 600 },
   // Free-form slug rather than an enum so new categories don't need a schema change.
   category: { type: String, required: true, trim: true, lowercase: true, maxlength: 60, match: categorySlug },
   unit: { type: String, required: true, trim: true, maxlength: 30 },

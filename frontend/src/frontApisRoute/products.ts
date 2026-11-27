@@ -7,6 +7,10 @@ export interface ProductInput {
   name: string; description: string; category: string; unit: string; image: string;
   price: number; originalPrice: number | null; stock: number; isOrganic: boolean;
   seoTitle: string; seoDescription: string;
+  /** Up to 4 more photos for the product page, after the main image. */
+  gallery: string[];
+  /** Storage instructions for the product page; empty hides that panel. */
+  storage: string;
 }
 export interface ProductQuery {
   q?: string; category?: string; stock?: StockFilter | ""; organic?: "true" | "false" | ""; minPrice?: string | number; maxPrice?: string | number;
