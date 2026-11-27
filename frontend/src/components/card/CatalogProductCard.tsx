@@ -1,0 +1,33 @@
+﻿import { Link } from "react-router-dom";
+import { Leaf, Minus, Plus, ShoppingCart } from "lucide-react";
+import { useCart } from "../../context/CartContext";
+import type { Product } from "../../types";
+import { maxQuantity } from "../../utils/orderLimits";
+import { productPath, sizedImage } from "../../utils/links";
+
+const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
+
+export default function CatalogProductCard({ product }: { product: Product }) {
+  const { items, addToCart, updateQuantity, saving } = useCart();
+  const item = items.find(line => line.product._id === product._id);
+  const available = product.stock > 0;
+  return <article className={`catalog-card${available ? "" : " is-unavailable"}`}>
+    <Link to={productPath(product)} className="catalog-card-image" aria-label={`View ${product.name}`}>
+      <img src={sizedImage(product.image, 480)} alt={product.name} width="320" height="280" loading="lazy" decoding="async" />
+      <div className="catalog-badges">
+        {product.discount > 0 ? <span className="catalog-discount">-{product.discount}%</span> : <span />}
+        {product.isOrganic && <span className="catalog-organic"><Leaf size={16} aria-hidden="true" /> Organic</span>}
+      </div>
+      {!available && <span className="catalog-stock-label">Out of stock</span>}
+    </Link>
+    <div className="catalog-card-content">
+      <Link to={productPath(product)} className="catalog-product-name"><h2>{product.name}</h2></Link>
+      <div className="catalog-prices"><p>{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
+      {item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+        <button type="button" disabled={saving} onClick={() => updateQuantity(product._id, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>
+        <output aria-live="polite">{item.quantity}</output>
+        <button type="button" disabled={saving || item.quantity >= maxQuantity(product)} onClick={() => updateQuantity(product._id, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>
+      </div> : <button type="button" className="catalog-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}><ShoppingCart size={18} aria-hidden="true" />{available ? "Add to cart" : "Out of stock"}</button>}
+    </div>
+  </article>;
+}
