@@ -9,25 +9,27 @@ import { useSiteContent } from "../../hooks/useSiteContent";
 
 // Best-rated products in stock; until anything has reviews this is simply the newest stock.
 const PopularProduct = () => {
-  const { data } = useResource("popular-products", () => productsApi.list({ sort: "rating", stock: "in", limit: 8, view: "card" }));
+  const { data, error, reload } = useResource("popular-products", () => productsApi.list({ sort: "rating", stock: "in", limit: 8, view: "card" }));
   const products = data?.products ?? [];
   // Heading wording from Admin → Settings → Homepage Content.
   const heading = useSiteContent().data?.sections.popular;
-  if (data && products.length === 0) return null;
+
   return (
-    <section aria-labelledby="popular-heading">
+    <section className="home-popular" aria-labelledby="popular-heading">
       <motion.div className="flex flex-wrap items-end justify-between gap-4 mb-6" {...revealOnScroll} variants={fadeUp}>
         <div>
-          {heading?.eyebrow && <p className="text-xs uppercase tracking-[0.18em] font-semibold text-app-orange-dark mb-2">{heading.eyebrow}</p>}
-          <h2 id="popular-heading" className="font-serif text-3xl sm:text-4xl text-app-green">{heading?.heading ?? "Popular products"}</h2>
-          {heading?.description && <p className="text-sm text-app-text-light mt-2">{heading.description}</p>}
+          {(heading?.eyebrow ?? "Our bestsellers") && <p className="text-xs uppercase tracking-[0.18em] font-semibold text-app-orange-dark mb-2">{heading?.eyebrow && heading.eyebrow !== "Make room for your favourites" ? heading.eyebrow : "Our bestsellers"}</p>}
+          <h2 id="popular-heading" className="font-serif text-3xl sm:text-4xl text-app-green">{heading?.heading ?? "Popular picks"}</h2>
+          {<p className="text-sm text-app-text-light mt-2">{heading?.description && heading.description !== "Explore some of our highest-rated groceries." ? heading.description : "Customer favourites, always fresh and great value."}</p>}
         </div>
-        <Link to="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-app-green hover:text-app-orange-dark">Shop all products <ArrowRight className="size-4" aria-hidden="true" /></Link>
+        <Link to="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-app-green hover:text-app-orange-dark">View all products <ArrowRight className="size-4" aria-hidden="true" /></Link>
       </motion.div>
+      {error && <div className="home-catalog-status" role="alert"><p>We couldn't load the latest products.</p><button onClick={reload}>Try again</button></div>}
+      {data && !products.length && <p className="home-catalog-status">Fresh picks are on their way. <Link to="/products">Explore the shop</Link></p>}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         {/* "grid" on the wrapper keeps cards stretched to equal heights per row. */}
         {data ? products.map((product, index) => <motion.div key={product._id} custom={index} variants={cardIn} {...revealOnScroll} className="grid min-w-0"><ProductCard product={product} /></motion.div>)
-          : Array.from({ length: 4 }, (_, index) => <div key={index} className="aspect-[3/4] rounded-2xl bg-white border border-app-border animate-pulse" aria-hidden="true" />)}
+          : !error && Array.from({ length: 8 }, (_, index) => <div key={index} className="aspect-[3/4] rounded-2xl bg-white border border-app-border animate-pulse" aria-hidden="true" />)}
       </div>
     </section>
   );

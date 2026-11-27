@@ -1,12 +1,15 @@
-import { TruckIcon, XIcon, ZapIcon } from 'lucide-react'
+import { LeafIcon, TruckIcon, XIcon, ZapIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useSiteContent } from '../../hooks/useSiteContent'
 import type { Announcement } from '../../frontApisRoute/content'
 
 // The announcement bar above every store page, set in Admin → Settings → Advertisements.
 // Dismissing it lasts for this browser session, and only for this message: a new message shows again.
 const Banner = () => {
-    const { data, error } = useSiteContent()
+    const { pathname } = useLocation()
+    const compact = pathname === '/products' || pathname.startsWith('/category/')
+    const { data } = useSiteContent()
     const announcement = data?.announcement
     const [dismissed, setDismissed] = useState(() => {
         try { return sessionStorage.getItem('banner_dismissed') ?? '' } catch { return '' }
@@ -14,26 +17,26 @@ const Banner = () => {
 
     // Until the content arrives, keep the bar's space so the page doesn't jump down when it appears
     // (unless one was dismissed this session: then it most likely stays hidden).
-    if (!data && !error && !dismissed) return <AnnouncementBar announcement={{ message: '', secondary: '' }} placeholder />
+    if (!data && !dismissed) return <AnnouncementBar announcement={{ message: 'Farm-fresh groceries delivered to your doorstep, across Accra.', secondary: '' }} placeholder />
     if (!announcement || dismissed === announcement.message) return null
 
     const dismissBanner = () => {
         setDismissed(announcement.message)
         try { sessionStorage.setItem('banner_dismissed', announcement.message) } catch { /* storage unavailable */ }
     }
-    return <AnnouncementBar announcement={announcement} onDismiss={dismissBanner} />
+    return <AnnouncementBar announcement={announcement} onDismiss={dismissBanner} compact={compact} />
 }
 
 // The bar itself; the admin preview renders it with unsaved changes.
 // placeholder: the empty bar holding its space while the content loads.
-export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false }: { announcement: Pick<Announcement, 'message' | 'secondary'>; onDismiss?: () => void; placeholder?: boolean }) => {
+export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false, compact = false }: { announcement: Pick<Announcement, 'message' | 'secondary'>; onDismiss?: () => void; placeholder?: boolean; compact?: boolean }) => {
   return (
-        <div aria-hidden={placeholder || undefined} className="bg-linear-to-r from-app-green via-emerald-800 to-app-green text-white text-xs sm:text-sm relative overflow-hidden">
+        <div aria-hidden={placeholder || undefined} className="store-announcement bg-linear-to-r from-app-green via-emerald-800 to-app-green text-white text-xs sm:text-sm relative overflow-hidden">
           <div className="flex-center max-w-7xl mx-auto pl-4 pr-9 sm:px-10 lg:px-8 py-2 gap-6">
             <div className="flex-center gap-2 min-w-0">
-              <TruckIcon className="size-4 shrink-0" aria-hidden="true" />
+              {compact ? <TruckIcon className="size-4 shrink-0" aria-hidden="true" /> : <LeafIcon className="size-4 shrink-0" aria-hidden="true" />}
               {/* A non-breaking space keeps the line height while the message loads. */}
-              <span className='font-medium truncate'>{announcement.message || ' '}</span>
+              <span className='font-medium truncate'>{!compact && announcement.message === 'Fresh groceries delivered across Accra' ? 'Farm-fresh groceries delivered to your doorstep, across Accra.' : announcement.message || ' '}</span>
             </div>
             {announcement.secondary && <>
             <span className='hidden sm:inline text-white/40' aria-hidden="true">| </span>

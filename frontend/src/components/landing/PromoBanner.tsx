@@ -41,9 +41,9 @@ export const BannerCard = ({ banner }: { banner: BannerContent }) => (
 );
 
 // Every live banner for one spot on the site. Category banners show on their category (or on all, if none is set).
-const PromoBanners = ({ placement, category = "", className = "" }: { placement: Placement; category?: string; className?: string }) => {
+const PromoBanners = ({ placement, category = "", className = "", excludeId }: { placement: Placement; category?: string; className?: string; excludeId?: string }) => {
   const { data } = useSiteContent();
-  const banners = (data?.banners ?? []).filter((banner) => banner.placement === placement && (placement !== "category" || !banner.category || banner.category === category));
+  const banners = (data?.banners ?? []).filter((banner) => banner._id !== excludeId && banner.placement === placement && (placement !== "category" || !banner.category || banner.category === category));
   if (banners.length === 0) return null;
   return <div className={`space-y-6 ${className}`}>{banners.map((banner) => <BannerCard key={banner._id} banner={banner} />)}</div>;
 };

@@ -59,7 +59,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   return (
     <section
       ref={section}
-      className={`relative ${preview ? "h-full" : "h-svh"} overflow-hidden flex items-center bg-[#e5e5e7]`}
+      className={`home-hero relative ${preview ? "h-full" : "home-hero-height"} overflow-hidden flex items-center bg-[#fbf0e2]`}
       {...(isSlider
         ? { "aria-roledescription": "carousel", "aria-label": "Featured", onPointerDown: swipeStart, onPointerUp: swipeEnd, style: { touchAction: "pan-y" } }
         : { "aria-labelledby": "hero-heading" })}
@@ -71,26 +71,26 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
       {/* Every slide's picture is stacked here and cross-fades, so changing slide never moves the layout. */}
       <motion.div className="absolute inset-0" initial={{ scale: 1.06 }} animate={{ scale: 1 }} transition={{ duration: 1.6, ease }} style={{ y: preview ? 0 : imageY }}>
         {slides.map((item, position) => item.image && (othersReady || position === current) && (
-          <img key={item._id ?? position} src={sizedImage(item.image, 1920)} alt="" fetchPriority={position === start ? "high" : "low"} decoding={position === start ? "sync" : "async"}
+          <img key={item._id ?? position} src={sizedImage(["/content/hero-banner.jpg", "/content/hero-banner.webp"].includes(item.image) ? "/content/greenfarm-hero.jpg" : item.image, 1920)} alt="" fetchPriority={position === start ? "high" : "low"} decoding={position === start ? "sync" : "async"}
             onLoad={othersReady ? undefined : releaseOthers} onError={othersReady ? undefined : releaseOthers}
             className={`absolute inset-0 h-full w-full object-cover object-[65%_center] lg:object-center transition-opacity duration-700 ${position === current ? "opacity-100" : "opacity-0"}`} />
         ))}
       </motion.div>
-      <div className="absolute inset-0 bg-linear-to-r from-[#e5e5e7]/95 via-[#e5e5e7]/85 to-[#e5e5e7]/30 lg:via-[#e5e5e7]/20 lg:to-transparent" aria-hidden="true"></div>
+      <div className="absolute inset-0 bg-linear-to-r home-hero-shade from-[#fff5e8]/85 via-[#fff5e8]/50 to-transparent lg:from-transparent lg:via-transparent" aria-hidden="true"></div>
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24 w-full" aria-live={isSlider && !autoplay ? "polite" : "off"}>
+      <div className="home-hero-content relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24 w-full" aria-live={isSlider && !autoplay ? "polite" : "off"}>
         <AnimatePresence mode="wait">
           <motion.div key={current} className="max-w-xl lg:max-w-[46%]" initial="hidden" animate="show" exit={{ opacity: 0, transition: { duration: 0.2 } }} variants={stagger(0.12, 0.15)}
             {...(isSlider ? { role: "group", "aria-roledescription": "slide", "aria-label": `${current + 1} of ${count}` } : {})}>
             {slide.label && (
               <motion.span variants={fadeUp} className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-app-green bg-white/70 rounded-full mb-5">
-                <Leaf className="size-4" aria-hidden="true" /> {slide.label}
+                <Leaf className="size-4" aria-hidden="true" /> {slide.label === "Welcome to Green Farm" ? "Your Online Supermarket" : slide.label}
               </motion.span>
             )}
-            <motion.h1 variants={fadeUp} id="hero-heading" className="font-serif text-4xl sm:text-5xl lg:text-6xl xl:text-7xl text-app-green leading-[1.08] tracking-tight mb-5 wrap-break-word">
-              {slide.heading}{slide.highlight && <>{" "}<span className="block text-app-orange-dark">{slide.highlight}</span></>}
+            <motion.h1 variants={fadeUp} id="hero-heading" className="home-hero-title font-serif text-4xl sm:text-5xl lg:text-6xl xl:text-7xl text-app-green leading-[1.08] tracking-tight mb-5 wrap-break-word">
+              {slide.heading}{slide.highlight && <>{" "}<span className="block text-app-orange-dark italic">{slide.highlight}</span></>}
             </motion.h1>
-            {slide.description && <motion.p variants={fadeUp} className="text-base lg:text-lg text-gray-700 leading-relaxed mb-8 max-w-md">{slide.description}</motion.p>}
+            {slide.description && <motion.p variants={fadeUp} className="text-base lg:text-lg text-gray-700 leading-relaxed mb-8 max-w-md">{slide.description === "Fill your kitchen with farm-fresh groceries and everyday favourites. Shop in a few clicks, delivered to your doorstep in Accra." ? "Farm-fresh groceries, pantry essentials and more, handpicked for quality and delivered to your doorstep in Accra." : slide.description}</motion.p>}
             {(slide.primaryText || slide.secondaryText) && (
               <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-4">
                 {slide.primaryText && (
@@ -139,9 +139,9 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
 // The home page hero, as set in Admin → Settings → Hero Section.
 const Hero = () => {
-  const { data, error } = useSiteContent();
+  const { data } = useSiteContent();
   // Same size as the hero while the first copy loads, so the page doesn't jump when it arrives.
-  if (!data) return error ? null : <section className="h-svh bg-[#e5e5e7]" aria-busy="true" aria-label="Loading" />;
+  if (!data) return <HeroView slides={[{ image: "/content/greenfarm-hero.jpg", label: "Your Online Supermarket", heading: "Fresh Produce,", highlight: "Better Living.", description: "Farm-fresh groceries, pantry essentials and more, handpicked for quality and delivered to your doorstep in Accra.", primaryText: "Shop Now", primaryLink: "/products", secondaryText: "Browse Categories", secondaryLink: "#categories", active: true }]} autoplaySeconds={0} />;
   // With the hero turned off the page still needs its main heading, for search engines and screen readers.
   if (data.hero.slides.length === 0) return <h1 className="sr-only">{data.seo?.defaultTitle || "GreenFarm"}</h1>;
   return <HeroView slides={data.hero.slides} autoplaySeconds={data.hero.autoplaySeconds} />;

@@ -1,41 +1,20 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, ShoppingBasket } from "lucide-react";
-import { motion } from "motion/react";
-import { fadeScale, fadeUp, revealOnScroll, stagger } from "../common/motion";
+import { ShoppingBasket } from "lucide-react";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import { sizedImage } from "../../utils/links";
-
-const MotionLink = motion.create(Link);
-
-const HomeCategories = () => {
-  const { categories, data } = useStoreCategories();
-  // Heading wording from Admin → Settings → Homepage Content.
+import { homeCategories as defaults } from "../../utils/categoryPhotos";
+export default function HomeCategories() {
+  const { categories, data, error, reload } = useStoreCategories();
   const heading = useSiteContent().data?.sections.categories;
-  // Nothing to browse until the shop has categorised products.
-  if (data && categories.length === 0) return null;
-  return (
-  <section id="categories" aria-labelledby="categories-heading" className="scroll-mt-24">
-    <motion.div className="flex flex-wrap items-end justify-between gap-4 mb-6" {...revealOnScroll} variants={fadeUp}>
-      <div>
-        {heading?.eyebrow && <p className="text-xs uppercase tracking-[0.18em] font-semibold text-app-orange-dark mb-2">{heading.eyebrow}</p>}
-        <h2 id="categories-heading" className="font-serif text-3xl sm:text-4xl text-app-green">{heading?.heading ?? "Categories"}</h2>
-        {heading?.description && <p className="text-sm text-app-text-light mt-2">{heading.description}</p>}
-      </div>
-      <Link to="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-app-green hover:text-app-orange-dark">Browse all <ArrowRight className="size-4" aria-hidden="true" /></Link>
-    </motion.div>
-    <p className="text-xs text-app-text-light mb-3 md:hidden">Swipe to explore all categories →</p>
-    <motion.div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-3 md:grid md:grid-cols-5 md:overflow-visible md:pb-0" {...revealOnScroll} variants={stagger(0.05)}>
-      {categories.map((category) => (
-        <MotionLink variants={fadeScale} key={category.slug} to={`/category/${encodeURIComponent(category.slug)}`} onClick={() => window.scrollTo(0, 0)} className="group snap-start flex-none w-32 md:w-auto min-w-0 rounded-2xl border border-app-border bg-white p-4 flex flex-col items-center gap-3 hover:border-app-green/30 hover:bg-green-50/50 transition-colors">
-          {category.image ? <img src={sizedImage(category.image, 200)} alt="" loading="lazy" decoding="async" width={88} height={88} className="size-20 lg:size-22 object-contain transition-transform motion-safe:group-hover:scale-105" />
-            : <span className="size-20 lg:size-22 rounded-full bg-green-50 flex-center text-app-green/70" aria-hidden="true"><ShoppingBasket className="size-8" /></span>}
-          <span className="text-center text-xs sm:text-sm font-medium text-app-green">{category.name}</span>
-          {category.description && <span className="text-center text-xs text-app-text-light line-clamp-2">{category.description}</span>}
-        </MotionLink>
-      ))}
-    </motion.div>
-  </section>
-  );
-};
-export default HomeCategories;
+  const shown = data ? defaults.flatMap(fallback => {
+    const category = categories.find(item => item.slug === fallback.slug || item.slug === fallback.alias);
+    return category ? [{ ...category, image: data.categories.find(item => item.slug === category.slug)?.image || fallback.image }] : [];
+  }) : defaults;
+  return <section id="categories" className="home-categories" aria-labelledby="categories-heading">
+    <div className="category-heading"><p className="home-eyebrow">Explore our range</p><h2 id="categories-heading">{heading?.heading || "Shop by category"}</h2><p>{heading?.description && heading.description !== "From fresh picks to the essentials you reach for every day." ? heading.description : "Everything you need for a fresh and well-stocked kitchen."}</p></div>
+    <div className="category-grid">{shown.map(category => <Link key={category.slug} to={`/category/${encodeURIComponent(category.slug)}`} className="category-tile">{category.image ? <img src={sizedImage(category.image, 300)} alt="" loading="lazy" decoding="async" width="180" height="180" /> : <ShoppingBasket aria-hidden="true" />}<h3>{category.name}</h3></Link>)}</div>
+    {error && <p className="category-retry">The category list is temporarily unavailable. <button onClick={reload}>Try again</button></p>}
+    {data && !categories.length && <p className="home-catalog-status">Categories are being restocked. <Link to="/products">Browse all products</Link></p>}
+  </section>;
+}

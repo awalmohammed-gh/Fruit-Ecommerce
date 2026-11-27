@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { Product } from "../../types";
-import { Leaf, Minus, Plus, Star } from "lucide-react";
+import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { productPath, sizedImage } from "../../utils/links";
 import { maxQuantity } from "../../utils/orderLimits";
@@ -14,7 +14,7 @@ const ProductCard = ({ product }: { product: Product }) => {
   const cartItem = items.find((item) => item.product._id === product._id);
 
   return (
-    <article className="group relative flex flex-col min-w-0 rounded-2xl border border-app-border bg-white p-2 sm:p-2.5 transition-all duration-300 hover:border-app-green/20 hover:shadow-lg hover:shadow-app-green/5 motion-safe:hover:-translate-y-0.5">
+    <article className="product-card group relative flex flex-col min-w-0 rounded-2xl border border-app-border bg-white p-2 sm:p-2.5 transition-all duration-300 hover:border-app-green/20 hover:shadow-lg hover:shadow-app-green/5 motion-safe:hover:-translate-y-0.5">
       <Link
         to={productPath(product)}
         aria-label={`View ${product.name}`}
@@ -114,7 +114,7 @@ const ProductCard = ({ product }: { product: Product }) => {
               aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}
               className="size-9 sm:size-10 shrink-0 flex-center rounded-full border border-app-green/20 bg-green-50 text-app-green hover:bg-app-green hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-transparent disabled:cursor-not-allowed transition-colors"
             >
-              <Plus className="size-4" aria-hidden="true" />
+              <ShoppingCart className="size-4" aria-hidden="true" />
             </button>
           )}
         </div>
