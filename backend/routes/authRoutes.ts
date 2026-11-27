@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
-import { perIp } from '../middleware/rateLimit.js';
+import { perAccount, perIp } from '../middleware/rateLimit.js';
 import { authController } from '../controllers/authController.js';
 import type { AppConfig } from '../types.js';
 import multer from 'multer';
@@ -25,7 +25,8 @@ export function authRoutes(config: AppConfig) {
   // Restores the sign-in after a refresh: { user: null } when nobody is signed in.
   router.get('/me', controller.current);
   router.patch('/profile', customer, owner, controller.updateProfile);
-  router.patch('/profile/avatar', customer, owner, (req, res, next) => {
+  // Counted before the upload is read, so a blocked request never streams a photo to Cloudinary.
+  router.patch('/profile/avatar', customer, owner, perAccount('avatar', config.requestLimits.avatar), (req, res, next) => {
     photo.single('image')(req, res, (error: unknown) => {
       if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') return next(new HttpError(413, 'Photos must be 5 MB or smaller'));
       next(error);

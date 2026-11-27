@@ -5,6 +5,9 @@ import Address, { safeAddress } from "../models/Address.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 
+// Saved delivery addresses per customer.
+export const MAX_ADDRESSES = 20;
+
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
     throw new HttpError(400, "Invalid address ID");
@@ -52,6 +55,9 @@ export const addressController = {
   create: async (req: Request, res: Response) => {
     const { fields, makeDefault } = validate.address(req.body);
     const addresses = await mutate(req.user._id, async (user, session) => {
+      // Counted inside the transaction that also updates the user, so two adds at once can't both slip under it.
+      if ((await Address.countDocuments({ user: user._id }).session(session)) >= MAX_ADDRESSES)
+        throw new HttpError(409, `You can save up to ${MAX_ADDRESSES} addresses. Remove one to add another.`);
       const address = new Address({ ...fields, user: user._id });
       await address.save({ session });
       if (!user.defaultAddress || makeDefault)

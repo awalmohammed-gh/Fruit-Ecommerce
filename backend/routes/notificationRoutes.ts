@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { adminAuth, customerAuth, deliveryPartnerAuth } from '../middleware/auth.js';
 import { notificationController, notificationIdentity } from '../controllers/notificationController.js';
 import { HttpError } from '../middleware/errors.js';
+import { perAccount } from '../middleware/rateLimit.js';
 import type { AccountType } from '../models/Session.js';
 import type { AppConfig } from '../types.js';
 
@@ -19,6 +20,8 @@ export function notificationRoutes(config: AppConfig, account: AccountType) {
   router.patch('/read-all', notifications.readAll);
   router.patch('/:id/read', notifications.read);
   router.delete('/:id', notifications.dismiss);
-  router.post('/broadcast', notifications.broadcast);
+  // Only admins may broadcast (the controller refuses everyone else), and each one reaches every customer.
+  if (account === 'admin') router.post('/broadcast', perAccount('broadcast', config.requestLimits.broadcast), notifications.broadcast);
+  else router.post('/broadcast', notifications.broadcast);
   return router;
 }

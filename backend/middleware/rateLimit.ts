@@ -1,5 +1,6 @@
 import type { RequestHandler, Response } from 'express';
 import RateLimit from '../models/RateLimit.js';
+import type { RequestLimit } from '../config/rateLimits.js';
 import { HttpError } from './errors.js';
 
 const WINDOW_MS = 15 * 60_000;
@@ -46,15 +47,43 @@ function tooMany(res: Response, seconds: number, message: string) {
   return new HttpError(429, message);
 }
 
+const secondsLeft = (expiresAt: Date) => Math.ceil((expiresAt.getTime() - Date.now()) / 1000);
+const tryAgainIn = (seconds: number) => {
+  const minutes = Math.ceil(seconds / 60);
+  return seconds < 60 ? 'Too many requests. Please wait a moment and try again.' : `Too many requests. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+};
+
 /**
- * At most `max` requests per IP address every 15 minutes, for the endpoint `name`. Behind a proxy, set
- * TRUST_PROXY so the address is the visitor's rather than the proxy's.
+ * At most `max` requests per IP address every `windowMs` (15 minutes unless given), for the endpoint `name`.
+ * Behind a proxy, set TRUST_PROXY so the address is the visitor's rather than the proxy's.
  */
-export function perIp(name: string, max: number): RequestHandler {
-  const counter = new Counter(`ip:${name}`, max);
+export function perIp(name: string, max: number, windowMs = WINDOW_MS, message = 'Too many attempts. Please try again later.'): RequestHandler {
+  const counter = new Counter(`ip:${name}`, max, windowMs);
   return async (req, res, next) => {
     const entry = await counter.add(req.ip || 'unknown');
-    if (entry.count > max) throw tooMany(res, Math.ceil((entry.expiresAt.getTime() - Date.now()) / 1000), 'Too many attempts. Please try again later.');
+    if (entry.count > max) throw tooMany(res, secondsLeft(entry.expiresAt), message);
+    next();
+  };
+}
+/** perIp with a limit from config/rateLimits.ts, for endpoints that aren't sign-ins. */
+export const ipLimit = (name: string, { max, windowMs }: RequestLimit): RequestHandler =>
+  perIp(name, max, windowMs, 'Too many requests. Please try again later.');
+
+/**
+ * At most `limit.max` requests every `limit.windowMs` from one signed-in account (customer, delivery partner
+ * or admin), however many addresses it uses. Goes after the endpoint's sign-in middleware.
+ */
+export function perAccount(name: string, { max, windowMs }: RequestLimit): RequestHandler {
+  const counter = new Counter(`account:${name}`, max, windowMs);
+  return async (req, res, next) => {
+    // Optional chaining: only the account this endpoint's sign-in middleware set is present.
+    const account = req.user?._id ?? req.deliveryPartner?._id ?? req.admin?._id;
+    if (!account) throw new Error(`perAccount('${name}') must run after a sign-in middleware`);
+    const entry = await counter.add(String(account));
+    if (entry.count > max) {
+      const seconds = secondsLeft(entry.expiresAt);
+      throw tooMany(res, seconds, tryAgainIn(seconds));
+    }
     next();
   };
 }

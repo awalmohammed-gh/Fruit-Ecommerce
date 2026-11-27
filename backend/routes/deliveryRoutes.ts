@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { deliveryPartnerAuth } from '../middleware/auth.js';
-import { perIp } from '../middleware/rateLimit.js';
+import { perAccount, perIp } from '../middleware/rateLimit.js';
 import { deliveryController } from '../controllers/deliveryController.js';
 import type { AppConfig } from '../types.js';
 // Delivery partners: a separate account system from customers (own login, cookie and middleware).
@@ -21,6 +21,6 @@ export function deliveryRoutes(config: AppConfig) {
   router.post('/deliveries/:id/decline', partner, controller.decline); router.post('/deliveries/:id/fail', partner, controller.fail);
   // The customer's delivery code: limited per IP here, and per delivery in the controller.
   router.post('/deliveries/:id/deliver', perIp('delivery-code', config.authLimit), partner, controller.deliver);
-  router.patch('/deliveries/:id/location', partner, controller.location);
+  router.patch('/deliveries/:id/location', partner, perAccount('location', config.requestLimits.location), controller.location);
   return router;
 }

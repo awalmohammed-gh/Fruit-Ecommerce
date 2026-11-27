@@ -8,7 +8,7 @@ import { deliveryAdminController } from '../controllers/deliveryAdminController.
 import { contentController as content } from '../controllers/contentController.js';
 import type { AppConfig } from '../types.js';
 import { adminSettingsController } from '../controllers/adminSettingsController.js';
-import { perIp } from '../middleware/rateLimit.js';
+import { perAccount, perIp } from '../middleware/rateLimit.js';
 // Everything here is admin-only management data.
 export function adminRoutes(config: AppConfig) {
   const router = Router(); router.use(adminAuth(config)); const delivery = deliveryAdminController(config);
@@ -19,7 +19,8 @@ export function adminRoutes(config: AppConfig) {
   router.patch('/preferences', settings.savePreferences);
   router.get('/customers', customers.list); router.get('/customers/stats', customers.stats);
   router.get('/customers/:id', customers.get); router.patch('/customers/:id/status', customers.setStatus);
-  router.post('/uploads/image', upload.single('image'), uploadController.image);
+  // Every upload goes to Cloudinary. Counted before the file is read.
+  router.post('/uploads/image', perAccount('admin-upload', config.requestLimits.adminUpload), upload.single('image'), uploadController.image);
   router.get('/orders', orders.list); router.get('/orders/summary', orders.summary);
   router.get('/orders/revenue', orders.revenue); router.get('/orders/products', orders.productRevenue);
   router.get('/orders/:id', orders.get); router.patch('/orders/:id/status', orders.updateStatus); router.patch('/orders/:id/partner', delivery.assign);

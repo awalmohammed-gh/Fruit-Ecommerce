@@ -2,6 +2,7 @@ import type { UserDocument } from './models/User.js';
 import type { DeliveryPartnerDocument } from './models/DeliveryPartner.js';
 import type { AccountType } from './models/Session.js';
 import type { AdminProfile } from './middleware/auth.js';
+import type { RequestLimits } from './config/rateLimits.js';
 export interface AppConfig {
   // JWT_SECRET_KEY. Signs the sign-in tokens (through a separate key per account type) unless jwtSecrets has one.
   jwtSecret: string;
@@ -14,6 +15,8 @@ export interface AppConfig {
   trustProxy: number | string | false;
   // Requests per IP per 15 minutes on each sign-in endpoint, and failed sign-ins per account before a lockout.
   authLimit: number; loginLockout: number;
+  // How often other costly endpoints (quotes, search, orders, uploads...) may be called: config/rateLimits.ts.
+  requestLimits: RequestLimits;
   // From ADMIN_EMAIL / ADMIN_PSD. The admin is never stored in the database.
   admin: { email: string; password: string } | null;
   // The storefront's public address (PUBLIC_SITE_URL), used for canonical links, sharing tags and the sitemap.

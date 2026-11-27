@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
+import { perAccount } from '../middleware/rateLimit.js';
 import { cartController as cart } from '../controllers/cartController.js';
 import type { AppConfig } from '../types.js';
 
@@ -13,10 +14,12 @@ export function cartRoutes(config: AppConfig) {
     if (expected && expected !== String(req.user._id)) throw new HttpError(409, 'Your account changed. Please reload your cart.');
     next();
   });
+  // Changes only: reading the cart is cheap and happens on every page load.
+  const changes = perAccount('cart', config.requestLimits.cart);
   router.get('/', cart.list);
-  router.post('/', cart.add);
-  router.patch('/:productId', cart.update);
-  router.delete('/:productId', cart.remove);
-  router.delete('/', cart.clear);
+  router.post('/', changes, cart.add);
+  router.patch('/:productId', changes, cart.update);
+  router.delete('/:productId', changes, cart.remove);
+  router.delete('/', changes, cart.clear);
   return router;
 }

@@ -15,6 +15,7 @@ import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { contentRoutes } from './routes/contentRoutes.js';
 import { seoController } from './controllers/seoController.js';
 import { storefront } from './services/storefront.js';
+import { requestLimits } from './config/rateLimits.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
 
@@ -54,7 +55,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     storefrontDist: process.env.STOREFRONT_DIST?.trim() || null,
     secureCookies: process.env.NODE_ENV === 'production', sameSite: sameSite as AppConfig['sameSite'],
     cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY),
-    authLimit: 20, loginLockout: 5,
+    authLimit: 20, loginLockout: 5, requestLimits,
     admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null, ...overrides };
   if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET_KEY must contain at least 32 characters');
   if (config.sameSite === 'none' && !config.secureCookies) throw new Error('COOKIE_SAME_SITE=none requires HTTPS cookies (NODE_ENV=production)');
