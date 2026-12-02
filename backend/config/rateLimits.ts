@@ -17,6 +17,13 @@ export const requestLimits = {
   // Per delivery partner. The partner app sends one every 15 seconds for each order carried (4 a minute each),
   // so this leaves room for several orders at once.
   location: { max: 40, windowMs: MINUTE },
+  // Password reset, per IP address: asking for a link, and checking or using one. Reset links hold 256 random
+  // bits, so the token limit is about stopping noise, not guessing.
+  passwordResetRequest: { max: 10, windowMs: 15 * MINUTE },
+  passwordResetToken: { max: 30, windowMs: 15 * MINUTE },
+  // Reset emails to one address, however many devices ask for them, so nobody can flood an inbox. Requests over
+  // the limit get the same answer as any other, and no email.
+  passwordResetEmail: { max: 3, windowMs: 60 * MINUTE },
   // Per admin.
   adminUpload: { max: 100, windowMs: 60 * MINUTE },
   broadcast: { max: 20, windowMs: 60 * MINUTE },

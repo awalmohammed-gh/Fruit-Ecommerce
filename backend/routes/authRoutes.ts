@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
-import { perAccount, perIp } from '../middleware/rateLimit.js';
+import { ipLimit, perAccount, perIp } from '../middleware/rateLimit.js';
 import { authController } from '../controllers/authController.js';
+import { passwordResetController } from '../controllers/passwordResetController.js';
 import type { AppConfig } from '../types.js';
 import multer from 'multer';
 import { customerSettingsController } from '../controllers/customerSettingsController.js';
@@ -35,6 +36,11 @@ export function authRoutes(config: AppConfig) {
   router.delete('/profile/avatar', customer, owner, customerSettingsController.removeAvatar);
   router.patch('/preferences', customer, owner, customerSettingsController.preferences);
   router.patch('/password', perIp('password', config.authLimit), customer, owner, controller.changePassword);
+  // Forgotten password (customers): a link by email, then a new password with that link. See passwordResetController.
+  const reset = passwordResetController(config);
+  router.post('/forgot-password', ipLimit('password-reset-request', config.requestLimits.passwordResetRequest), reset.requestReset);
+  router.post('/reset-password/validate', ipLimit('password-reset-validate', config.requestLimits.passwordResetToken), reset.validateToken);
+  router.post('/reset-password', ipLimit('password-reset', config.requestLimits.passwordResetToken), reset.resetPassword);
   router.post('/admin/login', perIp('admin-login', config.authLimit), controller.adminLogin);
   router.post('/admin/logout', controller.adminLogout);
   router.get('/admin/me', controller.adminCurrent);

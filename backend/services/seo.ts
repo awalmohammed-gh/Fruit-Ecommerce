@@ -38,6 +38,8 @@ interface Page {
 // Private areas: never indexed, and links on them aren't followed either. Authentication still protects them.
 const PRIVATE: [RegExp, string][] = [
   [/^\/login$/, 'Sign in'],
+  [/^\/forgot-password$/, 'Forgot password'],
+  [/^\/reset-password$/, 'Reset password'],
   [/^\/cart$/, 'Your cart'],
   [/^\/checkout$/, 'Checkout'],
   [/^\/account$/, 'My account'],

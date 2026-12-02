@@ -89,6 +89,16 @@ export function perAccount(name: string, { max, windowMs }: RequestLimit): Reque
 }
 
 /**
+ * A quiet allowance: counts each call for `id` and says whether it is still within `limit`. For limits that
+ * must not answer differently when reached, e.g. reset emails to an address, where a 429 would tell a stranger
+ * something about that address.
+ */
+export function allowance(name: string, { max, windowMs }: RequestLimit) {
+  const counter = new Counter(`quota:${name}`, max, windowMs);
+  return async (id: string) => (await counter.add(id)).count <= max;
+}
+
+/**
  * Failed attempts against one thing (an account's email, a delivery's code), however many addresses they
  * come from. After `max` failures in 15 minutes it is locked until the window ends; a success clears it.
  */

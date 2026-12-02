@@ -17,6 +17,7 @@ import {
   restoreAdmin,
   restoreCustomer,
 } from "../middleware/auth.js";
+import { revokeResetTokens } from "../services/passwordReset.js";
 import type { AppConfig } from "../types.js";
 
 // Compared against when the email isn't registered, so an unknown email takes as long as a wrong password.
@@ -116,8 +117,9 @@ export function authController(config: AppConfig) {
       user.password = newPassword;
       user.tokenVersion += 1;
       await user.save();
-      // Sign out every other browser and device, then give this one a fresh sign-in.
-      await endAllSessions("customer", user._id);
+      // Sign out every other browser and device, then give this one a fresh sign-in. Any password reset link
+      // sent before the change stops working too.
+      await Promise.all([endAllSessions("customer", user._id), revokeResetTokens(user._id)]);
       await startSession(res, config, "customer", user._id, user.tokenVersion);
       res.json({ message: "Password changed. Other sessions have been signed out.", user: safeUser(user) });
     },
