@@ -134,7 +134,8 @@ export default function DeliveryLayout() {
         <main className={`${container} flex-1 py-6 pb-28 lg:pb-10 wrap-break-word ${partner ? "" : "flex flex-col"}`}>
           {partner ? (
             <div className={page.wide ? "" : "max-w-3xl"}>
-              {!queue && <div className="mb-5">
+              {/* The dashboard has its own greeting heading; the assigned deliveries page has its own too. */}
+              {!queue && !dashboard && <div className="mb-5">
                 <h1 className="text-ui-page text-[#0e301f] tracking-tight">{page.label}</h1>
                 <p className="text-ui-body text-app-text-light mt-0.5">{page.description}</p>
               </div>}
