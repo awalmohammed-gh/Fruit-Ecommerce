@@ -1,8 +1,13 @@
 import { LeafIcon, TruckIcon, XIcon, ZapIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useSiteContent } from '../../hooks/useSiteContent'
 import type { Announcement } from '../../frontApisRoute/content'
+
+// Whether this browser saw a bar last time ("1" or "0"; nothing on a first visit). Only that yes or no is kept,
+// never the message, so the page knows whether to hold the bar's space while the content loads.
+const SHOWN_KEY = 'greenfarm.announcement.shown'
+const lastShown = () => { try { return localStorage.getItem(SHOWN_KEY) } catch { return null } }
 
 // The announcement bar above every store page, set in Admin → Settings → Advertisements.
 // Dismissing it lasts for this browser session, and only for this message: a new message shows again.
@@ -14,11 +19,18 @@ const Banner = () => {
     const [dismissed, setDismissed] = useState(() => {
         try { return sessionStorage.getItem('banner_dismissed') ?? '' } catch { return '' }
     })
+    const [expected] = useState(() => lastShown() !== '0')
+    const shown = !!announcement && dismissed !== announcement.message
+    useEffect(() => {
+        if (!data) return
+        try { localStorage.setItem(SHOWN_KEY, shown ? '1' : '0') } catch { /* storage unavailable */ }
+    }, [data, shown])
 
-    // Until the content arrives, keep the bar's space so the page doesn't jump down when it appears
-    // (unless one was dismissed this session: then it most likely stays hidden).
-    if (!data && !dismissed) return <AnnouncementBar announcement={{ message: 'Farm-fresh groceries delivered to your doorstep, across Accra.', secondary: '' }} placeholder />
-    if (!announcement || dismissed === announcement.message) return null
+    // Until the content arrives, keep the bar's space so the page doesn't jump down when it appears. Not when this
+    // browser saw no bar last time (turned off, or dismissed this session): holding space for a bar that then
+    // doesn't come moves the whole page up instead.
+    if (!data) return expected && !dismissed ? <AnnouncementBar announcement={{ message: 'Farm-fresh groceries delivered to your doorstep, across Accra.', secondary: '' }} placeholder /> : null
+    if (!announcement || !shown) return null
 
     const dismissBanner = () => {
         setDismissed(announcement.message)

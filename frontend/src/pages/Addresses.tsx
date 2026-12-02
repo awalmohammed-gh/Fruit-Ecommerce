@@ -206,7 +206,7 @@ const Addresses = () => {
 
         {/* Address List */}
         {loading ? (
-          <div role="status" className="py-20 text-center text-app-green">
+          <div role="status" className="py-20 text-center text-app-green min-h-dvh">
             Loading your addresses...
           </div>
         ) : error ? (

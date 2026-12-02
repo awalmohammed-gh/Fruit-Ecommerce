@@ -63,7 +63,7 @@ export default function Checkout() {
     } finally {placing.current=false;setLoading(false);}
   };
 
-  if(cartLoading) return <div className="checkout-container checkout-status" role="status">Loading your basket...</div>;
+  if(cartLoading) return <div className="checkout-container checkout-status min-h-dvh" role="status">Loading your basket...</div>;
   if(cartError) return <div className="checkout-container checkout-status" role="alert"><p>{cartError}</p><button className="checkout-primary" onClick={refreshCart}>Retry</button></div>;
   if(!items.length) return <div className="checkout-container checkout-status checkout-empty"><ShoppingBasket aria-hidden="true" /><h1>Your basket is empty</h1><p>Add some fresh groceries before checking out.</p><Link to="/products" className="checkout-primary">Browse products</Link></div>;
 

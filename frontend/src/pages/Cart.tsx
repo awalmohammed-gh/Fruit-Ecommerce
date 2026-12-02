@@ -21,7 +21,8 @@ const Cart = () => {
         <div><p className="text-ui-caption font-semibold tracking-[0.18em] text-app-orange-dark mb-3">GOOD THINGS, ALL IN ONE PLACE</p><h1 className="font-serif text-ui-page tracking-tight">Your basket.</h1><p role="status" aria-live="polite" className="text-ui-body text-app-text-light mt-3">{cartCount ? `${cartCount} ${cartCount === 1 ? "item" : "items"} for your next good meal.` : "A little fresh is waiting for you."}</p></div>
         <Link to="/products" className="inline-flex items-center gap-2 text-ui-button font-medium hover:text-app-orange-dark"><ArrowLeft className="size-4" aria-hidden="true" />Keep shopping</Link>
       </header>
-      {loading ? <p role="status" className="py-12 text-center">Loading your basket…</p> : items.length ? <div className="basket-layout">
+      {/* min-h-dvh while loading: the footer stays below the fold instead of showing, then jumping away. */}
+      {loading ? <p role="status" className="py-12 text-center min-h-dvh">Loading your basket…</p> : items.length ? <div className="basket-layout">
         <section aria-label="Items in your cart" className="basket-items">
           <div className="basket-column-headings text-ui-caption uppercase tracking-widest text-app-text-light"><span>In your basket</span><span>Quantity</span><span className="text-right">Item total</span></div>
           <ul className="rounded-2xl border border-app-border bg-white divide-y divide-app-border">
