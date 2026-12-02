@@ -1,4 +1,5 @@
 import React, { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";
 import toast, { errorMessage } from "../toast/toast";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
@@ -158,9 +159,10 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
 
       {isLoginState && (
         <div className="mt-6 text-center">
-          <button type="button" onClick={() => toast.info("Password recovery isn't available yet", { description: "You can change your password in My Account after signing in." })} className="text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">
+          {/* The email typed so far goes along, so the shopper doesn't type it twice. */}
+          <Link to="/forgot-password" state={{ email: email.trim() }} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline transition-colors duration-300">
             Forgot your password?
-          </button>
+          </Link>
         </div>
       )}
     </>

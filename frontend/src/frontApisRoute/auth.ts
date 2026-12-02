@@ -61,6 +61,15 @@ export const authApi = {
   },
   removeAvatar: (ownerId: string) => apiRequest<UserResponse>('/auth/profile/avatar', { method: 'DELETE', headers: { 'X-Profile-Owner': ownerId } }),
   preferences: (input: Partial<CustomerPreferences>, ownerId: string) => apiRequest<UserResponse>('/auth/preferences', { method: 'PATCH', body: JSON.stringify(input), headers: { 'X-Profile-Owner': ownerId } }),
+  // Forgotten password. The server answers the same way whether or not the address has an account.
+  forgotPassword: (email: string) =>
+    apiRequest<{ message: string }>("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
+  // Whether a reset link can still be used; fails with a message (and why) when it can't.
+  validateResetToken: (token: string) =>
+    apiRequest<{ valid: true; expiresAt: string }>("/auth/reset-password/validate", { method: "POST", body: JSON.stringify({ token }) }),
+  // Sets the new password and ends every sign-in the account had; the customer then signs in again.
+  resetPassword: (token: string, password: string) =>
+    apiRequest<{ message: string }>("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) }),
   changePassword: (currentPassword: string, newPassword: string, ownerId?: string) =>
     apiRequest<SignedIn<UserResponse>>("/auth/password", {
       method: "PATCH",

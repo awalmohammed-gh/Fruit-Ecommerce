@@ -2,9 +2,12 @@ import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Accou
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** A machine-readable cause the server sent with some errors, e.g. why a reset link can't be used. */
+  reason?: string;
+  constructor(message: string, status: number, reason?: string) {
     super(message);
     this.status = status;
+    this.reason = reason;
   }
 }
 const baseUrl = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
@@ -65,7 +68,7 @@ async function send<T>(
   if (!response.ok) {
     // The server names which sign-in a 401 is about (and has already cleared its cookie); end only that one.
     if (response.status === 401 && accounts.includes(data.account)) endLocalSession(data.account);
-    throw new ApiError(data.message || "Request failed", response.status);
+    throw new ApiError(data.message || "Request failed", response.status, typeof data.reason === "string" ? data.reason : undefined);
   }
   return data as T;
 }

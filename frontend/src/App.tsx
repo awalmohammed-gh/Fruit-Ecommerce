@@ -13,6 +13,8 @@ import FaviconManager from "./components/seo/FaviconManager";
 
 // Customer pages
 const Login = lazyPage(() => import("./pages/Login"));
+const ForgotPassword = lazyPage(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazyPage(() => import("./pages/ResetPassword"));
 const ProductPage = lazyPage(() => import("./pages/ProductPage"));
 const MyOrders = lazyPage(() => import("./pages/MyOrders"));
 const SearchResults = lazyPage(() => import("./pages/SearchResults"));
@@ -81,6 +83,8 @@ const App = () => {
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Home />} />
           <Route path="login" element={<Login />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="reset-password" element={<ResetPassword />} />
           <Route path="products" element={<Products />} />
           <Route path="category/:slug" element={<Products />} />
           <Route path="products/:id" element={<ProductPage />} />

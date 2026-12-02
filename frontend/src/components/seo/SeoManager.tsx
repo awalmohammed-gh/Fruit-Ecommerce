@@ -4,7 +4,7 @@ import { seoApi, type PageMeta } from "../../frontApisRoute/seo";
 import { useSiteContent } from "../../hooks/useSiteContent";
 
 const privatePages: [RegExp, string][] = [
-  [/^\/login$/, "Sign in"], [/^\/cart$/, "Your cart"], [/^\/checkout$/, "Checkout"],
+  [/^\/login$/, "Sign in"], [/^\/forgot-password$/, "Forgot password"], [/^\/reset-password$/, "Reset password"], [/^\/cart$/, "Your cart"], [/^\/checkout$/, "Checkout"],
   [/^\/account$/, "My account"], [/^\/my-orders(?:\/.*)?$/, "My orders"], [/^\/my-address$/, "Saved addresses"],
   [/^\/admin(?:\/.*)?$/, "GreenFarm Management"], [/^\/delivery(?:-partner)?(?:\/.*)?$/, "Delivery partner"],
 ];

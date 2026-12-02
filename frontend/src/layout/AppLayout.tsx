@@ -14,7 +14,8 @@ const AppLayout = () => {
   const { pathname } = useLocation();
   const storePath = pathname.toLowerCase().replace(/\/+$/, "");
   const checkout = storePath === "/checkout";
-  const signIn = storePath === "/login";
+  // Sign-in and password reset pages stand alone, without the store's header and footer.
+  const signIn = storePath === "/login" || storePath === "/forgot-password" || storePath === "/reset-password";
   const catalog = storePath === "/products" || storePath.startsWith("/category/");
   return (
     // Page height = banner + navbar + main + footer. On short pages main grows to fill the visible
