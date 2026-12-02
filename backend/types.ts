@@ -3,6 +3,7 @@ import type { DeliveryPartnerDocument } from './models/DeliveryPartner.js';
 import type { AccountType } from './models/Session.js';
 import type { AdminProfile } from './middleware/auth.js';
 import type { RequestLimits } from './config/rateLimits.js';
+import type { EmailSettings } from './services/email.js';
 export interface AppConfig {
   // JWT_SECRET_KEY. Signs the sign-in tokens (through a separate key per account type) unless jwtSecrets has one.
   jwtSecret: string;
@@ -23,6 +24,9 @@ export interface AppConfig {
   siteUrl: string;
   // Built storefront to serve with page metadata in the HTML (STOREFRONT_DIST); null when it's hosted elsewhere.
   storefrontDist: string | null;
+  // Outgoing email (services/email.ts): SMTP, or a development outbox; null when not configured, and features
+  // that need email (password reset) then say they are unavailable instead of pretending to send.
+  email: EmailSettings | null;
 }
 declare global {
   namespace Express { interface Request { user: UserDocument; admin: AdminProfile; deliveryPartner: DeliveryPartnerDocument } }

@@ -16,6 +16,7 @@ import { contentRoutes } from './routes/contentRoutes.js';
 import { seoController } from './controllers/seoController.js';
 import { storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
+import { emailFromEnv } from './services/email.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
 
@@ -56,7 +57,10 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     secureCookies: process.env.NODE_ENV === 'production', sameSite: sameSite as AppConfig['sameSite'],
     cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY),
     authLimit: 20, loginLockout: 5, requestLimits,
-    admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null, ...overrides };
+    admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null,
+    // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
+    email: 'email' in overrides ? null : emailFromEnv(),
+    ...overrides };
   if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET_KEY must contain at least 32 characters');
   if (config.sameSite === 'none' && !config.secureCookies) throw new Error('COOKIE_SAME_SITE=none requires HTTPS cookies (NODE_ENV=production)');
   // Cookies are only sent to origins named exactly; a wildcard would hand them to any site.

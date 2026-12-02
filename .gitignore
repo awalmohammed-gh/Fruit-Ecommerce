@@ -47,3 +47,6 @@ desktop.ini
 
 # Vercel CLI link and local build output
 .vercel/
+
+# Development email outbox (EMAIL_TRANSPORT=outbox): contains reset links
+.mail-outbox/
