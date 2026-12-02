@@ -1,35 +1,34 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Banknote, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Flag, LoaderCircle,
+  Banknote, ChevronLeft, ChevronRight, CircleCheck, Clock, Flag, LoaderCircle,
   MapPin, Navigation, Package, Phone, Search, ShieldCheck, UserRound,
 } from "lucide-react";
 import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
+import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { useLocationShare } from "../../components/Delivery/LocationShare";
 import { EmptyCard, ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
 import { deliveryApi, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
-import { cedis, deliveryDirections, deliveryStatusLabel, time } from "../../utils/delivery";
+import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import styles from "./DeliveryList.module.css";
 
+// The same groups as the dashboard: new deliveries waiting to be accepted, and accepted ones being carried out.
 const filters = [
   { key: "all", label: "All" },
-  { key: "assigned", label: "Assigned" },
-  { key: "onWay", label: "On the Way" },
+  { key: "toAccept", label: "To accept" },
+  { key: "inProgress", label: "In progress" },
   { key: "completed", label: "Completed" },
 ] as const;
 type Filter = (typeof filters)[number]["key"];
 type Actions = ReturnType<typeof useDeliveryActions>;
 
-const onWay = (delivery: PartnerDelivery) => delivery.status === "On The Way" || delivery.status === "Picked Up";
-const steps = ["Assigned", "On the way", "Delivered"];
+const toAccept = (delivery: PartnerDelivery) => delivery.status === "Assigned";
 
 function QueueStatus({ delivery }: { delivery: PartnerDelivery }) {
-  return <span className={styles.badge} data-tone={onWay(delivery) ? "moving" : "green"}>
-    {delivery.status === "On The Way" ? "On the Way" : deliveryStatusLabel(delivery.status)}
-  </span>;
+  return <span className={styles.badge} data-tone={deliveryTone(delivery.status)}>{deliveryStatusLabel(delivery.status)}</span>;
 }
 
 function QueueRow({ delivery, selected, onSelect }: {
@@ -54,21 +53,6 @@ function QueueRow({ delivery, selected, onSelect }: {
         </span>
       </button>
     </li>
-  );
-}
-
-function DeliveryProgress({ delivery }: { delivery: PartnerDelivery }) {
-  const current = delivery.status === "Delivered" ? 2 : onWay(delivery) ? 1 : 0;
-  return (
-    <ol className={styles.progress} aria-label="Delivery progress">
-      {steps.map((label, index) => (
-        <li key={label} data-step={index < current || current === 2 ? "done" : index === current ? "current" : "pending"}
-          aria-current={index === current ? "step" : undefined}>
-          <span className={styles.node}>{(index < current || current === 2) && <Check aria-hidden="true" />}</span>
-          <span>{label}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -111,11 +95,11 @@ function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; ac
   return (
     <>
       <header className={styles.detailHeading}>
-        <div><h2>Delivery Details</h2>{order && <p>Order #{order.number}</p>}</div>
+        <div><h2>Delivery details</h2>{order && <p>Order #{order.number}</p>}</div>
         <QueueStatus delivery={delivery} />
       </header>
       <div className={styles.detailBody}>
-        <DeliveryProgress delivery={delivery} />
+        <DeliverySteps status={delivery.status} className={styles.progress} />
         {order ? <>
           <div className={styles.infoRow}>
             <span className={styles.iconTile}><UserRound aria-hidden="true" /></span>
@@ -179,11 +163,11 @@ export default function DeliveryList() {
     setPage(1);
   };
 
-  const moving = deliveries.filter(onWay);
-  const assigned = deliveries.filter((delivery) => !onWay(delivery));
-  const counts = { all: deliveries.length, assigned: assigned.length, onWay: moving.length, completed: summary?.completed };
+  const waiting = deliveries.filter(toAccept);
+  const moving = deliveries.filter((delivery) => !toAccept(delivery));
+  const counts = { all: deliveries.length, toAccept: waiting.length, inProgress: moving.length, completed: summary?.completed };
   const searchTerm = query.toLowerCase();
-  const openQueue = filter === "assigned" ? assigned : filter === "onWay" ? moving : deliveries;
+  const openQueue = filter === "toAccept" ? waiting : filter === "inProgress" ? moving : deliveries;
   const filtered = openQueue.filter((delivery) => !searchTerm ||
     [delivery.order?.number, delivery.order?.recipient.name].some((field) => field?.toLowerCase().includes(searchTerm)));
   const pending = completed ? history.loading : !loaded && !error;
@@ -251,7 +235,7 @@ export default function DeliveryList() {
 
         <section className={styles.panel + " " + styles.details} ref={detail} tabIndex={-1} aria-label="Selected delivery">
           {selection && !pending && !failure ? <SelectedDelivery key={selection._id} delivery={selection} actions={actions} /> : <>
-            <header className={styles.detailHeading}><h2>Delivery Details</h2></header>
+            <header className={styles.detailHeading}><h2>Delivery details</h2></header>
             <div className={styles.detailBody}>
               {pending ? <LoadingCards count={1} /> : <p className={styles.muted}>Select a delivery to see its details.</p>}
             </div>

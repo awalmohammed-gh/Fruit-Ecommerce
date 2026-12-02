@@ -1,30 +1,18 @@
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, Banknote, Check, ChevronRight, CircleCheck, Clock, Hourglass, Landmark, MapPin, MessageSquareText,
+  ArrowRight, Banknote, ChevronRight, CircleCheck, Clock, Hourglass, Landmark, MapPin, MessageSquareText,
   Navigation, Package, Phone, ShoppingBag, Sun, TriangleAlert, Trophy, Truck,
 } from "lucide-react";
 import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
+import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { useLocationShare } from "../../components/Delivery/LocationShare";
 import { ErrorCard } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
 import type { DeliverySummary, PartnerDelivery } from "../../frontApisRoute/delivery";
-import type { DeliveryStatus } from "../../types";
-import { cedis, deliveryDirections, deliveryStatusLabel, time } from "../../utils/delivery";
+import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import { usePartner } from "./DeliveryLayout";
 import styles from "./DeliveryDashboard.module.css";
-
-// The whole journey of a delivery, so the rider always sees how far along it is.
-const STEPS: { status: DeliveryStatus; label: string }[] = [
-  { status: "Assigned", label: "Assigned" },
-  { status: "Accepted", label: "Accepted" },
-  { status: "Picked Up", label: "Picked up" },
-  { status: "On The Way", label: "On the way" },
-  { status: "Delivered", label: "Delivered" },
-];
-const stepOf = (status: DeliveryStatus) => Math.max(0, STEPS.findIndex((step) => step.status === status));
-// Colour family of a status: waiting for the rider, moving, done.
-const tone = (status: DeliveryStatus) => (status === "Assigned" ? "waiting" : status === "Delivered" ? "done" : "moving");
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Accra", weekday: "long", day: "numeric", month: "long" });
 const hourFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Accra", hour: "numeric", hourCycle: "h23" });
@@ -58,7 +46,6 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
 }) {
   const { order, status } = delivery;
   const busy = actions.working === delivery._id;
-  const step = stepOf(status);
   const path = detailsPath(delivery._id);
   const phone = order?.recipient.phone;
   const items = order?.items.reduce((count, item) => count + item.quantity, 0) ?? 0;
@@ -77,17 +64,10 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
           <h3 id="active-recipient">{order?.recipient.name ?? "Delivery"}</h3>
           {order && <p className={styles.address}><MapPin aria-hidden="true" /><span>{street}{area && <>, {area}</>}{order.address.digitalAddress && <span className={styles.gps}>GPS {order.address.digitalAddress}</span>}</span></p>}
         </div>
-        <span className={styles.pill} data-tone={tone(status)}>{status === "On The Way" ? "On the way" : deliveryStatusLabel(status)}</span>
+        <span className={styles.pill} data-tone={deliveryTone(status)}>{deliveryStatusLabel(status)}</span>
       </header>
 
-      <ol className={styles.steps} aria-label="Delivery progress">
-        {STEPS.map(({ label }, index) => (
-          <li key={label} data-state={index < step ? "done" : index === step ? "current" : "upcoming"} aria-current={index === step ? "step" : undefined}>
-            <span className={styles.stepDot}>{index < step ? <Check aria-hidden="true" /> : index + 1}</span>
-            <span className={styles.stepLabel}>{label}</span>
-          </li>
-        ))}
-      </ol>
+      <DeliverySteps status={status} className={styles.steps} />
 
       {order && <div className={styles.quick}>
         <a href={deliveryDirections(order.address)} target="_blank" rel="noopener noreferrer" className={styles.quickButton}>
@@ -206,7 +186,7 @@ export default function DeliveryDashboard() {
                       <strong>{delivery.order?.recipient.name ?? "Delivery"}</strong>
                       <span>{delivery.order ? `#${delivery.order.number} · ${delivery.order.address.city}` : "Open for details"}</span>
                     </span>
-                    <span className={styles.pill} data-tone={tone(delivery.status)} data-size="small">{deliveryStatusLabel(delivery.status)}</span>
+                    <span className={styles.pill} data-tone={deliveryTone(delivery.status)} data-size="small">{deliveryStatusLabel(delivery.status)}</span>
                     <ChevronRight aria-hidden="true" className={styles.queueChevron} />
                   </Link>
                 </li>

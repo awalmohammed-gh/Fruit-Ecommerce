@@ -60,6 +60,8 @@
 .pill[data-tone="waiting"] { background: #fbf0d9; color: var(--driver-amber); }
 .pill[data-tone="moving"] { background: #fdeadb; color: var(--driver-orange); }
 .pill[data-tone="done"] { background: #e4f0df; color: var(--driver-green-2); }
+.pill[data-tone="problem"] { background: #fde8e7; color: #b5211b; }
+.pill[data-tone="closed"] { background: #eeece8; color: #5f5a54; }
 
 /* ---------- The delivery in hand ---------- */
 .activeCard { padding: clamp(1.1rem, 1.8vw, 1.6rem); border: 1px solid var(--driver-border); border-radius: 1.15rem; background: var(--driver-card); box-shadow: 0 1px 2px #33241208, 0 12px 28px #3324120f; }
@@ -73,22 +75,13 @@
 .overline a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 .overline svg { width: 0.9rem; height: 0.9rem; }
 .nowrap { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
-.activeTitle h3 { margin-top: 0.3rem; color: var(--driver-ink); font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.55rem); font-weight: var(--gf-weight-page); line-height: 1.2; letter-spacing: -0.01em; }
+.activeTitle h3 { margin-top: 0.3rem; color: var(--driver-ink); font-size: var(--gf-type-section); font-weight: var(--gf-weight-page); line-height: 1.2; letter-spacing: -0.01em; }
 .address { display: flex; align-items: flex-start; gap: 0.45rem; margin-top: 0.4rem; color: var(--driver-muted); line-height: 1.45; }
 .address svg { width: 1.05rem; height: 1.05rem; margin-top: 0.15rem; flex: none; color: var(--driver-orange); }
 .gps { display: block; margin-top: 0.1rem; font-size: var(--gf-type-caption); font-variant-numeric: tabular-nums; }
 
-.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 1.4rem 0 1.25rem; }
-.steps li { position: relative; display: grid; justify-items: center; gap: 0.4rem; text-align: center; }
-.steps li:not(:last-child)::after { content: ""; position: absolute; top: 0.95rem; left: calc(50% + 1.1rem); right: calc(-50% + 1.1rem); height: 0.2rem; border-radius: 999px; background: #e3ddd4; }
-.steps li[data-state="done"]::after { background: var(--driver-green-2); }
-.stepDot { display: grid; place-items: center; z-index: 1; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: #efeae3; color: #8b857d; font-size: var(--gf-type-caption); font-weight: var(--gf-weight-section); }
-.stepDot svg { width: 1rem; height: 1rem; }
-.steps li[data-state="done"] .stepDot { background: var(--driver-green-2); color: #fff; }
-.steps li[data-state="current"] .stepDot { background: var(--driver-hot); color: #fff; box-shadow: 0 0 0 0.3rem #fdeadb; }
-.stepLabel { color: var(--driver-muted); font-size: var(--gf-type-caption); line-height: 1.25; }
-.steps li[data-state="current"] .stepLabel { color: var(--driver-orange); font-weight: var(--gf-weight-section); }
-.steps li[data-state="done"] .stepLabel { color: var(--driver-green); }
+/* The progress tracker itself is the shared DeliverySteps component; only its spacing is set here. */
+.steps { margin: 1.4rem 0 1.25rem; }
 
 .quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; }
 .quickButton { display: flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 2.85rem; padding: 0.5rem 0.85rem; border: 1px solid var(--driver-border); border-radius: 0.8rem; background: #fff; color: var(--driver-green); font-size: var(--gf-type-button); font-weight: var(--gf-weight-section); text-align: center; }
@@ -180,10 +173,6 @@
   .quick > button { grid-column: 1 / -1; }
   .sideColumn { grid-template-columns: minmax(0, 1fr); }
   .facts { grid-template-columns: minmax(0, 1fr); }
-  .stepLabel { font-size: 0.68rem; }
-  .steps li:not(:last-child)::after { left: calc(50% + 0.95rem); right: calc(-50% + 0.95rem); }
-  .stepDot { width: 1.6rem; height: 1.6rem; }
-  .steps li:not(:last-child)::after { top: 0.8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .quickButton[data-on="true"] .liveDot { animation: none; }

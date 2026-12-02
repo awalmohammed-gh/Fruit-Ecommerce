@@ -32,8 +32,20 @@ export const deliveryStatusClass: Record<DeliveryStatus, string> = {
   Reassigned: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   Cancelled: "bg-zinc-100 text-zinc-600 ring-zinc-200",
 };
-// Shorter names on badges.
-export const deliveryStatusLabel = (status: DeliveryStatus) => (status === "Failed Delivery" ? "Failed" : status);
+// Shorter names on badges, in sentence case like the rest of the workspace ("On the way", "Picked up").
+export const deliveryStatusLabel = (status: DeliveryStatus) =>
+  status === "Failed Delivery" ? "Failed" : status === "On The Way" ? "On the way" : status === "Picked Up" ? "Picked up" : status;
+
+/**
+ * The colour family of a delivery status in the driver workspace, the same on every page: waiting for the rider
+ * (amber), moving (GreenFarm orange), done (green), a problem (red) or closed (grey).
+ */
+export type DeliveryTone = "waiting" | "moving" | "done" | "problem" | "closed";
+export const deliveryTone = (status: DeliveryStatus): DeliveryTone =>
+  status === "Assigned" ? "waiting"
+    : status === "Accepted" || status === "Picked Up" || status === "On The Way" ? "moving"
+      : status === "Delivered" ? "done"
+        : status === "Failed Delivery" || status === "Declined" ? "problem" : "closed";
 
 // Which delivery to handle first: the one already on the road, then picked up, then accepted, then new ones (oldest first).
 const URGENCY: Partial<Record<DeliveryStatus, number>> = { "On The Way": 0, "Picked Up": 1, Accepted: 2, Assigned: 3 };
