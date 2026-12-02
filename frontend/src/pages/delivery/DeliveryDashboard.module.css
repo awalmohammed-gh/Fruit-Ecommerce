@@ -139,7 +139,7 @@
 .queueMain strong { overflow: hidden; color: var(--driver-ink); font-weight: var(--gf-weight-nav); text-overflow: ellipsis; white-space: nowrap; }
 .queueMain span { overflow: hidden; color: var(--driver-muted); font-size: var(--gf-type-caption); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .queueChevron { width: 1rem; height: 1rem; color: var(--driver-muted); }
-.cardLink { display: flex; align-items: center; justify-content: center; gap: 0.35rem; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--driver-line); color: var(--driver-green); font-size: var(--gf-type-button); font-weight: var(--gf-weight-section); }
+.cardLink { display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; margin-top: 0.75rem; padding-top: 0.25rem; border-top: 1px solid var(--driver-line); color: var(--driver-green); font-size: var(--gf-type-button); font-weight: var(--gf-weight-section); }
 .cardLink svg { width: 1rem; height: 1rem; }
 .cardLink:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 

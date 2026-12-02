@@ -53,7 +53,8 @@
   color: #505a61;
   font-size: var(--gf-type-caption);
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  /* Words wrap whole ("On the / way"), never mid-word. */
+  overflow-wrap: normal;
 }
 .steps li[data-state="current"] .label {
   color: #c74a00;
@@ -72,5 +73,18 @@
     top: 0.8rem;
     left: calc(50% + 0.95rem);
     right: calc(-50% + 0.95rem);
+  }
+}
+
+/* The smallest phones (under 360px): five labels no longer fit side by side, so only the current step is named
+   under its dot; the others keep their tick or number, and their names stay available to screen readers. */
+@media (max-width: 22.4375rem) {
+  .steps li:not([data-state="current"]) .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

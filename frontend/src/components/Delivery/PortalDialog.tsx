@@ -36,7 +36,7 @@ export default function PortalDialog({ title, description, children, confirmLabe
       <form onSubmit={submit} className="bg-white rounded-2xl p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4 mb-2">
           <h2 id={titleId} className={`text-ui-section ${tone === "danger" ? "text-red-700" : "text-app-green"}`}>{title}</h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="p-1.5 -m-1.5 rounded-full text-zinc-500 hover:bg-app-cream"><XIcon className="size-5" /></button>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="p-2.5 -m-2.5 rounded-full text-zinc-500 hover:bg-app-cream"><XIcon className="size-5" /></button>
         </div>
         {description && <div className="text-ui-body text-zinc-600 mb-5">{description}</div>}
         {children}

@@ -5,16 +5,16 @@ import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
 import { PrimaryAction, SecondaryActions } from "../../components/Delivery/DeliveryCard";
 import StatusBadge from "../../components/Delivery/StatusBadge";
+import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
 import { cedis, deliveryDirections, deliveryStatusLabel, shortDate, time } from "../../utils/delivery";
 
-const STEPS = ["Assigned", "Accepted", "Picked Up", "On The Way", "Delivered"] as const;
 
 function Section({ icon: Icon, title, children }: { icon: typeof MapPinIcon; title: string; children: ReactNode }) {
   return (
     <section className="bg-white rounded-2xl border border-app-border/60 p-4">
-      <h2 className="flex items-center gap-2 text-ui-section uppercase tracking-wider text-app-text-light mb-2"><Icon className="size-4" aria-hidden="true" />{title}</h2>
+      <h2 className="flex items-center gap-2 text-ui-card text-[#0c3a24] mb-2"><Icon className="size-4 shrink-0 text-app-text-light" aria-hidden="true" />{title}</h2>
       {children}
     </section>
   );
@@ -29,13 +29,12 @@ export default function DeliveryDetail() {
   const delivery = result.data?.delivery;
   const order = delivery?.order;
 
-  const back = <Link to="/delivery-partner/deliveries" className="inline-flex items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" /> All deliveries</Link>;
+  const back = <Link to="/delivery-partner/deliveries" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" /> All deliveries</Link>;
   if (result.error && !delivery) return <div className="space-y-4">{back}<ErrorCard message={result.error} onRetry={() => setVersion((value) => value + 1)} /></div>;
   if (!delivery || !order) return <div className="space-y-4">{back}<LoadingCards count={2} /></div>;
 
   const { address, recipient } = order;
   const mapsUrl = deliveryDirections(address);
-  const reached = (step: string) => delivery.history.find((entry) => entry.status === step);
   const open = delivery.status === "Assigned" || delivery.status === "Accepted" || delivery.status === "Picked Up" || delivery.status === "On The Way";
 
   return (
@@ -51,18 +50,7 @@ export default function DeliveryDetail() {
 
       {/* Progress through the steps, with the time each one happened */}
       {open || delivery.status === "Delivered" ? (
-        <ol className="grid grid-cols-5 gap-1 text-center">
-          {STEPS.map((step) => {
-            const done = reached(step);
-            return (
-              <li key={step} className="space-y-1">
-                <span className={`block h-1.5 rounded-full ${done ? "bg-app-green" : "bg-app-border"}`} />
-                <span className={`block text-ui-caption leading-tight ${done ? "text-app-green font-semibold" : "text-app-text-light"}`}>{step}</span>
-                {done && <span className="block text-ui-caption text-app-text-light tabular-nums">{time(done.at)}</span>}
-              </li>
-            );
-          })}
-        </ol>
+        <DeliverySteps status={delivery.status} />
       ) : (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-ui-body text-red-800">{deliveryStatusLabel(delivery.status)}{delivery.failureReason ? `: ${delivery.failureReason}` : ""}</p>
       )}
@@ -86,7 +74,7 @@ export default function DeliveryDetail() {
           {address.digitalAddress && <div className="flex gap-2"><dt className="text-app-text-light w-28 shrink-0">GhanaPost GPS</dt><dd className="font-mono text-zinc-800">{address.digitalAddress}</dd></div>}
           {address.landmark && <div className="flex gap-2"><dt className="text-app-text-light w-28 shrink-0">Landmark</dt><dd className="text-zinc-800">{address.landmark}</dd></div>}
         </dl>
-        <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
+        <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
           <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps
         </a>
       </Section>

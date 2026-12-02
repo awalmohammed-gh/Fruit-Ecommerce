@@ -54,7 +54,7 @@ export default function DeliveryProfile() {
         <div className="flex items-center gap-4 mb-5">
           <span className="size-14 rounded-full bg-app-green text-white text-ui-card font-semibold flex-center" aria-hidden="true">{partner.fullName.charAt(0)}</span>
           <div className="min-w-0">
-            <h2 id="account-heading" className="text-ui-section text-zinc-900 truncate">{partner.fullName}</h2>
+            <h2 id="account-heading" className="text-ui-section text-zinc-900 [overflow-wrap:anywhere]">{partner.fullName}</h2>
             <span className={`inline-block mt-1 px-2.5 py-0.5 text-ui-caption font-semibold rounded-full ring-1 ring-inset ${applicationStatusClass[partner.applicationStatus]}`}>
               {partner.applicationStatus === "Approved" ? "Active partner" : partner.applicationStatus}
             </span>
@@ -62,7 +62,7 @@ export default function DeliveryProfile() {
         </div>
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-ui-body">
           {fixed.map(([label, value]) => (
-            <div key={label} className="min-w-0"><dt className="text-ui-caption text-app-text-light">{label}</dt><dd className="font-medium text-zinc-800 truncate">{value}</dd></div>
+            <div key={label} className={label === "Email" ? "min-w-0 col-span-2 sm:col-span-1" : "min-w-0"}><dt className="text-ui-caption text-app-text-light">{label}</dt><dd className="font-medium text-zinc-800 [overflow-wrap:anywhere]">{value}</dd></div>
           ))}
         </dl>
         <p className="mt-5 text-ui-caption text-app-text-light flex items-center gap-1.5"><LockIcon className="size-3.5" aria-hidden="true" /> To change your name, email or vehicle, contact GreenFarm.</p>

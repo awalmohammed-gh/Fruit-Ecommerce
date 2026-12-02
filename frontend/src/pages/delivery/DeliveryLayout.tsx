@@ -38,7 +38,7 @@ function Brand({ compact = false, onGreen = false }: { compact?: boolean; onGree
       <StoreIcon size={onGreen ? 42 : 36} />
       {!compact && (
         <span className={`leading-tight min-w-0 ${onGreen ? "text-white" : "text-app-green"}`}>
-          <span className="block text-ui-section font-semibold">GreenFarm</span>
+          <span className={`block font-semibold ${onGreen ? "text-ui-card xl:text-ui-section" : "truncate text-ui-section max-[22.5rem]:hidden"}`}>GreenFarm</span>
           <span className={`block text-ui-caption font-semibold tracking-widest max-[24rem]:hidden ${onGreen ? "text-white/85" : "text-app-text-light"}`}>DRIVER WORKSPACE</span>
         </span>
       )}
@@ -100,11 +100,11 @@ export default function DeliveryLayout() {
           <span className="size-9 rounded-full bg-[#eff3df] text-app-green font-semibold flex-center shrink-0" aria-hidden="true">{initial}</span>
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <div className="text-ui-body font-semibold text-white truncate">{partner ? partner.fullName : placeholder}</div>
+              <div className="text-ui-body font-semibold text-white leading-snug [overflow-wrap:anywhere]">{partner ? partner.fullName : placeholder}</div>
               <p className="text-ui-caption text-white/85">Delivery partner</p>
             </div>
           )}
-          <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className="p-2 text-white/90 hover:text-white hover:bg-white/10 rounded-lg"><LogOutIcon className="size-4" /></button>
+          <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className="grid size-10 shrink-0 place-items-center text-white/90 hover:text-white hover:bg-white/10 rounded-lg"><LogOutIcon className="size-4" /></button>
         </div>
       </aside>
 
@@ -112,15 +112,15 @@ export default function DeliveryLayout() {
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
         <header className={`sticky top-0 z-30 backdrop-blur border-b border-app-border ${dashboard ? "bg-[#fbf8f4]/95" : "bg-white/95"}`}>
           <div className={`${container} flex items-center gap-3 ${dashboard ? "min-h-17" : queue ? "min-h-15" : "min-h-14"}`}>
-            <div className="lg:hidden"><Brand /></div>
+            <div className="lg:hidden min-w-0"><Brand /></div>
             <button type="button" onClick={toggleSidebar} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed}
-              className="hidden lg:inline-flex -ml-2 p-2 text-zinc-500 hover:text-app-green hover:bg-app-cream rounded-lg">
+              className="hidden lg:inline-flex -ml-2.5 p-2.5 text-zinc-500 hover:text-app-green hover:bg-app-cream rounded-lg">
               {collapsed ? <PanelLeftOpenIcon className="size-5" aria-hidden="true" /> : <PanelLeftCloseIcon className="size-5" aria-hidden="true" />}
             </button>
-            <div className="ml-auto flex items-center gap-2 lg:gap-4">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-4">
               {partner && <NotificationBell key={partner._id} account="partner" ownerId={partner._id} indicator={dashboard || queue ? "dot" : "count"} />}
               {dashboard && <span className="hidden sm:block h-6 w-px bg-[#d7d0c7]" aria-hidden="true" />}
-              <Link to="/delivery-partner/profile" className="flex items-center gap-2 lg:gap-4 rounded-full pr-1" aria-label="My profile">
+              <Link to="/delivery-partner/profile" className="flex min-h-10 min-w-10 items-center justify-center gap-2 lg:gap-4 rounded-full pr-1" aria-label="My profile">
                 <span className="hidden sm:block text-ui-nav font-medium text-zinc-700">{partner ? partner.fullName.split(" ")[0] : placeholder}</span>
                 <span className={`${dashboard || queue ? "size-9" : "size-8"} rounded-full text-white text-ui-body font-semibold flex-center ${partner ? "bg-[#0e301f]" : "bg-app-green/10 animate-pulse"}`} aria-hidden="true">{initial}</span>
                 {dashboard && <ChevronDown className="hidden sm:block size-4" aria-hidden="true" />}

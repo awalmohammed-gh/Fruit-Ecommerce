@@ -28,7 +28,7 @@ export default function DeliveryHistory() {
       <div className="inline-flex gap-1 bg-white p-1 rounded-xl border border-app-border/60" role="group" aria-label="Filter history">
         {FILTERS.map((filter) => (
           <button key={filter.label} type="button" aria-pressed={status === filter.value} onClick={() => go({ status: filter.value })}
-            className={`h-9 px-4 rounded-lg text-ui-button font-medium ${status === filter.value ? "bg-app-green text-white" : "text-zinc-600 hover:bg-app-cream"}`}>
+            className={`h-10 px-4 rounded-lg text-ui-button font-medium ${status === filter.value ? "bg-app-green text-white" : "text-zinc-600 hover:bg-app-cream"}`}>
             {filter.label}
           </button>
         ))}
@@ -38,14 +38,14 @@ export default function DeliveryHistory() {
         : !rows ? <LoadingCards count={3} />
         : !rows.length ? <EmptyCard icon={HistoryIcon} title="No Delivery History" text="Your completed deliveries will appear here." />
         : (
-          <ul className={`grid gap-2 lg:grid-cols-2 ${result.loading ? "opacity-60" : ""}`}>
+          <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2 ${result.loading ? "opacity-60" : ""}`}>
             {rows.map((delivery) => (
               <li key={delivery._id}>
                 <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="block bg-white rounded-2xl border border-app-border/60 px-4 py-3 hover:border-app-green/30">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-semibold text-zinc-900">#{delivery.order?.number ?? "N/A"} · {delivery.order?.recipient.name}</p>
-                      <p className="text-ui-body text-app-text-light truncate">{[delivery.order?.address.city, delivery.order?.address.region].filter(Boolean).join(", ")}</p>
+                      <p className="text-ui-body text-app-text-light">{[delivery.order?.address.city, delivery.order?.address.region].filter(Boolean).join(", ")}</p>
                     </div>
                     <StatusBadge status={delivery.status} />
                   </div>

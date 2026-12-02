@@ -52,6 +52,8 @@
 .iconTile svg { width: 1.5rem; height: 1.5rem; }
 .location .iconTile, .verificationPanel .iconTile { background: #ebf4e5; color: #185520; }
 .switch { width: 3.75rem; height: 2.1rem; border-radius: 1.25rem; position: relative; background: #666f68; }
+/* A 44px tall tap area around the switch, without changing how it looks. */
+.switch::after { content: ""; position: absolute; inset: -0.45rem -0.25rem; }
 .switch::before { content: ""; position: absolute; inset: 0.18rem auto auto 0.18rem; width: 1.74rem; height: 1.74rem; border-radius: 50%; background: #fff; }
 .switch[aria-checked="true"] { background: var(--queue-green-light); }
 .switch[aria-checked="true"]::before { transform: translateX(1.65rem); }
