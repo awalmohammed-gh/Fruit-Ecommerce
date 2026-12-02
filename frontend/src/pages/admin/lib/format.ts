@@ -36,7 +36,7 @@ export function time(value: string | Date) {
 
 export function date(value: string | Date, withTime = false) {
   const instant = new Date(value);
-  if (!Number.isFinite(instant.getTime())) return "—";
+  if (!Number.isFinite(instant.getTime())) return "N/A";
   const parts = new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "2-digit",

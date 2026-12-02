@@ -78,7 +78,7 @@ export default function FlashDeals() {
             <p className="offers-eyebrow"><Tag size={14} aria-hidden="true" />Weekly Value Edit</p>
             <h1>Good food. <em>Even better prices.</em></h1>
             <p className="offers-description">
-              Handpicked savings across fresh produce, bakery favourites, and everyday pantry staples—delivered straight to your door in Accra.
+              Handpicked savings across fresh produce, bakery favourites, and everyday pantry staples, delivered straight to your door in Accra.
             </p>
             <div className="offers-hero-actions">
               <ContentLink to="#offers-selection" className="offers-primary">

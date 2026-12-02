@@ -60,7 +60,7 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
     <div className={styles.detailBlock}>
       <h3>{title}</h3>
       <dl className={styles.factList}>
-        {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}
+        {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not provided"}</dd></div>)}
       </dl>
     </div>
   );

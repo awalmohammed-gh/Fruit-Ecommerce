@@ -42,10 +42,10 @@ export default function AdminDeliveryAssignments() {
   }, { replace: key !== "page" });
 
   const columns: Column<Assignment>[] = [
-    { key: "order", header: "Order ID", primary: true, render: (row) => <button type="button" className={`${styles.linkCell} ${ui.mono}`} onClick={() => setViewing(row._id)}>#{row.order?.number ?? "—"}</button> },
-    { key: "customer", header: "Customer", render: (row) => <span className={ui.cellPrimary}>{row.order?.customer.name ?? "—"}</span> },
-    { key: "partner", header: "Delivery partner", render: (row) => row.deliveryPartner ? <div className={ui.cellStack}><span>{row.deliveryPartner.fullName}</span><span className={ui.cellSecondary}>{row.deliveryPartner.phone}</span></div> : "—" },
-    { key: "destination", header: "Destination", render: (row) => row.order ? <div className={ui.cellStack}><span>{row.order.shippingAddress.city}</span><span className={ui.cellSecondary}>{row.order.shippingAddress.region}</span></div> : "—" },
+    { key: "order", header: "Order ID", primary: true, render: (row) => <button type="button" className={`${styles.linkCell} ${ui.mono}`} onClick={() => setViewing(row._id)}>#{row.order?.number ?? "N/A"}</button> },
+    { key: "customer", header: "Customer", render: (row) => <span className={ui.cellPrimary}>{row.order?.customer.name ?? "N/A"}</span> },
+    { key: "partner", header: "Delivery partner", render: (row) => row.deliveryPartner ? <div className={ui.cellStack}><span>{row.deliveryPartner.fullName}</span><span className={ui.cellSecondary}>{row.deliveryPartner.phone}</span></div> : "N/A" },
+    { key: "destination", header: "Destination", render: (row) => row.order ? <div className={ui.cellStack}><span>{row.order.shippingAddress.city}</span><span className={ui.cellSecondary}>{row.order.shippingAddress.region}</span></div> : "N/A" },
     { key: "assigned", header: "Assigned", render: (row) => <div className={ui.cellStack}><span className={ui.num}>{date(row.assignedAt)}</span><span className={ui.cellSecondary}>{time(row.assignedAt)}</span></div> },
     { key: "status", header: "Current status", render: (row) => <DeliveryStatusBadge status={row.status} /> },
     { key: "updated", header: "Last updated", render: (row) => <div className={ui.cellStack}><span>{relativeDate(row.updatedAt)}</span><span className={ui.cellSecondary}>{time(row.updatedAt)}</span></div> },

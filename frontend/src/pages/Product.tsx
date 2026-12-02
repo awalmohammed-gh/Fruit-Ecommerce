@@ -164,7 +164,7 @@ export default function Products() {
             <p className="catalog-hero-lead">
               {category
                 ? selectedCategory?.description || "Handpicked quality groceries delivered straight to your doorstep in Accra."
-                : "Explore crisp produce, bakery favourites, dairy, beverages and everyday pantry staples—delivered across Accra."}
+                : "Explore crisp produce, bakery favourites, dairy, beverages and everyday pantry staples, all delivered across Accra."}
             </p>
           </div>
         </div>

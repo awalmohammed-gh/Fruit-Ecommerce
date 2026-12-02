@@ -36,9 +36,9 @@ export default function DeliveryProfile() {
     ["Full name", partner.fullName],
     ["Email", partner.email],
     ["Transport", TRANSPORT_LABEL[partner.transportType]],
-    ["Vehicle", partner.vehicleType || "—"],
-    ["Registration", partner.vehicleRegistration || "—"],
-    ["Partner since", partner.approvedAt ? shortDate(partner.approvedAt) : "—"],
+    ["Vehicle", partner.vehicleType || "Not provided"],
+    ["Registration", partner.vehicleRegistration || "Not provided"],
+    ["Partner since", partner.approvedAt ? shortDate(partner.approvedAt) : "Not provided"],
   ];
   const field = (name: keyof PartnerProfileInput, label: string, props: Record<string, unknown> = {}) => (
     <div>

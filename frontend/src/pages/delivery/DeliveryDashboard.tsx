@@ -31,7 +31,7 @@ const steps = [
 ];
 const dateFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Accra", weekday: "long", day: "numeric", month: "long" });
 const hourFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Accra", hour: "numeric", hourCycle: "h23" });
-const money = (value?: number) => value == null ? "—" : cedis(value);
+const money = (value?: number) => value == null ? "…" : cedis(value);
 const detailsPath = (id: string) => `/delivery-partner/deliveries/${id}`;
 
 function ActiveDelivery({ delivery, actions, location }: {
@@ -131,7 +131,7 @@ export default function DeliveryDashboard() {
             {stats.map(({ key, label, icon: Icon }) => (
               <div className={`${styles.panel} ${styles.stat}`} key={key} data-accent={key === "inProgress"}>
                 <span className={styles.iconTile} data-accent={key === "inProgress"}><Icon aria-hidden="true" /></span>
-                <dl><dt>{label}</dt><dd>{summary?.[key] ?? "—"}</dd></dl>
+                <dl><dt>{label}</dt><dd>{summary?.[key] ?? "…"}</dd></dl>
               </div>
             ))}
           </section>
@@ -162,7 +162,7 @@ export default function DeliveryDashboard() {
             <dl className={styles.activity}>
               {activityRows.map(({ key, label, icon: Icon }) => (
                 <div key={key} data-accent={key === "inProgress"}>
-                  <dt><Icon aria-hidden="true" />{label}</dt><dd>{summary?.activity?.[key] ?? "—"}</dd>
+                  <dt><Icon aria-hidden="true" />{label}</dt><dd>{summary?.activity?.[key] ?? "…"}</dd>
                 </div>
               ))}
             </dl>

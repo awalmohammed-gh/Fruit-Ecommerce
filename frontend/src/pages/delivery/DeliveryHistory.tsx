@@ -44,7 +44,7 @@ export default function DeliveryHistory() {
                 <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="block bg-white rounded-2xl border border-app-border/60 px-4 py-3 hover:border-app-green/30">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-zinc-900">#{delivery.order?.number ?? "—"} · {delivery.order?.recipient.name}</p>
+                      <p className="font-semibold text-zinc-900">#{delivery.order?.number ?? "N/A"} · {delivery.order?.recipient.name}</p>
                       <p className="text-ui-body text-app-text-light truncate">{[delivery.order?.address.city, delivery.order?.address.region].filter(Boolean).join(", ")}</p>
                     </div>
                     <StatusBadge status={delivery.status} />

@@ -13,7 +13,7 @@ const day = (date: Date | string | undefined) => (date ? new Date(date).toISOStr
 export function seoController(config: AppConfig) {
   const absolute = (url: string) => (/^https?:\/\//.test(url) ? url : `${config.siteUrl}${url}`);
   return {
-    // GET /api/seo?path=/products/cheese-200g%3Fpage%3D2 — the storefront calls this on every navigation.
+    // GET /api/seo?path=/products/cheese-200g%3Fpage%3D2: the storefront calls this on every navigation.
     meta: async (req: Request, res: Response) => {
       const raw = typeof req.query.path === 'string' ? req.query.path : '';
       if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600) throw new HttpError(400, 'path must be a page on this site, such as /products');
