@@ -1,4 +1,4 @@
-/* Marketplace banner matching the ~3.35:1 Jumia hero banner height (~340px–380px on desktop),
+/* The home page banner, about 340 to 380px tall on desktop and
    contained in .store-container while keeping listed products visible right below it.
    A minimum height, not a fixed one: when a slide's text needs more room (narrow phones, long copy, larger
    system text) the banner grows instead of cutting it off. Every slide takes the tallest slide's height,
