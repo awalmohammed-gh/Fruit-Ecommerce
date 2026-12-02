@@ -27,6 +27,8 @@
     --gf-store-width: min(var(--gf-store-max-width), calc(100% - 2 * var(--gf-store-gutter)));
 
     /* Fluid bounds use rem so the scale follows the browser's font preference. */
+    /* Banner and page-hero headlines only (home, catalog and deals heroes): about 22px on phones, 40px on desktop. */
+    --gf-type-display: clamp(1.375rem, 0.85rem + 2.2vw, 2.5rem);
     --gf-type-page: clamp(1.5rem, 1.4167rem + 0.4167vw, 1.75rem);
     --gf-type-section: clamp(1.25rem, 1.1667rem + 0.4167vw, 1.5rem);
     --gf-type-card: clamp(1rem, 0.9583rem + 0.2083vw, 1.125rem);
@@ -55,6 +57,7 @@
 }
 
 @theme inline {
+    --text-ui-display: var(--gf-type-display);
     --text-ui-page: var(--gf-type-page);
     --text-ui-section: var(--gf-type-section);
     --text-ui-card: var(--gf-type-card);
