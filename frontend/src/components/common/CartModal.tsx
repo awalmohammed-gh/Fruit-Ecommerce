@@ -66,8 +66,8 @@ const CartModal = () => {
             <div className="p-1.5 bg-app-green/10 rounded-full">
               <ShoppingBag className="size-5 text-app-green" />
             </div>
-            <h2 id="cart-modal-title" className="font-serif text-2xl text-app-green">Your Cart</h2>
-            <span className="px-2.5 py-0.5 text-xs font-bold bg-app-orange text-white rounded-full">
+            <h2 id="cart-modal-title" className="font-serif text-ui-section text-app-green">Your Cart</h2>
+            <span className="px-2.5 py-0.5 text-ui-caption font-bold bg-app-orange text-white rounded-full">
               {items.length} {items.length > 1 ? "items" : "item"}
             </span>
           </div>
@@ -83,16 +83,16 @@ const CartModal = () => {
 
         {/* Items Container */}
         <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-4 overscroll-contain">
-          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error} <button type="button" onClick={refresh} disabled={saving} className="font-semibold underline">Retry</button></p>}
+          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-ui-body text-red-700">{error} <button type="button" onClick={refresh} disabled={saving} className="font-semibold underline">Retry</button></p>}
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
               <div className="p-4 bg-gray-50 rounded-full mb-4">
                 <ShoppingBagIcon className="size-16 text-app-border" />
               </div>
-              <p className="text-lg font-semibold text-gray-800 mb-1">
+              <p className="text-ui-card font-semibold text-gray-800 mb-1">
                 Your cart is empty
               </p>
-              <p className="text-sm text-app-text-light mb-6">
+              <p className="text-ui-body text-app-text-light mb-6">
                 Looks like you haven't added any items yet
               </p>
               <button
@@ -114,10 +114,10 @@ const CartModal = () => {
                   className="size-16 rounded-lg object-cover shrink-0 shadow-sm"
                 />
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-semibold text-gray-800 truncate group-hover:text-app-green transition-colors duration-300">
+                  <h3 className="text-ui-card text-gray-800 truncate group-hover:text-app-green transition-colors duration-300">
                     {item.product.name}
                   </h3>
-                  <p className="text-xs text-app-text-light mt-0.5">
+                  <p className="text-ui-caption text-app-text-light mt-0.5">
                     {item.product.price.toLocaleString("en-GH", {
                       style: "currency",
                       currency: "GHS",
@@ -137,7 +137,7 @@ const CartModal = () => {
                       >
                         <MinusIcon className="size-3" />
                       </button>
-                      <span className="text-sm font-semibold text-gray-800 w-6 text-center">
+                      <span className="text-ui-body font-semibold text-gray-800 w-6 text-center">
                         {item.quantity}
                       </span>
                       <button
@@ -153,7 +153,7 @@ const CartModal = () => {
                       </button>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-app-orange">
+                      <span className="text-ui-body font-semibold text-app-orange">
                         {(item.product.price * item.quantity).toLocaleString(
                           "en-GH",
                           {
@@ -183,7 +183,7 @@ const CartModal = () => {
         {items.length > 0 && (
           <div className="p-5 sm:p-6 border-t border-app-border bg-white shrink-0">
             <div className="space-y-3">
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between text-ui-body">
                 <span className="text-app-text-light">Subtotal</span>
                 <span className="font-semibold text-gray-800">
                   {cartTotal.toLocaleString("en-GH", {
@@ -193,13 +193,13 @@ const CartModal = () => {
                 </span>
               </div>
 
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between text-ui-body">
                 <span className="text-app-text-light">Delivery Fee</span>
                 <span className="font-semibold">
                   {!totals ? (
-                    <span className="text-app-text-light text-xs">At checkout</span>
+                    <span className="text-app-text-light text-ui-caption">At checkout</span>
                   ) : deliveryFee === 0 ? (
-                    <span className="text-green-600 bg-green-50 px-2 py-0.5 rounded-full text-xs">
+                    <span className="text-green-600 bg-green-50 px-2 py-0.5 rounded-full text-ui-caption">
                       Free
                     </span>
                   ) : (
@@ -214,7 +214,7 @@ const CartModal = () => {
               </div>
 
               {totals && (
-                <div className="flex justify-between text-sm">
+                <div className="flex justify-between text-ui-body">
                   <span className="text-app-text-light">Tax ({Math.round((pricing?.taxRate ?? 0) * 100)}%)</span>
                   <span className="font-semibold text-gray-800">
                     {totals.tax.toLocaleString("en-GH", { style: "currency", currency: "GHS" })}
@@ -224,16 +224,16 @@ const CartModal = () => {
 
               {totals && deliveryFee > 0 && (
                 <div className="bg-orange-50 rounded-lg p-2 text-center">
-                  <p className="text-xs text-orange-600  flex items-center gap-2">
+                  <p className="text-ui-caption text-orange-600 flex items-center gap-2">
                     <TruckIcon className="size-4"/> Add GHS {totals.toFreeDelivery.toFixed(2)} more
                     for free delivery
                   </p>
                 </div>
               )}
 
-              <div className="flex justify-between text-base font-bold pt-3 border-t border-app-border">
+              <div className="flex justify-between text-ui-body font-semibold pt-3 border-t border-app-border">
                 <span className="text-gray-800">Total</span>
-                <span className="text-app-orange text-lg">
+                <span className="text-app-orange text-ui-body">
                   {(totals?.total ?? cartTotal).toLocaleString("en-GH", {
                     style: "currency",
                     currency: "GHS",

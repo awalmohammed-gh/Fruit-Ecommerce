@@ -7,12 +7,15 @@ import { productsApi } from "../../frontApisRoute/products";
 import { useResource } from "../../hooks/useResource";
 import { categoryPath } from "../../utils/links";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
+import { useNearViewport } from "../../hooks/useNearViewport";
 
 // "You may also like": the best-rated other products from the same category, on the product page.
 const RelatedProduct = ({ category, excludeId }: { category: string; excludeId: string }) => {
-  const { data } = useResource(`related:${category}:${excludeId}`, () => productsApi.list({ category, sort: "rating", limit: 5, view: "card" }));
+  const { ref, near } = useNearViewport();
+  const { data } = useResource(near ? `related:${category}:${excludeId}` : null, () => productsApi.list({ category, sort: "rating", limit: 5, view: "card" }));
   const products = (data?.products ?? []).filter((product) => product._id !== excludeId).slice(0, 4);
   const isPublic = useStoreCategories().categories.some((item) => item.slug === category);
+  if (!near) return <section ref={ref} aria-hidden="true" />;
   if (!products.length) return null;
   return (
     <section aria-labelledby="related-heading" className="pd-related">

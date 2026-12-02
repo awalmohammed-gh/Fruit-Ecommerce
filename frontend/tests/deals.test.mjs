@@ -23,3 +23,22 @@ test('default order is biggest discount; "saving" orders by money saved', () => 
   assert.equal(filterDeals(mixed, '', '')[0]._id, 'high-percent');
   assert.equal(filterDeals(mixed, '', 'saving')[0]._id, 'high-saving');
 });
+
+import { paginateDeals } from '../src/utils/deals.ts';
+
+test('offer pages contain eight items, preserve ordering, and include the final remainder', () => {
+  const source = Array.from({length:27},(_,index) => ({_id:String(index+1)}));
+  const first = paginateDeals(source,'1');
+  const last = paginateDeals(source,'4');
+  assert.deepEqual(first.products.map(item=>item._id),['1','2','3','4','5','6','7','8']);
+  assert.deepEqual(last.products.map(item=>item._id),['25','26','27']);
+  assert.deepEqual([last.start,last.end,last.page,last.totalPages],[25,27,4,4]);
+  assert.equal(source.length,27);
+});
+test('pagination clamps stale links after filtering and safely handles empty offers', () => {
+  const source = Array.from({length:3},(_,index) => ({_id:String(index)}));
+  for(const value of ['99','-1','1.5','Infinity','NaN',null]) assert.equal(paginateDeals(source,value).page,1);
+  const empty = paginateDeals([],'5');
+  assert.deepEqual([empty.start,empty.end,empty.page,empty.totalPages],[0,0,1,1]);
+  assert.deepEqual(empty.products,[]);
+});

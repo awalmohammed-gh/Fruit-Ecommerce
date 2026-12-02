@@ -13,14 +13,14 @@ export const BannerCard = ({ banner }: { banner: BannerContent }) => (
   <motion.section aria-label={banner.title} className="relative overflow-hidden rounded-3xl bg-app-green" {...revealOnScroll} variants={fadeUp}>
     <div className={`grid items-center gap-4 p-6 sm:p-10 lg:p-12 ${banner.image ? "md:grid-cols-2" : ""}`}>
       <motion.div variants={stagger(0.1, 0.2)} className="min-w-0">
-        {banner.badge && <motion.span variants={fadeUp} className="inline-flex items-center gap-2 text-xs font-semibold text-green-200 mb-4"><Sparkles className="size-4" aria-hidden="true" />{banner.badge}</motion.span>}
-        <motion.h2 variants={fadeUp} className="font-serif text-3xl sm:text-4xl lg:text-5xl text-white leading-tight wrap-break-word">
+        {banner.badge && <motion.span variants={fadeUp} className="inline-flex items-center gap-2 text-ui-caption font-semibold text-green-200 mb-4"><Sparkles className="size-4" aria-hidden="true" />{banner.badge}</motion.span>}
+        <motion.h2 variants={fadeUp} className="font-serif text-ui-section text-white leading-tight wrap-break-word">
           {banner.title}{banner.highlight && <><br /><span className="text-orange-300">{banner.highlight}</span></>}
         </motion.h2>
-        {banner.description && <motion.p variants={fadeUp} className="text-sm sm:text-base text-white/75 max-w-md mt-4 leading-relaxed">{banner.description}</motion.p>}
+        {banner.description && <motion.p variants={fadeUp} className="text-ui-body text-white/75 max-w-md mt-4 leading-relaxed">{banner.description}</motion.p>}
         {banner.buttonText && (
           <motion.div variants={fadeUp} className="mt-6">
-            <ContentLink to={banner.buttonLink} className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 bg-white text-app-green font-semibold text-sm hover:bg-orange-100">
+            <ContentLink to={banner.buttonLink} className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 bg-white text-app-green font-semibold text-ui-button hover:bg-orange-100">
               {banner.buttonText} <ArrowRight className="size-4" aria-hidden="true" />
             </ContentLink>
           </motion.div>

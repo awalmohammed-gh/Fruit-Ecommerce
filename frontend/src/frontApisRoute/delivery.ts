@@ -61,12 +61,20 @@ export interface PartnerDelivery {
     paymentMethod: "cash";
     isPaid: boolean;
     items: { name: string; unit: string; quantity: number }[];
+    deliveryInstructions?: string;
     recipient: { name: string; phone: string };
     address: { line1: string; line2: string; city: string; region: string; digitalAddress: string; landmark: string };
   } | null;
 }
-export interface DeliverySummary { assigned: number; inProgress: number; completed: number; today: number }
-export interface HistoryQuery { status?: DeliveryStatus | ""; from?: string; to?: string; page?: number }
+export interface DeliverySummary {
+  assigned: number;
+  inProgress: number;
+  completed: number;
+  today: number;
+  activity?: { total: number; completed: number; inProgress: number };
+  cash?: { collected: number; expected: number };
+}
+export interface HistoryQuery { status?: DeliveryStatus | ""; from?: string; to?: string; page?: number; q?: string }
 
 export const FAILURE_REASONS = ["Customer unreachable", "Wrong or incomplete address", "Customer refused delivery", "Customer asked to reschedule", "Vehicle problem", "Other"] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];

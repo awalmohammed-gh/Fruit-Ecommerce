@@ -11,9 +11,12 @@ export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal:
 // Customer orders.
 export const ordersApi = {
   pricing: () => apiRequest<{ pricing: PricingConfig }>("/orders/pricing"),
-  quote: (items: CartLine[]) => apiRequest<{ quote: Quote }>("/orders/quote", { method: "POST", body: JSON.stringify({ items }) }),
+  quote: (items: CartLine[]) => {
+    const body = JSON.stringify({ items });
+    return apiRequest<{ quote: Quote }>("/orders/quote", { method: "POST", body }, body);
+  },
   // checkoutKey identifies this checkout attempt: sending it again (double click, retry) returns the same order.
-  create: (input: { addressId: string; paymentMethod: "cash"; items: CartLine[] }, checkoutKey: string) =>
+  create: (input: { addressId: string; paymentMethod: "cash"; items: CartLine[]; deliveryInstructions?: string }, checkoutKey: string) =>
     apiRequest<{ order: Order; message: string }>("/orders", { method: "POST", body: JSON.stringify(input), headers: { "Idempotency-Key": checkoutKey } }),
   mine: () => apiRequest<{ orders: Order[] }>("/orders"),
   get: (id: string) => apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`),

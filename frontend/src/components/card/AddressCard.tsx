@@ -25,19 +25,19 @@ export default function AddressCard({
           </div>
           <div className="flex-1 min-w-0 wrap-break-word">
             <div className="flex items-center gap-2 flex-wrap mb-2">
-              <p className="text-sm font-semibold text-gray-800">
+              <p className="text-ui-body font-semibold text-gray-800">
                 {addr.label}
               </p>
               {addr.isDefault && (
-                <span className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium bg-app-green text-white rounded-full">
+                <span className="flex items-center gap-1 px-2 py-0.5 text-ui-caption font-medium bg-app-green text-white rounded-full">
                   <CheckIcon className="size-2.5" />
                   Default
                 </span>
               )}
             </div>
-            <p className="text-sm font-medium text-gray-800">{addr.fullName}</p>
-            <p className="text-sm text-app-text-light">{addr.phone}</p>
-            <p className="text-sm text-app-text-light leading-relaxed mt-2">
+            <p className="text-ui-body font-medium text-gray-800">{addr.fullName}</p>
+            <p className="text-ui-body text-app-text-light">{addr.phone}</p>
+            <p className="text-ui-body text-app-text-light leading-relaxed mt-2">
               {addr.addressLine1}
               {addr.addressLine2 && (
                 <>
@@ -51,12 +51,12 @@ export default function AddressCard({
               {addr.country}
             </p>
             {addr.digitalAddress && (
-              <p className="text-xs text-app-green mt-2">
+              <p className="text-ui-caption text-app-green mt-2">
                 Digital address: {addr.digitalAddress}
               </p>
             )}
             {addr.landmark && (
-              <p className="text-xs text-app-text-light mt-1">
+              <p className="text-ui-caption text-app-text-light mt-1">
                 Landmark: {addr.landmark}
               </p>
             )}
@@ -65,7 +65,7 @@ export default function AddressCard({
                 type="button"
                 disabled={saving}
                 onClick={() => onSetDefault(addr._id)}
-                className="mt-3 text-xs font-semibold text-app-green hover:underline disabled:opacity-50"
+                className="mt-3 text-ui-button font-semibold text-app-green hover:underline disabled:opacity-50"
               >
                 Set as Default
               </button>

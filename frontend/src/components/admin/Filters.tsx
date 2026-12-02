@@ -1,11 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { SearchIcon } from "lucide-react";
 import { number } from "../../pages/admin/lib/format";
 import ui from "./ui.module.css";
 
 interface SearchInputProps { value: string; onChange: (value: string) => void; placeholder: string; label: string }
 
-// Debounced so the API isn't called on every keystroke.
 export function SearchInput({ value, onChange, placeholder, label }: SearchInputProps) {
   const [text, setText] = useState(value);
   const [previous, setPrevious] = useState(value);
@@ -14,17 +13,14 @@ export function SearchInput({ value, onChange, placeholder, label }: SearchInput
     setPrevious(value);
     if (value !== text.trim()) setText(value);
   }
-  useEffect(() => {
-    if (text.trim() === value) return;
-    const timer = setTimeout(() => onChange(text.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [text, value, onChange]);
-
   return (
-    <div className={ui.search}>
-      <SearchIcon aria-hidden="true" />
-      <input type="search" className={ui.input} value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label={label} />
-    </div>
+    <form className={ui.search} role="search" onSubmit={(event) => {
+      event.preventDefault();
+      if (text.trim() !== value) onChange(text.trim());
+    }}>
+      <button type="submit" aria-label={label}><SearchIcon aria-hidden="true" /></button>
+      <input type="search" enterKeyHint="search" className={ui.input} value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label={label} />
+    </form>
   );
 }
 

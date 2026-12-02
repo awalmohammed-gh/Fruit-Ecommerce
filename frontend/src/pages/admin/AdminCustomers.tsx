@@ -20,7 +20,7 @@ import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
-const avatarStyle = { display: "grid", placeItems: "center", width: 36, height: 36, flexShrink: 0, borderRadius: "50%", background: "var(--gf-accent-soft)", color: "var(--gf-accent)", fontSize: 13, fontWeight: 650 } as const;
+const avatarStyle = { display: "grid", placeItems: "center", width: 36, height: 36, flexShrink: 0, borderRadius: "50%", background: "var(--gf-accent-soft)", color: "var(--gf-accent)", fontSize: "var(--gf-type-label)", fontWeight: 650 } as const;
 
 // Sample orders belong to made-up shoppers, so they're never attributed to real customers.
 
@@ -134,7 +134,7 @@ export default function AdminCustomers() {
       setToggling(null);
       setViewing(null);
       customers.reload();
-      stats.refresh();
+      stats.refresh("customers");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to update the customer");
     } finally {

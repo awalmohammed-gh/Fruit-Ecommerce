@@ -110,7 +110,7 @@ export function applicationRow(partner: DeliveryPartnerDocument) {
   };
 }
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "total" | "paymentMethod" | "isPaid" | "items" | "status">;
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "items" | "status">;
 /** Only what the partner needs to complete the delivery: no email, account or pricing breakdown. */
 export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null) {
   const address = order?.shippingAddress;
@@ -120,6 +120,7 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
     order: order && address ? {
       _id: order._id, number: order.number, total: order.total, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
       items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
+      deliveryInstructions: order.deliveryInstructions ?? "",
       recipient: { name: address.fullName ?? "", phone: address.phone ?? "" },
       address: {
         line1: address.addressLine1 ?? "", line2: address.addressLine2 ?? "", city: address.city ?? "", region: address.region ?? "",

@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Home, Search, ShoppingBasket, SlidersHorizontal, Truck, X } from "lucide-react";
 import CatalogProductCard from "../components/card/CatalogProductCard";
@@ -15,11 +16,18 @@ import { sizedImage } from "../utils/links";
 import { catalogFilterKeys, catalogQuery, changeCatalogFilter, invalidCatalogBudget } from "../utils/catalogFilters";
 import "./market.css";
 
-const departmentOrder = ["fruits-vegetables", "bakery", "dairy-eggs", "beverages", "pantry-staples", "personal-care", "snacks", "snacks-drinks", "meat-seafood"];
+const departmentOrder = ["fruits-vegetables", "bakery", "dairy-eggs", "beverages", "pantry-staples", "frozen-foods", "personal-care", "baby-care", "snacks", "snacks-drinks", "meat-seafood"];
 const fallbackPhotos: Record<string, string> = { beverages: "/content/category-beverages.jpg" };
+const mobileFilterLayout = () => window.matchMedia("(max-width: 900px)");
+const subscribeToFilterLayout = (notify: () => void) => {
+  const layout = mobileFilterLayout();
+  layout.addEventListener("change", notify);
+  return () => layout.removeEventListener("change", notify);
+};
+const sidebarVisible = () => !mobileFilterLayout().matches;
 
 export default function Products() {
-  const { user } = useCustomerAuth();
+  const { user, loading: sessionLoading } = useCustomerAuth();
   const [searchParams] = useSearchParams();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -37,13 +45,16 @@ export default function Products() {
   const selectedCategory = categoryResource.data?.categories.find(item => item.slug === category);
   const categoryPending = !!category && categoryResource.loading;
   const badBudget = invalidCatalogBudget(params);
-  const results = useResource(`catalog:${params}:${selectedCategory?._id || ""}`, () => badBudget || (category && !selectedCategory) ? Promise.resolve(null) : productsApi.list(query));
-  const priceBounds = useResource("catalog-price-ceiling", () => productsApi.list({ sort: "price_desc", limit: 1, view: "card" }));
+  const ready = (!sessionLoading || searchParams.has("sort")) && !badBudget && (!category || !!selectedCategory);
+  const results = useResource(ready ? `catalog:${JSON.stringify(query)}` : null, () => productsApi.list(query));
+  const productsLoading = results.loading || (!ready && !badBudget && (sessionLoading || categoryPending));
+  const [filterOpen, setFilterOpen] = useState(false);
+  const showSidebar = useSyncExternalStore(subscribeToFilterLayout, sidebarVisible);
+  const priceBounds = useResource(showSidebar || filterOpen ? "catalog-price-ceiling" : null, () => productsApi.list({ sort: "price_desc", limit: 1, view: "card" }));
   const ceiling = Math.max(600, Math.ceil((priceBounds.data?.products[0]?.price ?? 600) / 100) * 100, Number(query.maxPrice || 0), Number(query.minPrice || 0));
   const { data: content } = useSiteContent();
   const delivery = content?.banners.find(banner => banner.placement === "home-middle");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [filterOpen, setFilterOpen] = useState(false);
   const [draft, setDraft] = useState(() => new URLSearchParams(params));
   const [failedHero, setFailedHero] = useState("");
   const total = results.data?.pagination.total ?? 0;
@@ -77,12 +88,12 @@ export default function Products() {
 
   // A stale shared link may point beyond the last page after products are removed.
   useEffect(() => {
-    if (!results.loading && results.data && page > totalPages) {
+    if (ready && !results.loading && results.data && page > totalPages) {
       applyParams(changeCatalogFilter(params, "page", String(totalPages)), true);
     }
     // The result key already includes every filter and page parameter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [results.loading, results.data]);
+  }, [ready, results.loading, results.data]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -104,11 +115,63 @@ export default function Products() {
   const labelFor = (key: string) => key === "category" ? nameOf(category) : key === "organic" ? "Organic" : key === "stock" ? params.get("stock") === "all" ? "All availability" : query.stock === "out" ? "Out of stock" : "In stock" : key === "inStock" ? "In stock" : `${key === "minPrice" ? "From" : "Up to"} GHS ${params.get(key)}`;
 
   return <div className="market-page">
-    <header className={`catalog-hero${category ? " catalog-category-hero" : ""}`}>
-      {photo && <img className="catalog-hero-photo" src={sizedImage(heroImage, 1800)} alt="" fetchPriority="high" onError={() => setFailedHero(heroImage)} />}
+    <header className={`catalog-hero catalog-container${category ? " catalog-category-hero" : ""}`}>
+      <img
+        className="catalog-hero-bg"
+        src={sizedImage(!category && photo ? heroImage : "/content/market-hero.jpg", 1800)}
+        alt=""
+        fetchPriority="high"
+        decoding="sync"
+      />
+      <div className="catalog-hero-overlay" aria-hidden="true" />
       <div className="catalog-hero-inner">
-        <nav aria-label="Breadcrumb" className="market-breadcrumb"><Link to="/" aria-label="Home"><Home size={16} /></Link><Link to="/">Home</Link><ChevronRight size={14} /><Link to="/products">Products</Link>{category && <><ChevronRight size={14} /><span aria-current="page">{categoryPending ? "Loading..." : nameOf(category)}</span></>}</nav>
-        <div className="catalog-hero-copy"><p className="market-eyebrow"><span />The Green Farm Market</p><h1>{categoryPending ? "Your fresh picks..." : category ? selectedCategory?.name || "Explore the market" : <>A little fresh. A lot<br />of good.</>}</h1><p>{category ? selectedCategory?.description || "Pick what you love. We'll bring it to your door." : <>From bright, juicy fruit to your everyday essentials.<br />Pick what you love. We'll bring it to your door.</>}</p></div>
+        <div className="catalog-hero-main">
+          <nav aria-label="Breadcrumb" className="market-breadcrumb">
+            <Link to="/" aria-label="Home"><Home size={14} /></Link>
+            <Link to="/">Home</Link>
+            <ChevronRight size={13} aria-hidden="true" />
+            {category ? (
+              <>
+                <Link to="/products">Products</Link>
+                <ChevronRight size={13} aria-hidden="true" />
+                <span aria-current="page">{categoryPending ? "Loading..." : nameOf(category)}</span>
+              </>
+            ) : (
+              <span aria-current="page">Products</span>
+            )}
+          </nav>
+
+          <div className="catalog-hero-copy">
+            <div className="catalog-hero-tags">
+              <p className="market-eyebrow"><span />{category ? "Department" : "The GreenFarm Market"}</p>
+              {!productsLoading && !unavailableCategory && total > 0 && (
+                <span className="catalog-hero-count">{total} {total === 1 ? "item" : "items"}</span>
+              )}
+            </div>
+            <h1>
+              {categoryPending
+                ? "Your fresh picks..."
+                : category
+                  ? selectedCategory?.name || "Explore the market"
+                  : <>Fresh from the farm, <span>stocked for your kitchen.</span></>}
+            </h1>
+            <p className="catalog-hero-lead">
+              {category
+                ? selectedCategory?.description || "Handpicked quality groceries delivered straight to your doorstep in Accra."
+                : "Explore crisp produce, bakery favourites, dairy, beverages and everyday pantry staples—delivered across Accra."}
+            </p>
+          </div>
+        </div>
+
+        {category && photo && (
+          <div className="catalog-hero-medallion" aria-hidden="true">
+            <img
+              src={sizedImage(heroImage, 480)}
+              alt=""
+              onError={() => setFailedHero(heroImage)}
+            />
+          </div>
+        )}
       </div>
     </header>
     <div className="catalog-container">
@@ -120,11 +183,11 @@ export default function Products() {
       <div className="catalog-layout">
         <aside className="catalog-sidebar" aria-label="Product filters"><CatalogFilters categories={categories} params={params} ceiling={ceiling} updateFilter={updateFilter} setPrice={(min,max) => applyParams(updatePrice(params,min,max))} clearFilters={clearFilters} /></aside>
         <section id="catalog-results" className="catalog-results" aria-label="Products">
-          <div className="catalog-toolbar"><p role="status" aria-live="polite">{results.loading || categoryPending ? "Loading products..." : <><strong>{total}</strong> {total === 1 ? "product" : "products"} in {category ? nameOf(category) : "All Groceries"}</>}</p><button className="catalog-mobile-filter" type="button" aria-haspopup="dialog" onClick={() => { setDraft(new URLSearchParams(params)); setFilterOpen(true); }}><SlidersHorizontal size={18} /> Filters</button><div className="market-sort"><label htmlFor="market-sort">Sort by</label><select id="market-sort" value={query.sort} onChange={event => updateFilter("sort",event.target.value)}><option value="newest">Newest arrivals</option><option value="rating">Highest rated</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="name">Name: A to Z</option></select><ChevronDown size={16} aria-hidden="true" /></div></div>
+          <div className="catalog-toolbar"><p role="status" aria-live="polite">{productsLoading ? "Loading products..." : <><strong>{total}</strong> {total === 1 ? "product" : "products"} in {category ? nameOf(category) : "All Groceries"}</>}</p><button className="catalog-mobile-filter" type="button" aria-haspopup="dialog" onClick={() => { setDraft(new URLSearchParams(params)); setFilterOpen(true); }}><SlidersHorizontal size={18} /> Filters</button><div className="market-sort"><label htmlFor="market-sort">Sort by</label><select id="market-sort" value={query.sort} onChange={event => updateFilter("sort",event.target.value)}><option value="newest">Newest arrivals</option><option value="rating">Highest rated</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="name">Name: A to Z</option></select><ChevronDown size={16} aria-hidden="true" /></div></div>
           {activeFilters.length > 0 && <div className="market-active-filters">{activeFilters.map(key => <button key={key} onClick={() => updateFilter(key,"")} aria-label={`Remove ${labelFor(key)} filter`}>{labelFor(key)}<X size={13} /></button>)}</div>}
           {unavailableCategory ? <div className="market-empty" role="alert"><ShoppingBasket size={30} /><h2>{categoryResource.error ? "We couldn't load this department." : "Category not found"}</h2><p>{categoryResource.error || "This category is currently unavailable."}</p><button onClick={categoryResource.error ? categoryResource.reload : clearFilters}>{categoryResource.error ? "Try again" : "Browse all groceries"}</button></div>
           : results.error ? <div className="market-empty" role="alert"><AlertCircle size={30} /><h2>We couldn't load the products.</h2><p>{results.error}</p><button onClick={results.reload}>Try again</button></div>
-          : (results.loading || categoryPending) && !badBudget ? <div className="market-product-grid" aria-busy="true" aria-label="Loading products">{Array.from({length:15},(_,index) => <div key={index} className="catalog-card-skeleton" />)}</div>
+          : productsLoading ? <div className="market-product-grid" aria-busy="true" aria-label="Loading products">{Array.from({length:15},(_,index) => <div key={index} className="catalog-card-skeleton" />)}</div>
           : visible.length && !badBudget ? <div className="market-product-grid">{visible.map(product => <CatalogProductCard key={product._id} product={product} />)}</div>
           : <div className="market-empty"><Search size={30} /><h2>No products found.</h2><p>{badBudget ? "The minimum price must be less than the maximum price." : "Try another department or adjust your filters."}</p><button onClick={clearFilters}>Clear filters</button></div>}
           {!results.loading && !results.error && !unavailableCategory && totalPages > 1 && <nav className="market-pagination" aria-label="Product pages"><button aria-label="Previous page" disabled={page <= 1} onClick={() => goToPage(page-1)}><ArrowLeft size={18} /></button>{pageNumbers.map(value => <button key={value} aria-label={`Page ${value}`} aria-current={value === page ? "page" : undefined} onClick={() => goToPage(value)}>{value}</button>)}<button aria-label="Next page" disabled={page >= totalPages} onClick={() => goToPage(page+1)}><ArrowRight size={18} /></button></nav>}

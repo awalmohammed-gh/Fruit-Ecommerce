@@ -1,4 +1,5 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import { productsApi, type ProductStats } from "../../../frontApisRoute/products";
 import { customersApi, type CustomerStats } from "../../../frontApisRoute/customers";
 import { deliveryAdminApi } from "../../../frontApisRoute/delivery";
@@ -13,19 +14,32 @@ interface AdminStats {
   loading: boolean;
   error: string | null;
   /** Call after any change that affects counts (stock, products, customer status, application reviews). */
-  refresh: () => void;
+  refresh: (scope?: "products" | "customers" | "applications") => void;
 }
 const AdminStatsContext = createContext<AdminStats | null>(null);
 
 // Store-wide counts shared by the sidebar badges, dashboard and inventory screens.
 export function AdminStatsProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const threshold = useLowStockThreshold();
-  const { data, loading, error, reload } = useResource(`stats:${threshold}`, async () => {
-    const [products, customers, applications] = await Promise.all([productsApi.stats(threshold), customersApi.stats(), deliveryAdminApi.applications({ status: "Pending" })]);
-    return { products: products.stats, customers: customers.stats, pendingApplications: applications.counts.Pending };
-  });
+  const needsCustomers = /^\/admin\/(?:dashboard|customers|reports)\/?$/.test(pathname);
+  const [hasOpenedCustomers, setHasOpenedCustomers] = useState(false);
+  if (needsCustomers && !hasOpenedCustomers) setHasOpenedCustomers(true);
+  const products = useResource(`product-stats:${threshold}`, () => productsApi.stats(threshold));
+  const customers = useResource(needsCustomers || hasOpenedCustomers ? "customer-stats" : null, () => customersApi.stats());
+  const applications = useResource("pending-applications", () => deliveryAdminApi.applications({ status: "Pending", limit: 1 }));
+  const refresh: AdminStats["refresh"] = (scope) => {
+    if (!scope || scope === "products") products.reload();
+    if (!scope || scope === "customers") customers.reload();
+    if (!scope || scope === "applications") applications.reload();
+  };
   return (
-    <AdminStatsContext.Provider value={{ products: data?.products ?? null, customers: data?.customers ?? null, pendingApplications: data?.pendingApplications ?? 0, loading, error, refresh: reload }}>
+    <AdminStatsContext.Provider value={{
+      products: products.data?.stats ?? null, customers: customers.data?.stats ?? null,
+      pendingApplications: applications.data?.counts.Pending ?? 0,
+      loading: products.loading || customers.loading || applications.loading,
+      error: products.error ?? customers.error ?? applications.error, refresh,
+    }}>
       {children}
     </AdminStatsContext.Provider>
   );

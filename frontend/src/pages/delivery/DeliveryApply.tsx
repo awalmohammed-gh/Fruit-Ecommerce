@@ -26,17 +26,17 @@ function Intro() {
   return (
     <motion.section initial="hidden" animate="show" variants={stagger(0.08)} className={`${styles.intro} relative overflow-hidden rounded-3xl bg-app-green text-white`}>
       <div className="absolute -right-16 -top-16 size-64 rounded-full bg-white/5" aria-hidden="true" />
-      <motion.p variants={fadeUp} className="text-xs font-semibold uppercase tracking-wider text-green-200 mb-3">GreenFarm delivery partners</motion.p>
+      <motion.p variants={fadeUp} className="text-ui-caption font-semibold uppercase tracking-wider text-green-200 mb-3">GreenFarm delivery partners</motion.p>
       <motion.h1 variants={fadeUp} className={styles.title}>Bring fresh groceries to your neighbours.</motion.h1>
-      <motion.p variants={fadeUp} className="text-white/75 mt-4 max-w-xl text-sm sm:text-base leading-relaxed">
+      <motion.p variants={fadeUp} className="text-white/75 mt-4 max-w-xl text-ui-body leading-relaxed">
         Apply to deliver GreenFarm orders by motorbike, bicycle, car or van. Every application is reviewed by our team before you can take deliveries.
       </motion.p>
       <motion.ul variants={fadeUp} className={styles.perks}>
         {perks.map(({ icon: Icon, title, text }) => (
           <li key={title} className={styles.perk}>
             <Icon className="size-5 text-orange-300 mb-2" aria-hidden="true" />
-            <p className="font-semibold text-sm">{title}</p>
-            <p className="text-xs text-white/70 mt-1">{text}</p>
+            <p className="font-semibold text-ui-body">{title}</p>
+            <p className="text-ui-caption text-white/70 mt-1">{text}</p>
           </li>
         ))}
       </motion.ul>
@@ -51,8 +51,8 @@ function Steps() {
         <li key={title} className={styles.step}>
           <span className="size-10 rounded-xl bg-app-cream text-app-green flex-center shrink-0"><Icon className="size-5" aria-hidden="true" /></span>
           <div>
-            <p className="text-sm font-semibold text-app-green"><span className="text-app-text-light font-normal">{index + 1}. </span>{title}</p>
-            <p className="text-xs text-app-text-light mt-0.5">{text}</p>
+            <p className="text-ui-body font-semibold text-app-green"><span className="text-app-text-light font-normal">{index + 1}. </span>{title}</p>
+            <p className="text-ui-caption text-app-text-light mt-0.5">{text}</p>
           </div>
         </li>
       ))}
@@ -81,20 +81,20 @@ export default function DeliveryApply() {
       <>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold text-app-green">Delivery partner application</h2>
-            <p className="text-sm text-app-text-light">Takes about five minutes. Fields marked optional can be left blank.</p>
+            <h2 className="text-ui-section text-app-green">Delivery partner application</h2>
+            <p className="text-ui-body text-app-text-light">Takes about five minutes. Fields marked optional can be left blank.</p>
           </div>
-          <p className="text-sm text-app-text-light">
+          <p className="text-ui-body text-app-text-light">
             Already applied? <Link to="/delivery-partner/status" className="font-semibold text-app-green hover:underline">Check your status</Link>
           </p>
         </div>
         {saved && !known && !reapplying && (
-          <p className="mb-4 rounded-xl bg-app-cream border border-app-border p-3 text-sm text-zinc-700">
+          <p className="mb-4 rounded-xl bg-app-cream border border-app-border p-3 text-ui-body text-zinc-700">
             You applied before as <strong>{saved.email}</strong>. <Link to="/delivery-partner/status" className="font-semibold text-app-green hover:underline">Check your status</Link> with your reference code.
           </p>
         )}
         {known && lookup.error && !reapplying && (
-          <p role="alert" className="mb-4 rounded-xl bg-amber-50 border border-amber-100 p-3 text-sm text-amber-900">We couldn't load the application saved on this device ({lookup.error}). You can check it from the status page, or apply below.</p>
+          <p role="alert" className="mb-4 rounded-xl bg-amber-50 border border-amber-100 p-3 text-ui-body text-amber-900">We couldn't load the application saved on this device ({lookup.error}). You can check it from the status page, or apply below.</p>
         )}
         <ApplicationForm
           previous={reapplying ? current : null}
@@ -109,12 +109,12 @@ export default function DeliveryApply() {
       </>
     );
   } else if (!current) {
-    body = <div role="status" className="bg-white rounded-2xl border border-app-border/60 p-10 text-center text-sm text-app-text-light">Loading your application…</div>;
+    body = <div role="status" className="bg-white rounded-2xl border border-app-border/60 p-10 text-center text-ui-body text-app-text-light">Loading your application…</div>;
   } else {
     body = (
       <div className="space-y-3">
         <ApplicationStatusCard application={current} reference={reference} justSubmitted={submitted !== null} onApplyAgain={() => setReapplying(true)} />
-        <p className="text-center text-xs text-app-text-light">
+        <p className="text-center text-ui-caption text-app-text-light">
           Not your application? <button type="button" onClick={startOver} className="font-semibold text-app-green hover:underline">Start a new one</button>
         </p>
       </div>
@@ -133,7 +133,7 @@ export default function DeliveryApply() {
         </aside>}
         <div className={styles.formArea}>{body}</div>
       </div>
-      <p className="text-center text-sm text-app-text-light">
+      <p className="text-center text-ui-body text-app-text-light">
         Already a delivery partner? <Link to="/delivery-partner/login" className="font-semibold text-app-green hover:underline">Sign in to your dashboard</Link>
       </p>
     </div>

@@ -63,7 +63,9 @@ test('customers place orders from their own address; client prices are ignored a
   await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'card', items: [{ productId: mango, quantity: 1 }] }).expect(400);
   await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', items: [{ productId: cheese, quantity: 3 }] }).expect(409);
 
-  const { order } = (await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', items: [{ productId: mango, quantity: 2, price: 0.01 }, { productId: mango, quantity: 1 }] }).expect(201)).body;
+  await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', items: [{ productId: mango, quantity: 1 }], deliveryInstructions: { gate: 3 } }).expect(400);
+  await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', items: [{ productId: mango, quantity: 1 }], deliveryInstructions: 'x'.repeat(501) }).expect(400);
+  const { order } = (await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', deliveryInstructions: '  Please call at the blue gate.  ', items: [{ productId: mango, quantity: 2, price: 0.01 }, { productId: mango, quantity: 1 }] }).expect(201)).body;
   orderId = order._id;
   assert.equal(order.items.length, 1);
   assert.equal(order.items[0].quantity, 3);
@@ -74,6 +76,8 @@ test('customers place orders from their own address; client prices are ignored a
   assert.equal(order.total, 89);
   assert.equal(order.status, 'Order Placed');
   assert.equal(order.shippingAddress.city, 'Accra');
+  assert.equal(order.deliveryInstructions, 'Please call at the blue gate.');
+  assert.equal((await ama.get('/api/addresses').expect(200)).body.addresses[0].landmark, '', 'order notes do not rewrite the saved address');
   assert.equal(order.number, String(order._id).slice(-8).toUpperCase());
   assert.equal(order.deliveryOtp, undefined, 'code is hidden until a partner is assigned');
   assert.equal((await Product.findById(mango))!.stock, 2);
@@ -108,6 +112,8 @@ test('approved partners only see and update their own deliveries, one step at a 
   deliveryId = portal.deliveries[0]._id;
   assert.equal(portal.deliveries[0].order.number, assigned.number);
   assert.equal(portal.deliveries[0].notes, 'Call on arrival');
+  assert.equal(portal.deliveries[0].order.deliveryInstructions, 'Please call at the blue gate.');
+  assert.equal((await rider.get(`/api/delivery/deliveries/${deliveryId}`).expect(200)).body.delivery.order.deliveryInstructions, 'Please call at the blue gate.');
   assert.equal(JSON.stringify(portal).includes(otp), false, 'partners must get the code from the customer');
   assert.equal(JSON.stringify(portal).includes('ama@example.com'), false, 'partners only get what the delivery needs');
   assert.equal((await otherRider.get('/api/delivery/deliveries').expect(200)).body.deliveries.length, 0);
@@ -122,6 +128,10 @@ test('approved partners only see and update their own deliveries, one step at a 
   assert.equal((await ama.get(`/api/orders/${orderId}`).expect(200)).body.order.status, 'Out for Delivery');
   await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp }).expect(409);
   await step('On The Way').expect(200);
+  const { summary } = (await rider.get('/api/delivery/summary').expect(200)).body;
+  assert.deepEqual(summary.activity, { total: 1, completed: 0, inProgress: 1 });
+  assert.deepEqual(summary.cash, { collected: 0, expected: portal.deliveries[0].order.total });
+  assert.deepEqual((await otherRider.get('/api/delivery/summary').expect(200)).body.summary.cash, { collected: 0, expected: 0 });
   await step('On The Way').expect(409);
   await rider.patch(`/api/delivery/deliveries/${deliveryId}/location`).set(header).send({ lat: 5.6037, lng: -0.187 }).expect(200);
   assert.equal((await ama.get(`/api/orders/${orderId}`).expect(200)).body.order.liveLocation.lat, 5.6037);
@@ -137,6 +147,18 @@ test('delivery needs the customer code, marks cash paid and unlocks reviews', as
   const delivered = (await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp }).expect(200)).body.delivery;
   assert.equal(delivered.status, 'Delivered');
   assert.equal(delivered.order.isPaid, true);
+  const { summary } = (await rider.get('/api/delivery/summary').expect(200)).body;
+  assert.deepEqual(summary.activity, { total: 1, completed: 1, inProgress: 0 });
+  assert.deepEqual(summary.cash, { collected: delivered.order.total, expected: delivered.order.total });
+  const completedSearch = (agent: typeof rider, q: string) =>
+    agent.get('/api/delivery/deliveries').query({ view: 'history', status: 'Delivered', q }).expect(200);
+  for (const term of [`#${delivered.order.number.toLowerCase()}`, 'ama owusu']) {
+    const { deliveries, pagination } = (await completedSearch(rider, term)).body;
+    assert.equal(pagination.total, 1);
+    assert.equal(deliveries[0]._id, deliveryId);
+  }
+  assert.equal((await completedSearch(rider, '.*')).body.pagination.total, 0, 'search treats punctuation literally');
+  assert.equal((await completedSearch(otherRider, delivered.order.number)).body.pagination.total, 0, 'search is scoped to the signed-in driver');
   const order = (await ama.get(`/api/orders/${orderId}`).expect(200)).body.order;
   assert.equal(order.status, 'Delivered');
   assert.equal(order.deliveryStatus, 'Delivered');

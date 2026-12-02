@@ -19,7 +19,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 export function usePricing(needed = true) {
   const [wanted, setWanted] = useState(needed);
   if (needed && !wanted) setWanted(true);
-  const { data } = useResource(wanted ? "pricing" : "pricing:later", () => (wanted ? loadPricing() : Promise.resolve(null)));
+  const { data } = useResource(wanted ? "pricing" : null, loadPricing);
   const pricing = data?.pricing ?? null;
   const estimate = (subtotal: number) => {
     if (!pricing) return null;

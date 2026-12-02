@@ -7,7 +7,6 @@ import { useActiveCategory, useMenuCategories } from "./useMenuCategories";
 
 const CategoriesDropdown = () => {
   const [open, setOpen] = useState(false);
-  const categories = useMenuCategories();
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -15,6 +14,7 @@ const CategoriesDropdown = () => {
   // with the hero image. They load the first time it opens and stay for the closing animation.
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
+  const categories = useMenuCategories(open || opened);
   useClickOutside(ref, close, open);
   const activeSlug = useActiveCategory();
   const onKeyDown = (event: KeyboardEvent) => {

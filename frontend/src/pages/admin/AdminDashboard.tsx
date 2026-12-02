@@ -72,7 +72,7 @@ export default function AdminDashboard() {
         }
       />
 
-      {stats.error && !products && <ErrorState message={stats.error} onRetry={stats.refresh} />}
+      {stats.error && !products && <ErrorState message={stats.error} onRetry={() => stats.refresh()} />}
 
       <section className={ui.statGrid} aria-label="Key figures">
         <StatCard label="Total revenue" icon={BanknoteIcon} to="/admin/revenue"
@@ -165,7 +165,7 @@ export default function AdminDashboard() {
       )}
       {restocking && (
         <StockModal product={restocking} threshold={threshold} onClose={() => setRestocking(null)}
-          onSaved={() => { setRestocking(null); restock.reload(); stats.refresh(); }} />
+          onSaved={() => { setRestocking(null); restock.reload(); stats.refresh("products"); }} />
       )}
     </>
   );

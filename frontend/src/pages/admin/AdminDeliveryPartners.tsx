@@ -31,7 +31,7 @@ export default function AdminDeliveryPartners() {
     ? list.filter((partner) => (!filter || partner.applicationStatus === filter)
       && (!term || [partner.fullName, partner.phone, partner.email].some((value) => value.toLowerCase().includes(term))))
     : null;
-  const changed = () => { partners.reload(); stats.refresh(); };
+  const changed = () => { partners.reload(); stats.refresh("applications"); };
 
   const columns: Column<PartnerRow>[] = [
     {

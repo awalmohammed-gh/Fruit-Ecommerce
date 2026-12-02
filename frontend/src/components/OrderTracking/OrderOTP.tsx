@@ -12,12 +12,12 @@ export const OrderOTP = ({ order }: { order: Order }) => {
                 </div>
                 <div>
                     <h3 className="font-semibold">Delivery OTP</h3>
-                    <p className="text-xs text-white/70">Share this with your delivery partner</p>
+                    <p className="text-ui-caption text-white/70">Share this with your delivery partner</p>
                 </div>
             </div>
             <div className="flex gap-2 mt-2">
                 {order.deliveryOtp.split("").map((digit, i) => (
-                    <div key={i} className="w-11 h-13 rounded-xl bg-white/15 flex-center text-2xl font-mono font-bold tracking-wider">
+                    <div key={i} className="w-11 h-13 rounded-xl bg-white/15 flex-center text-ui-stat font-mono font-bold tracking-wider">
                         {digit}
                     </div>
                 ))}

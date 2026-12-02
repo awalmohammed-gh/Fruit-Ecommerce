@@ -50,7 +50,7 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
         aria-label="Account menu"
         className="flex items-center gap-1.5 h-10 pl-1 pr-2 rounded-full hover:bg-[#f1ece2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-orange"
       >
-        {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-8 text-sm" /> : <UserIcon className="size-5 text-zinc-900" aria-hidden="true" />}
+        {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-8 text-ui-card" /> : <UserIcon className="size-5 text-zinc-900" aria-hidden="true" />}
         <ChevronDownIcon
           className={`size-3 text-zinc-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         />
@@ -64,10 +64,10 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
       >
         {user ? <>
         <div className="flex items-center gap-3 px-4 pt-1 pb-3 border-b border-app-border">
-          <UserAvatar name={user.fullName} avatar={user.avatar} className="size-9 text-base" />
+          <UserAvatar name={user.fullName} avatar={user.avatar} className="size-9 text-ui-card" />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 truncate">{user.fullName}</p>
-            <p className="text-xs text-zinc-500 truncate">{user.email}</p>
+            <p className="text-ui-body font-semibold text-zinc-900 truncate">{user.fullName}</p>
+            <p className="text-ui-caption text-zinc-500 truncate">{user.email}</p>
           </div>
         </div>
 
@@ -92,7 +92,7 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-500 hover:text-app-error hover:bg-red-50 w-full transition-colors"
+            className="flex items-center gap-3 px-4 py-2.5 text-ui-nav font-medium text-zinc-500 hover:text-app-error hover:bg-red-50 w-full transition-colors"
           >
             <LogOutIcon size={16} />
             {loggingOut ? "Signing out…" : "Sign out"}

@@ -67,9 +67,9 @@ export default function AdminDeals() {
   const query = { q, onSale: true, sort: "discount", page, limit: pageSize };
   const deals = useResource(`deals:${JSON.stringify(query)}`, () => productsApi.list(query));
   const counts = stats.products;
-  const soldOut = useResource(`deals-out:${counts?.onSale ?? 0}`, () => productsApi.list({ onSale: true, stock: "out", limit: 1 }));
+  const soldOut = useResource("deals-out", () => productsApi.list({ onSale: true, stock: "out", limit: 1 }));
 
-  const refresh = () => { deals.reload(); stats.refresh(); soldOut.reload(); };
+  const refresh = () => { deals.reload(); stats.refresh("products"); soldOut.reload(); };
 
   const endDeal = async () => {
     if (!ending) return;

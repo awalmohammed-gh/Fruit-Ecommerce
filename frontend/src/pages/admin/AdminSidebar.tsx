@@ -67,7 +67,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
           <button type="button" className={`${styles.storeLink} ${styles.collapseButton}`} onClick={toggleSidebar} disabled={saving} title={preferences.sidebar === "expanded" ? "Collapse sidebar" : "Expand sidebar"} aria-label={preferences.sidebar === "expanded" ? "Collapse sidebar" : "Expand sidebar"}>
             {preferences.sidebar === "expanded" ? <PanelLeftCloseIcon aria-hidden="true" /> : <PanelLeftOpenIcon aria-hidden="true" />}<span>Collapse sidebar</span>
           </button>
-          <Link to="/" aria-label="View store" title="View store" className={styles.storeLink}>View store <ArrowUpRightIcon aria-hidden="true" /></Link>
+          <Link to="/" aria-label="View store" title="View store" className={styles.storeLink}><span>View store</span><ArrowUpRightIcon aria-hidden="true" /></Link>
         </div>
       </aside>
     </>

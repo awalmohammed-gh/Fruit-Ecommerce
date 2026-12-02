@@ -31,7 +31,9 @@ function afterResponse(res: Response, task: () => Promise<unknown>) {
 
 const server = express();
 server.disable("x-powered-by");
-server.use(async (_req, res, next) => {
+server.use(async (req, res, next) => {
+  // The app's CORS middleware answers preflights before any database-backed handler.
+  if (req.method === "OPTIONS") return next();
   try {
     await connect();
   } catch (error) {

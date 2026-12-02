@@ -38,7 +38,7 @@ export function storefront(dist: string, siteUrl: string) {
     res.status(meta.status)
       .set({ 'X-Robots-Tag': meta.robots, 'Cache-Control': 'no-cache', 'Content-Security-Policy': PAGE_POLICY })
       .type('html')
-      .send(template.replace(SEO_BLOCK, `<!--seo-->\n    ${renderHead(meta)}\n    <!--/seo-->`));
+      .send(template.replace(SEO_BLOCK, `<!--seo-->\n    <meta data-seo name="greenfarm-server-seo" content="ready">\n    ${renderHead(meta)}\n    <!--/seo-->`));
   });
   return router;
 }

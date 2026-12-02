@@ -49,10 +49,10 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
   return (
     <>
       <div className="text-center mb-10">
-        <Heading id={headingId} className="text-3xl font-bold text-gray-800 mb-3">
+        <Heading id={headingId} className="text-gray-800 mb-3">
           {isLoginState ? "Sign in to your account" : "Create an account"}
         </Heading>
-        <p className="text-sm text-app-text-light">
+        <p className="text-ui-body text-app-text-light">
           {isLoginState
             ? "Don't have an account?"
             : "Already have an account?"}{" "}
@@ -71,10 +71,10 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
 
       {/* Login form */}
       <form onSubmit={handleSubmit} className="space-y-6">
-        {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-ui-body text-red-700">{error}</p>}
         {!isLoginState && (
           <div className="space-y-1">
-            <label htmlFor="register-name" className="text-sm font-semibold text-gray-700 ml-1">
+            <label htmlFor="register-name" className="text-ui-label font-semibold text-gray-700 ml-1">
               Full Name
             </label>
             <div className="relative group">
@@ -88,20 +88,20 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="Mohammed Awal"
-                className="w-full pl-12 pr-4 py-3 text-sm bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
+                className="w-full pl-12 pr-4 py-3 text-ui-field bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
               />
             </div>
           </div>
         )}
 
         {!isLoginState && <div className="space-y-1">
-          <label htmlFor="register-phone" className="text-sm font-semibold text-gray-700 ml-1">Phone (optional)</label>
+          <label htmlFor="register-phone" className="text-ui-label font-semibold text-gray-700 ml-1">Phone (optional)</label>
           <input id="register-phone" type="tel" autoComplete="tel" maxLength={25} value={phone} onChange={(event) => setPhone(event.target.value)}
-            placeholder="e.g. 024 123 4567" className="w-full px-4 py-3 text-sm bg-white rounded-xl border border-app-border focus:ring-2 focus:ring-green-500/20 outline-none" />
+            placeholder="e.g. 024 123 4567" className="w-full px-4 py-3 text-ui-field bg-white rounded-xl border border-app-border focus:ring-2 focus:ring-green-500/20 outline-none" />
         </div>}
 
         <div className="space-y-1">
-          <label htmlFor="auth-email" className="text-sm font-semibold text-gray-700 ml-1">
+          <label htmlFor="auth-email" className="text-ui-label font-semibold text-gray-700 ml-1">
             Email Address
           </label>
           <div className="relative group">
@@ -115,13 +115,13 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
               onChange={(e) => setEmail(e.target.value)}
               required
               placeholder="you@example.com"
-              className="w-full pl-12 pr-4 py-3 text-sm bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
+              className="w-full pl-12 pr-4 py-3 text-ui-field bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
             />
           </div>
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="auth-password" className="text-sm font-semibold text-gray-700 ml-1">
+          <label htmlFor="auth-password" className="text-ui-label font-semibold text-gray-700 ml-1">
             Password
           </label>
           <div className="relative group">
@@ -136,7 +136,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
               onChange={(e) => setPassword(e.target.value)}
               required
               placeholder="••••••••"
-              className="w-full pl-12 pr-4 py-3 text-sm bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
+              className="w-full pl-12 pr-4 py-3 text-ui-field bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
             />
           </div>
         </div>
@@ -158,7 +158,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
 
       {isLoginState && (
         <div className="mt-6 text-center">
-          <button type="button" onClick={() => toast.info("Password recovery isn't available yet", { description: "You can change your password in My Account after signing in." })} className="text-sm text-app-text-light hover:text-green-600 transition-colors duration-300">
+          <button type="button" onClick={() => toast.info("Password recovery isn't available yet", { description: "You can change your password in My Account after signing in." })} className="text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">
             Forgot your password?
           </button>
         </div>

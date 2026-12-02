@@ -28,7 +28,7 @@ export default function DeliveryHistory() {
       <div className="inline-flex gap-1 bg-white p-1 rounded-xl border border-app-border/60" role="group" aria-label="Filter history">
         {FILTERS.map((filter) => (
           <button key={filter.label} type="button" aria-pressed={status === filter.value} onClick={() => go({ status: filter.value })}
-            className={`h-9 px-4 rounded-lg text-sm font-medium ${status === filter.value ? "bg-app-green text-white" : "text-zinc-600 hover:bg-app-cream"}`}>
+            className={`h-9 px-4 rounded-lg text-ui-button font-medium ${status === filter.value ? "bg-app-green text-white" : "text-zinc-600 hover:bg-app-cream"}`}>
             {filter.label}
           </button>
         ))}
@@ -45,15 +45,15 @@ export default function DeliveryHistory() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-semibold text-zinc-900">#{delivery.order?.number ?? "—"} · {delivery.order?.recipient.name}</p>
-                      <p className="text-sm text-app-text-light truncate">{[delivery.order?.address.city, delivery.order?.address.region].filter(Boolean).join(", ")}</p>
+                      <p className="text-ui-body text-app-text-light truncate">{[delivery.order?.address.city, delivery.order?.address.region].filter(Boolean).join(", ")}</p>
                     </div>
                     <StatusBadge status={delivery.status} />
                   </div>
-                  <p className="mt-2 text-xs text-app-text-light">
+                  <p className="mt-2 text-ui-caption text-app-text-light">
                     Assigned {shortDate(delivery.assignedAt)}
                     {delivery.completedAt && <> · Finished {shortDate(delivery.completedAt)}, {time(delivery.completedAt)}</>}
                   </p>
-                  {delivery.failureReason && <p className="mt-1 text-xs text-red-700">{delivery.failureReason}</p>}
+                  {delivery.failureReason && <p className="mt-1 text-ui-caption text-red-700">{delivery.failureReason}</p>}
                 </Link>
               </li>
             ))}
@@ -61,7 +61,7 @@ export default function DeliveryHistory() {
         )}
 
       {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between gap-3 text-sm">
+        <div className="flex items-center justify-between gap-3 text-ui-body">
           <span className="text-app-text-light">Page {pagination.page} of {pagination.totalPages}</span>
           <div className="flex gap-2">
             <button type="button" aria-label="Previous page" disabled={pagination.page <= 1} onClick={() => go({ status, page: String(pagination.page - 1) })} className="size-11 rounded-xl bg-white border border-app-border flex-center disabled:opacity-40"><ChevronLeftIcon className="size-4" /></button>

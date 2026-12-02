@@ -21,6 +21,7 @@ export default function DealsShelf() {
   return (
     <ProductShelf
       id="deals"
+      lazy
       query={{ onSale: true, stock: "in", sort: "discount", limit: 12 }}
       heading={<div><p className="home-eyebrow">Weekly savings</p><h2>Today's deals</h2></div>}
       seeAll={{ to: "/deals", label: "See all deals" }}

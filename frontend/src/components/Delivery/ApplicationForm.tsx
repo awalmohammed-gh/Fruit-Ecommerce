@@ -7,7 +7,7 @@ import type { TransportType } from "../../types";
 import { AVAILABILITY_LABEL, ID_LABEL, TRANSPORT_LABEL, isMotorised } from "../../utils/delivery";
 import styles from "./ApplicationForm.module.css";
 
-export const inputClass = "w-full px-4 py-2.5 text-sm rounded-xl border border-app-border focus:border-app-green focus:ring-2 focus:ring-app-green/20 outline-none bg-white disabled:bg-app-cream disabled:text-app-text-light";
+export const inputClass = "w-full px-4 py-2.5 text-ui-field rounded-xl border border-app-border focus:border-app-green focus:ring-2 focus:ring-app-green/20 outline-none bg-white disabled:bg-app-cream disabled:text-app-text-light";
 const TRANSPORT_ICON: Record<TransportType, LucideIcon> = { motorbike: BikeIcon, bicycle: BikeIcon, car: CarIcon, van: BusIcon, other: TruckIcon };
 
 interface Props {
@@ -34,10 +34,10 @@ function Section({ step, title, hint, children }: { step: number; title: string;
   return (
     <fieldset className={styles.section}>
       <legend className="flex items-center gap-3 mb-1">
-        <span className="size-7 rounded-full bg-app-green text-white text-xs font-semibold flex-center shrink-0">{step}</span>
-        <span className="text-base font-semibold text-app-green">{title}</span>
+        <span className="size-7 rounded-full bg-app-green text-white text-ui-caption font-semibold flex-center shrink-0">{step}</span>
+        <span className="text-ui-body font-semibold text-app-green">{title}</span>
       </legend>
-      {hint && <p className="text-xs text-app-text-light mb-4 ml-10">{hint}</p>}
+      {hint && <p className="text-ui-caption text-app-text-light mb-4 ml-10">{hint}</p>}
       <div className={`grid sm:grid-cols-2 gap-4 ${hint ? "" : "mt-4"}`}>{children}</div>
     </fieldset>
   );
@@ -46,11 +46,11 @@ function Section({ step, title, hint, children }: { step: number; title: string;
 function Field({ label, id, optional, wide, help, children }: { label: string; id: string; optional?: boolean; wide?: boolean; help?: string; children: ReactNode }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
-      <label htmlFor={id} className="block text-sm font-medium text-app-green mb-1.5">
+      <label htmlFor={id} className="block text-ui-label font-medium text-app-green mb-1.5">
         {label}{optional && <span className="font-normal text-app-text-light"> (optional)</span>}
       </label>
       {children}
-      {help && <p className="text-xs text-app-text-light mt-1.5">{help}</p>}
+      {help && <p className="text-ui-caption text-app-text-light mt-1.5">{help}</p>}
     </div>
   );
 }
@@ -88,9 +88,9 @@ export default function ApplicationForm({ previous, onSubmitted }: Props) {
 
   return (
     <form onSubmit={submit} className={`${styles.form} bg-white rounded-2xl border border-app-border/60 shadow-sm p-5 sm:p-8 space-y-6`} aria-busy={saving} aria-describedby={error ? "apply-error" : undefined}>
-      {error && <p id="apply-error" role="alert" className="rounded-xl bg-red-50 border border-red-100 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p id="apply-error" role="alert" className="rounded-xl bg-red-50 border border-red-100 p-3 text-ui-body text-red-700">{error}</p>}
       {previous?.applicationStatus === "Rejected" && (
-        <p className="rounded-xl bg-app-cream p-3 text-sm text-app-green">We've filled in your previous answers. Update anything that has changed and submit again.</p>
+        <p className="rounded-xl bg-app-cream p-3 text-ui-body text-app-green">We've filled in your previous answers. Update anything that has changed and submit again.</p>
       )}
       <fieldset disabled={saving} className="space-y-6 disabled:opacity-70">
         <Section step={1} title="Personal details">
@@ -114,13 +114,13 @@ export default function ApplicationForm({ previous, onSubmitted }: Props) {
 
         <Section step={3} title="Transport">
           <div className="sm:col-span-2" role="radiogroup" aria-label="Means of transport">
-            <p className="block text-sm font-medium text-app-green mb-2">Means of transport</p>
+            <p className="block text-ui-body font-medium text-app-green mb-2">Means of transport</p>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {(Object.keys(TRANSPORT_LABEL) as TransportType[]).map((option) => {
                 const Icon = TRANSPORT_ICON[option];
                 const selected = form.transportType === option;
                 return (
-                  <label key={option} className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-3 text-sm cursor-pointer transition-colors has-focus-visible:ring-2 has-focus-visible:ring-app-green/30 ${selected ? "border-app-green bg-app-green/5 text-app-green font-semibold" : "border-app-border text-zinc-600 hover:border-app-green/40"}`}>
+                  <label key={option} className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-3 text-ui-label cursor-pointer transition-colors has-focus-visible:ring-2 has-focus-visible:ring-app-green/30 ${selected ? "border-app-green bg-app-green/5 text-app-green font-semibold" : "border-app-border text-zinc-600 hover:border-app-green/40"}`}>
                     <input type="radio" name="transportType" value={option} checked={selected} onChange={change} required className="sr-only" />
                     <Icon className="size-5" aria-hidden="true" />
                     {TRANSPORT_LABEL[option]}
@@ -159,7 +159,7 @@ export default function ApplicationForm({ previous, onSubmitted }: Props) {
           <div className="sm:col-span-2" role="radiogroup" aria-label="When you can deliver">
             <div className="flex flex-wrap gap-2">
               {(Object.keys(AVAILABILITY_LABEL) as Availability[]).map((option) => (
-                <label key={option} className={`rounded-full border px-4 py-2 text-sm cursor-pointer transition-colors has-focus-visible:ring-2 has-focus-visible:ring-app-green/30 ${form.availability === option ? "border-app-green bg-app-green text-white" : "border-app-border text-zinc-600 hover:border-app-green/40"}`}>
+                <label key={option} className={`rounded-full border px-4 py-2 text-ui-label cursor-pointer transition-colors has-focus-visible:ring-2 has-focus-visible:ring-app-green/30 ${form.availability === option ? "border-app-green bg-app-green text-white" : "border-app-border text-zinc-600 hover:border-app-green/40"}`}>
                   <input type="radio" name="availability" value={option} checked={form.availability === option} onChange={change} required className="sr-only" />
                   {AVAILABILITY_LABEL[option]}
                 </label>
@@ -173,12 +173,12 @@ export default function ApplicationForm({ previous, onSubmitted }: Props) {
       </fieldset>
 
       <div className="rounded-2xl bg-app-cream p-4 space-y-4">
-        <label className="flex items-start gap-3 text-sm text-zinc-700 cursor-pointer">
+        <label className="flex items-start gap-3 text-ui-label text-zinc-700 cursor-pointer">
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} required disabled={saving} className="mt-0.5 size-4 accent-app-green" />
           <span>I confirm these details are correct and understand GreenFarm will review them before I can take deliveries.</span>
         </label>
         <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-3 sm:justify-between">
-          <p className="text-xs text-app-text-light flex items-center gap-1.5"><ShieldCheckIcon className="size-4 text-app-green" aria-hidden="true" /> Your ID details are only visible to GreenFarm management.</p>
+          <p className="text-ui-caption text-app-text-light flex items-center gap-1.5"><ShieldCheckIcon className="size-4 text-app-green" aria-hidden="true" /> Your ID details are only visible to GreenFarm management.</p>
           <button type="submit" disabled={saving || !confirmed} className="w-full sm:w-auto px-8 py-3 bg-app-green text-white font-semibold rounded-full hover:bg-app-green-light disabled:opacity-50 flex-center gap-2">
             {saving ? <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" /> : null}
             {saving ? "Submitting…" : "Submit application"}

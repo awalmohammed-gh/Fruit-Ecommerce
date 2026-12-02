@@ -73,15 +73,13 @@ const App = () => {
       {/* The favicon saved in Admin → Settings, on every page */}
       <FaviconManager />
 
-      {/* Pages outside the store layout (sign-in, admin and partner areas) while their code loads. */}
+      {/* Pages outside the store layout (admin and partner areas) while their code loads. */}
       <Suspense fallback={<Loading fullScreen />}>
       <Routes>
-        {/* Authentication no navbar and footer*/}
-        <Route path="/login" element={<Login />} />
-
         {/* Main Pages */}
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Home />} />
+          <Route path="login" element={<Login />} />
           <Route path="products" element={<Products />} />
           <Route path="category/:slug" element={<Products />} />
           <Route path="products/:id" element={<ProductPage />} />

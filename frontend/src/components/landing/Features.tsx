@@ -17,7 +17,7 @@ const Features = () => {
           return (
             <motion.div key={index} variants={fadeUp} className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0">
               <div className="size-10 shrink-0 rounded-xl bg-green-50 flex items-center justify-center"><Icon className="size-5 text-app-green" aria-hidden="true" /></div>
-              <div className="min-w-0"><p className="text-sm font-semibold text-app-green">{title}</p>{description && <p className="text-xs text-app-text-light mt-1 leading-relaxed">{description}</p>}</div>
+              <div className="min-w-0"><p className="text-ui-body font-semibold text-app-green">{title}</p>{description && <p className="text-ui-caption text-app-text-light mt-1 leading-relaxed">{description}</p>}</div>
             </motion.div>
           );
         })}

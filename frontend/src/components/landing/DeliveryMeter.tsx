@@ -2,13 +2,15 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check, Truck } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { usePricing } from "../../hooks/usePricing";
+import { useNearViewport } from "../../hooks/useNearViewport";
 
 /**
  * The delivery terms, straight from the server's pricing rules, and how far the shopper's basket is from free
  * delivery. Sits just under the hero: the first thing a grocery shopper weighs is what delivery will cost.
  */
 export default function DeliveryMeter() {
-  const { pricing, estimate } = usePricing();
+  const { ref, near } = useNearViewport();
+  const { pricing, estimate } = usePricing(near);
   const { items, setIsCartOpen } = useCart();
   const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: pricing?.currency ?? "GHS" });
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
@@ -32,7 +34,7 @@ export default function DeliveryMeter() {
   }
 
   return (
-    <section className={`delivery-meter${free ? " is-free" : ""}`} aria-label="Delivery">
+    <section ref={ref} className={`delivery-meter${free ? " is-free" : ""}`} aria-label="Delivery">
       <span className="delivery-meter-icon" aria-hidden="true">{free ? <Check /> : <Truck />}</span>
       <div className="delivery-meter-text" aria-live="polite">
         <p className="delivery-meter-title">{title}</p>

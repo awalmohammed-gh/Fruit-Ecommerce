@@ -1,22 +1,65 @@
-import { ChevronRightIcon, MapPinIcon, PlusIcon } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import type { SavedAddress } from '../../frontApisRoute/addresses';
+﻿import { useState, type ChangeEvent, type FormEvent } from "react";
+import { ArrowRight, BriefcaseBusiness, House, MapPin, MessageSquare, PencilLine, Plus } from "lucide-react";
+import type { AddressInput, SavedAddress } from "../../frontApisRoute/addresses";
+import { useAddresses } from "../../hooks/useAddresses";
+import { useCustomerAuth } from "../../context/CustomerAuthContext";
+import AddressForm from "../common/AddressForm";
+import toast from "../toast/toast";
+
 interface Props {
-  user: { addresses: SavedAddress[] }; address: SavedAddress | undefined;
-  setAddress: (address: SavedAddress) => void; setStep: (step: string) => void;
-  loading: boolean; error: string | null; refresh: () => void;
+  address: SavedAddress | undefined;
+  setAddress: (address: SavedAddress) => void;
+  setStep: (step: string) => void;
+  instructions: string;
+  setInstructions: (value: string) => void;
 }
-export default function CheckoutAddress({ user, address, setAddress, setStep, loading, error, refresh }: Props) {
-  return <div className="bg-white rounded-2xl p-6 animate-fade-in">
-    <h2 className="text-lg font-semibold text-app-green mb-5 flex items-center gap-2"><MapPinIcon className="size-5" />Delivery Address</h2>
-    {loading ? <p role="status">Loading saved addresses...</p> : error ? <div><p role="alert" className="text-red-700">{error}</p><button onClick={refresh} className="mt-2 text-app-green underline">Try again</button></div> : user.addresses.length ?
-      <div className="grid sm:grid-cols-2 gap-3">{user.addresses.map((item) => <button type="button" key={item._id} onClick={() => setAddress(item)} aria-pressed={address?._id === item._id}
-        className={`p-4 text-left rounded-xl border transition-colors ${address?._id === item._id ? 'border-app-green bg-app-cream' : 'border-app-border hover:bg-app-cream'}`}>
-        <div className="flex items-center gap-2 mb-1"><MapPinIcon className="size-4 text-app-green" /><span className="font-semibold text-zinc-900 text-sm">{item.label}</span>
-          {item.isDefault && <span className="text-[10px] font-semibold text-app-orange bg-orange-50 px-2 py-0.5 rounded-full">Default</span>}</div>
-        <p className="text-sm text-zinc-900">{item.fullName}</p><p className="text-sm text-zinc-600">{item.addressLine1}</p><p className="text-xs text-zinc-500">{item.city}, {item.region} {item.digitalAddress}</p>
-      </button>)}</div> : <p className="text-sm text-app-text-light">Add a delivery address to continue.</p>}
-    <Link to="/my-address" className="mt-6 px-6 py-3 border border-gray-600 text-gray-600 rounded-xl flex-center gap-2">Add New Address <PlusIcon className="size-4" /></Link>
-    <button onClick={() => { setStep('payment'); window.scrollTo(0, 0); }} disabled={loading || !!error || !address} className="mt-6 px-6 py-3 bg-app-green text-white font-semibold rounded-xl hover:bg-green-800 disabled:opacity-50 flex items-center gap-2">Continue to Payment <ChevronRightIcon className="size-4" /></button>
-  </div>;
+
+export default function CheckoutAddress({ address, setAddress, setStep, instructions, setInstructions }: Props) {
+  const { addresses, loading, saving, error, refresh, createAddress, updateAddress } = useAddresses();
+  const { user } = useCustomerAuth();
+  const emptyForm = (): AddressInput => ({label:"Home",fullName:user?.fullName || "",phone:user?.phone || "",addressLine1:"",addressLine2:"",city:"Accra",region:"Greater Accra",digitalAddress:"",landmark:"",country:"Ghana",isDefault:addresses.length===0});
+  const [form, setForm] = useState<AddressInput>(emptyForm);
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formError, setFormError] = useState("");
+  const closeForm = () => { if (!saving) { setShowForm(false); setEditingId(null); setFormError(""); } };
+  const edit = (item: SavedAddress) => {
+    const {label,fullName,phone,addressLine1,addressLine2,city,region,digitalAddress,landmark,country,isDefault} = item;
+    setForm({label,fullName,phone,addressLine1,addressLine2,city,region,digitalAddress,landmark,country,isDefault});
+    setEditingId(item._id); setFormError(""); setShowForm(true);
+  };
+  const handleChanges = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const target = event.target;
+    setForm(previous => ({...previous,[target.name]:target instanceof HTMLInputElement && target.type==="checkbox" ? target.checked : target.value}));
+  };
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (saving) return; setFormError("");
+    try {
+      if (editingId) await updateAddress(editingId,form);
+      else {
+        // Deliver to the address the shopper just added.
+        const created = await createAddress(form);
+        if (created) setAddress(created);
+      }
+      toast.success(editingId ? "Address updated" : "Address added");
+      setShowForm(false); setEditingId(null);
+    } catch (failure) { setFormError(failure instanceof Error ? failure.message : "Unable to save this address"); }
+  };
+  return <section className="checkout-panel checkout-address" aria-labelledby="delivery-address-heading">
+    <div className="checkout-panel-heading"><MapPin aria-hidden="true" /><h2 id="delivery-address-heading">Delivery address</h2></div>
+    <p className="checkout-panel-description">Choose where to receive your groceries.</p>
+    {loading ? <p className="checkout-inline-status" role="status">Loading your saved addresses...</p> : error ? <div className="checkout-alert" role="alert"><p>{error}</p><button onClick={refresh}>Try again</button></div> : addresses.length ? <fieldset className="checkout-address-list"><legend className="sr-only">Choose a delivery address</legend>{addresses.map(item => {
+      const selected = address?._id === item._id;
+      const Icon = /work|office/i.test(item.label) ? BriefcaseBusiness : /home/i.test(item.label) ? House : MapPin;
+      return <div key={item._id} className={`checkout-address-option${selected ? " is-selected" : ""}`}>
+        <label><input type="radio" name="checkout-delivery-address" value={item._id} checked={selected} disabled={saving} onChange={() => setAddress(item)} /><Icon className="checkout-address-kind" aria-hidden="true" /><span className="checkout-address-details"><span className="checkout-address-label">{item.label}{item.isDefault && <span className="checkout-default">Default</span>}</span>{selected && <span>{item.fullName}</span>}<span>{item.addressLine1}{!selected && `, ${item.city}`}</span>{selected && <>{item.addressLine2 && <span>{item.addressLine2}</span>}<span>{item.city}, {item.region}</span>{item.digitalAddress && <span>{item.digitalAddress}</span>}</>}</span></label>
+        <button type="button" disabled={saving} onClick={() => edit(item)} aria-label={`Edit ${item.label} address`} className="checkout-edit-address"><PencilLine aria-hidden="true" />Edit</button>
+      </div>;
+    })}</fieldset> : <p className="checkout-inline-status">Add a delivery address to continue.</p>}
+    <button type="button" className="checkout-add-address" disabled={loading || saving || !!error} onClick={() => { setEditingId(null); setForm(emptyForm()); setFormError(""); setShowForm(true); }}><Plus size={21} aria-hidden="true" />Add a new address</button>
+    <label className="checkout-instructions-label" htmlFor="checkout-instructions"><MessageSquare aria-hidden="true" /><span>Delivery instructions <span className="checkout-muted">(optional)</span></span></label>
+    <textarea id="checkout-instructions" maxLength={500} rows={2} placeholder="Landmark, gate number or additional directions..." value={instructions} onChange={event => setInstructions(event.target.value)} />
+    <button type="button" className="checkout-primary" disabled={loading || saving || !!error || !address} onClick={() => { setStep("payment"); window.scrollTo({top:0}); }}>Continue to payment <ArrowRight aria-hidden="true" /></button>
+    {showForm && <AddressForm resetForm={closeForm} handleSubmit={submit} formData={form} editingId={editingId} handleChanges={handleChanges} saving={saving} error={formError} />}
+  </section>;
 }

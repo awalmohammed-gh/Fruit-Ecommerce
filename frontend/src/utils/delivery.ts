@@ -1,5 +1,5 @@
 import type { DeliveryStatus, TransportType } from "../types";
-import type { ApplicationStatus, Availability, IdType } from "../frontApisRoute/delivery";
+import type { ApplicationStatus, Availability, IdType, PartnerDelivery } from "../frontApisRoute/delivery";
 
 // Labels shared by the application form, the partner portal and the admin delivery screens.
 export const TRANSPORT_LABEL: Record<TransportType, string> = { motorbike: "Motorbike", bicycle: "Bicycle", car: "Car", van: "Van", other: "Other" };
@@ -54,3 +54,8 @@ export const ageFrom = (dateOfBirth: string) => {
 export const time = (value: string) => new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 export const shortDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 export const cedis = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
+
+export function deliveryDirections(address: NonNullable<PartnerDelivery["order"]>["address"]) {
+  const query = [address.digitalAddress, address.line1, address.line2, address.city, address.region, "Ghana"].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}

@@ -93,7 +93,7 @@ export default function AdminDeliveryApplications() {
         {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={pageSize} noun="applications" onChange={(next) => setFilter("page", String(next))} />}
       </Panel>
 
-      {viewing && <ApplicationModal id={viewing} onClose={() => setViewing(null)} onChanged={() => { applications.reload(); stats.refresh(); }} />}
+      {viewing && <ApplicationModal id={viewing} onClose={() => setViewing(null)} onChanged={() => { applications.reload(); stats.refresh("applications"); }} />}
     </>
   );
 }

@@ -87,6 +87,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           </div>
           <div className={styles.detailBlock}>
             <h3>Deliver to</h3>
+            {order.deliveryInstructions && <p className={ui.cellSecondary}>Delivery instructions: {order.deliveryInstructions}</p>}
             <p className={ui.cellPrimary}>{address.label} · {address.fullName}</p>
             <p className={ui.cellSecondary}>{[address.addressLine1, address.addressLine2, address.city, address.region].filter(Boolean).join(", ")}</p>
             <p className={ui.cellSecondary}>{address.phone}{address.digitalAddress ? ` · ${address.digitalAddress}` : ""}{address.landmark ? ` · Near ${address.landmark}` : ""}</p>

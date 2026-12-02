@@ -10,6 +10,7 @@ let state: State = { data: null, error: null };
 let requested = false;
 // Set after an admin save: the next request skips the CDN's shared copy, so the admin sees the change at once.
 let bypassCache = false;
+let revision = 0;
 const listeners = new Set<() => void>();
 const publish = (next: State) => { state = next; listeners.forEach((listener) => listener()); };
 
@@ -17,12 +18,15 @@ function load() {
   if (requested) return;
   requested = true;
   const fresh = bypassCache;
+  const current = revision;
   bypassCache = false;
   contentApi.site(fresh).then(
     (data) => {
+      if (revision !== current) return;
       publish({ data, error: null });
     },
     (error: unknown) => {
+      if (revision !== current) return;
       requested = false;
       bypassCache ||= fresh;
       publish({ data: state.data, error: error instanceof Error ? error.message : "Unable to load the store content" });
@@ -32,15 +36,19 @@ function load() {
 
 // After the admin saves, so the store pages in this tab show the new content.
 export function refreshSiteContent() {
+  revision++;
   requested = false;
   bypassCache = true;
   if (listeners.size) load();
 }
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  load();
+  return () => { listeners.delete(listener); };
+};
+const snapshot = () => state;
+
 export function useSiteContent() {
-  return useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    load();
-    return () => listeners.delete(listener);
-  }, () => state, () => state);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

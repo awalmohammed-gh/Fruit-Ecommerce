@@ -48,30 +48,30 @@ const MyOrders = () => {
   if (result.error) {
     return (
       <div role="alert" className="max-w-lg mx-auto px-6 py-24 text-center">
-        <h1 className="text-xl font-bold text-gray-800 mb-2">We couldn't load your orders</h1>
-        <p className="text-sm text-app-text-light mb-6">{result.error}</p>
-        <button type="button" onClick={result.reload} className="px-6 py-2.5 bg-app-green text-white text-sm font-medium rounded-xl">Try again</button>
+        <h1 className="text-ui-page text-gray-800 mb-2">We couldn't load your orders</h1>
+        <p className="text-ui-body text-app-text-light mb-6">{result.error}</p>
+        <button type="button" onClick={result.reload} className="px-6 py-2.5 bg-app-green text-white text-ui-button font-medium rounded-xl">Try again</button>
       </div>
     );
   }
 
   return (
     <div className="bg-app-cream pb-20">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="store-container py-8">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
+            <h1 className="text-ui-page text-gray-800">
               My Orders
             </h1>
-            <p className="text-sm text-app-text-light mt-1">
+            <p className="text-ui-body text-app-text-light mt-1">
               Track and manage all your orders in one place
             </p>
           </div>
           <div className="hidden sm:block">
-            <span className="text-sm bg-white px-4 py-2 rounded-xl shadow-sm border border-app-border/50">
+            <span className="text-ui-body bg-white px-4 py-2 rounded-xl shadow-sm border border-app-border/50">
               Total:{" "}
-              <span className="font-bold text-app-green">{orders.length}</span>{" "}
+              <span className="font-semibold text-app-green">{orders.length}</span>{" "}
               orders
             </span>
           </div>
@@ -83,7 +83,7 @@ const MyOrders = () => {
             <button
               onClick={() => setActiveTab(tab)}
               key={tab}
-              className={`px-5 py-2.5 text-sm font-medium rounded-xl whitespace-nowrap transition-all duration-300 ${
+              className={`px-5 py-2.5 text-ui-button font-medium rounded-xl whitespace-nowrap transition-all duration-300 ${
                 activeTab === tab
                   ? "bg-app-green text-white shadow-md scale-[1.02]"
                   : "bg-white text-app-text-light hover:bg-gray-100 border border-app-border/50"
@@ -92,7 +92,7 @@ const MyOrders = () => {
               {tab === "all" ? (
                 <span className="flex items-center gap-2">
                   All Orders
-                  <span className="bg-white/20 text-white text-xs px-2 py-0.5 rounded-full">
+                  <span className="bg-white/20 text-white text-ui-caption px-2 py-0.5 rounded-full">
                     {orders.length}
                   </span>
                 </span>
@@ -115,11 +115,11 @@ const MyOrders = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4">
                   <div>
                     <div className="flex items-center gap-3">
-                      <p className="text-sm font-semibold text-gray-800">
+                      <p className="text-ui-card font-semibold text-gray-800">
                         Order #{order.number}
                       </p>
                       <span className="hidden sm:inline-block w-1.5 h-1.5 bg-app-border rounded-full"></span>
-                      <div className="flex items-center gap-1.5 text-xs text-app-text-light">
+                      <div className="flex items-center gap-1.5 text-ui-caption text-app-text-light">
                         <Calendar className="size-3" />
                         <span>
                           {new Date(order.createdAt).toLocaleDateString(
@@ -136,7 +136,7 @@ const MyOrders = () => {
                   </div>
                   <div className="flex items-center gap-3 mt-2 sm:mt-0">
                     <span
-                      className={`px-3 py-1 text-xs font-semibold rounded-full flex items-center gap-1.5 ${
+                      className={`px-3 py-1 text-ui-caption font-semibold rounded-full flex items-center gap-1.5 ${
                         statusColors[order.status] ||
                         "bg-gray-100 text-gray-700"
                       }`}
@@ -160,7 +160,7 @@ const MyOrders = () => {
                     </div>
                   ))}
                   {order.items.length > 4 && (
-                    <div className="size-12 sm:size-16 rounded-xl bg-app-cream border border-app-border/50 flex items-center justify-center text-xs font-semibold text-app-text-light">
+                    <div className="size-12 sm:size-16 rounded-xl bg-app-cream border border-app-border/50 flex items-center justify-center text-ui-caption font-semibold text-app-text-light">
                       +{order.items.length - 4}
                     </div>
                   )}
@@ -168,7 +168,7 @@ const MyOrders = () => {
 
                 {/* Footer */}
                 <div className="flex flex-wrap items-center justify-between pt-3 border-t border-app-border/50">
-                  <span className="text-xs text-app-text-light">
+                  <span className="text-ui-caption text-app-text-light">
                     {order.items.length}{" "}
                     {order.items.length === 1 ? "item" : "items"}
                     <span className="hidden sm:inline mx-2">•</span>
@@ -181,8 +181,8 @@ const MyOrders = () => {
                     </span>
                   </span>
                   <div className="flex items-center gap-4">
-                    <span className="text-xs text-app-text-light">Total</span>
-                    <span className="text-lg font-bold text-app-orange">
+                    <span className="text-ui-caption text-app-text-light">Total</span>
+                    <span className="text-ui-card font-semibold text-app-orange">
                       {order.total.toLocaleString("en-GH", {
                         style: "currency",
                         currency: "GHS",
@@ -198,10 +198,10 @@ const MyOrders = () => {
                 <div className="w-24 h-24 bg-app-cream rounded-full flex items-center justify-center mx-auto mb-4">
                   <PackageIcon className="size-10 text-app-text-light" />
                 </div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">
+                <h2 className="text-ui-section text-gray-800 mb-2">
                   No Orders Yet
                 </h2>
-                <p className="text-sm text-app-text-light mb-6">
+                <p className="text-ui-body text-app-text-light mb-6">
                   Start shopping now to see your orders here
                 </p>
                 <Link
@@ -220,28 +220,28 @@ const MyOrders = () => {
         {orders.length > 0 && (
           <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
-              <p className="text-2xl font-bold text-app-green">
+              <p className="text-ui-stat font-bold text-app-green">
                 {orders.length}
               </p>
-              <p className="text-xs text-app-text-light">Total Orders</p>
+              <p className="text-ui-caption text-app-text-light">Total Orders</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
-              <p className="text-2xl font-bold text-orange-500">
+              <p className="text-ui-stat font-bold text-orange-500">
                 {orders.filter((o) => o.status === "Out for Delivery").length}
               </p>
-              <p className="text-xs text-app-text-light">In Transit</p>
+              <p className="text-ui-caption text-app-text-light">In Transit</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
-              <p className="text-2xl font-bold text-green-600">
+              <p className="text-ui-stat font-bold text-green-600">
                 {orders.filter((o) => o.status === "Delivered").length}
               </p>
-              <p className="text-xs text-app-text-light">Delivered</p>
+              <p className="text-ui-caption text-app-text-light">Delivered</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
-              <p className="text-2xl font-bold text-gray-800">
+              <p className="text-ui-stat font-bold text-gray-800">
                 GHS {orders.reduce((acc, o) => acc + o.total, 0).toFixed(0)}
               </p>
-              <p className="text-xs text-app-text-light">Total Spent</p>
+              <p className="text-ui-caption text-app-text-light">Total Spent</p>
             </div>
           </div>
         )}

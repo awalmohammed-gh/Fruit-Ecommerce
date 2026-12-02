@@ -56,7 +56,7 @@ export default function ReviewDialog({ partner, action, onClose, onDone }: Props
           </button>
         </>
       }>
-      <p className={ui.hint} style={{ fontSize: 13.5, color: "var(--gf-text)", margin: 0 }}>{copy.text}</p>
+      <p className={ui.hint} style={{ fontSize: "var(--gf-type-body)", color: "var(--gf-text)", margin: 0 }}>{copy.text}</p>
       {reasonLabel && (
         <div className={ui.field} style={{ marginTop: 16 }}>
           <label className={ui.label} htmlFor="review-reason">{reasonLabel} <span className={ui.optional}>optional</span></label>

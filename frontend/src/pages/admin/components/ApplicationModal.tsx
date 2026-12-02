@@ -84,7 +84,7 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
                 <Notice tone="info">Approved, but {application.fullName} hasn't activated their account yet, so they can't sign in or be assigned deliveries. They activate at /delivery-partner/status with their email and reference code.</Notice>
               )}
               {newCode && (
-                <Notice tone="info">New activation code: <strong className={ui.mono} style={{ fontSize: 15 }}>{newCode}</strong>. Give it to {application.fullName} along with their email ({application.email}). It won't be shown again.</Notice>
+                <Notice tone="info">New activation code: <strong className={ui.mono} style={{ fontSize: "var(--gf-type-body)" }}>{newCode}</strong>. Give it to {application.fullName} along with their email ({application.email}). It won't be shown again.</Notice>
               )}
               {status === "Rejected" && application.rejectionReason && <p className={ui.hint}>Rejection reason: {application.rejectionReason}</p>}
               {status === "Suspended" && application.suspensionReason && <p className={ui.hint}>Suspension reason: {application.suspensionReason}</p>}

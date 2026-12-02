@@ -16,7 +16,7 @@ const Loading = ({ label = "Loading", fullScreen = false, fill = false }: Loadin
   return (
     <div role="status" aria-live="polite" className={`flex flex-col items-center justify-center gap-3 px-6 text-center ${size}`}>
       <span className="size-12 border-4 border-app-green/20 border-t-app-green rounded-full animate-spin" aria-hidden="true" />
-      <p className="text-app-text-light text-sm">{label}…</p>
+      <p className="text-app-text-light text-ui-body">{label}…</p>
     </div>
   );
 };

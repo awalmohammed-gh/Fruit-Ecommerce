@@ -16,9 +16,9 @@ const SearchResults = () => {
 
   return (
     <div className="bg-app-cream pb-20">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="store-container py-8">
         {/* Breadcrumbs */}
-        <nav className="flex items-center gap-2 text-sm text-app-text-light mb-8">
+        <nav className="flex items-center gap-2 text-ui-body text-app-text-light mb-8">
           <Link
             to={"/"}
             className="hover:text-app-green transition-colors duration-300 flex items-center gap-1"
@@ -46,10 +46,10 @@ const SearchResults = () => {
               <Search className="size-6 text-app-green" />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
+              <h1 className="text-ui-page text-gray-800">
                 Results for "{query}"
               </h1>
-              <p className="text-sm text-app-text-light mt-0.5">
+              <p className="text-ui-body text-app-text-light mt-0.5">
                 {loading ? (
                   <span className="flex items-center gap-2">
                     <span className="animate-pulse">Searching...</span>
@@ -68,7 +68,7 @@ const SearchResults = () => {
 
           {/* Search summary */}
           {!loading && product.length > 0 && (
-            <div className="flex items-center gap-4 text-xs text-app-text-light ml-14">
+            <div className="flex items-center gap-4 text-ui-caption text-app-text-light ml-14">
               <span className="flex items-center gap-1">
                 <PackageIcon className="size-3" />
                 {product.filter((p) => p.stock > 0).length} in stock
@@ -84,9 +84,9 @@ const SearchResults = () => {
         {/* Results */}
         {results.error ? (
           <div role="alert" className="text-center py-16 bg-white rounded-2xl border border-app-border/50">
-            <p className="text-lg font-semibold text-gray-800 mb-2">We couldn't search right now</p>
-            <p className="text-sm text-app-text-light mb-4">{results.error}</p>
-            <button type="button" onClick={results.reload} className="px-5 py-2.5 bg-app-green text-white text-sm font-medium rounded-xl">Try again</button>
+            <p className="text-ui-card font-semibold text-gray-800 mb-2">We couldn't search right now</p>
+            <p className="text-ui-body text-app-text-light mb-4">{results.error}</p>
+            <button type="button" onClick={results.reload} className="px-5 py-2.5 bg-app-green text-white text-ui-button font-medium rounded-xl">Try again</button>
           </div>
         ) : loading ? (
           <div className="flex justify-center py-20">
@@ -98,10 +98,10 @@ const SearchResults = () => {
               <div className="w-24 h-24 bg-app-cream rounded-full flex items-center justify-center mx-auto mb-4">
                 <XCircle className="size-10 text-app-text-light" />
               </div>
-              <h2 className="text-xl font-bold text-gray-800 mb-2">
+              <h2 className="text-ui-section text-gray-800 mb-2">
                 No Results Found
               </h2>
-              <p className="text-sm text-app-text-light mb-6">
+              <p className="text-ui-body text-app-text-light mb-6">
                 We couldn't find any products matching "{query}". Try adjusting
                 your search terms or browse our categories.
               </p>
@@ -123,7 +123,7 @@ const SearchResults = () => {
 
               {/* Search suggestions */}
               <div className="mt-6">
-                <p className="text-xs text-app-text-light mb-2">
+                <p className="text-ui-caption text-app-text-light mb-2">
                   Try searching for:
                 </p>
                 <div className="flex flex-wrap gap-2 justify-center">
@@ -132,7 +132,7 @@ const SearchResults = () => {
                       <Link
                         key={term}
                         to={`/search?q=${term}`}
-                        className="px-3 py-1.5 text-xs bg-app-cream text-app-text-light rounded-full hover:bg-app-green hover:text-white transition-all duration-300"
+                        className="px-3 py-1.5 text-ui-button bg-app-cream text-app-text-light rounded-full hover:bg-app-green hover:text-white transition-all duration-300"
                       >
                         {term}
                       </Link>
@@ -145,7 +145,7 @@ const SearchResults = () => {
         ) : (
           <>
             {/* Results count bar */}
-            <div className="flex items-center justify-between mb-4 text-sm">
+            <div className="flex items-center justify-between mb-4 text-ui-body">
               <span className="text-app-text-light">
                 Showing{" "}
                 <span className="font-semibold text-gray-700">
@@ -153,7 +153,7 @@ const SearchResults = () => {
                 </span>{" "}
                 results
               </span>
-              <span className="text-xs text-app-text-light">
+              <span className="text-ui-caption text-app-text-light">
                 Sorted by relevance
               </span>
             </div>
@@ -170,7 +170,7 @@ const SearchResults = () => {
         {/* Quick search tip */}
         {!loading && product.length > 0 && (
           <div className="mt-12 text-center">
-            <p className="text-xs flex items-center text-app-text-light gap-2">
+            <p className="text-ui-caption flex items-center text-app-text-light gap-2">
               <Search className="size-4"/> Can't find what you're looking for? Try refining your search
               term
             </p>

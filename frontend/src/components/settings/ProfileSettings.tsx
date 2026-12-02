@@ -30,7 +30,7 @@ function PhotoEditor({ user, onState }: { user: AuthUser; onState: FormState }) 
     finally { setBusy(false); }
   };
   return <div><Feedback error={error} success={success} /><div className={s.photo}>
-    {selected ? <img className={s.photoImage} src={selected.url} alt="Selected profile photo preview" onLoad={() => setReady(true)} onError={() => { setReady(false); setError('This image cannot be opened. Choose another photo.'); }} /> : <UserAvatar name={user.fullName} avatar={user.avatar} className="size-[88px] max-sm:size-[68px] text-3xl" />}
+    {selected ? <img className={s.photoImage} src={selected.url} alt="Selected profile photo preview" onLoad={() => setReady(true)} onError={() => { setReady(false); setError('This image cannot be opened. Choose another photo.'); }} /> : <UserAvatar name={user.fullName} avatar={user.avatar} className="size-[88px] max-sm:size-[68px] text-ui-card" />}
     <div className={s.photoCopy}><strong>{user.fullName}</strong><p className={s.muted}>{user.email}</p>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" tabIndex={-1} aria-hidden="true" disabled={busy} onChange={(event) => {
         const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;

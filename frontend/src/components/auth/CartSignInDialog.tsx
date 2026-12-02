@@ -68,7 +68,7 @@ export default function CartSignInDialog() {
             headingId="cart-sign-in-title"
             onBusyChange={setBusy}
             notice={
-              <div role="status" className="mb-6 flex items-start gap-3 rounded-xl bg-app-green/10 p-3 text-sm text-app-green">
+              <div role="status" className="mb-6 flex items-start gap-3 rounded-xl bg-app-green/10 p-3 text-ui-body text-app-green">
                 <ShoppingBag className="size-5 shrink-0" aria-hidden="true" />
                 <p>
                   <span className="font-semibold">Please sign in to add items to your cart.</span>{" "}

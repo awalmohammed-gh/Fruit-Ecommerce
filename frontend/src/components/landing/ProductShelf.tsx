@@ -4,6 +4,7 @@ import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import ProductCard from "../card/ProductCard";
 import { productsApi, type ProductQuery } from "../../frontApisRoute/products";
 import { useResource } from "../../hooks/useResource";
+import { useNearViewport } from "../../hooks/useNearViewport";
 import type { Product } from "../../types";
 import { sizedImage } from "../../utils/links";
 
@@ -32,23 +33,12 @@ const SKELETONS = 5;
  * when there's nothing to show, so an empty aisle never leaves a gap in the page.
  */
 export default function ProductShelf({ id, query, heading, seeAll, lead, end, lazy = false }: ProductShelfProps) {
-  const section = useRef<HTMLElement>(null);
+  const { ref: section, near } = useNearViewport(lazy);
   const track = useRef<HTMLUListElement>(null);
-  // Without IntersectionObserver (very old browsers) every shelf simply loads straight away.
-  const [near, setNear] = useState(() => !lazy || !("IntersectionObserver" in window));
   const [edges, setEdges] = useState({ start: true, end: true });
 
-  // Start loading a screen and a half before the shelf scrolls into view, so it's ready when it arrives.
-  useEffect(() => {
-    if (near || !section.current) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry?.isIntersecting) setNear(true); }, { rootMargin: "150% 0px" });
-    observer.observe(section.current);
-    return () => observer.disconnect();
-  }, [near]);
-
   const key = `shelf:${id}:${JSON.stringify(query)}`;
-  const { data, error, reload } = useResource<ShelfResult | null>(near ? key : `${key}:later`, async () => {
-    if (!near) return null;
+  const { data, error, reload } = useResource<ShelfResult>(near ? key : null, async () => {
     const result = await productsApi.list({ ...query, view: "card" });
     return { products: result.products, total: result.pagination.total };
   });

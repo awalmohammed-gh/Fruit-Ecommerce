@@ -81,7 +81,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel, tone = "dang
         </>
       }
     >
-      <div className={ui.hint} style={{ fontSize: 13.5, color: "var(--gf-text)" }}>{message}</div>
+      <div className={ui.hint} style={{ fontSize: "var(--gf-type-body)", color: "var(--gf-text)" }}>{message}</div>
     </Modal>
   );
 }

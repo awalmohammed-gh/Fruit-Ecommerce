@@ -1,5 +1,5 @@
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { EyeIcon, RouteIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
@@ -11,6 +11,7 @@ import { SearchInput, Tabs, Toolbar } from "../../components/admin/Filters";
 import AssignmentDetailsModal from "./components/AssignmentDetailsModal";
 import { deliveryAdminApi, type Assignment, type TrackingGroup } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
+import { useVisiblePolling } from "../../hooks/useVisiblePolling";
 import { date, number, relativeDate, time } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
@@ -23,19 +24,15 @@ export default function AdminDeliveryAssignments() {
   const pageSize = preferences.pageSize;
   const [params, setParams] = useSearchParams();
   const [viewing, setViewing] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
   const status = (params.get("status") ?? "") as TrackingGroup | "";
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const query = { status, q, page, limit: pageSize };
-  const assignments = useResource(`assignments:${JSON.stringify(query)}:${tick}`, () => deliveryAdminApi.assignments(query));
+  const assignments = useResource(`assignments:${JSON.stringify(query)}`, () => deliveryAdminApi.assignments(query));
   const counts = assignments.data?.counts;
 
   // Partners update deliveries from the road, so keep the table current.
-  useEffect(() => {
-    const timer = setInterval(() => setTick((value) => value + 1), REFRESH_EVERY);
-    return () => clearInterval(timer);
-  }, []);
+  useVisiblePolling(assignments.reload, REFRESH_EVERY, !status || ["assigned", "picked-up", "on-the-way"].includes(status));
 
   const setFilter = (key: string, value: string) => setParams((current) => {
     const next = new URLSearchParams(current);
@@ -83,7 +80,7 @@ export default function AdminDeliveryAssignments() {
         {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={pageSize} noun="deliveries" onChange={(next) => setFilter("page", String(next))} />}
       </Panel>
 
-      {viewing && <AssignmentDetailsModal id={viewing} onClose={() => setViewing(null)} onChanged={() => setTick((value) => value + 1)} />}
+      {viewing && <AssignmentDetailsModal id={viewing} onClose={() => setViewing(null)} onChanged={assignments.reload} />}
     </>
   );
 }

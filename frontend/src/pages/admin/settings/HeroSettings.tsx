@@ -184,7 +184,7 @@ export default function HeroSettings(props: SectionProps) {
             {previewSlides.length > 0 && editing
               ? (
                 <>
-                  <ScaledPreview height={720}>
+                  <ScaledPreview height={400}>
                     <HeroView key={`${hero.mode}-${previewStart}-${previewSlides.length}`} slides={previewSlides} autoplaySeconds={0} preview start={previewStart} />
                   </ScaledPreview>
                   <p className={s.previewNote}>

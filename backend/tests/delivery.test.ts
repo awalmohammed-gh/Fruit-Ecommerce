@@ -154,7 +154,11 @@ test('only management reviews applications; approval leads to activation and log
   await applicant.get('/api/delivery/summary').expect(401);
   await applicant.post('/api/delivery/login').set(header).send({ email: kojo.email, password: 'wrong-password' }).expect(401);
   await applicant.post('/api/delivery/login').set(header).send({ email: kojo.email, password: partnerPassword }).expect(200);
-  assert.deepEqual((await applicant.get('/api/delivery/summary').expect(200)).body.summary, { assigned: 0, inProgress: 0, completed: 0, today: 0 });
+  assert.deepEqual((await applicant.get('/api/delivery/summary').expect(200)).body.summary, {
+    assigned: 0, inProgress: 0, completed: 0, today: 0,
+    activity: { total: 0, completed: 0, inProgress: 0 },
+    cash: { collected: 0, expected: 0 },
+  });
   const history = (await admin.get(`/api/admin/delivery/applications/${applicationId}`).expect(200)).body.application.statusHistory;
   assert.deepEqual(history.map((entry: { status: string }) => entry.status), ['Pending', 'Approved', 'Approved']);
 });

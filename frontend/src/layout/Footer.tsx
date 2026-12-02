@@ -1,26 +1,173 @@
-﻿import { Link, useLocation } from "react-router-dom";
-import { Leaf, Mail, MapPin, Phone } from "lucide-react";
+import type { MouseEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Banknote, Clock, Leaf, Mail, MapPin, Phone, Truck } from "lucide-react";
 import { useSiteContent } from "../hooks/useSiteContent";
 import StoreIcon from "../components/brand/StoreIcon";
+import "./footer.css";
+
+interface FooterLink {
+  label: string;
+  to: string;
+}
+
+const navGroups: { title: string; links: FooterLink[] }[] = [
+  {
+    title: "Shop",
+    links: [
+      { label: "All Groceries", to: "/products" },
+      { label: "Fruits & Vegetables", to: "/category/fruits-vegetables" },
+      { label: "Organic Picks", to: "/products?organic=true" },
+      { label: "Deals & Offers", to: "/deals" },
+      { label: "Shop by Category", to: "/#categories" },
+    ],
+  },
+  {
+    title: "Customer Care",
+    links: [
+      { label: "My Account", to: "/account" },
+      { label: "Track Your Order", to: "/my-orders" },
+      { label: "Delivery Addresses", to: "/my-address" },
+      { label: "Shopping Basket", to: "/cart" },
+      { label: "Help & Support", to: "/account?tab=help" },
+    ],
+  },
+  {
+    title: "Partner With Us",
+    links: [
+      { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },
+      { label: "Check Application Status", to: "/delivery-partner/status" },
+      { label: "Partner Sign In", to: "/delivery-partner/login" },
+    ],
+  },
+];
+
+const highlights = [
+  { Icon: Leaf, text: "Farm-Fresh Quality" },
+  { Icon: Truck, text: "Accra Doorstep Delivery" },
+  { Icon: Banknote, text: "Cash on Delivery" },
+];
 
 export default function Footer() {
+  const { data } = useSiteContent();
   const { pathname } = useLocation();
-  const catalog = pathname === "/products" || pathname.startsWith("/category/");
-  const store = useSiteContent().data?.store;
-  const groups = catalog ? [
-    { title: "Quick Links", links: [{label:"All Products",to:"/products"},{label:"Flash Deals",to:"/deals"},{label:"Track Order",to:"/my-orders"},{label:"Become a Delivery Partner",to:"/delivery-partner/apply"}] },
-    { title: "Customer Service", links: [{label:"My Account",to:"/account"},{label:"Order History",to:"/my-orders"},{label:"Addresses",to:"/my-address"},{label:"Help Center",to:"/account?tab=help"}] },
-  ] : [
-    { title: "Shop", links: [{label:"All Products",to:"/products"},{label:"Categories",to:"/#categories"},{label:"Deals & Offers",to:"/deals"},{label:"Fresh Picks",to:"/category/fruits-vegetables"}] },
-    { title: "Help & Support", links: [{label:"My Account",to:"/account"},{label:"Track Your Order",to:"/my-orders"},{label:"Delivery Addresses",to:"/my-address"},{label:"Help Center",to:"/account?tab=help"}] },
-    { title: "About GreenFarm", links: [{label:"Shop Farm Fresh",to:"/products?organic=true"},{label:"Become a Delivery Partner",to:"/delivery-partner/apply"},{label:"Partner Sign In",to:"/delivery-partner/login"}] },
-  ];
-  return <footer className="store-footer">
-    <div className="footer-content">
-      <div className="footer-brand"><Link to="/" className="footer-wordmark"><StoreIcon size={36} tile />GreenFarm</Link><p>{store?.description || "Your trusted online supermarket for fresh, quality groceries - delivered across Accra."}</p><span className="footer-grown"><Leaf aria-hidden="true" /> Fresh from farm to home</span></div>
-      {groups.map(group=><div key={group.title}><h2>{group.title}</h2><ul>{group.links.map(link=><li key={link.label}>{link.to.startsWith('/#') ? <a href={link.to}>{link.label}</a> : <Link to={link.to}>{link.label}</Link>}</li>)}</ul></div>)}
-      <div className="footer-contact"><h2>{catalog ? "Contact Us" : "Get in Touch"}</h2><ul>{store?.phone && <li><Phone aria-hidden="true" /><a href={`tel:${store.phone.replace(/[^\d+]/g, "")}`}>{store.phone}</a></li>}{store?.email && <li><Mail aria-hidden="true" /><a href={`mailto:${store.email}`}>{store.email}</a></li>}{store?.address && <li><MapPin aria-hidden="true" /><span>{store.address}</span></li>}</ul></div>
-    </div>
-    <div className="footer-bottom"><span>&copy; {new Date().getFullYear()} GreenFarm. All rights reserved.</span><span>Fresh groceries. Better living.</span></div>
-  </footer>;
+  const store = data?.store;
+  const siteName = data?.seo?.siteName || "GreenFarm";
+
+  const description =
+    store?.description ||
+    "Your trusted online supermarket for farm-fresh produce, bakery favourites, and everyday essentials delivered across Accra.";
+  const phone = store?.phone || "024 152 9904";
+  const email = store?.email || "info@greenfarm.com";
+  const address = store?.address || "Spintex Road, Accra, Ghana";
+
+  const handleCategoryClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (pathname !== "/") return;
+    const target = document.getElementById("categories");
+    if (!target) return;
+    event.preventDefault();
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  };
+
+  return (
+    <footer className="store-footer">
+      <div className="footer-main store-container">
+        <div className="footer-brand">
+          <Link to="/" className="footer-wordmark" aria-label={`${siteName} home`}>
+            <StoreIcon size={38} tile />
+            <span>{siteName}</span>
+          </Link>
+          <p className="footer-summary">{description}</p>
+          <span className="footer-grown">
+            <Leaf size={15} aria-hidden="true" />
+            Fresh from farm to home
+          </span>
+        </div>
+
+        {navGroups.map((group) => (
+          <nav key={group.title} className="footer-group" aria-label={group.title}>
+            <h2>{group.title}</h2>
+            <ul>
+              {group.links.map((link) => (
+                <li key={link.label}>
+                  {link.to === "/#categories" ? (
+                    <Link to={link.to} onClick={handleCategoryClick}>
+                      {link.label}
+                    </Link>
+                  ) : (
+                    <Link to={link.to}>{link.label}</Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+
+        <div className="footer-contact">
+          <h2>Get in Touch</h2>
+          <ul>
+            {phone && (
+              <li>
+                <span className="footer-contact-icon" aria-hidden="true">
+                  <Phone size={15} />
+                </span>
+                <div>
+                  <span className="footer-contact-label">Call us</span>
+                  <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
+                </div>
+              </li>
+            )}
+            {email && (
+              <li>
+                <span className="footer-contact-icon" aria-hidden="true">
+                  <Mail size={15} />
+                </span>
+                <div>
+                  <span className="footer-contact-label">Email</span>
+                  <a href={`mailto:${email}`}>{email}</a>
+                </div>
+              </li>
+            )}
+            {address && (
+              <li>
+                <span className="footer-contact-icon" aria-hidden="true">
+                  <MapPin size={15} />
+                </span>
+                <div>
+                  <span className="footer-contact-label">Location</span>
+                  <span>{address}</span>
+                </div>
+              </li>
+            )}
+            <li>
+              <span className="footer-contact-icon" aria-hidden="true">
+                <Clock size={15} />
+              </span>
+              <div>
+                <span className="footer-contact-label">Delivery hours</span>
+                <span>Daily · 7:00 AM – 8:00 PM</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="footer-bottom-wrap">
+        <div className="footer-bottom store-container">
+          <p className="footer-copy">
+            &copy; {new Date().getFullYear()} {siteName}. All rights reserved.
+          </p>
+
+          <ul className="footer-highlights" aria-label="Store highlights">
+            {highlights.map(({ Icon, text }) => (
+              <li key={text}>
+                <Icon size={14} aria-hidden="true" />
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
 }

@@ -19,12 +19,13 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress total paymentMethod isPaid items status";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid items status";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
 const dayStart = (date: Date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 const param = (req: Request, key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // What goes on the customer's order timeline for each step.
 const ORDER_NOTE: Partial<Record<DeliveryStatus, (name: string) => string>> = {
@@ -180,13 +181,40 @@ export function deliveryController(config: AppConfig) {
     },
     summary: async (req: Request, res: Response) => {
       const mine = { deliveryPartner: req.deliveryPartner._id };
-      const [assigned, inProgress, completed, today] = await Promise.all([
-        DeliveryAssignment.countDocuments({ ...mine, status: "Assigned" }),
-        DeliveryAssignment.countDocuments({ ...mine, status: { $in: IN_PROGRESS } }),
+      const start = dayStart(new Date());
+      const end = new Date(start.getTime() + 86_400_000);
+      const todayRange = { $gte: start, $lt: end };
+      const [completed, dashboardRows] = await Promise.all([
         DeliveryAssignment.countDocuments({ ...mine, status: "Delivered" }),
-        DeliveryAssignment.countDocuments({ ...mine, assignedAt: { $gte: dayStart(new Date()) } }),
+        DeliveryAssignment.find({ ...mine, $or: [
+          { assignedAt: todayRange },
+          { status: "Delivered", completedAt: todayRange },
+          { active: true },
+        ] }).select("order status assignedAt completedAt active").lean(),
       ]);
-      res.json({ summary: { assigned, inProgress, completed, today } });
+      const isToday = (date: Date | null | undefined) => !!date && date >= start && date < end;
+      const assignedToday = dashboardRows.filter((row) => isToday(row.assignedAt));
+      const deliveredToday = dashboardRows.filter((row) => row.status === "Delivered" && isToday(row.completedAt));
+      const open = dashboardRows.filter((row) => row.active);
+      const assigned = open.filter((row) => row.status === "Assigned").length;
+      const inProgress = open.filter((row) => IN_PROGRESS.includes(row.status)).length;
+      const cashOrders = await Order.find({
+        paymentMethod: "cash",
+        $or: [
+          { _id: { $in: deliveredToday.map((row) => row.order) }, isPaid: true, paidAt: todayRange },
+          { _id: { $in: open.map((row) => row.order) }, isPaid: false },
+        ],
+      }).select("total isPaid").lean();
+      const cash = cashOrders.reduce((totals, order) => ({
+        collected: totals.collected + (order.isPaid ? order.total : 0),
+        expected: totals.expected + order.total,
+      }), { collected: 0, expected: 0 });
+      const activity = {
+        total: new Set([...assignedToday, ...deliveredToday, ...open].map((row) => String(row._id))).size,
+        completed: deliveredToday.length,
+        inProgress,
+      };
+      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, cash } });
     },
     // view=active: everything the partner currently holds. view=history: finished deliveries, filterable and paged.
     deliveries: async (req: Request, res: Response) => {
@@ -207,6 +235,15 @@ export function deliveryController(config: AppConfig) {
           range[operator] = key === "to" ? new Date(day.getTime() + 86_400_000) : day;
         }
         if (Object.keys(range).length) filter.assignedAt = range;
+        const search = param(req, "q").replace(/^#/, "").trim().slice(0, 100);
+        if (search) {
+          const pattern = new RegExp(escapeRegex(search), "i");
+          const ownedOrders = await DeliveryAssignment.distinct("order", filter);
+          filter.order = { $in: await Order.distinct("_id", {
+            _id: { $in: ownedOrders },
+            $or: [{ number: pattern }, { "shippingAddress.fullName": pattern }],
+          }) };
+        }
         page = Math.max(1, Number.parseInt(param(req, "page"), 10) || 1);
       } else {
         filter.active = true;

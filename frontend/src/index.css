@@ -15,9 +15,101 @@
     --color-app-error: #ef4444;
     --color-app-warning: #f59e0b;
 
-    /* Self-hosted (imported in main.tsx), so text never waits on another server; font-display: swap. */
-    --font-sans: "Outfit Variable", "Outfit", sans-serif;
-    --font-serif: "DM Serif Display", serif;
+    /* Poppins everywhere. Self-hosted (imported in main.tsx), so text never waits on another server.
+       --font-serif is kept as a name for "heading" text, so existing styles keep working; it is Poppins too. */
+    --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Poppins", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+    --gf-store-max-width: clamp(74rem, 86vw, 96rem);
+    --gf-store-gutter: clamp(1rem, 3vw, 2rem);
+    --gf-store-width: min(var(--gf-store-max-width), calc(100% - 2 * var(--gf-store-gutter)));
+
+    /* Fluid bounds use rem so the scale follows the browser's font preference. */
+    --gf-type-page: clamp(1.5rem, 1.4167rem + 0.4167vw, 1.75rem);
+    --gf-type-section: clamp(1.25rem, 1.1667rem + 0.4167vw, 1.5rem);
+    --gf-type-card: clamp(1rem, 0.9583rem + 0.2083vw, 1.125rem);
+    --gf-type-stat: clamp(1.5rem, 1.375rem + 0.625vw, 1.875rem);
+    --gf-type-body: clamp(0.875rem, 0.8542rem + 0.1042vw, 0.9375rem);
+    --gf-type-nav: 0.875rem;
+    --gf-type-button: 0.875rem;
+    --gf-type-label: clamp(0.8125rem, 0.7917rem + 0.1042vw, 0.875rem);
+    --gf-type-caption: 0.75rem;
+    --gf-type-field: var(--gf-type-body);
+    --gf-weight-body: 400;
+    --gf-weight-nav: 500;
+    --gf-weight-section: 600;
+    --gf-weight-page: 700;
+}
+
+@media (max-width: 47.999rem), (pointer: coarse) {
+    :root {
+        --gf-type-field: 1rem;
+    }
+}
+
+.store-container {
+    width: var(--gf-store-width);
+    margin-inline: auto;
+}
+
+@theme inline {
+    --text-ui-page: var(--gf-type-page);
+    --text-ui-section: var(--gf-type-section);
+    --text-ui-card: var(--gf-type-card);
+    --text-ui-stat: var(--gf-type-stat);
+    --text-ui-body: var(--gf-type-body);
+    --text-ui-nav: var(--gf-type-nav);
+    --text-ui-button: var(--gf-type-button);
+    --text-ui-label: var(--gf-type-label);
+    --text-ui-caption: var(--gf-type-caption);
+    --text-ui-field: var(--gf-type-field);
+}
+
+@layer base {
+    h1 {
+        font-size: var(--gf-type-page);
+        font-weight: var(--gf-weight-page);
+        line-height: 1.2;
+    }
+
+    h2 {
+        font-size: var(--gf-type-section);
+        font-weight: var(--gf-weight-section);
+        line-height: 1.25;
+    }
+
+    h3, h4, h5, h6 {
+        font-size: var(--gf-type-card);
+        font-weight: var(--gf-weight-section);
+        line-height: 1.3;
+    }
+
+    nav a, nav button {
+        font-size: var(--gf-type-nav);
+        font-weight: var(--gf-weight-nav);
+    }
+
+    button,
+    input:is([type="button"], [type="reset"], [type="submit"]),
+    ::file-selector-button {
+        font-size: var(--gf-type-button);
+    }
+
+    label, legend {
+        font-size: var(--gf-type-label);
+    }
+
+    small, figcaption {
+        font-size: var(--gf-type-caption);
+    }
+
+    input:not([type="button"], [type="reset"], [type="submit"]),
+    select,
+    textarea {
+        font-size: var(--gf-type-field);
+    }
 }
 
 /* Stop the browser's elastic overscroll, which lets the page be dragged past its top and bottom
@@ -29,10 +121,16 @@ body {
 
 body {
     font-family: var(--font-sans);
+    font-size: var(--gf-type-body);
+    font-weight: var(--gf-weight-body);
     color: var(--color-app-text);
     background-color: var(--color-app-cream);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+}
+
+.leaflet-container .leaflet-popup-content {
+    font-size: var(--gf-type-body);
 }
 
 /* Scrollbar */
@@ -76,7 +174,7 @@ button:focus-visible {
 }
 
 .dropdown-link {
-    @apply flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-500 hover:bg-orange-50/80 hover:text-zinc-900 transition-colors;
+    @apply flex items-center gap-3 px-4 py-2.5 text-ui-nav font-medium text-zinc-500 hover:bg-orange-50/80 hover:text-zinc-900 transition-colors;
 }
 
 /* Animations */

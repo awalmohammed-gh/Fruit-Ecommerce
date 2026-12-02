@@ -1,4 +1,4 @@
-import { endLocalSession, type Account } from "./session";
+import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Account } from "./session";
 
 export class ApiError extends Error {
   status: number;
@@ -9,9 +9,36 @@ export class ApiError extends Error {
 }
 const baseUrl = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 const accounts: Account[] = ["customer", "admin", "partner"];
+const reads = new Map<string, Promise<unknown>>();
+const clearReads = () => reads.clear();
+if (typeof window !== "undefined") {
+  window.addEventListener(SESSION_CHANGED_EVENT, clearReads);
+  window.addEventListener(SESSION_ENDED_EVENT, clearReads);
+}
 
-/** Every API call goes through here, so the sign-in cookies and the request header are always sent. */
-export async function apiRequest<T>(
+/** Share overlapping reads only. Settled results and failures never become a transport cache. */
+export function apiRequest<T>(path: string, options: RequestInit = {}, readKey?: string): Promise<T> {
+  const method = options.method?.toUpperCase() ?? "GET";
+  const key = readKey === undefined
+    ? method === "GET" && Object.keys(options).every((option) => option === "method") ? path : undefined
+    : JSON.stringify([method, path, readKey]);
+  if (key === undefined) {
+    if (method !== "GET" && method !== "HEAD") {
+      clearReads();
+      return send<T>(path, options).finally(clearReads);
+    }
+    return send<T>(path, options);
+  }
+  const pending = reads.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+  const request = send<T>(path, options).finally(() => {
+    if (reads.get(key) === request) reads.delete(key);
+  });
+  reads.set(key, request);
+  return request;
+}
+
+async function send<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {

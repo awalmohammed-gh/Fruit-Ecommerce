@@ -23,8 +23,8 @@ function Toast({ item }: { item: ToastItem }) {
       <span className={`absolute inset-y-0 left-0 w-1 ${look.accent}`} aria-hidden="true" />
       <span className={`mt-0.5 size-8 shrink-0 rounded-full flex-center ${look.iconClass}`}><Icon className="size-4.5" aria-hidden="true" /></span>
       <div className="min-w-0 flex-1 py-0.5">
-        <p className="text-sm font-semibold text-app-text wrap-break-word"><span className="sr-only">{look.label}: </span>{item.message}</p>
-        {item.description && <p className="mt-0.5 text-sm text-app-text-light wrap-break-word">{item.description}</p>}
+        <p className="text-ui-body font-semibold text-app-text wrap-break-word"><span className="sr-only">{look.label}: </span>{item.message}</p>
+        {item.description && <p className="mt-0.5 text-ui-body text-app-text-light wrap-break-word">{item.description}</p>}
       </div>
       <button type="button" onClick={() => dismiss(item.id)} aria-label="Dismiss notification"
         className="size-9 shrink-0 rounded-lg flex-center text-app-text-light hover:bg-app-cream hover:text-app-text">

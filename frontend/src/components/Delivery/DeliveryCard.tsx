@@ -10,7 +10,7 @@ type Actions = Pick<ReturnType<typeof useDeliveryActions>, "working" | "next" | 
 /** Secondary options for each status. Only what fits the current step is shown. */
 export function SecondaryActions({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
   const busy = actions.working === delivery._id;
-  const linkClass = "h-11 px-3 rounded-xl text-sm font-semibold disabled:opacity-50";
+  const linkClass = "h-11 px-3 rounded-xl text-ui-button font-semibold disabled:opacity-50";
   if (delivery.status === "Assigned") {
     return <button type="button" onClick={() => actions.decline(delivery)} disabled={busy} className={`${linkClass} text-zinc-600 hover:bg-zinc-100`}>Decline</button>;
   }
@@ -26,13 +26,13 @@ export function SecondaryActions({ delivery, actions }: { delivery: PartnerDeliv
 }
 
 /** The one button that moves this delivery forward. */
-export function PrimaryAction({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
+export function PrimaryAction({ delivery, actions, className }: { delivery: PartnerDelivery; actions: Actions; className?: string }) {
   const action = NEXT_ACTION[delivery.status];
   if (!action) return null;
   const busy = actions.working === delivery._id;
   return (
     <button type="button" onClick={() => actions.next(delivery)} disabled={busy}
-      className="w-full h-12 rounded-xl bg-app-green text-white text-base font-semibold flex-center gap-2 hover:bg-app-green-light active:scale-[0.99] disabled:opacity-60">
+      className={className ?? "w-full h-12 rounded-xl bg-app-green text-white text-ui-button font-semibold flex-center gap-2 hover:bg-app-green-light active:scale-[0.99] disabled:opacity-60"}>
       {busy ? <LoaderCircleIcon className="size-5 animate-spin" aria-hidden="true" />
         : action.next === "Delivered" ? <CheckCircle2Icon className="size-5" aria-hidden="true" /> : <ArrowRightIcon className="size-5" aria-hidden="true" />}
       {action.label}
@@ -53,7 +53,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
           <h3 id={`delivery-${delivery._id}`} className="font-semibold text-app-green">
             <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="hover:underline">Order #{order.number}</Link>
           </h3>
-          <p className="text-xs text-app-text-light flex items-center gap-1 mt-0.5"><ClockIcon className="size-3" aria-hidden="true" /> Assigned {time(delivery.assignedAt)}</p>
+          <p className="text-ui-caption text-app-text-light flex items-center gap-1 mt-0.5"><ClockIcon className="size-3" aria-hidden="true" /> Assigned {time(delivery.assignedAt)}</p>
         </div>
         <StatusBadge status={delivery.status} />
       </header>
@@ -62,7 +62,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
         <div className="flex items-center justify-between gap-3">
           <p className="font-semibold text-zinc-900 min-w-0 truncate">{recipient.name}</p>
           {recipient.phone && (
-            <a href={`tel:${recipient.phone}`} className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-app-cream text-app-green text-sm font-semibold tabular-nums hover:bg-app-cream-dark">
+            <a href={`tel:${recipient.phone}`} className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-app-cream text-app-green text-ui-button font-semibold tabular-nums hover:bg-app-cream-dark">
               <PhoneIcon className="size-4" aria-hidden="true" /> {recipient.phone}
             </a>
           )}
@@ -70,20 +70,20 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
 
         <div className="flex items-start gap-2.5">
           <MapPinIcon className="size-5 text-app-orange shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="min-w-0 text-sm">
+          <div className="min-w-0 text-ui-body">
             <p className="text-zinc-900 font-medium">{[address.line1, address.line2].filter(Boolean).join(", ")}</p>
             <p className="text-zinc-600">{[address.city, address.region].filter(Boolean).join(", ")}</p>
-            {address.digitalAddress && <p className="text-xs font-mono text-zinc-600 mt-0.5">GPS {address.digitalAddress}</p>}
+            {address.digitalAddress && <p className="text-ui-caption font-mono text-zinc-600 mt-0.5">GPS {address.digitalAddress}</p>}
           </div>
         </div>
 
         {delivery.notes && (
-          <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-ui-body text-amber-900">
             <MessageSquareTextIcon className="size-4 shrink-0 mt-0.5" aria-hidden="true" />{delivery.notes}
           </p>
         )}
 
-        <p className="text-sm text-zinc-600">
+        <p className="text-ui-body text-zinc-600">
           Cash on delivery · <span className={order.isPaid ? "font-semibold text-green-700" : "font-semibold text-app-orange-dark"}>{order.isPaid ? "Paid" : `Collect ${cedis(order.total)}`}</span>
         </p>
       </div>
@@ -92,7 +92,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
         <PrimaryAction delivery={delivery} actions={actions} />
         <div className="flex flex-wrap items-center justify-between gap-1">
           <div className="flex flex-wrap gap-1 -ml-3"><SecondaryActions delivery={delivery} actions={actions} /></div>
-          <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="h-11 inline-flex items-center gap-0.5 text-sm font-semibold text-app-green hover:underline">
+          <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="h-11 inline-flex items-center gap-0.5 text-ui-button font-semibold text-app-green hover:underline">
             Details <ChevronRightIcon className="size-4" aria-hidden="true" />
           </Link>
         </div>

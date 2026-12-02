@@ -1,36 +1,20 @@
-import { ChevronRightIcon, CreditCardIcon } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+﻿import { ArrowLeft, ArrowRight, Banknote, CreditCard, ShieldCheck } from "lucide-react";
 
-interface CheckoutPaymentProps {
-    setStep: Dispatch<SetStateAction<string>>;
-    paymentMethod: string;
-    setPaymentMethod: Dispatch<SetStateAction<string>>;
+interface Props {
+  setStep: (step:string) => void;
+  paymentMethod: string;
+  setPaymentMethod: (value:string) => void;
+  disabled: boolean;
 }
-
-export default function CheckoutPayment({ setStep, paymentMethod, setPaymentMethod }: CheckoutPaymentProps) {
-    return (
-        <div className="bg-white rounded-2xl p-6 animate-fade-in">
-            <h2 className="text-lg font-semibold text-app-green mb-5 flex items-center gap-2">
-                <CreditCardIcon className="size-5" /> Payment Method
-            </h2>
-            <div className="space-y-3">
-                {/* Card payments need a payment provider, which isn't connected yet. */}
-                {[
-                    { value: "cash", label: "Cash on Delivery", desc: "Pay when you receive", available: true },
-                    { value: "card", label: "Credit / Debit Card", desc: "Coming soon", available: false },
-                ].map((method) => (
-                    <label key={method.value} className={`flex items-center gap-4 p-4 rounded-xl border transition-all ${!method.available ? "opacity-50 cursor-not-allowed border-app-border" : paymentMethod === method.value ? "cursor-pointer border-app-green bg-app-cream" : "cursor-pointer border-app-border hover:border-app-green-lighter"}`}>
-                        <input type="radio" name="payment" value={method.value} checked={paymentMethod === method.value} disabled={!method.available} onChange={(e) => setPaymentMethod(e.target.value)} className="size-4 text-app-green" />
-                        <div>
-                            <p className="text-sm font-semibold text-app-green">{method.label}</p>
-                            <p className="text-xs text-app-text-light">{method.desc}</p>
-                        </div>
-                    </label>
-                ))}
-            </div>
-            <button onClick={() => { setStep("review"); scrollTo(0, 0) }} className="mt-6 px-6 py-3 bg-app-green text-white font-semibold rounded-xl hover:bg-app-green-light transition-colors flex items-center gap-2">
-                Review Order <ChevronRightIcon className="size-4" />
-            </button>
-        </div>
-    )
+export default function CheckoutPayment({setStep,paymentMethod,setPaymentMethod,disabled}:Props) {
+  return <section className="checkout-panel checkout-payment" aria-labelledby="checkout-payment-heading">
+    <div className="checkout-panel-heading"><CreditCard aria-hidden="true" /><h2 id="checkout-payment-heading">Payment method</h2></div>
+    <p className="checkout-panel-description">Choose how you would like to pay.</p>
+    <fieldset className="checkout-payment-options"><legend className="sr-only">Payment method</legend>
+      <label className="checkout-payment-option is-selected"><input type="radio" name="checkout-payment" checked={paymentMethod==="cash"} value="cash" onChange={() => setPaymentMethod("cash")} /><Banknote aria-hidden="true" /><span><strong>Cash on delivery</strong><small>Pay when your groceries arrive.</small></span></label>
+      <label className="checkout-payment-option is-disabled"><input type="radio" name="checkout-payment" disabled checked={false} /><CreditCard aria-hidden="true" /><span><strong>Credit / debit card</strong><small>Not available yet.</small></span></label>
+    </fieldset>
+    <p className="checkout-payment-note"><ShieldCheck aria-hidden="true" />No payment is collected online. Review your order before placing it.</p>
+    <div className="checkout-actions"><button type="button" className="checkout-secondary" onClick={() => setStep("address")}><ArrowLeft aria-hidden="true" />Delivery</button><button type="button" className="checkout-primary" disabled={disabled || paymentMethod!=="cash"} onClick={() => { setStep("review"); window.scrollTo({top:0}); }}>Review order <ArrowRight aria-hidden="true" /></button></div>
+  </section>;
 }

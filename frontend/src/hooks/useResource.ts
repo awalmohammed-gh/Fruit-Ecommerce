@@ -3,15 +3,17 @@ import { useCallback, useEffect, useState } from "react";
 const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong");
 
 /**
- * Loads data for a screen. `key` must change whenever the request changes (filters, page, IDs).
+ * Loads data for a screen. Pass a null key until the data is needed.
+ * The key must change whenever the request changes (filters, page, IDs).
  * While a new request runs the previous data stays available, so tables keep their frame instead of flashing.
  */
-export function useResource<T>(key: string, load: () => Promise<T>) {
+export function useResource<T>(key: string | null, load: () => Promise<T>) {
   const [attempt, setAttempt] = useState(0);
-  const requestKey = `${key}#${attempt}`;
+  const requestKey = key === null ? null : `${key}#${attempt}`;
   const [result, setResult] = useState<{ key: string; data: T | null; error: string | null }>({ key: "", data: null, error: null });
 
   useEffect(() => {
+    if (requestKey === null || requestKey === result.key) return;
     let active = true;
     load().then(
       (data) => { if (active) setResult({ key: requestKey, data, error: null }); },
@@ -29,5 +31,5 @@ export function useResource<T>(key: string, load: () => Promise<T>) {
   }, []);
 
   const settled = result.key === requestKey;
-  return { data: result.data, error: settled ? result.error : null, loading: !settled, reload, update };
+  return { data: result.data, error: settled ? result.error : null, loading: requestKey !== null && !settled, reload, update };
 }

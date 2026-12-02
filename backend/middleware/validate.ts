@@ -188,7 +188,7 @@ export function newOrder(body: unknown) {
   const input = body as Body;
   const addressId = id(input.addressId, 'Delivery address');
   if (input.paymentMethod !== 'cash') throw new HttpError(400, 'Cash on delivery is the only payment method available right now');
-  return { items, addressId, paymentMethod: 'cash' as const };
+  return { items, addressId, paymentMethod: 'cash' as const, deliveryInstructions: text(input, 'deliveryInstructions', { max: 500 }) };
 }
 type Choice<T extends readonly string[]> = T[number];
 function choice<T extends readonly string[]>(body: Body, key: string, options: T, message: string): Choice<T> {

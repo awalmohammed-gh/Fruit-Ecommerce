@@ -31,7 +31,7 @@ const Banner = () => {
 // placeholder: the empty bar holding its space while the content loads.
 export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false, compact = false }: { announcement: Pick<Announcement, 'message' | 'secondary'>; onDismiss?: () => void; placeholder?: boolean; compact?: boolean }) => {
   return (
-        <div aria-hidden={placeholder || undefined} className="store-announcement bg-linear-to-r from-app-green via-emerald-800 to-app-green text-white text-xs sm:text-sm relative overflow-hidden">
+        <div aria-hidden={placeholder || undefined} className="store-announcement bg-linear-to-r from-app-green via-emerald-800 to-app-green text-white text-ui-caption relative overflow-hidden">
           <div className="flex-center max-w-7xl mx-auto pl-4 pr-9 sm:px-10 lg:px-8 py-2 gap-6">
             <div className="flex-center gap-2 min-w-0">
               {compact ? <TruckIcon className="size-4 shrink-0" aria-hidden="true" /> : <LeafIcon className="size-4 shrink-0" aria-hidden="true" />}

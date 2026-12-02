@@ -31,26 +31,26 @@ const ProductCard = ({ product }: { product: Product }) => {
         />
         <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
           {product.discount > 0 ? (
-            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] sm:text-xs font-semibold text-orange-800">
+            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-ui-caption font-semibold text-orange-800">
               -{product.discount}%
             </span>
           ) : <span />}
           {product.isOrganic && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] sm:text-xs font-semibold text-app-green">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-ui-caption font-semibold text-app-green">
               <Leaf className="size-3" aria-hidden="true" />
               <span className="hidden sm:inline">Organic</span>
             </span>
           )}
         </div>
         {!available && (
-          <span className="absolute bottom-2 left-2 rounded-full bg-white px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-gray-600">
+          <span className="absolute bottom-2 left-2 rounded-full bg-white px-2.5 py-1 text-ui-caption font-semibold text-gray-600">
             Out of stock
           </span>
         )}
       </Link>
 
       <div className="flex flex-col flex-1 px-1.5 pt-3 pb-1">
-        <div className="flex items-center justify-between gap-2 text-xs text-app-text-light">
+        <div className="flex items-center justify-between gap-2 text-ui-caption text-app-text-light">
           <span>Per {product.unit}</span>
           {product.rating > 0 && (
             <span className="inline-flex items-center gap-1">
@@ -62,18 +62,18 @@ const ProductCard = ({ product }: { product: Product }) => {
         </div>
         <Link
           to={productPath(product)}
-          className="mt-1.5 text-sm font-semibold text-app-green leading-snug hover:text-app-orange-dark"
+          className="mt-1.5 text-app-green hover:text-app-orange-dark"
         >
           <h3 className="line-clamp-2 min-h-10">{product.name}</h3>
         </Link>
 
         <div className="mt-auto pt-3 flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-base sm:text-lg font-bold text-app-green leading-none">
+            <p className="text-ui-card font-semibold text-app-green leading-none wrap-anywhere">
               {formatPrice(product.price)}
             </p>
             {product.originalPrice > product.price && (
-              <p className="text-xs text-app-text-light line-through mt-1">
+              <p className="text-ui-caption text-app-text-light line-through mt-1">
                 {formatPrice(product.originalPrice)}
               </p>
             )}
@@ -93,7 +93,7 @@ const ProductCard = ({ product }: { product: Product }) => {
               >
                 <Minus className="size-3.5" />
               </button>
-              <output aria-live="polite" className="min-w-5 text-center text-sm font-semibold">
+              <output aria-live="polite" className="min-w-5 text-center text-ui-body font-semibold">
                 {cartItem.quantity}
               </output>
               <button

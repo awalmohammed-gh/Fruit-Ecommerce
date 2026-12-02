@@ -11,8 +11,8 @@ export function useActiveCategory() {
 }
 
 /** The categories for the navbar menus: the home page's order and the same photo the home page shows. */
-export function useMenuCategories() {
-  const { categories, data } = useStoreCategories();
+export function useMenuCategories(needed: boolean) {
+  const { categories, data } = useStoreCategories(needed);
   return inHomeOrder(categories).map((category) => {
     const own = data?.categories.find((item) => item.slug === category.slug)?.image;
     return { ...category, photo: categoryPhoto({ slug: category.slug, image: own }) || category.image };

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import { authApi, type AuthUser, type ProfileInput, type RegisterInput, type CustomerPreferences } from "../frontApisRoute/auth";
 import { ApiError } from "../frontApisRoute/client";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
@@ -22,15 +23,20 @@ interface CustomerAuth {
 const CustomerAuthContext = createContext<CustomerAuth | undefined>(undefined);
 
 export function CustomerAuthProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const storefront = !/^\/admin(?:\/|$)/.test(pathname)
+    && (!/^\/delivery(?:-partner)?(?:\/|$)/.test(pathname) || /^\/delivery-partner\/(?:apply|status)\/?$/.test(pathname));
   // The customerToken cookie is HTTP-only, so only the server can say whether someone is signed in.
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [checkedAttempt, setCheckedAttempt] = useState(-1);
   const [signedOut, setSignedOut] = useState(false);
 
   // On load (and refresh), and when another tab signs in or out: ask the server who is signed in.
   useEffect(() => {
+    if (!storefront || checkedAttempt === attempt) return;
     let active = true;
     authApi.current().then(({ user }) => { if (active) { setUser(user); setError(null); } })
       .catch((failure: unknown) => {
@@ -38,9 +44,9 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         // 401: the sign-in expired and the server cleared its cookie, so this browser is simply signed out.
         setError(failure instanceof ApiError && failure.status === 401 ? null : failure instanceof Error ? failure.message : "Unable to check your session");
-      }).finally(() => { if (active) setLoading(false); });
+      }).finally(() => { if (active) { setCheckedAttempt(attempt); setLoading(false); } });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, checkedAttempt, storefront]);
 
   useEffect(() => {
     const ended = (event: Event) => { if ((event as CustomEvent<Account>).detail === "customer") setUser(null); };
@@ -60,6 +66,8 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signedIn = (result: { user: AuthUser }) => {
+    setCheckedAttempt(attempt);
+    setLoading(false);
     setUser(result.user);
     setSignedOut(false);
     setError(null);
@@ -70,6 +78,8 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   const register = async (input: RegisterInput) => signedIn(await authApi.register(input));
   const logout = async () => {
     await authApi.logout();
+    setCheckedAttempt(attempt);
+    setLoading(false);
     setSignedOut(true);
     setUser(null);
     announceSessionChange("customer");

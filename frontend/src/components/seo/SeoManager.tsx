@@ -1,6 +1,29 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { seoApi, type PageMeta } from "../../frontApisRoute/seo";
+import { useSiteContent } from "../../hooks/useSiteContent";
+
+const privatePages: [RegExp, string][] = [
+  [/^\/login$/, "Sign in"], [/^\/cart$/, "Your cart"], [/^\/checkout$/, "Checkout"],
+  [/^\/account$/, "My account"], [/^\/my-orders(?:\/.*)?$/, "My orders"], [/^\/my-address$/, "Saved addresses"],
+  [/^\/admin(?:\/.*)?$/, "GreenFarm Management"], [/^\/delivery(?:-partner)?(?:\/.*)?$/, "Delivery partner"],
+];
+
+function metadataPath(path: string, search: string) {
+  const query = new URLSearchParams(search);
+  const relevant = new URLSearchParams();
+  if (path === "/search") {
+    const term = query.get("q")?.trim();
+    if (term) relevant.set("q", term);
+  } else if (path === "/products" || path.startsWith("/category/")) {
+    const page = query.get("page");
+    const category = path === "/products" ? query.get("category") : null;
+    if (page && page !== "1") relevant.set("page", page);
+    if (category) relevant.set("category", category);
+    if ([...query.keys()].some((key) => key !== "page" && !(key === "category" && category))) relevant.set("filtered", "1");
+  }
+  return relevant.size ? `${path}?${relevant}` : path;
+}
 
 // Keeps the page title, description, canonical link, robots rule, sharing tags and structured data
 // in step with the current address. The server decides them from the database (GET /api/seo), so
@@ -28,11 +51,35 @@ function apply(meta: PageMeta) {
 
 export default function SeoManager() {
   const { pathname, search } = useLocation();
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const privateTitle = path === "/delivery-partner/apply" ? undefined : privatePages.find(([pattern]) => pattern.test(path))?.[1];
+  const seo = useSiteContent().data?.seo;
+  const siteName = seo?.siteName || "GreenFarm";
+  const description = privateTitle ? seo?.defaultDescription : undefined;
+  const title = privateTitle ? `${privateTitle} | ${siteName}` : null;
+  const key = title ? JSON.stringify([title, description]) : metadataPath(path, search);
+  const applied = useRef(document.head.querySelector('meta[name="greenfarm-server-seo"]') ? key : null);
   useEffect(() => {
+    if (applied.current === key) return;
+    // A legacy product link can redirect client-side after its canonical metadata is already in the HTML.
+    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (key.startsWith("/products/") && document.head.querySelector('meta[name="greenfarm-server-seo"]')
+      && canonical && new URL(canonical.href).pathname === key) {
+      applied.current = key;
+      return;
+    }
+    if (title) {
+      apply({ status: 200, title, robots: "noindex,nofollow", jsonLd: [], tags: [
+        { tag: "meta", attributes: { name: "robots", content: "noindex,nofollow" } },
+        ...(description ? [{ tag: "meta" as const, attributes: { name: "description", content: description } }] : []),
+      ] });
+      applied.current = key;
+      return;
+    }
     let current = true;
     // A newer navigation wins; if the request fails the current tags simply stay.
-    seoApi.page(pathname + search).then((meta) => { if (current) apply(meta); }, () => {});
+    seoApi.page(key).then((meta) => { if (current) { apply(meta); applied.current = key; } }, () => {});
     return () => { current = false; };
-  }, [pathname, search]);
+  }, [key, title, description]);
   return null;
 }

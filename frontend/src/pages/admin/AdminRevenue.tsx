@@ -99,7 +99,7 @@ export default function AdminRevenue() {
                     <span className={styles.rank}>{index + 1}</span>
                     <Thumb src={row.image} size={36} />
                     <div className={styles.listMain}><span className={styles.name}>{row.name}</span><span className={styles.meta}>{number(row.units)} sold</span></div>
-                    <strong className={ui.num} style={{ fontSize: 13 }}>{money(row.revenue)}</strong>
+                    <strong className={ui.num} style={{ fontSize: "var(--gf-type-body)" }}>{money(row.revenue)}</strong>
                   </li>
                 ))}
               </ol>

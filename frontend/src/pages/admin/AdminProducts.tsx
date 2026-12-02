@@ -70,7 +70,7 @@ export default function AdminProducts() {
     }, { replace: key !== "page" });
   };
 
-  const afterChange = () => { products.reload(); stats.refresh(); };
+  const afterChange = () => { products.reload(); stats.refresh("products"); };
 
   const runConfirm = async () => {
     if (!confirm) return;

@@ -56,6 +56,7 @@ export const orderController = {
         items: quote.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),
         shippingAddress,
         paymentMethod: input.paymentMethod,
+        deliveryInstructions: input.deliveryInstructions,
         subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, tax: quote.tax, total: quote.total,
         deliveryOtp: newDeliveryOtp(),
         statusHistory: [{ status: "Order Placed", note: "Order placed", timestamp: new Date() }],

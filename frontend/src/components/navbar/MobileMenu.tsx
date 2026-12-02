@@ -16,12 +16,12 @@ const icons: Record<string, typeof HomeIcon> = { "/": HomeIcon, "/products": Lay
 // Tablet and phone menu: the page links, every category as a round photo (like the home page), and for
 // guests, sign-in buttons.
 const MobileMenu = ({ open, onClose, isAuthenticated }: MobileMenuProps) => {
-  const categories = useMenuCategories();
   const activeSlug = useActiveCategory();
   const { pathname, search } = useLocation();
   // The closed menu is only collapsed, so its photos would otherwise download with every page.
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
+  const categories = useMenuCategories(open || opened);
 
   return (
     <div id="nav-menu" className={`nav-menu${open ? " is-open" : ""}`} inert={!open}>

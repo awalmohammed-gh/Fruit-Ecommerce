@@ -28,11 +28,11 @@ const Login = () => {
           alt="hero image"
         />
         <div className="relative text-center px-12 z-10">
-          <h2 className="text-5xl font-bold text-white mb-6 leading-tight">
+          <h2 className="text-ui-section text-white mb-6 leading-tight">
             Welcome Back to <span className="text-green-300">Green Farm</span>
           </h2>
           <div className="w-20 h-1 bg-green-400 mx-auto mb-6 rounded-full"></div>
-          <p className="text-white/80 font-serif text-xl max-w-sm mx-auto leading-relaxed">
+          <p className="text-white/80 font-serif text-ui-body max-w-sm mx-auto leading-relaxed">
             Log in to manage your orders, wishlist, and account settings.
           </p>
         </div>
@@ -47,7 +47,7 @@ const Login = () => {
               className="inline-flex items-center gap-3 mb-8 group"
             >
               <StoreIcon size={44} />
-              <p className="text-3xl text-black font-semibold tracking-tight">
+              <p className="text-ui-card text-black font-semibold tracking-tight">
                 Green<span className="font-bold text-green-600">Farm</span>
               </p>
             </Link>

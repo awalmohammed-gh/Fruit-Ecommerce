@@ -32,6 +32,7 @@ const schema = new mongoose.Schema({
     label: String, fullName: String, phone: String, addressLine1: String, addressLine2: String,
     city: String, region: String, digitalAddress: String, landmark: String, country: String,
   },
+  deliveryInstructions: { type: String, trim: true, maxlength: 500, default: '' },
   paymentMethod: { type: String, enum: ['cash'], required: true },
   isPaid: { type: Boolean, default: false },
   paidAt: { type: Date, default: null },

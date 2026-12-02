@@ -7,7 +7,7 @@ import { useNotifications } from '../../hooks/useNotifications';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import s from './notifications.module.css';
 
-export default function NotificationBell({ account, ownerId }: { account: Account; ownerId: string }) {
+export default function NotificationBell({ account, ownerId, indicator = "count" }: { account: Account; ownerId: string; indicator?: "count" | "dot" }) {
   const notifications = useNotifications(account, ownerId);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -28,7 +28,9 @@ export default function NotificationBell({ account, ownerId }: { account: Accoun
     <button ref={button} type="button" className={s.bell} aria-label={`Notifications, ${notifications.unreadCount} unread`} aria-expanded={open} aria-controls={panelId}
       onClick={() => { setOpen((value) => !value); if (!open) notifications.refresh(); }}>
       <BellIcon aria-hidden="true" size={20} />
-      {notifications.unreadCount > 0 && <span className={s.badge} aria-hidden="true">{notifications.unreadCount > 99 ? '99+' : notifications.unreadCount}</span>}
+      {notifications.unreadCount > 0 && (indicator === "dot"
+        ? <span className={s.dot} aria-hidden="true" />
+        : <span className={s.badge} aria-hidden="true">{notifications.unreadCount > 99 ? '99+' : notifications.unreadCount}</span>)}
     </button>
     <span className="sr-only" role="status" aria-live="polite">{notifications.unreadCount} unread notifications</span>
     {open && <section id={panelId} className={s.panel} aria-label="Notifications">

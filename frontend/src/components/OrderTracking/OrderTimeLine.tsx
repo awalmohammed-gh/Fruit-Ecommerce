@@ -49,11 +49,11 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
   return (
     <div className="bg-white rounded-2xl p-6 shadow-sm border border-app-border/50 hover:shadow-md transition-all duration-300">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+        <h2 className="text-ui-section text-gray-800 flex items-center gap-2">
           <span className="w-1 h-6 bg-app-orange rounded-full"></span>
           Delivery Progress
         </h2>
-        <span className="text-xs text-app-text-light">
+        <span className="text-ui-caption text-app-text-light">
           {currentIdx + 1} of {allStatuses.length} steps
         </span>
       </div>
@@ -113,21 +113,21 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                 <div className="flex items-center gap-2">
                   <p
                     className={`
-                                        text-sm font-semibold 
-                                        transition-colors duration-300
-                                        ${isCompleted ? "text-gray-800" : "text-app-text-light"}
+ text-ui-body font-semibold
+ transition-colors duration-300
+ ${isCompleted ? "text-gray-800" : "text-app-text-light"}
                                     `}
                   >
                     {status}
                   </p>
                   {isCurrent && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-app-orange text-white rounded-full animate-pulse">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-ui-caption font-bold bg-app-orange text-white rounded-full animate-pulse">
                       <CircleIcon className="size-2 fill-white" />
                       Current
                     </span>
                   )}
                   {isCompleted && !isCurrent && (
-                    <span className="inline-flex items-center gap-0.5 text-[10px] text-green-600 font-medium">
+                    <span className="inline-flex items-center gap-0.5 text-ui-caption text-green-600 font-medium">
                       <CheckIcon className="size-3" />
                       Done
                     </span>
@@ -136,7 +136,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
 
                 {/* Status message */}
                 {isCompleted && (
-                  <p className="text-xs text-app-text-light mt-0.5">
+                  <p className="text-ui-caption text-app-text-light mt-0.5">
                     {getStatusMessage(status)}
                   </p>
                 )}
@@ -145,7 +145,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                 {historyEntry && (
                   <div className="flex items-center gap-1 mt-1">
                     <ClockIcon className="size-3 text-app-text-light" />
-                    <p className="text-xs text-app-text-light">
+                    <p className="text-ui-caption text-app-text-light">
                       {new Date(historyEntry.timestamp).toLocaleString(
                         "en-US",
                         {

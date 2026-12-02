@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Product } from "../types";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
@@ -27,13 +27,16 @@ const benefitsOf = (description: string) => description.split(/,\s*/).map((part)
   .map((part) => part[0]!.toUpperCase() + part.slice(1));
 
 // One collapsible information panel. Closed panels are inert, so their content isn't reachable by keyboard.
-function InfoPanel({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+function InfoPanel({ icon: Icon, title, children, onOpen }: { icon: LucideIcon; title: string; children: ReactNode; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
     <div className="pd-panel" data-open={open}>
       <h3>
-        <button type="button" className="pd-panel-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
+        <button type="button" className="pd-panel-toggle" aria-expanded={open} aria-controls={id} onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}>
           <Icon aria-hidden="true" />{title}<ChevronDown aria-hidden="true" />
         </button>
       </h3>
@@ -46,7 +49,8 @@ function InfoPanel({ icon: Icon, title, children }: { icon: LucideIcon; title: s
 
 const ProductDetails = ({ product, onReviewChanged }: { product: Product; onReviewChanged: () => void }) => {
   const { items, addToCart, updateQuantity, removeFromCart, setIsCartOpen } = useCart();
-  const { pricing } = usePricing();
+  const [deliveryOpened, setDeliveryOpened] = useState(false);
+  const { pricing } = usePricing(deliveryOpened);
   const [quantity, setQuantity] = useState(1);
   const cartItem = items.find((item) => item.product._id === product._id);
   const displayQuantity = cartItem?.quantity ?? quantity;
@@ -157,7 +161,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
               </dl>
             </InfoPanel>
             {product.storage && <InfoPanel icon={Snowflake} title="Storage instructions"><p className="whitespace-pre-line">{product.storage}</p></InfoPanel>}
-            <InfoPanel icon={Truck} title="Delivery information">
+            <InfoPanel icon={Truck} title="Delivery information" onOpen={() => setDeliveryOpened(true)}>
               {pricing ? (
                 <ul>
                   <li><Check aria-hidden="true" />Free delivery on orders over {currency(pricing.freeDeliveryOver)}.</li>
@@ -180,10 +184,10 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
       <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={{ duration: 0.45, ease, delay: 0.3 }} className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-app-border bg-white/95 backdrop-blur px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center gap-3">
           <div className="min-w-0">
-            <p className="text-lg font-bold text-app-green leading-none">{total}</p>
-            <p className="text-xs text-app-text-light mt-1">{displayQuantity} × {product.unit}</p>
+            <p className="text-ui-card font-semibold text-app-green leading-none">{total}</p>
+            <p className="text-ui-caption text-app-text-light mt-1">{displayQuantity} × {product.unit}</p>
           </div>
-          <button type="button" onClick={primaryAction} disabled={!available} className="ml-auto min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-app-green text-white font-semibold text-sm px-6 hover:bg-app-green-light disabled:opacity-40 disabled:cursor-not-allowed">
+          <button type="button" onClick={primaryAction} disabled={!available} className="ml-auto min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-app-green text-white font-semibold text-ui-button px-6 hover:bg-app-green-light disabled:opacity-40 disabled:cursor-not-allowed">
             <ShoppingBag className="size-4" aria-hidden="true" />{primaryLabel}
           </button>
         </div>
@@ -197,20 +201,32 @@ const ProductPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
-  const result = useResource(`product:${id}`, () => productsApi.get(id ?? ""));
-  const product = result.data?.product;
+  const alias = useRef<Awaited<ReturnType<typeof productsApi.get>> | null>(null);
+  const result = useResource(id ? `product:${id}` : null, async () => {
+    const cached = alias.current;
+    if (cached && cached.product.slug === id) return cached;
+    return productsApi.get(id!);
+  });
+  const loadedProduct = result.data?.product;
+  const matchesRoute = loadedProduct && (loadedProduct._id === id || loadedProduct.slug === id);
+  const product = (!result.loading && !result.error) || matchesRoute ? loadedProduct : undefined;
   const missing = result.error && /not found|invalid/i.test(result.error);
   // Older ID links move to the readable address, so there is one address per product.
   const readable = product ? productPath(product) : null;
   useEffect(() => {
-    if (readable && readable !== `/products/${id}`) navigate(readable, { replace: true });
-  }, [readable, id, navigate]);
+    if (!result.loading && !result.error && readable && readable !== `/products/${id}`) {
+      alias.current = result.data;
+      navigate(readable, { replace: true });
+    } else if (!result.loading) {
+      alias.current = null;
+    }
+  }, [readable, id, navigate, result.data, result.error, result.loading]);
   if (!product && !result.error) return <Loading />;
   if (!product && !missing) return (
     <div role="alert" className="max-w-lg mx-auto px-6 py-24 text-center">
-      <h1 className="font-serif text-3xl text-app-green">We couldn't load this product</h1>
-      <p className="text-sm text-app-text-light mt-3 mb-6">{result.error}</p>
-      <button type="button" onClick={result.reload} className="inline-flex gap-2 items-center rounded-full bg-app-green text-white px-6 py-3 text-sm font-semibold hover:bg-app-green-light">Try again</button>
+      <h1 className="font-serif text-ui-page text-app-green">We couldn't load this product</h1>
+      <p className="text-ui-body text-app-text-light mt-3 mb-6">{result.error}</p>
+      <button type="button" onClick={result.reload} className="inline-flex gap-2 items-center rounded-full bg-app-green text-white px-6 py-3 text-ui-button font-semibold hover:bg-app-green-light">Try again</button>
     </div>
   );
   if (!product) return <NotFoundView title="Product not found" text="This product may no longer be available. Explore the shop for more fresh finds." />;

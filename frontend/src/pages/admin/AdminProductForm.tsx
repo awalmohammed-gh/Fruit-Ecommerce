@@ -146,7 +146,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
     try {
       const result = product ? await productsApi.update(product._id, input) : await productsApi.create(input);
       toast.success(product ? `${result.product.name} updated` : `${result.product.name} added`);
-      stats.refresh();
+      stats.refresh("products");
       navigate("/admin/products");
     } catch (error) {
       setServerError(error instanceof Error ? error.message : "Unable to save the product");
@@ -160,7 +160,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
     try {
       await productsApi.remove(product._id);
       toast.success(`${product.name} deleted`);
-      stats.refresh();
+      stats.refresh("products");
       navigate("/admin/products");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to delete the product");

@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -19,12 +20,13 @@ interface AddressContextType {
   saving: boolean;
   error: string | null;
   refresh: () => void;
-  createAddress: (input: AddressInput) => Promise<void>;
+  /** Resolves with the address it created (null if the shopper signed out meanwhile). */
+  createAddress: (input: AddressInput) => Promise<SavedAddress | null>;
   updateAddress: (id: string, input: AddressInput) => Promise<void>;
   deleteAddress: (id: string) => Promise<void>;
   setDefaultAddress: (id: string) => Promise<void>;
 }
-const AddressContext = createContext<AddressContextType | undefined>(undefined);
+const AddressContext = createContext<(AddressContextType & { requestAddresses: () => void }) | undefined>(undefined);
 export function AddressProvider({ children }: { children: ReactNode }) {
   const { user } = useCustomerAuth();
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
@@ -33,6 +35,10 @@ export function AddressProvider({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [requestedOwner, setRequestedOwner] = useState<string>();
+  const requestAddresses = useCallback(() => {
+    if (userId) setRequestedOwner(userId);
+  }, [userId]);
   const mutationPending = useRef(false);
   // Another shopper (or none) starts with an empty list. Only this state resets: the pages below keep theirs,
   // so signing in doesn't reset the page (or a pending Add to Cart).
@@ -40,13 +46,14 @@ export function AddressProvider({ children }: { children: ReactNode }) {
   if (listOwner !== userId) {
     setListOwner(userId);
     setAddresses([]);
+    setRequestedOwner(undefined);
     setError(null);
     setLoading(!!userId);
   }
   const currentOwner = useRef(userId);
   useEffect(() => { currentOwner.current = userId; }, [userId]);
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || requestedOwner !== userId) return;
     let active = true;
     addressesApi
       .list()
@@ -68,8 +75,9 @@ export function AddressProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [userId, attempt]);
-  const mutate = async (request: () => Promise<AddressResponse>) => {
+  }, [userId, requestedOwner, attempt]);
+  // Resolves with the shopper's updated list, or null when they signed out (or switched) before it finished.
+  const mutate = async (request: () => Promise<AddressResponse>): Promise<SavedAddress[] | null> => {
     if (mutationPending.current)
       throw new Error("Please wait for the current address change to finish");
     mutationPending.current = true;
@@ -78,9 +86,10 @@ export function AddressProvider({ children }: { children: ReactNode }) {
     try {
       const result = await request();
       // A change that finishes after the shopper signed out (or switched) doesn't show up in the next list.
-      if (currentOwner.current !== owner) return;
+      if (currentOwner.current !== owner) return null;
       setAddresses(result.addresses);
       setError(null);
+      return result.addresses;
     } finally {
       mutationPending.current = false;
       setSaving(false);
@@ -90,18 +99,24 @@ export function AddressProvider({ children }: { children: ReactNode }) {
     <AddressContext.Provider
       value={{
         addresses,
-        loading,
+        loading: loading || (!!userId && requestedOwner !== userId),
+        requestAddresses,
         saving,
         error,
         refresh: () => {
           setLoading(true);
           setAttempt((value) => value + 1);
         },
-        createAddress: (input) => mutate(() => addressesApi.create(input)),
-        updateAddress: (id, input) =>
-          mutate(() => addressesApi.update(id, input)),
-        deleteAddress: (id) => mutate(() => addressesApi.remove(id)),
-        setDefaultAddress: (id) => mutate(() => addressesApi.setDefault(id)),
+        // The server answers with the whole list; the new address is the one that wasn't there before (the
+        // newest, if another tab added one too).
+        createAddress: async (input) => {
+          const before = new Set(addresses.map((address) => address._id));
+          const list = await mutate(() => addressesApi.create(input));
+          return list?.filter((address) => !before.has(address._id)).at(-1) ?? null;
+        },
+        updateAddress: async (id, input) => { await mutate(() => addressesApi.update(id, input)); },
+        deleteAddress: async (id) => { await mutate(() => addressesApi.remove(id)); },
+        setDefaultAddress: async (id) => { await mutate(() => addressesApi.setDefault(id)); },
       }}
     >
       {children}
@@ -109,9 +124,11 @@ export function AddressProvider({ children }: { children: ReactNode }) {
   );
 }
 // eslint-disable-next-line react-refresh/only-export-components
-export function useAddressContext() {
+export function useAddressContext(needed = true): AddressContextType {
   const context = useContext(AddressContext);
   if (!context)
     throw new Error("useAddresses must be used within AddressProvider");
+  const { requestAddresses } = context;
+  useEffect(() => { if (needed) requestAddresses(); }, [needed, requestAddresses]);
   return context;
 }

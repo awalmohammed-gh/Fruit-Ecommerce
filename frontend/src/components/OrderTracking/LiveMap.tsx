@@ -43,7 +43,7 @@ export default function LiveMap({ order, liveLocation }: { order: Order; liveLoc
                         <div className="h-full bg-app-green/5 flex-center">
                             <div className="text-center">
                                 <MapPinIcon className="size-8 text-app-green/40 mx-auto mb-2" />
-                                <p className="text-sm text-app-green/50 font-medium">{order.status === "Out for Delivery" ? "Waiting for your rider's location…" : "Your rider's location appears here once the order is out for delivery."}</p>
+                                <p className="text-ui-body text-app-green/50 font-medium">{order.status === "Out for Delivery" ? "Waiting for your rider's location…" : "Your rider's location appears here once the order is out for delivery."}</p>
                             </div>
                         </div>
                     )}

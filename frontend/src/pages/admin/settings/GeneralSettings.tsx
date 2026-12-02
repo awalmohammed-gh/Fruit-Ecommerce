@@ -19,10 +19,12 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 }
 
 // The admin account, how the dashboard flags stock, and how the store is set up.
-export default function GeneralSettings() {
+export default function GeneralSettings({ active }: { active: boolean }) {
   const threshold = useLowStockThreshold();
   const [draft, setDraft] = useState(String(threshold));
-  const health = useResource("health", () => apiRequest<{ status: string }>("/health"));
+  const [opened, setOpened] = useState(active);
+  if (active && !opened) setOpened(true);
+  const health = useResource(opened || active ? "health" : null, () => apiRequest<{ status: string }>("/health"));
   const draftValue = Number(draft);
   const draftValid = Number.isInteger(draftValue) && draftValue >= 1 && draftValue <= 100000;
 

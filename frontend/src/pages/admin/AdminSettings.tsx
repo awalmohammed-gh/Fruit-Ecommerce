@@ -46,11 +46,13 @@ export default function AdminSettings() {
   const { hash } = useLocation();
   const requested = params.get("section");
   const active = SECTIONS.find((section) => section.id === (hash === "#account" && !requested ? "account" : requested)) ?? SECTIONS[0]!;
-  const content = useResource("admin-content", () => contentAdminApi.get());
+  const [opened, setOpened] = useState(() => new Set([active.id]));
+  if (!opened.has(active.id)) setOpened(new Set(opened).add(active.id));
+  const wasOpened = (id: string) => opened.has(id) || active.id === id;
+  const needsContent = Object.keys(CONTENT_SECTIONS).some(wasOpened);
+  const content = useResource(needsContent ? "admin-content" : null, () => contentAdminApi.get());
   const { update } = content;
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
-  // The banner list loads the first time its section is opened.
-  const [bannersOpened, setBannersOpened] = useState(active.id === "banners");
 
   const reportDirty = useCallback((section: string, value: boolean) => setDirty((previous) => (previous[section] === value ? previous : { ...previous, [section]: value })), []);
   const onSaved = useCallback((next: SiteContent) => update(() => ({ content: next })), [update]);
@@ -70,7 +72,6 @@ export default function AdminSettings() {
   }, [anyDirty]);
 
   const open = (id: string) => {
-    if (id === "banners") setBannersOpened(true);
     setParams(id === "general" ? {} : { section: id });
     window.scrollTo({ top: 0 });
   };
@@ -101,13 +102,13 @@ export default function AdminSettings() {
             <div><h2>{active.label}</h2><p>{active.description}</p></div>
             {dirty[active.id] && <span className={s.draftLabel} role="status">Unsaved changes</span>}
           </div>
-        <div className={s.section} data-settings-section="general" hidden={active.id !== "general"}><GeneralSettings /></div>
+        <div className={s.section} data-settings-section="general" hidden={active.id !== "general"}><GeneralSettings active={active.id === "general"} /></div>
         <div id="account" className={s.section} data-settings-section="account" hidden={active.id !== "account"}><AccountSettings onDirty={reportDirty} /></div>
         <div className={s.section} data-settings-section="preferences" hidden={active.id !== "preferences"}><PreferencesSettings onDirty={reportDirty} /></div>
-        <div className={s.section} data-settings-section="banners" hidden={active.id !== "banners"}>{bannersOpened && <BannerSettings />}</div>
+        <div className={s.section} data-settings-section="banners" hidden={active.id !== "banners"}>{wasOpened("banners") && <BannerSettings />}</div>
         <div className={s.section} data-settings-section="notifications" hidden={active.id !== "notifications"}><NotificationSettings onDirty={reportDirty} /></div>
 
-        {Object.entries(CONTENT_SECTIONS).map(([id, Editor]) => (
+        {Object.entries(CONTENT_SECTIONS).filter(([id]) => wasOpened(id)).map(([id, Editor]) => (
           <div key={id} className={s.section} data-settings-section={id} hidden={active.id !== id}>
             {content.data
               ? <Editor content={content.data.content} onSaved={onSaved} onDirty={reportDirty} />

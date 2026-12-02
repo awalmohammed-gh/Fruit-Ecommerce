@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LoaderCircleIcon, PencilIcon, StarIcon } from "lucide-react";
 import toast from "../toast/toast";
 import { reviewsApi, type Review } from "../../frontApisRoute/reviews";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { useResource } from "../../hooks/useResource";
+import { useNearViewport } from "../../hooks/useNearViewport";
 
 const Stars = ({ value, size = "size-4" }: { value: number; size?: string }) => (
   <span className="flex items-center gap-0.5" role="img" aria-label={`${value} out of 5 stars`}>
@@ -38,7 +39,7 @@ function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: str
 
   return (
     <form onSubmit={submit} className="pd-form">
-      <p className="text-sm font-semibold text-app-green">{existing ? "Update your review" : "You bought this. How was it?"}</p>
+      <p className="text-ui-body font-semibold text-app-green">{existing ? "Update your review" : "You bought this. How was it?"}</p>
       <div className="flex items-center gap-1 mt-2" role="radiogroup" aria-label="Your rating">
         {[1, 2, 3, 4, 5].map((star) => (
           <button key={star} type="button" role="radio" aria-checked={rating === star} aria-label={`${star} star${star === 1 ? "" : "s"}`} onClick={() => setRating(star)} className="p-1 rounded-md hover:bg-amber-50">
@@ -48,12 +49,12 @@ function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: str
       </div>
       <label htmlFor="review-comment" className="sr-only">Your review</label>
       <textarea id="review-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1000} rows={3} placeholder="What did you like? How was the freshness? (optional)"
-        className="w-full mt-2 px-4 py-3 text-sm rounded-xl border border-app-border bg-white focus:border-app-green focus:ring-2 focus:ring-app-green/10 outline-none resize-y" />
+        className="w-full mt-2 px-4 py-3 text-ui-field rounded-xl border border-app-border bg-white focus:border-app-green focus:ring-2 focus:ring-app-green/10 outline-none resize-y" />
       <div className="flex flex-wrap gap-2 mt-3">
-        <button type="submit" disabled={!rating || saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-app-green text-white text-sm font-semibold hover:bg-app-green-light disabled:opacity-50">
+        <button type="submit" disabled={!rating || saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-app-green text-white text-ui-button font-semibold hover:bg-app-green-light disabled:opacity-50">
           {saving && <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />}{existing ? "Update review" : "Post review"}
         </button>
-        <button type="button" onClick={onCancel} disabled={saving} className="px-5 py-2.5 rounded-full text-sm font-semibold text-app-green hover:bg-green-50">Cancel</button>
+        <button type="button" onClick={onCancel} disabled={saving} className="px-5 py-2.5 rounded-full text-ui-button font-semibold text-app-green hover:bg-green-50">Cancel</button>
       </div>
     </form>
   );
@@ -66,17 +67,28 @@ export default function ReviewsSection({ productId, onChanged }: { productId: st
   const [pages, setPages] = useState(1);
   const [version, setVersion] = useState(0);
   const [writing, setWriting] = useState(false);
-  const isCustomer = !!user;
-  const list = useResource(`reviews:${productId}:${pages}:${version}`, async () => {
-    // Load every page shown so far, so "Show more" appends instead of replacing.
-    const results = await Promise.all(Array.from({ length: pages }, (_, index) => reviewsApi.list(productId, index + 1)));
+  const { ref, near } = useNearViewport();
+  const loadedPages = useRef(new Map<string, ReturnType<typeof reviewsApi.list>>());
+  const list = useResource(near ? `reviews:${productId}:${pages}:${version}` : null, async () => {
+    const results = await Promise.all(Array.from({ length: pages }, (_, index) => {
+      const key = `${productId}:${index + 1}`;
+      const cached = loadedPages.current.get(key);
+      if (cached) return cached;
+      const pending = reviewsApi.list(productId, index + 1).catch((error: unknown) => {
+        if (loadedPages.current.get(key) === pending) loadedPages.current.delete(key);
+        throw error;
+      });
+      loadedPages.current.set(key, pending);
+      return pending;
+    }));
     return { ...results[results.length - 1]!, reviews: results.flatMap((result) => result.reviews) };
   });
-  const mine = useResource(`my-review:${productId}:${isCustomer}:${version}`, () => (isCustomer ? reviewsApi.mine(productId) : Promise.resolve(null)));
+  const mine = useResource(near && user ? `my-review:${productId}:${user._id}:${version}` : null, () => reviewsApi.mine(productId));
   const summary = list.data?.summary;
   const maxCount = Math.max(1, ...Object.values(summary?.stars ?? {}));
-  const canReview = !!mine.data?.canReview;
-  const existing = mine.data?.review ?? null;
+  const ownReview = user && !mine.loading ? mine.data : null;
+  const canReview = !!ownReview?.canReview;
+  const existing = ownReview?.review ?? null;
 
   // "Write a review": signs a guest in (and brings them back), or opens the form for a customer who received it.
   const writeButton = (label: string) => !user
@@ -84,17 +96,17 @@ export default function ReviewsSection({ productId, onChanged }: { productId: st
     : canReview && !writing ? <button type="button" className="pd-write" onClick={() => setWriting(true)}><PencilIcon aria-hidden="true" />{existing ? "Edit your review" : label}</button>
     : null;
   const form = writing && canReview && <ReviewForm key={existing?._id ?? "new"} productId={productId} existing={existing}
-    onCancel={() => setWriting(false)} onSaved={() => { setWriting(false); setVersion((value) => value + 1); onChanged?.(); }} />;
+    onCancel={() => setWriting(false)} onSaved={() => { loadedPages.current.clear(); setWriting(false); setVersion((value) => value + 1); onChanged?.(); }} />;
 
   return (
-    <section className="pd-reviews-card" aria-labelledby="reviews-heading">
+    <section ref={ref} className="pd-reviews-card" aria-labelledby="reviews-heading">
       <div className="pd-reviews-head">
         <h2 id="reviews-heading">Customer Reviews</h2>
         {summary && <span>{summary.count} review{summary.count === 1 ? "" : "s"}</span>}
       </div>
 
       {list.error ? (
-        <div role="alert" className="text-sm text-red-700 mt-4">{list.error} <button type="button" onClick={list.reload} className="underline">Try again</button></div>
+        <div role="alert" className="text-ui-body text-red-700 mt-4">{list.error} <button type="button" onClick={list.reload} className="underline">Try again</button></div>
       ) : !summary ? (
         <p role="status" className="pd-reviews-note">Loading reviews…</p>
       ) : summary.count === 0 ? (
@@ -146,7 +158,7 @@ export default function ReviewsSection({ productId, onChanged }: { productId: st
         </>
       )}
       {/* Signed in but hasn't received it: say why there's no button rather than hiding it silently. */}
-      {user && mine.data && !canReview && !!summary?.count && <p className="pd-reviews-note">You can review this product once it has been delivered to you.</p>}
+      {ownReview && !canReview && !!summary?.count && <p className="pd-reviews-note">You can review this product once it has been delivered to you.</p>}
     </section>
   );
 }

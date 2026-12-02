@@ -84,7 +84,7 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
 
   const saved = (updated: AdminProduct) => {
     products.update((data) => ({ ...data, products: data.products.map((product) => (product._id === updated._id ? updated : product)) }));
-    stats.refresh();
+    stats.refresh("products");
   };
 
   const exportCsv = async () => {

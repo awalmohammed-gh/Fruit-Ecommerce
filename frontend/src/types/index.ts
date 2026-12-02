@@ -86,6 +86,7 @@ export interface Order {
     customer: { name: string; email: string; phone: string };
     items: OrderItem[];
     shippingAddress: OrderAddress;
+    deliveryInstructions?: string;
     paymentMethod: "cash";
     isPaid: boolean;
     paidAt: string | null;
