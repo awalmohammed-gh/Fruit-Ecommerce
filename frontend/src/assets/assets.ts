@@ -1,6 +1,7 @@
 import { MapPinIcon, PhoneIcon, MailIcon } from "lucide-react";
 import { SiFacebook, SiX, SiInstagram } from "@icons-pack/react-simple-icons";
-import hero_bg from "./hero_image.jpg";
+// WebP copy of hero_image.jpg (60 KB instead of 103 KB); the original stays beside it.
+import hero_bg from "./optimized/hero_image-736.webp";
 
 export const assets = {
     hero_bg,

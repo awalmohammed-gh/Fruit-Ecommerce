@@ -26,6 +26,9 @@ const Login = () => {
           className="absolute inset-0 w-full h-full object-cover opacity-10"
           src={heroSectionData.hero_image}
           alt="hero image"
+          // Lazy: the panel is hidden on phones and tablets, where the picture is then never downloaded.
+          loading="lazy"
+          decoding="async"
         />
         <div className="relative text-center px-12 z-10">
           <h2 className="text-ui-section text-white mb-6 leading-tight">

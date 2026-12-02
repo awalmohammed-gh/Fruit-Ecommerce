@@ -3,7 +3,10 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { LoaderCircleIcon } from "lucide-react";
 import StoreIcon from "../../components/brand/StoreIcon";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
-import deliveryIllustration from "../../assets/delivery-login.jpg";
+// WebP copies of delivery-login.jpg (3000px, 333 KB); the original stays in src/assets.
+import illustration960 from "../../assets/optimized/delivery-login-960.webp";
+import illustration1440 from "../../assets/optimized/delivery-login-1440.webp";
+import illustration1920 from "../../assets/optimized/delivery-login-1920.webp";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
 
 // Delivery partner sign-in. Checks DeliveryPartner accounts only; customer accounts can't sign in here.
@@ -35,7 +38,10 @@ export default function DeliveryLogin() {
     <div className="min-h-dvh flex">
       {/* Illustration side: the whole picture sits at the bottom; the space above is the same sky colour and holds the heading. */}
       <div className="hidden lg:flex lg:w-1/2 flex-col bg-[#a0e3eb] overflow-hidden">
-        <img src={deliveryIllustration} alt="A GreenFarm delivery van, a courier with parcels and a rider on a scooter in the city" className="order-last w-full h-auto [clip-path:inset(4px_0_0_0)]" />
+        {/* Lazy: the panel is hidden below the lg breakpoint, where the picture is then never downloaded. */}
+        <img src={illustration960} srcSet={`${illustration960} 960w, ${illustration1440} 1440w, ${illustration1920} 1920w`} sizes="50vw"
+          width={1920} height={1280} loading="lazy" decoding="async"
+          alt="A GreenFarm delivery van, a courier with parcels and a rider on a scooter in the city" className="order-last w-full h-auto [clip-path:inset(4px_0_0_0)]" />
         <div className="flex-1 flex flex-col justify-center text-center px-12 py-10">
           <h2 className="text-ui-section text-app-green mb-3">Delivery Partner Dashboard</h2>
           <p className="text-app-green/75 font-serif text-ui-body max-w-sm mx-auto">Your assigned deliveries, one tap at a time.</p>
