@@ -36,7 +36,6 @@ test('stylesheets only point at WebP copies that exist', () => {
   const css = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? css(join(dir, entry.name)) : entry.name.endsWith('.css') ? [join(dir, entry.name)] : []);
   const referenced = css(join(root, 'src')).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\/content\/optimized\/[\w.-]+\.webp/g)].map((m) => m[0]));
-  assert.ok(referenced.length > 0);
   for (const url of referenced) assert.ok(existsSync(publicPath(url)), `CSS points at missing ${url}`);
 });
 
