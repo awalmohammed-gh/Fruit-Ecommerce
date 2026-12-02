@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type TransitionEvent } 
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
 import ContentLink from "../common/ContentLink";
 import { useSiteContent } from "../../hooks/useSiteContent";
-import { sizedImage } from "../../utils/links";
+import { responsiveImage } from "../../utils/links";
 import type { HeroSlide } from "../../frontApisRoute/content";
 import "./hero.css";
 
@@ -14,6 +14,9 @@ interface HeroViewProps {
 }
 
 const DEFAULT_AUTOPLAY_SECONDS = 5;
+// How wide the slide photo is drawn. It covers the banner, so on phones (a tall, narrow banner) the photo is
+// wider than the screen: about 1.9 × the banner's 15–17.5rem height. On wider screens it is the banner's width.
+const HERO_SIZES = "(max-width: 559px) 33rem, (max-width: 767px) calc(100vw - 2rem), (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
 
 const DEFAULT_HERO_SLIDES: HeroSlide[] = [
@@ -87,6 +90,11 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   const [trackIndex, setTrackIndex] = useState(isSlider ? safeStart + 1 : 0);
   const [instant, setInstant] = useState(false);
   const [tabHidden, setTabHidden] = useState(false);
+  // The first slide's photo is the largest paint on the page, so the other photos wait until it has loaded
+  // (or until the shopper moves the carousel). The admin preview shows every slide at once.
+  const firstImage = resolveSlideImage(slides[safeStart]?.image ?? "");
+  const [primed, setPrimed] = useState(preview || !firstImage);
+  const section = useRef<HTMLElement>(null);
   const swipeFrom = useRef<number | null>(null);
   const pendingStep = useRef<number | null>(null);
 
@@ -100,16 +108,14 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   const intervalSeconds = autoplaySeconds > 0 ? autoplaySeconds : DEFAULT_AUTOPLAY_SECONDS;
 
-  // Pre-decode all slide images so the first transition never hitches waiting on image rasterization.
+  // Pre-decode the slide photos once they may load, so the first transition never hitches on rasterization.
+  // Decoding the <img> elements themselves reuses the copy their srcset picked: no second download.
   useEffect(() => {
-    for (const item of slides) {
-      const src = resolveSlideImage(item.image);
-      if (!src) continue;
-      const img = new Image();
-      img.src = sizedImage(src, 1600);
+    if (!primed) return;
+    section.current?.querySelectorAll<HTMLImageElement>("img.home-hero-photo").forEach((img) => {
       void img.decode?.().catch(() => {});
-    }
-  }, [slides]);
+    });
+  }, [primed, slides]);
 
   useEffect(() => {
     const onVisibility = () => setTabHidden(document.hidden);
@@ -140,6 +146,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   const go = (step: number) => {
     if (!isSlider) return;
+    setPrimed(true);
     setTrackIndex((current) => {
       if (step > 0 && current >= count + 1) {
         pendingStep.current = 2;
@@ -158,12 +165,14 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   const goTo = (target: number) => {
     if (!isSlider || target === activeIndex) return;
+    setPrimed(true);
     setInstant(false);
     setTrackIndex(target + 1);
   };
 
   useEffect(() => {
-    if (!isSlider || preview || tabHidden) return;
+    // Autoplay starts once the first photo is in, so the next slide never arrives without its picture.
+    if (!isSlider || preview || tabHidden || !primed) return;
     const timer = window.setTimeout(() => {
       setTrackIndex((current) => {
         if (current >= count + 1) {
@@ -176,7 +185,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
       });
     }, intervalSeconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [isSlider, preview, tabHidden, trackIndex, count, intervalSeconds]);
+  }, [isSlider, preview, tabHidden, primed, trackIndex, count, intervalSeconds]);
 
   const handleTrackTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || !isSlider) return;
@@ -203,6 +212,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   return (
     <section
+      ref={section}
       className={preview ? "home-hero home-hero-preview" : "home-hero store-container"}
       {...(isSlider
         ? {
@@ -226,6 +236,8 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
           const realIndex = isSlider ? slot - 1 : 0;
           const isActiveReal = !isClone && realIndex === activeIndex;
           const src = resolveSlideImage(item.image);
+          // The first photo (and the loop's copy of it) loads at once; the rest once `primed`.
+          const isFirstPhoto = src === firstImage;
           const HeadingTag = isActiveReal ? "h1" : "h2";
 
           return (
@@ -242,15 +254,17 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
                   }
                 : {})}
             >
-              {src && (
+              {src && (isFirstPhoto || primed) && (
                 <img
                   className="home-hero-photo"
-                  src={sizedImage(src, 1600)}
+                  {...responsiveImage(src, 1920, HERO_SIZES)}
                   alt=""
                   loading="eager"
                   fetchPriority={realIndex === safeStart && !isClone ? "high" : "auto"}
-                  decoding="sync"
+                  decoding={isFirstPhoto ? "sync" : "async"}
                   draggable={false}
+                  onLoad={isFirstPhoto ? () => setPrimed(true) : undefined}
+                  onError={isFirstPhoto ? () => setPrimed(true) : undefined}
                 />
               )}
 
