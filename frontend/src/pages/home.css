@@ -139,7 +139,11 @@
 /* Touch: a swipe settles on a card. Mouse and trackpad: no snapping, the row moves exactly as far as you scroll (snapping pulls it back mid-gesture). */
 @media(pointer:coarse){.shelf-track{scroll-snap-type:x mandatory}}
 .shelf-item,.shelf-lead{flex:0 0 calc((100% - (var(--shelf-cols) - 1) * var(--shelf-gap)) / var(--shelf-cols));min-width:0;display:grid;scroll-snap-align:start}
-.shelf-skeleton{aspect-ratio:3/4.3;border-radius:20px;border:1px solid #eee2d1;background:linear-gradient(100deg,#f5eadc 30%,#fbf4ea 50%,#f5eadc 70%);background-size:300% 100%;animation:shelf-shimmer 1.4s ease-in-out infinite}
+/* Shaped like a loaded product card (a square photo, then about 7.5rem of name, price and button), so the
+   shelf keeps its height when the cards arrive and the page doesn't jump while the shopper scrolls. */
+.shelf-skeleton{display:flex;flex-direction:column;border-radius:20px;border:1px solid #eee2d1;background:linear-gradient(100deg,#f5eadc 30%,#fbf4ea 50%,#f5eadc 70%);background-size:300% 100%;animation:shelf-shimmer 1.4s ease-in-out infinite}
+.shelf-skeleton::before{content:'';aspect-ratio:1}
+.shelf-skeleton::after{content:'';height:7.5rem}
 @keyframes shelf-shimmer{from{background-position:100% 0}to{background-position:0 0}}
 
 /* The deals shelf opens with a price tag: the real best discount and how many products are on offer. */

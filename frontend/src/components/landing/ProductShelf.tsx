@@ -33,7 +33,9 @@ const SKELETONS = 5;
  * when there's nothing to show, so an empty aisle never leaves a gap in the page.
  */
 export default function ProductShelf({ id, query, heading, seeAll, lead, end, lazy = false }: ProductShelfProps) {
-  const { ref: section, near } = useNearViewport(lazy);
+  // Loading and rendering a shelf mid-scroll makes scrolling stutter, so lazy shelves load in the browser's quiet
+  // moments after the page has loaded, or well before they reach the screen if the shopper gets there first.
+  const { ref: section, near } = useNearViewport(lazy, { margin: "800px 0px", idle: true });
   const track = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: true });
 

@@ -12,16 +12,42 @@ export function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ def
   return Object.assign(lazy(preload), { preload });
 }
 
+// Background tasks wait in one queue and run one per quiet moment, never while the shopper is scrolling:
+// work that lands mid-scroll (parsing a prefetched page, rendering a shelf) is what makes scrolling stutter.
+const queue: Array<() => void> = [];
+const SCROLL_QUIET_MS = 400;
+let lastScroll = -Infinity;
+let state: "new" | "waiting" | "ready" | "running" = "new";
+
+const onIdle = (callback: () => void) => {
+  if ("requestIdleCallback" in window) window.requestIdleCallback(callback, { timeout: 3000 });
+  else setTimeout(callback, 50);
+};
+
+function runNext() {
+  const task = queue.shift();
+  if (!task) { state = "ready"; return; }
+  state = "running";
+  const attempt = () => {
+    if (performance.now() - lastScroll < SCROLL_QUIET_MS) { setTimeout(attempt, SCROLL_QUIET_MS); return; }
+    try { task(); } finally { onIdle(runNext); }
+  };
+  onIdle(attempt);
+}
+
 /**
- * Runs `task` a little after the page has loaded, when the browser has a quiet moment. The load event comes before
- * the hero picture and the content pictures (they start once the content has arrived), so the extra wait keeps
- * this background work from taking bandwidth they need on a slow connection.
+ * Runs `task` a little after the page has loaded, when the browser has a quiet moment and the shopper isn't
+ * scrolling. The load event comes before the hero picture and the content pictures (they start once the
+ * content has arrived), so the extra wait keeps this background work from taking bandwidth they need on a
+ * slow connection. Tasks run one at a time, in the order they were queued.
  */
 export function whenIdle(task: () => void, afterLoadMs = 4000) {
-  const run = () => setTimeout(() => {
-    if ("requestIdleCallback" in window) window.requestIdleCallback(task, { timeout: 5000 });
-    else task();
-  }, afterLoadMs);
-  if (document.readyState === "complete") run();
-  else window.addEventListener("load", run, { once: true });
+  queue.push(task);
+  if (state === "ready") { runNext(); return; }
+  if (state !== "new") return;
+  state = "waiting";
+  window.addEventListener("scroll", () => { lastScroll = performance.now(); }, { passive: true, capture: true });
+  const start = () => setTimeout(runNext, afterLoadMs);
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
 }

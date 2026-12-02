@@ -62,7 +62,8 @@ const App = () => {
   const { pathname } = useLocation();
   const storefront = !pathname.startsWith("/admin") && !pathname.startsWith("/delivery");
   useEffect(() => {
-    if (storefront) whenIdle(() => likelyNext.forEach((page) => void page.preload().catch(() => {})));
+    // One page per quiet moment, so parsing them never lands in the middle of a scroll.
+    if (storefront) likelyNext.forEach((page) => whenIdle(() => void page.preload().catch(() => {})));
   }, [storefront]);
   return (
     <>

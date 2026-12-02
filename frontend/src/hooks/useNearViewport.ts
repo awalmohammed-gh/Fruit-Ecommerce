@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { whenIdle } from "../utils/lazyPage";
 
-export function useNearViewport(enabled = true) {
+interface NearViewportOptions {
+  /** How far ahead of the screen counts as near (an IntersectionObserver rootMargin). */
+  margin?: string;
+  /** Also become near once the page has loaded and the browser is idle, so the work is done before the shopper
+   *  scrolls there instead of while they scroll. */
+  idle?: boolean;
+}
+
+export function useNearViewport(enabled = true, { margin = "240px 0px", idle = false }: NearViewportOptions = {}) {
   const ref = useRef<HTMLElement>(null);
   const [seen, setSeen] = useState(false);
   const supported = typeof IntersectionObserver !== "undefined";
@@ -8,9 +17,15 @@ export function useNearViewport(enabled = true) {
     if (!enabled || seen || !ref.current || !supported) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting) setSeen(true);
-    }, { rootMargin: "240px 0px" });
+    }, { rootMargin: margin });
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, [enabled, seen, supported]);
+  }, [enabled, seen, supported, margin]);
+  useEffect(() => {
+    if (!enabled || seen || !idle) return;
+    let active = true;
+    whenIdle(() => { if (active) setSeen(true); });
+    return () => { active = false; };
+  }, [enabled, seen, idle]);
   return { ref, near: !enabled || seen || !supported };
 }
