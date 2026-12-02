@@ -40,7 +40,9 @@
 .home-button.orange{background:#ed6b00;color:white}
 .home-button.light{background:#fffaf1;color:#203a24}
 .home-button.outline{border:1px solid #8c9b85;background:transparent;color:#203a24}
-.home-delivery{background-color:#153d25;background-image:url('/content/delivery-banner.jpg');min-height:345px;color:#fffaf2;padding:34px 48px}
+.home-delivery{background-color:#153d25;min-height:345px;color:#fffaf2;padding:34px 48px}
+/* The photo loads once the banner is near the screen (data-near): a resized WebP copy, 2x on high-density screens. */
+.home-delivery[data-near]{background-image:image-set(url('/content/optimized/delivery-banner-1280.webp') 1x,url('/content/optimized/delivery-banner-1920.webp') 2x)}
 .home-delivery h2{font-size:var(--gf-type-section)}
 .home-delivery h2 span{color:#ffa858}
 .home-delivery p:not(.home-eyebrow){color:#fffaf2;font-size:var(--gf-type-body);max-width:435px}

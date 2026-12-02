@@ -12,7 +12,8 @@ import { useStoreCategories } from "../hooks/useStoreCategories";
 import { useSiteContent } from "../hooks/useSiteContent";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
 import { categoryPhoto } from "../utils/categoryPhotos";
-import { sizedImage } from "../utils/links";
+import { backgroundImage, responsiveImage } from "../utils/links";
+import { useNearViewport } from "../hooks/useNearViewport";
 import { catalogFilterKeys, catalogQuery, changeCatalogFilter, invalidCatalogBudget } from "../utils/catalogFilters";
 import "./market.css";
 
@@ -25,6 +26,9 @@ const subscribeToFilterLayout = (notify: () => void) => {
   return () => layout.removeEventListener("change", notify);
 };
 const sidebarVisible = () => !mobileFilterLayout().matches;
+// How wide the banner photo is drawn: it covers the banner, which on phones is taller than a 3:1 photo, so
+// there it is about three times the banner's height. On wider screens it is the banner's width.
+const CATALOG_HERO_SIZES = "(max-width: 639px) 52rem, (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 
 export default function Products() {
   const { user, loading: sessionLoading } = useCustomerAuth();
@@ -54,6 +58,8 @@ export default function Products() {
   const ceiling = Math.max(600, Math.ceil((priceBounds.data?.products[0]?.price ?? 600) / 100) * 100, Number(query.maxPrice || 0), Number(query.minPrice || 0));
   const { data: content } = useSiteContent();
   const delivery = content?.banners.find(banner => banner.placement === "home-middle");
+  // The delivery banner's photo is a CSS background at the bottom of the page; it loads near the screen.
+  const { ref: deliveryRef, near: deliveryNear } = useNearViewport();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(() => new URLSearchParams(params));
   const [failedHero, setFailedHero] = useState("");
@@ -118,7 +124,7 @@ export default function Products() {
     <header className={`catalog-hero catalog-container${category ? " catalog-category-hero" : ""}`}>
       <img
         className="catalog-hero-bg"
-        src={sizedImage(!category && photo ? heroImage : "/content/market-hero.jpg", 1800)}
+        {...responsiveImage(!category && photo ? heroImage : "/content/market-hero.jpg", 1920, CATALOG_HERO_SIZES)}
         alt=""
         fetchPriority="high"
         decoding="sync"
@@ -166,7 +172,7 @@ export default function Products() {
         {category && photo && (
           <div className="catalog-hero-medallion" aria-hidden="true">
             <img
-              src={sizedImage(heroImage, 480)}
+              {...responsiveImage(heroImage, 480, "11rem")}
               alt=""
               onError={() => setFailedHero(heroImage)}
             />
@@ -177,7 +183,7 @@ export default function Products() {
     <div className="catalog-container">
       <PromoBanners placement={category ? "category" : "products"} category={category} className="market-promos" />
       <nav className="catalog-category-rail" aria-label="Shop by department">
-        {rail.map(item => <button key={item.slug} type="button" className={`catalog-category${category === item.slug ? " selected" : ""}`} aria-pressed={category === item.slug} onClick={() => updateFilter("category", item.slug)}><span>{item.image ? <img src={sizedImage(item.image, 240)} alt="" width="120" height="100" loading="lazy" /> : <ShoppingBasket aria-hidden="true" />}</span><strong>{item.name}</strong></button>)}
+        {rail.map(item => <button key={item.slug} type="button" className={`catalog-category${category === item.slug ? " selected" : ""}`} aria-pressed={category === item.slug} onClick={() => updateFilter("category", item.slug)}><span>{item.image ? <img {...responsiveImage(item.image, 240, "4rem")} alt="" width="120" height="100" loading="lazy" decoding="async" /> : <ShoppingBasket aria-hidden="true" />}</span><strong>{item.name}</strong></button>)}
       </nav>
       {categoryResource.error && !category && <div className="catalog-category-error" role="alert">Departments could not be loaded. <button onClick={categoryResource.reload}>Try again</button></div>}
       <div className="catalog-layout">
@@ -193,7 +199,7 @@ export default function Products() {
           {!results.loading && !results.error && !unavailableCategory && totalPages > 1 && <nav className="market-pagination" aria-label="Product pages"><button aria-label="Previous page" disabled={page <= 1} onClick={() => goToPage(page-1)}><ArrowLeft size={18} /></button>{pageNumbers.map(value => <button key={value} aria-label={`Page ${value}`} aria-current={value === page ? "page" : undefined} onClick={() => goToPage(value)}>{value}</button>)}<button aria-label="Next page" disabled={page >= totalPages} onClick={() => goToPage(page+1)}><ArrowRight size={18} /></button></nav>}
         </section>
       </div>
-      {(!content || delivery) && <section className="catalog-delivery" aria-labelledby="catalog-delivery-title" style={delivery?.image && !["/content/delivery-van.png", "/content/delivery-van.webp"].includes(delivery.image) ? {backgroundImage:`url("${delivery.image}")`} : undefined}><div><p><Truck size={19} aria-hidden="true" /> From our farm to your doorstep</p><h2 id="catalog-delivery-title">{delivery?.title || "Your weekly shop."}<br /><span>{delivery?.highlight || "Without the trip."}</span></h2><p>Fresh groceries, pantry staples, and more - delivered<br className="catalog-desktop-break" /> reliably across Accra.</p><ContentLink to={delivery?.buttonLink || "/products"} className="catalog-delivery-cta">{delivery?.buttonText || "Start shopping"} <ArrowRight size={18} /></ContentLink></div></section>}
+      {(!content || delivery) && <section ref={deliveryRef} data-near={deliveryNear || undefined} className="catalog-delivery" aria-labelledby="catalog-delivery-title" style={deliveryNear && delivery?.image && !["/content/delivery-van.png", "/content/delivery-van.webp"].includes(delivery.image) ? {backgroundImage:backgroundImage(delivery.image, 1920)} : undefined}><div><p><Truck size={19} aria-hidden="true" /> From our farm to your doorstep</p><h2 id="catalog-delivery-title">{delivery?.title || "Your weekly shop."}<br /><span>{delivery?.highlight || "Without the trip."}</span></h2><p>Fresh groceries, pantry staples, and more - delivered<br className="catalog-desktop-break" /> reliably across Accra.</p><ContentLink to={delivery?.buttonLink || "/products"} className="catalog-delivery-cta">{delivery?.buttonText || "Start shopping"} <ArrowRight size={18} /></ContentLink></div></section>}
       <PromoBanners placement="home-bottom" className="catalog-extra-promos" />
     </div>
     <dialog ref={dialogRef} className="catalog-filter-dialog" aria-labelledby="catalog-mobile-filter-title" onClose={() => setFilterOpen(false)} onClick={event => { if(event.target === event.currentTarget) { const rect=event.currentTarget.getBoundingClientRect(); if(event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) setFilterOpen(false); } }}>

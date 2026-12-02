@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { ShoppingBasket } from "lucide-react";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { useSiteContent } from "../../hooks/useSiteContent";
-import { sizedImage } from "../../utils/links";
+import { responsiveImage } from "../../utils/links";
 import { categoryPhoto, homeCategories as defaults, inHomeOrder } from "../../utils/categoryPhotos";
 
 export default function HomeCategories() {
@@ -34,7 +34,8 @@ export default function HomeCategories() {
         {shown.map((category) => (
           <Link key={category.slug} to={`/category/${encodeURIComponent(category.slug)}`} className="category-tile">
             {category.image ? (
-              <img src={sizedImage(category.image, 300)} alt="" loading="lazy" decoding="async" width="180" height="180" />
+              // Tiles are drawn at min(76%, 6rem): about 4.5rem on phones.
+              <img {...responsiveImage(category.image, 300, "(max-width: 767px) 4.5rem, 6rem")} alt="" loading="lazy" decoding="async" width="180" height="180" />
             ) : (
               <ShoppingBasket aria-hidden="true" />
             )}

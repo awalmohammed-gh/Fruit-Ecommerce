@@ -7,7 +7,13 @@ import { filterDeals, paginateDeals } from "../utils/deals";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
+import { useNearViewport } from "../hooks/useNearViewport";
+import { responsiveImage } from "../utils/links";
 import "./deals.css";
+
+// How wide the banner photo is drawn: it covers the banner, which on phones and tablets is taller than a 3:1
+// photo, so there it is about three times the banner's height (measured: ~1,010px). On wider screens it is the banner's width.
+const OFFERS_HERO_SIZES = "(max-width: 1023px) 65rem, (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 
 const categoryOrder = ["fruits-vegetables","bakery","beverages","dairy-eggs","pantry-staples"];
 const promises = [
@@ -21,6 +27,9 @@ export default function FlashDeals() {
   const [params,setParams] = useSearchParams();
   const offers = useResource("deals",() => productsApi.all({onSale:true,stock:"in",sort:"discount",view:"card"}));
   const {categories,nameOf} = useStoreCategories();
+  // The featured cards and the closing banner have CSS background photos; they load near the screen (data-near).
+  const { ref: featuredRef, near: featuredNear } = useNearViewport();
+  const { ref: moreRef, near: moreNear } = useNearViewport();
   // Only real, in-stock reductions qualify as an offer, including after an admin changes a price.
   const deals = (offers.data ?? []).filter(product => product.stock > 0 && product.originalPrice > product.price);
   const departments = categories.filter(department => deals.some(product => product.category === department.slug)).sort((a,b) => {
@@ -56,7 +65,7 @@ export default function FlashDeals() {
   };
   return <div className="offers-page">
     <header className="offers-hero offers-container">
-      <img src="/content/offers-hero.jpg" className="offers-hero-photo" alt="" fetchPriority="high" decoding="sync" width="1800" height="600" />
+      <img {...responsiveImage("/content/offers-hero.jpg", 1920, OFFERS_HERO_SIZES)} className="offers-hero-photo" alt="" fetchPriority="high" decoding="sync" width="1800" height="600" />
       <div className="offers-hero-overlay" aria-hidden="true" />
       <div className="offers-hero-inner">
         <div className="offers-hero-main">
@@ -95,7 +104,7 @@ export default function FlashDeals() {
     </header>
     <div className="offers-container offers-body">
       <section className="offers-value-strip" aria-label="Why shop our offers">{promises.map(({Icon,text}) => <p key={text}><Icon aria-hidden="true" /><span>{text}</span></p>)}</section>
-      <section className="offers-featured" aria-labelledby="featured-savings-heading">
+      <section ref={featuredRef} data-near={featuredNear || undefined} className="offers-featured" aria-labelledby="featured-savings-heading">
         <div className="offers-section-heading"><h2 id="featured-savings-heading">Featured savings</h2><button type="button" onClick={showAll} className="offers-view-all">View all offers <ArrowRight size={16} aria-hidden="true" /></button></div>
         <div className="offers-featured-grid">
           <article className="offers-featured-card offers-featured-fresh">
@@ -129,7 +138,7 @@ export default function FlashDeals() {
         : <div className="offers-empty"><Tag size={30} aria-hidden="true" /><h3>No offers here just yet.</h3><p>{category ? "Try another department to find more savings." : "Fresh offers will appear here as soon as they are available."}</p>{category ? <button onClick={() => change("category","")}>See all offers</button> : <Link to="/products">Explore the market</Link>}</div>}
         {!!filtered.length && !offers.error && <div className="offers-pagination-row"><p>Showing {start}-{end} of {filtered.length} offers</p>{totalPages>1 && <nav className="offers-pagination" aria-label="Offer pages"><button aria-label="Previous offers page" disabled={page<=1} onClick={() => goToPage(page-1)}><ArrowLeft size={19} /></button>{pages.map(value => <button key={value} aria-label={`Offers page ${value}`} aria-current={value===page ? "page" : undefined} onClick={() => goToPage(value)}>{value}</button>)}<button aria-label="Next offers page" disabled={page>=totalPages} onClick={() => goToPage(page+1)}><ArrowRight size={19} /></button></nav>}</div>}
       </section>
-      <section className="offers-more" aria-labelledby="offers-more-heading">
+      <section ref={moreRef} data-near={moreNear || undefined} className="offers-more" aria-labelledby="offers-more-heading">
         <div>
           <span className="offers-card-tag">Basket Savings</span>
           <h2 id="offers-more-heading">More value in <span>every basket.</span></h2>

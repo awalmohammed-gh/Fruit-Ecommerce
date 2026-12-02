@@ -8,7 +8,9 @@ import DeliveryMeter from "../components/landing/DeliveryMeter";
 import DealsShelf from "../components/landing/DealsShelf";
 import CategoryAisles from "../components/landing/CategoryAisles";
 import { useSiteContent } from "../hooks/useSiteContent";
+import { useNearViewport } from "../hooks/useNearViewport";
 import ContentLink from "../components/common/ContentLink";
+import { backgroundImage, responsiveImage } from "../utils/links";
 import "./home.css";
 
 const benefits = [
@@ -57,6 +59,9 @@ export default function Home() {
   const delivery = data?.banners.find(
     (banner) => banner.placement === "home-middle",
   );
+  // The delivery banner's photo is a CSS background, which browsers fetch with the page wherever it is;
+  // it sits near the bottom, so it is only switched on when the shopper scrolls close to it.
+  const { ref: deliveryRef, near: deliveryNear } = useNearViewport();
   const configuredBenefits = data?.sections.features;
   const shownBenefits =
     configuredBenefits && configuredBenefits[0]?.title !== "Fresh selection"
@@ -81,13 +86,16 @@ export default function Home() {
         <CategoryAisles to={2} />
         {(!data || delivery) && (
           <section
+            ref={deliveryRef}
+            data-near={deliveryNear || undefined}
             style={
+              deliveryNear &&
               delivery?.image &&
               ![
                 "/content/delivery-van.png",
                 "/content/delivery-van.webp",
               ].includes(delivery.image)
-                ? { backgroundImage: `url("${delivery.image}")` }
+                ? { backgroundImage: backgroundImage(delivery.image, 1920) }
                 : undefined
             }
             className="home-delivery home-photo-banner"
@@ -133,9 +141,10 @@ export default function Home() {
                 className="seasonal-card"
               >
                 <img
-                  src={item.image}
+                  {...responsiveImage(item.image, 480, "155px")}
                   alt=""
                   loading="lazy"
+                  decoding="async"
                   width="240"
                   height="240"
                 />
@@ -153,9 +162,12 @@ export default function Home() {
         {(!data || partner) && (
           <section className="home-partner" aria-labelledby="partner-heading">
             <img
-              src="/content/delivery-banner.jpg"
+              {...responsiveImage("/content/delivery-banner.jpg", 640, "(max-width: 767px) 16rem, 18rem")}
               alt="GreenFarm grocery delivery partner"
               loading="lazy"
+              decoding="async"
+              width="235"
+              height="92"
             />
             <Bike aria-hidden="true" />
             <div>
