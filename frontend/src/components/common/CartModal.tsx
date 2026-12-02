@@ -3,6 +3,7 @@ import { usePricing } from "../../hooks/usePricing";
 import { useEffect, useRef } from "react";
 import { useCart } from "../../context/CartContext";
 import { maxQuantity } from "../../utils/orderLimits";
+import { sizedImage } from "../../utils/links";
 import {
   ArrowRightIcon,
   MinusIcon,
@@ -109,8 +110,12 @@ const CartModal = () => {
                 key={item.product._id}
               >
                 <img
-                  src={item.product.image}
+                  src={sizedImage(item.product.image, 128)}
                   alt={item.product.name}
+                  width={64}
+                  height={64}
+                  loading="lazy"
+                  decoding="async"
                   className="size-16 rounded-lg object-cover shrink-0 shadow-sm"
                 />
                 <div className="flex-1 min-w-0">

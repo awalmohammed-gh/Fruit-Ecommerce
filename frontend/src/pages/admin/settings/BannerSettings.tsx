@@ -14,6 +14,7 @@ import { date } from "../lib/format";
 import BannerEditor, { BannerPreview } from "./BannerEditor";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
+import { sizedImage } from "../../../utils/links";
 
 // What a shopper sees right now: active and inside its schedule.
 function bannerState(banner: AdminBanner, now = Date.now()): { label: string; tone: Tone } {
@@ -65,7 +66,7 @@ export default function BannerSettings() {
     {
       key: "banner", header: "Banner", primary: true, render: (banner) => (
         <div className={s.bannerCell}>
-          {banner.image ? <img src={banner.image} alt="" className={s.bannerThumb} /> : <span className={`${s.bannerThumb} ${s.bannerThumbEmpty}`} aria-hidden="true"><ImageIcon /></span>}
+          {banner.image ? <img src={sizedImage(banner.image, 160)} alt="" className={s.bannerThumb} width={72} height={44} loading="lazy" decoding="async" /> : <span className={`${s.bannerThumb} ${s.bannerThumbEmpty}`} aria-hidden="true"><ImageIcon /></span>}
           <span className={ui.cellStack}><span className={ui.cellPrimary}>{banner.name}</span><span className={ui.cellSecondary}>{banner.title}{banner.highlight ? ` ${banner.highlight}` : ""}</span></span>
         </div>
       ),

@@ -7,6 +7,7 @@ import { breadcrumbFor } from "./lib/navigation";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminNavbar.module.css";
 import NotificationBell from "../../components/notifications/NotificationBell";
+import { sizedImage } from "../../utils/links";
 
 interface AdminNavbarProps { menuOpen: boolean; onOpenMenu: () => void }
 
@@ -78,7 +79,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false;
       }}>
         <summary className={styles.accountButton} aria-label="Admin account options">
-          <span className={styles.avatar}>{admin?.avatar ? <img src={admin.avatar} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : name.charAt(0).toUpperCase()}</span>
+          <span className={styles.avatar}>{admin?.avatar ? <img src={sizedImage(admin.avatar, 96)} alt="" width={34} height={34} decoding="async" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : name.charAt(0).toUpperCase()}</span>
           <span className={styles.accountText}><strong>{name}</strong><span>Administrator</span></span>
           <ChevronDownIcon size={15} className={styles.chevron} aria-hidden="true" />
         </summary>

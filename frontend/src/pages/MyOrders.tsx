@@ -14,6 +14,7 @@ import {
 import { statusColors } from "../assets/assets";
 import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "../hooks/useResource";
+import { sizedImage } from "../utils/links";
 
 const MyOrders = () => {
   const [activeTab, setActiveTab] = useState("all");
@@ -154,8 +155,12 @@ const MyOrders = () => {
                     <div key={index} className="relative">
                       <img
                         className="size-12 sm:size-16 rounded-xl object-cover border border-app-border/50 shadow-sm"
-                        src={item.image}
+                        src={sizedImage(item.image, 128)}
                         alt={item.name}
+                        width={64}
+                        height={64}
+                        loading="lazy"
+                        decoding="async"
                       />
                     </div>
                   ))}

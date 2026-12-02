@@ -14,6 +14,7 @@ import { hasProblems, LINK_HINT, slideProblems, type Problems } from "./checks";
 import { useContentDraft, useLinkOptions, type SectionProps } from "./useContentDraft";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
+import { sizedImage } from "../../../utils/links";
 
 const MAX_SLIDES = 6;
 const HERO_SIZE = { width: 1920, height: 840 };
@@ -151,7 +152,7 @@ export default function HeroSettings(props: SectionProps) {
                         <li key={slide._id ?? `new-${position}`} className={`${s.slide} ${position === index ? s.slideSelected : ""}`}>
                           <button type="button" className={s.slideMain} onClick={() => setSelected(position)} aria-current={position === index ? "true" : undefined} aria-label={`Edit slide ${position + 1}: ${name}`}>
                             <span className={s.slideOrder}>{position + 1}</span>
-                            {slide.image ? <img src={slide.image} alt="" className={s.slideThumb} /> : <span className={s.slideThumb} aria-hidden="true" />}
+                            {slide.image ? <img src={sizedImage(slide.image, 160)} alt="" className={s.slideThumb} width={64} height={36} decoding="async" /> : <span className={s.slideThumb} aria-hidden="true" />}
                             <span className={s.slideText}><strong>{name}</strong><span>{slide.label || slide.description || "No description"}</span></span>
                           </button>
                           <div className={s.slideTools}>

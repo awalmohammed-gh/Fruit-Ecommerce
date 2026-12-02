@@ -19,6 +19,7 @@ import { OrderOTP } from "../components/OrderTracking/OrderOTP";
 import LiveMap from "../components/OrderTracking/LiveMap";
 import { OrderTimeLine } from "../components/OrderTracking/OrderTimeLine";
 import { TRANSPORT_LABEL } from "../utils/delivery";
+import { sizedImage } from "../utils/links";
 
 const OrderTracking = () => {
   const { id } = useParams();
@@ -231,8 +232,12 @@ const OrderTracking = () => {
                     className="flex items-center gap-3 p-2 hover:bg-app-cream/50 rounded-xl transition-colors duration-200"
                   >
                     <img
-                      src={item.image}
+                      src={sizedImage(item.image, 96)}
                       alt={item.name}
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
                       className="size-12 rounded-xl object-cover border border-app-border/50 shadow-sm"
                     />
                     <div className="flex-1 min-w-0">
