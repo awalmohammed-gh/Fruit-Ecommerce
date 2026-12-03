@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, GalleryHorizontalIcon, ImageIcon, MonitorIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, GalleryHorizontalIcon, ImageIcon, MonitorIcon, PlusIcon, Trash2Icon, LayoutTemplateIcon, GalleryHorizontalEndIcon, PenLineIcon, EyeIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
@@ -111,7 +111,7 @@ export default function HeroSettings(props: SectionProps) {
     <>
       <div className={s.split}>
         <div className={s.stack}>
-          <Panel id="hero-type" title="Hero type" description="Choose one hero, or several slides that rotate.">
+          <Panel icon={LayoutTemplateIcon} id="hero-type" title="Hero type" description="Choose one hero, or several slides that rotate.">
             <div className={s.choices} role="radiogroup" aria-label="Hero type">
               {([
                 { value: "single", title: "Single hero", text: "One picture and message.", icon: ImageIcon },
@@ -139,7 +139,7 @@ export default function HeroSettings(props: SectionProps) {
           </Panel>
 
           {isSlider && (
-            <Panel id="hero-slides" title="Slides" flush description={`Shown in this order. ${hero.slides.length} of ${MAX_SLIDES} slides.`}
+            <Panel icon={GalleryHorizontalEndIcon} id="hero-slides" title="Slides" flush description={`Shown in this order. ${hero.slides.length} of ${MAX_SLIDES} slides.`}
               actions={<button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={addSlide} disabled={hero.slides.length >= MAX_SLIDES}><PlusIcon aria-hidden="true" /> Add slide</button>}>
               {hero.slides.length === 0
                 ? <div className={ui.panelBody}><p className={ui.hint}>No slides yet. Add one to start the slider.</p></div>
@@ -174,14 +174,14 @@ export default function HeroSettings(props: SectionProps) {
           {isSlider && activeCount === 0 && <Notice>No slide is active, so the homepage won't show a hero. Turn on at least one slide.</Notice>}
 
           {editing && (
-            <Panel id="hero-editor" title={isSlider ? `Slide ${index + 1}` : "Hero content"} description={isSlider ? "Each slide has its own picture, words and buttons." : "The first thing shoppers see on the homepage."}>
+            <Panel icon={PenLineIcon} id="hero-editor" title={isSlider ? `Slide ${index + 1}` : "Hero content"} description={isSlider ? "Each slide has its own picture, words and buttons." : "The first thing shoppers see on the homepage."}>
               <SlideForm key={isSlider ? `slide-${index}` : "single"} slide={editing} onChange={updateEditing} problems={problemsFor(editing)} isSlide={isSlider} />
             </Panel>
           )}
         </div>
 
         <div className={s.sticky}>
-          <Panel id="hero-preview" title="Preview" description="Updates as you type. Not live until you save.">
+          <Panel icon={EyeIcon} id="hero-preview" title="Preview" description="Updates as you type. Not live until you save.">
             {previewSlides.length > 0 && editing
               ? (
                 <>
@@ -199,7 +199,7 @@ export default function HeroSettings(props: SectionProps) {
         </div>
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} label="Publish changes" />
+      <SaveBar updatedAt={props.content.updatedAt} dirty={dirty} saving={saving} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} label="Publish changes" />
 
       <ConfirmDialog open={removing !== null} title={`Delete slide ${(removing ?? 0) + 1}?`} confirmLabel="Delete slide" onClose={() => setRemoving(null)} onConfirm={remove}
         message={<>“{hero.slides[removing ?? 0]?.heading || "Untitled slide"}” is removed from the slider when you publish. To keep it for later, turn it off instead.</>} />

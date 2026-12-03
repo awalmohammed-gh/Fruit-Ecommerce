@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { EyeIcon, EyeOffIcon, LoaderCircleIcon, LockKeyholeIcon, SaveIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, LoaderCircleIcon, LockKeyholeIcon, SaveIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
@@ -36,7 +36,7 @@ function SecuritySettings() {
     } finally { setSaving(false); }
   };
 
-  return <Panel title="Security" description="Change your password. Other admin sessions will be signed out.">
+  return <Panel icon={ShieldCheckIcon} title="Security" description="Change your password. Other admin sessions will be signed out.">
     <form onSubmit={submit} className={s.fields}>
       <fieldset disabled={saving} className={s.personalFields}>
         {[{ id: "current", label: "Current password", value: current, change: setCurrent, autoComplete: "current-password" },
@@ -85,7 +85,7 @@ export default function AccountSettings({ onDirty }: { onDirty: (section: string
   };
 
   return <div className={s.stack}>
-    <Panel title="Profile information" description="These details belong to your management account only.">
+    <Panel icon={UserRoundIcon} title="Profile information" description="These details belong to your management account only.">
       <form onSubmit={submit} className={s.fields}>
         <fieldset disabled={saving} className={s.personalFields}>
           <ImageField label="Profile photo" uploadedHint="Save your account to use this profile photo." value={draft.avatar} onChange={(avatar) => setDraft((previous) => ({ ...previous, avatar }))} onBusy={setUploading} recommended={{ width: 400, height: 400 }} optional fit="cover" />

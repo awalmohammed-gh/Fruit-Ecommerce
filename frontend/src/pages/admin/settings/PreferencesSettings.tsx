@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { LoaderCircleIcon, SaveIcon } from "lucide-react";
+import { PaletteIcon, LayoutDashboardIcon, CalendarClockIcon, BellIcon } from "lucide-react";
+import { SaveBar } from "./fields";
 import Panel from "../../../components/admin/Panel";
 import { ErrorState, LoadingState } from "../../../components/admin/States";
 import toast from "../../../components/toast/toast";
@@ -36,8 +37,7 @@ function PreferencesForm({ onDirty }: Props) {
     {hint && <p className={ui.hint}>{hint}</p>}
   </div>;
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const saveDraft = async () => {
     if (saving || !dirty) return;
     setSaving(true);
     try { await save(draft); toast.success("Preferences saved successfully"); }
@@ -45,27 +45,23 @@ function PreferencesForm({ onDirty }: Props) {
     finally { setSaving(false); }
   };
 
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void saveDraft(); };
+
   return <form onSubmit={submit} className={s.stack}>
-    <Panel title="Appearance" description="Choose the theme for your management workspace.">
+    <Panel icon={PaletteIcon} title="Appearance" description="Choose the theme for your management workspace.">
       {field("appearance", "Theme", "System default follows your device’s appearance, including changes while you work. Save to apply your choice.")}
     </Panel>
-    <Panel title="Interface" description="Choose how you work with navigation and management lists.">
+    <Panel icon={LayoutDashboardIcon} title="Interface" description="Choose how you work with navigation and management lists.">
       <div className={ui.formGrid}>{field("sidebar", "Sidebar")}{field("tableDensity", "Table density")}{field("pageSize", "Default page size", "Applies to paginated management lists.")}</div>
     </Panel>
-    <Panel title="Date, time & currency" description="Display preferences for your account. Store currency stays Ghana cedis.">
+    <Panel icon={CalendarClockIcon} title="Date, time & currency" description="Display preferences for your account. Store currency stays Ghana cedis.">
       <div className={ui.formGrid}>{field("dateFormat", "Date format")}{field("timeFormat", "Time format")}{field("currencyDisplay", "Currency display", "Changes presentation only, never prices or currency.")}</div>
     </Panel>
-    <Panel title="Notifications" description="Management notification delivery is not connected yet.">
+    <Panel icon={BellIcon} title="Notifications" description="Management notification delivery is not connected yet.">
       <div className={s.notificationOptions}>{["New orders", "Low stock", "New delivery applications", "Failed deliveries", "Important system alerts"].map((label) => <label key={label}><input type="checkbox" disabled />{label}<span>Unavailable</span></label>)}</div>
       <p className={ui.hint}>These controls will become available when notifications are supported. Existing dashboard counts are unaffected.</p>
     </Panel>
-    <div className={`${s.saveBar} ${dirty || saving ? s.saveBarPinned : ""}`}>
-      <span className={s.saveState} role="status">{dirty ? "Unsaved preferences" : "Preferences saved to your account"}</span>
-      <div className={s.saveButtons}>
-        <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={saving || !dirty} onClick={() => setDraft(preferences)}>Discard</button>
-        <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={saving || !dirty}>{saving ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <SaveIcon aria-hidden="true" />}{saving ? "Saving…" : "Save preferences"}</button>
-      </div>
-    </div>
+    <SaveBar dirty={dirty} saving={saving} onSave={() => void saveDraft()} onDiscard={() => setDraft(preferences)} label="Save preferences" note="Preferences are saved to your own account." />
   </form>;
 }
 

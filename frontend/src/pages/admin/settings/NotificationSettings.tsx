@@ -27,7 +27,7 @@ export default function NotificationSettings({ onDirty }: { onDirty: (section: s
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to send this notification'); }
     finally { setSending(false); }
   };
-  return <Panel title="Send a notification" description="Share opening hours, offers and store updates. Each recipient can read or dismiss their own copy.">
+  return <Panel icon={SendIcon} title="Send a notification" description="Share opening hours, offers and store updates. Each recipient can read or dismiss their own copy.">
     <form onSubmit={send} className={s.fields}>
       {error && <p role="alert" className={s.error}>{error}</p>}
       {sent && <p role="status" className={ui.hint}>{sent}</p>}

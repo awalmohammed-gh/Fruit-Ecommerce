@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EyeIcon, ImageIcon, ImagePlusIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon } from "lucide-react";
+import { EyeIcon, ImageIcon, ImagePlusIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon, TagIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import Badge, { type Tone } from "../../../components/admin/Badge";
@@ -95,7 +95,7 @@ export default function BannerSettings() {
 
   return (
     <>
-      <Panel id="banner-list" title="Promotional banners" flush
+      <Panel icon={TagIcon} id="banner-list" title="Promotional banners" flush
         description="Banners for the homepage and product pages. Only active banners within their dates show on the store."
         actions={<button type="button" className={`${ui.button} ${ui.primary} ${ui.small}`} onClick={() => setEditing({ banner: null })}><PlusIcon aria-hidden="true" /> Add banner</button>}>
         <div className={ui.toolbar}>

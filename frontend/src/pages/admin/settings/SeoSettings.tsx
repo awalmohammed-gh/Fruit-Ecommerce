@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, SearchIcon, AppWindowIcon, Share2Icon, EyeIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import { SaveBar, TextField } from "./fields";
@@ -34,7 +34,7 @@ export default function SeoSettings(props: SectionProps) {
     <>
       <div className={s.split}>
         <div className={s.stack}>
-          <Panel id="seo-defaults" title="Search engines" description="The homepage's title and description on Google, and the name used in every page title.">
+          <Panel icon={SearchIcon} id="seo-defaults" title="Search engines" description="The homepage's title and description on Google, and the name used in every page title.">
             <div className={s.fields}>
               <TextField label="Site name" value={seo.siteName} onChange={(siteName) => set({ siteName })} max={60} placeholder="GreenFarm"
                 hint={`Added to page titles, e.g. “Cheese 200g | ${seo.siteName || "GreenFarm"}”.`} error={missing(seo.siteName, "the site name")} />
@@ -44,19 +44,19 @@ export default function SeoSettings(props: SectionProps) {
                 hint="Used on the homepage, and for pages that have no description of their own." error={missing(seo.defaultDescription, "a description")} />
             </div>
           </Panel>
-          <Panel id="seo-favicon" title="Favicon" description="The small icon in the browser tab, bookmarks and history, on every page of the store and the dashboard.">
+          <Panel icon={AppWindowIcon} id="seo-favicon" title="Favicon" description="The small icon in the browser tab, bookmarks and history, on every page of the store and the dashboard.">
             <ImageField label="Favicon" optional value={seo.favicon} onChange={(favicon) => set({ favicon })} recommended={FAVICON_SIZE} fit="contain"
               formats={FAVICON_FORMATS} maxBytes={1024 * 1024} folder="favicon" onBusy={setUploading}
               uploadedHint="Save to show it in the browser tab." note="Use a square image. Without one, the built-in GreenFarm icon is used." />
           </Panel>
-          <Panel id="seo-sharing" title="Sharing image" description="Shown when the homepage, or a page without its own picture, is shared on WhatsApp, Facebook, LinkedIn or X.">
+          <Panel icon={Share2Icon} id="seo-sharing" title="Sharing image" description="Shown when the homepage, or a page without its own picture, is shared on WhatsApp, Facebook, LinkedIn or X.">
             <ImageField label="Sharing image" optional value={seo.socialImage} onChange={(socialImage) => set({ socialImage })} recommended={SHARE_SIZE}
               note="Products use their own photo and categories their own image when they have one." />
           </Panel>
         </div>
 
         <div className={s.sticky}>
-          <Panel id="seo-preview" title="Preview" description="How the homepage appears in search results and shared links.">
+          <Panel icon={EyeIcon} id="seo-preview" title="Preview" description="How the homepage appears in search results and shared links.">
             <div className={s.fields}>
               <div className={s.tabPreview} role="img" aria-label="Browser tab preview">
                 <span className={s.tab}>
@@ -84,7 +84,7 @@ export default function SeoSettings(props: SectionProps) {
           </Panel>
         </div>
       </div>
-      <SaveBar dirty={dirty} saving={saving || uploading} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} />
+      <SaveBar updatedAt={props.content.updatedAt} dirty={dirty} saving={saving || uploading} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} />
     </>
   );
 }

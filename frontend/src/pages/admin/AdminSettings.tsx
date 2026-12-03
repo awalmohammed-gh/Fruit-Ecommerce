@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { ArrowUpRightIcon, GalleryHorizontalEndIcon, LayoutTemplateIcon, MegaphoneIcon, PanelTopIcon, SearchIcon, SlidersHorizontalIcon, UserRoundIcon, Settings2Icon, StoreIcon, type LucideIcon } from "lucide-react";
+import { ArrowUpRightIcon, BellIcon, ImageIcon, LayoutTemplateIcon, MegaphoneIcon, SearchIcon, SettingsIcon, SlidersHorizontalIcon, StoreIcon, TagIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { ErrorState, LoadingState } from "../../components/admin/States";
 import Panel from "../../components/admin/Panel";
 import { contentAdminApi, type SiteContent } from "../../frontApisRoute/content";
@@ -21,14 +21,14 @@ import s from "./settings/settings.module.css";
 interface Section { id: string; label: string; icon: LucideIcon; description: string }
 
 const SECTIONS: Section[] = [
-  { id: "general", label: "General", icon: SlidersHorizontalIcon, description: "Inventory alerts and your store connection." },
+  { id: "general", label: "General", icon: SettingsIcon, description: "Inventory alerts and your store connection." },
   { id: "account", label: "Account", icon: UserRoundIcon, description: "Your management profile and account security." },
-  { id: "preferences", label: "Preferences", icon: Settings2Icon, description: "Your working preferences, saved to your own account." },
-  { id: "store", label: "Store details", icon: StoreIcon, description: "Give shoppers the right information about your store and how to reach you." },
-  { id: "hero", label: "Homepage hero", icon: PanelTopIcon, description: "Shape the first thing shoppers see. Edit your hero image, message and links." },
-  { id: "banners", label: "Promotions", icon: GalleryHorizontalEndIcon, description: "Create and schedule banners for the homepage and product pages." },
+  { id: "preferences", label: "Preferences", icon: SlidersHorizontalIcon, description: "Your working preferences, saved to your own account." },
+  { id: "store", label: "Store details", icon: StoreIcon, description: "Manage the information shown to your customers and how they can reach you." },
+  { id: "hero", label: "Homepage hero", icon: ImageIcon, description: "Shape the first thing shoppers see. Edit your hero image, message and links." },
+  { id: "banners", label: "Promotions", icon: TagIcon, description: "Create and schedule banners for the homepage and product pages." },
   { id: "ads", label: "Announcements", icon: MegaphoneIcon, description: "Manage your announcement bar, delivery partner invitation and deals section." },
-  { id: "notifications", label: "Notifications", icon: MegaphoneIcon, description: "Send store updates to all customers or everyone with an account." },
+  { id: "notifications", label: "Notifications", icon: BellIcon, description: "Send store updates to all customers or everyone with an account." },
   { id: "homepage", label: "Homepage sections", icon: LayoutTemplateIcon, description: "Refine store highlights and the headings throughout your homepage." },
   { id: "seo", label: "Search & sharing", icon: SearchIcon, description: "Control how your store appears on Google and when links are shared." },
 ];
@@ -58,6 +58,16 @@ export default function AdminSettings() {
   const onSaved = useCallback((next: SiteContent) => update(() => ({ content: next })), [update]);
   const anyDirty = Object.values(dirty).some(Boolean);
 
+  // On narrower screens the section menu scrolls sideways: keep the open section in view (sideways only).
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const item = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !item || nav.scrollWidth <= nav.clientWidth) return;
+    const left = item.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft, right = left + item.offsetWidth;
+    if (left < nav.scrollLeft || right > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: Math.max(0, left - 24) });
+  }, [active.id]);
+
   // The account menu links directly to the personal Account section.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
@@ -79,12 +89,15 @@ export default function AdminSettings() {
   return (
     <>
       <header className={s.pageHeader}>
-        <div><p className={s.eyebrow}>STORE WORKSPACE</p><h1>Settings</h1><p className={s.pageDescription}>Manage your store configuration, account and working preferences.</p></div>
+        <div className={s.pageTitle}>
+          <span className={s.pageIcon} aria-hidden="true"><SettingsIcon /></span>
+          <div><h1>Settings</h1><p className={s.pageDescription}>Manage your store configuration and preferences.</p></div>
+        </div>
         <a href="/" target="_blank" rel="noreferrer" className={`${ui.button} ${ui.secondary}`}>View store <ArrowUpRightIcon aria-hidden="true" /></a>
       </header>
 
       <div className={s.layout}>
-        <nav aria-label="Settings sections" className={s.nav}>
+        <nav ref={navRef} aria-label="Settings sections" className={s.nav}>
           {SECTION_GROUPS.map((group) => <div key={group.label} className={s.navGroup}>
             <p className={s.navGroupLabel}>{group.label}</p>
             {SECTIONS.filter((section) => group.ids.includes(section.id)).map((section) => (

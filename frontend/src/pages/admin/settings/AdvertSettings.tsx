@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EyeOffIcon, PlusIcon, XIcon } from "lucide-react";
+import { EyeOffIcon, PlusIcon, XIcon, MegaphoneIcon, BikeIcon, EyeIcon, BadgePercentIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
@@ -83,7 +83,7 @@ export default function AdvertSettings(props: SectionProps) {
 
   return (
     <>
-      <Panel id="ads-announcement" title="Announcement bar" description="The thin green bar above every store page. Shoppers can close it for their visit."
+      <Panel icon={MegaphoneIcon} id="ads-announcement" title="Announcement bar" description="The thin green bar above every store page. Shoppers can close it for their visit."
         actions={<Badge tone={announcement.active ? "success" : "neutral"}>{announcement.active ? "Active" : "Off"}</Badge>}>
         <div className={s.fields}>
           {announcement.active
@@ -98,30 +98,30 @@ export default function AdvertSettings(props: SectionProps) {
       </Panel>
 
       <div className={s.split}>
-        <Panel id="ads-partner" title="Delivery partner section" description="Recruits riders and drivers, on the homepage after the banners."
+        <Panel icon={BikeIcon} id="ads-partner" title="Delivery partner section" description="Recruits riders and drivers, on the homepage after the banners."
           actions={<Badge tone={ads.partner.active ? "success" : "neutral"}>{ads.partner.active ? "Active" : "Off"}</Badge>}>
           <AdvertForm ad={ads.partner} onChange={setAd("partner")} problems={partnerProblems} pointsLabel="Points" />
         </Panel>
         <div className={s.sticky}>
-          <Panel id="ads-partner-preview" title="Preview" description="Delivery partner section on a computer screen.">
+          <Panel icon={EyeIcon} id="ads-partner-preview" title="Preview" description="Delivery partner section on a computer screen.">
             {ads.partner.active ? <ScaledPreview height={ads.partner.image ? 400 : 300}><div style={{ padding: 24 }}><PartnerCalloutView ad={{ ...ads.partner, title: ads.partner.title || "Title", points: ads.partner.points.filter(Boolean) }} /></div></ScaledPreview> : <Hidden what="This section" />}
           </Panel>
         </div>
       </div>
 
       <div className={s.split}>
-        <Panel id="ads-deals" title="Deals section" description="The strip at the bottom of the homepage, above the footer."
+        <Panel icon={BadgePercentIcon} id="ads-deals" title="Deals section" description="The strip at the bottom of the homepage, above the footer."
           actions={<Badge tone={ads.newsletter.active ? "success" : "neutral"}>{ads.newsletter.active ? "Active" : "Off"}</Badge>}>
           <AdvertForm ad={ads.newsletter} onChange={setAd("newsletter")} problems={newsletterProblems} />
         </Panel>
         <div className={s.sticky}>
-          <Panel id="ads-deals-preview" title="Preview" description="Deals section on a computer screen.">
+          <Panel icon={EyeIcon} id="ads-deals-preview" title="Preview" description="Deals section on a computer screen.">
             {ads.newsletter.active ? <ScaledPreview height={ads.newsletter.image ? 300 : 220}><div style={{ padding: 24 }}><NewsletterView ad={{ ...ads.newsletter, title: ads.newsletter.title || "Title" }} /></div></ScaledPreview> : <Hidden what="This section" />}
           </Panel>
         </div>
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} />
+      <SaveBar updatedAt={props.content.updatedAt} dirty={dirty} saving={saving} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} />
     </>
   );
 }

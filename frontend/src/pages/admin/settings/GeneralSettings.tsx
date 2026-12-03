@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { PackageIcon, ServerIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
@@ -37,7 +38,7 @@ export default function GeneralSettings({ active }: { active: boolean }) {
 
   return (
     <div className={s.generalLayout}>
-      <Panel id="inventory" title="Inventory" description="Controls how stock problems are flagged across the dashboard.">
+      <Panel icon={PackageIcon} id="inventory" title="Inventory" description="Controls how stock problems are flagged across the dashboard.">
         <Row label="Low-stock limit" hint={`Products with fewer units are flagged as low stock. Saved in this browser only. Default ${DEFAULT_LOW_STOCK}.`}>
           <form onSubmit={saveThreshold} className={s.inlineForm}>
             <input className={`${ui.input} ${ui.num}`} type="number" min={1} step={1} value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Low-stock limit in units" aria-invalid={!draftValid} />
@@ -46,7 +47,7 @@ export default function GeneralSettings({ active }: { active: boolean }) {
         </Row>
       </Panel>
 
-      <Panel id="system" title="Store connection" description="Current service and payment information.">
+      <Panel icon={ServerIcon} id="system" title="Store connection" description="Current service and payment information.">
         <Row label="Currency" hint="Matches the storefront's price formatting.">Ghana cedi (GHS), e.g. {money(1250)}</Row>
         <Row label="Store service">
           {health.loading ? <span className={ui.hint}>Checking…</span> : health.data?.status === "ok" ? <Badge tone="success">Connected</Badge> : <Badge tone="danger">Unreachable</Badge>}

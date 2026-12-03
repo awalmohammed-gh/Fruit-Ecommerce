@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LeafIcon, MapPinIcon, ShoppingBagIcon, TruckIcon } from "lucide-react";
+import { LeafIcon, MapPinIcon, ShoppingBagIcon, TruckIcon, SparklesIcon, HeadingIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import type { SectionHeading } from "../../../frontApisRoute/content";
@@ -35,7 +35,7 @@ export default function HomepageSettings(props: SectionProps) {
 
   return (
     <>
-      <Panel id="home-highlights" title="Store highlights" description="The four short points in the white strip under the hero.">
+      <Panel icon={SparklesIcon} id="home-highlights" title="Store highlights" description="The four short points in the white strip under the hero.">
         <div className={s.fields}>
           {features.map((feature, index) => {
             const Icon = ICONS[index]!;
@@ -51,7 +51,7 @@ export default function HomepageSettings(props: SectionProps) {
         </div>
       </Panel>
 
-      <Panel id="home-headings" title="Section headings" description="The headings above the product sections on the homepage.">
+      <Panel icon={HeadingIcon} id="home-headings" title="Section headings" description="The headings above the product sections on the homepage.">
         <div className={s.fields}>
           <FieldGroup title="Shop by category">
             <HeadingFields value={categories} checked={checked} onChange={(patch) => setSections({ categories: { ...categories, ...patch } })} />
@@ -62,7 +62,7 @@ export default function HomepageSettings(props: SectionProps) {
         </div>
       </Panel>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} />
+      <SaveBar updatedAt={props.content.updatedAt} dirty={dirty} saving={saving} onSave={onSave} onDiscard={() => { discard(); setChecked(false); }} />
     </>
   );
 }
