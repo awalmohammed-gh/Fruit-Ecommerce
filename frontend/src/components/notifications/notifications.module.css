@@ -8,13 +8,13 @@
 .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 18px 12px; }
 .header h2 { margin: 0; font-size: var(--gf-type-section); font-weight: var(--gf-weight-section); }
 .header p { margin: 4px 0 0; font-size: var(--gf-type-caption); color: var(--gf-muted, #657366); }
-.toolbar, .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px; font-size: var(--gf-type-caption); border-top: 1px solid var(--gf-border, #dde5d8); }
+.toolbar, .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 11px 18px; font-size: var(--gf-type-caption); border-top: 1px solid var(--gf-border, #dde5d8); }
 .toolbar > span { color: var(--gf-muted, #657366); }
 .panel button { font: inherit; }
 .toolbar button, .footer button, .error button { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 5px 0; color: var(--gf-accent, #22643b); font-size: var(--gf-type-button); font-weight: 600; cursor: pointer; }
 .panel button:disabled { opacity: .45; cursor: default; }
 /* Select mode: bulk actions, the delete confirmation and tickable notices. */
-.actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .toolbar button.danger { color: var(--gf-danger, #a63622); }
 .toolbar button.quiet { color: var(--gf-muted, #657366); }
 .confirm { background: var(--gf-danger-bg, #fff1ed); }
@@ -25,8 +25,10 @@
 .pick { padding-right: 18px; }
 .pick > input[type="checkbox"] { margin-top: 7px; }
 .picked { background: var(--gf-surface-2, #e8f0e5); box-shadow: inset 3px 0 0 var(--gf-accent, #22643b); }
-@media (max-width: 420px) { .actions { gap: 10px; } .toolbar { padding-inline: 14px; } }
-.list { overflow-y: auto; max-height: min(440px, 60dvh); overscroll-behavior: contain; }
+@media (max-width: 420px) { .actions { column-gap: 12px; } .toolbar { padding-inline: 14px; } }
+.list { overflow-y: auto; max-height: min(440px, 60dvh); min-height: 0; overscroll-behavior: contain; }
+/* On phones the panel is a column capped to the screen: header, toolbar and footer stay put and the list scrolls. */
+.panel > :not(.list) { flex-shrink: 0; }
 .list ul { list-style: none; margin: 0; padding: 0; }
 .item { display: flex; align-items: flex-start; border-top: 1px solid var(--gf-border-soft, #eef1ea); }
 .unread { background: var(--gf-accent-soft, #f0f7ee); }
@@ -41,7 +43,7 @@
 .dismiss:hover { background: var(--gf-surface-2, #e8f0e5); }
 .empty { margin: 0; padding: 35px 20px; text-align: center; font-size: var(--gf-type-body); color: var(--gf-muted, #657366); }
 .error { margin: 0 14px 10px; padding: 10px; border-radius: 8px; background: var(--gf-danger-bg, #fff1ed); color: var(--gf-danger, #a63622); font-size: var(--gf-type-caption); line-height: 1.5; }
-@media (max-width: 640px) { .panel { position: fixed; top: 74px; left: 16px; right: 16px; width: auto; } }
+@media (max-width: 640px) { .panel { position: fixed; top: 74px; left: 16px; right: 16px; width: auto; display: flex; flex-direction: column; max-height: calc(100dvh - 74px - 16px - env(safe-area-inset-bottom, 0px)); } }
 @media (width < 768px) {
   :global([data-mobile-navigation]) .root { position: static; }
   :global([data-mobile-navigation]) .bell { position: relative; width: 44px; height: 44px; }
