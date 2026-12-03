@@ -8,6 +8,7 @@ import illustration960 from "../../assets/optimized/delivery-login-960.webp";
 import illustration1440 from "../../assets/optimized/delivery-login-1440.webp";
 import illustration1920 from "../../assets/optimized/delivery-login-1920.webp";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
+import PasswordInput from "../../components/Delivery/PasswordInput";
 
 // Delivery partner sign-in. Checks DeliveryPartner accounts only; customer accounts can't sign in here.
 export default function DeliveryLogin() {
@@ -64,9 +65,7 @@ export default function DeliveryLogin() {
             <label className="block text-ui-label font-medium text-app-green">Email
               <input type="email" required autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} className={`${inputClass} mt-1.5`} placeholder="you@example.com" />
             </label>
-            <label className="block text-ui-label font-medium text-app-green">Password
-              <input type="password" required autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className={`${inputClass} mt-1.5`} placeholder="••••••••" />
-            </label>
+            <PasswordInput id="partner-password" label="Password" required autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" disabled={loading} />
             <button type="submit" disabled={loading} className="w-full h-12 bg-app-green text-white font-semibold rounded-xl hover:bg-app-green-light disabled:opacity-60 flex-center gap-2">
               {loading && <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />} {loading ? "Signing in…" : "Sign in"}
             </button>

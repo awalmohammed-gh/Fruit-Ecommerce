@@ -5,7 +5,7 @@ import toast from "../toast/toast";
 import type { ApplicationStatus, PartnerApplication } from "../../frontApisRoute/delivery";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import { TRANSPORT_LABEL, applicationStatusClass, shortDate } from "../../utils/delivery";
-import { inputClass } from "./ApplicationForm";
+import PasswordInput from "./PasswordInput";
 
 const COPY: Record<ApplicationStatus, { icon: LucideIcon; title: string; text: string; iconClass: string }> = {
   Pending: {
@@ -58,12 +58,8 @@ function ActivationForm({ email, reference }: { email: string; reference: string
       </div>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-ui-body text-red-700">{error}</p>}
       <fieldset disabled={saving} className="grid sm:grid-cols-2 gap-3">
-        <label className="text-ui-label font-medium text-app-green">Password
-          <input type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={`${inputClass} mt-1.5`} />
-        </label>
-        <label className="text-ui-label font-medium text-app-green">Confirm password
-          <input type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} className={`${inputClass} mt-1.5`} />
-        </label>
+        <PasswordInput id="activate-password" label="Password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+        <PasswordInput id="activate-confirm" label="Confirm password" required minLength={8} maxLength={72} autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
       </fieldset>
       <p className="text-ui-caption text-app-text-light">At least 8 characters.</p>
       <button type="submit" disabled={saving} className="w-full sm:w-auto h-12 px-7 bg-app-green text-white text-ui-button font-semibold rounded-full hover:bg-app-green-light disabled:opacity-60 flex-center gap-2">

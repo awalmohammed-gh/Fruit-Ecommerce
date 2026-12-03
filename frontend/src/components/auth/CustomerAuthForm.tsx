@@ -1,6 +1,6 @@
 import React, { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";
 import toast, { errorMessage } from "../toast/toast";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 
@@ -22,6 +22,8 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // The eye button in the password field shows what was typed, until it is pressed again.
+  const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -128,7 +130,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
           <div className="relative group">
             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-app-text-light group-focus-within:text-green-600 transition-colors duration-300" />
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               id="auth-password"
               autoComplete={isLoginState ? "current-password" : "new-password"}
               minLength={isLoginState ? undefined : 8}
@@ -137,8 +139,13 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
               onChange={(e) => setPassword(e.target.value)}
               required
               placeholder="••••••••"
-              className="w-full pl-12 pr-4 py-3 text-ui-field bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
+              className="w-full pl-12 pr-12 py-3 text-ui-field bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
             />
+            <button type="button" onClick={() => setShowPassword((shown) => !shown)} disabled={loading}
+              aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 grid size-10 place-items-center rounded-lg text-app-text-light hover:text-green-700 focus-visible:outline-2 focus-visible:outline-green-600 disabled:opacity-50">
+              {showPassword ? <EyeOffIcon className="size-5" aria-hidden="true" /> : <EyeIcon className="size-5" aria-hidden="true" />}
+            </button>
           </div>
         </div>
 

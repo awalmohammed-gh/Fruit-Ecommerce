@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { LoaderCircleIcon, LockKeyholeIcon, SaveIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, LoaderCircleIcon, LockKeyholeIcon, SaveIcon } from "lucide-react";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
@@ -17,6 +17,8 @@ function SecuritySettings() {
   const [confirm, setConfirm] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Which password fields are showing what was typed (the eye buttons).
+  const [shown, setShown] = useState<Record<string, boolean>>({});
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -41,7 +43,13 @@ function SecuritySettings() {
           { id: "new", label: "New password", value: next, change: setNext, autoComplete: "new-password" },
           { id: "confirm", label: "Confirm new password", value: confirm, change: setConfirm, autoComplete: "new-password" }].map((field) => <div key={field.id} className={ui.field}>
           <label htmlFor={`admin-password-${field.id}`} className={ui.label}>{field.label}</label>
-          <input id={`admin-password-${field.id}`} type="password" required minLength={field.id === "current" ? undefined : 8} autoComplete={field.autoComplete} value={field.value} onChange={(event) => field.change(event.target.value)} className={ui.input} />
+          <div style={{ position: "relative" }}>
+            <input id={`admin-password-${field.id}`} type={shown[field.id] ? "text" : "password"} required minLength={field.id === "current" ? undefined : 8} autoComplete={field.autoComplete} value={field.value} onChange={(event) => field.change(event.target.value)} className={ui.input} style={{ paddingRight: 44 }} />
+            <button type="button" className={ui.iconButton} style={{ position: "absolute", right: 3, top: "50%", transform: "translateY(-50%)" }}
+              onClick={() => setShown((value) => ({ ...value, [field.id]: !value[field.id] }))} aria-label={`${shown[field.id] ? "Hide" : "Show"} ${field.label.toLowerCase()}`} aria-pressed={!!shown[field.id]}>
+              {shown[field.id] ? <EyeOffIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
+            </button>
+          </div>
         </div>)}
       </fieldset>
       <p className={ui.hint}>Use at least 8 characters. Your current session stays signed in.</p>
