@@ -2,17 +2,13 @@ import type { Request, Response } from 'express';
 import User, { safeUser } from '../models/User.js';
 import { bodyObject } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import { uploadImage } from '../services/images.js';
+import { isDeclaredImage, uploadImage } from '../services/images.js';
 
 const IMAGE_MAX = 5 * 1024 * 1024;
 function validateImage(file: Express.Multer.File | undefined) {
   if (!file) throw new HttpError(400, 'Choose a photo to upload');
   if (file.size > IMAGE_MAX) throw new HttpError(413, 'Photos must be 5 MB or smaller');
-  const bytes = file.buffer;
-  const png = bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) && bytes.toString('ascii', 12, 16) === 'IHDR';
-  const jpg = bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-  const webp = bytes.length >= 16 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-  if (!(file.mimetype === 'image/png' && png || file.mimetype === 'image/jpeg' && jpg || file.mimetype === 'image/webp' && webp))
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype) || !isDeclaredImage(file))
     throw new HttpError(400, 'Choose a valid JPG, PNG or WebP image');
   return file;
 }

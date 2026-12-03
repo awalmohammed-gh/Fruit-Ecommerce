@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { uploadImage } from "../services/images.js";
+import { isDeclaredImage, uploadImage } from "../services/images.js";
 import cloudinary from "../config/cloudinary.js";
 import { HttpError } from "../middleware/errors.js";
 
@@ -23,6 +23,8 @@ export const uploadController = {
       if (!faviconTypes.has(file.mimetype)) throw new HttpError(400, "Upload a PNG, JPG, WebP or ICO image");
       if (file.size > FAVICON_MAX_BYTES) throw new HttpError(400, "A favicon must be 1 MB or smaller");
     } else if (!imageTypes.has(file.mimetype)) throw new HttpError(400, "Upload a JPG, PNG or WebP image");
+    // The declared type is the browser's word for it; the first bytes say what the file really is.
+    if (!isDeclaredImage(file)) throw new HttpError(400, folder === "favicon" ? "That file isn't a valid PNG, JPG, WebP or ICO image" : "That file isn't a valid JPG, PNG or WebP image");
     const result = await uploadImage(file.buffer, { folder: FOLDERS[folder] });
     res.status(201).json({ message: "Image uploaded", url: result.secure_url });
   },

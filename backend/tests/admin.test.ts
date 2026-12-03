@@ -25,6 +25,19 @@ const app = createApp({
 const admin = browser(app);
 const shopper = browser(app);
 const header = { "X-GreenFarm-Request": "true" };
+// The first bytes of a real file of each type, padded to `size`: uploads check what a file is, not what it claims.
+const SIGNATURES: Record<string, number[]> = {
+  "image/png": [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82],
+  "image/jpeg": [255, 216, 255, 224],
+  "image/webp": [82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80],
+  "image/x-icon": [0, 0, 1, 0, 1, 0],
+  "image/vnd.microsoft.icon": [0, 0, 1, 0, 1, 0],
+};
+function imageBytes(contentType: string, size = 64) {
+  const bytes = Buffer.alloc(Math.max(size, 24), 1);
+  Buffer.from(SIGNATURES[contentType] ?? []).copy(bytes);
+  return bytes.subarray(0, size);
+}
 const password = "Test-password-123";
 const base = {
   description: "Fresh from the farm",
@@ -408,10 +421,19 @@ test("existing image uploads validate files and supply the same public category 
       contentType: "image/png",
     })
     .expect(413);
+  // Text that only claims to be a PNG is refused.
+  await admin
+    .post("/api/admin/uploads/image")
+    .set(header)
+    .attach("image", Buffer.from("test-image"), {
+      filename: "fake.png",
+      contentType: "image/png",
+    })
+    .expect(400);
   const upload = await admin
     .post("/api/admin/uploads/image?folder=content")
     .set(header)
-    .attach("image", Buffer.from("test-image"), {
+    .attach("image", imageBytes("image/png"), {
       filename: "category.png",
       contentType: "image/png",
     })
@@ -444,8 +466,8 @@ test("favicons upload as PNG, JPG, WebP or ICO up to 1 MB, save with the search 
     });
   });
   const icon = (contentType: string, size = 64) => ({ filename: "favicon", contentType, size });
-  const send = (agent: typeof admin, folder: string, file: ReturnType<typeof icon>) =>
-    agent.post(`/api/admin/uploads/image?folder=${folder}`).set(header).attach("image", Buffer.alloc(file.size, 1), { filename: file.filename, contentType: file.contentType });
+  const send = (agent: typeof admin, folder: string, file: ReturnType<typeof icon>, bytes = imageBytes(file.contentType, file.size)) =>
+    agent.post(`/api/admin/uploads/image?folder=${folder}`).set(header).attach("image", bytes, { filename: file.filename, contentType: file.contentType });
 
   // Shoppers can neither upload nor save one.
   await send(shopper, "favicon", icon("image/png")).expect(401);
@@ -457,6 +479,11 @@ test("favicons upload as PNG, JPG, WebP or ICO up to 1 MB, save with the search 
   await send(admin, "favicon", icon("image/png", 1024 * 1024 + 1)).expect(400);
   // .ico is for favicons only.
   await send(admin, "products", icon("image/x-icon")).expect(400);
+  // A file that only claims to be an icon or a picture is refused before it reaches Cloudinary.
+  const uploads = folders.length;
+  await send(admin, "favicon", icon("image/x-icon"), Buffer.from("<script>alert(1)</script>")).expect(400);
+  await send(admin, "favicon", icon("image/png"), imageBytes("image/jpeg", 64)).expect(400);
+  assert.equal(folders.length, uploads);
 
   const { content } = (await admin.get("/api/admin/content").expect(200)).body;
   assert.equal(content.seo.favicon, "");
