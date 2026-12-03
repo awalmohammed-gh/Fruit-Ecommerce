@@ -71,8 +71,8 @@ export default function DeliveryDetail() {
         <p className="text-ui-body text-zinc-900 font-medium">{[address.line1, address.line2].filter(Boolean).join(", ")}</p>
         <p className="text-zinc-700">{[address.city, address.region].filter(Boolean).join(", ")}</p>
         <dl className="mt-3 space-y-1 text-ui-body">
-          {address.digitalAddress && <div className="flex gap-2"><dt className="text-app-text-light w-28 shrink-0">GhanaPost GPS</dt><dd className="font-mono text-zinc-800">{address.digitalAddress}</dd></div>}
-          {address.landmark && <div className="flex gap-2"><dt className="text-app-text-light w-28 shrink-0">Landmark</dt><dd className="text-zinc-800">{address.landmark}</dd></div>}
+          {address.digitalAddress && <div className="flex gap-2"><dt className="text-app-text-light w-32 shrink-0">GhanaPost GPS</dt><dd className="font-mono text-zinc-800">{address.digitalAddress}</dd></div>}
+          {address.landmark && <div className="flex gap-2"><dt className="text-app-text-light w-32 shrink-0">Landmark</dt><dd className="text-zinc-800">{address.landmark}</dd></div>}
         </dl>
         <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
           <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps

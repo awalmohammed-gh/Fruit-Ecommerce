@@ -16,9 +16,9 @@ const pages = [
   { to: "/delivery-partner/dashboard", label: "Dashboard", short: "Home", icon: HomeIcon, description: "Your delivery overview for today. Manage your current delivery and next steps.", wide: true },
   { to: "/delivery-partner/deliveries", label: "Assigned Deliveries", short: "Deliveries", icon: PackageIcon, description: "Manage and complete your assigned orders.", wide: true },
   { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true },
-  { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: false },
+  { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true },
 ];
-const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: false };
+const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true };
 const pageFor = (pathname: string) => (/\/deliveries\/[^/]+\/?$/.test(pathname) ? DETAIL_PAGE : pages.find((page) => pathname.startsWith(page.to)) ?? pages[0]!);
 
 // Header and content share this container, so they always line up.
@@ -38,7 +38,7 @@ function Brand({ compact = false, onGreen = false }: { compact?: boolean; onGree
       <StoreIcon size={onGreen ? 42 : 36} />
       {!compact && (
         <span className={`leading-tight min-w-0 ${onGreen ? "text-white" : "text-app-green"}`}>
-          <span className={`block font-semibold ${onGreen ? "text-ui-card xl:text-ui-section" : "truncate text-ui-section max-[22.5rem]:hidden"}`}>GreenFarm</span>
+          <span className={`block text-ui-card font-semibold ${onGreen ? "" : "truncate max-[22.5rem]:hidden"}`}>GreenFarm</span>
           <span className={`block text-ui-caption font-semibold tracking-widest max-[24rem]:hidden ${onGreen ? "text-white/85" : "text-app-text-light"}`}>DRIVER WORKSPACE</span>
         </span>
       )}
