@@ -3,7 +3,8 @@ import type { Request, Response } from 'express';
 import Notification, { NotificationCounter } from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
 import type { AccountType } from '../models/Session.js';
-import { visibleNotifications, receiptLookup, unreadCount, createNotification, notificationLink, type NotificationIdentity } from '../services/notifications.js';
+import AdminSettings from '../models/AdminSettings.js';
+import { visibleNotifications, receiptLookup, unreadCount, createNotification, notificationLink, mutedAdminTypes, type NotificationIdentity } from '../services/notifications.js';
 import { bodyObject, id, text } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 
@@ -24,8 +25,13 @@ function number(req: Request, key: string, fallback: number, max = Number.MAX_SA
 const publicFields = { _id: 1, title: 1, message: 1, type: 1, link: 1, createdAt: 1, expiresAt: 1, sequence: 1, readAt: 1, isRead: { $ne: ['$readAt', null] } };
 
 export function notificationController(accountType: AccountType) {
-  const identity = (req: Request): NotificationIdentity => {
+  // Each account's switched-off notification types are hidden from its own feed and unread count.
+  const identity = async (req: Request): Promise<NotificationIdentity> => {
     const owner = notificationIdentity(req, accountType);
+    if (accountType === 'admin') {
+      const settings = await AdminSettings.findOne({ email: req.admin.email }).select('preferences.notifications').lean();
+      return { ...owner, mutedTypes: mutedAdminTypes(settings?.preferences?.notifications) };
+    }
     const preferences = accountType === 'customer' ? req.user.preferences?.notifications : undefined;
     const mutedTypes: string[] = [];
     if (preferences?.order === false) mutedTypes.push('order', 'payment');
@@ -33,14 +39,28 @@ export function notificationController(accountType: AccountType) {
     return { ...owner, mutedTypes };
   };
   const allowed = async (req: Request) => {
-    const notification = await Notification.findOne({ ...visibleNotifications(identity(req)), _id: id(req.params.id, 'Notification ID') });
+    const notification = await Notification.findOne({ ...visibleNotifications(await identity(req)), _id: id(req.params.id, 'Notification ID') });
     if (!notification) throw new HttpError(404, 'Notification not found');
     return notification;
   };
-  const reply = async (req: Request, res: Response) => res.json({ unreadCount: await unreadCount(identity(req)) });
+  const reply = async (req: Request, res: Response) => res.json({ unreadCount: await unreadCount(await identity(req)) });
+  // Applies a receipt change to up to 100 submitted IDs, limited to the notices this account can see.
+  const forSelected = async (req: Request, change: (now: Date) => Record<string, Date>, required = false) => {
+    const owner = await identity(req);
+    bodyObject(req.body);
+    const submitted: unknown = req.body.ids;
+    if (!Array.isArray(submitted) || submitted.length > 100 || (required && !submitted.length)) throw new HttpError(400, 'Provide up to 100 visible notification IDs');
+    const ids = submitted.map((value: unknown) => new mongoose.Types.ObjectId(id(value, 'Notification ID')));
+    const notifications = await Notification.find({ ...visibleNotifications(owner), _id: { $in: ids } }).select('_id expiresAt');
+    const now = new Date();
+    if (notifications.length) await NotificationReceipt.bulkWrite(notifications.map((notification) => ({ updateOne: {
+      filter: { notification: notification._id, accountType: owner.accountType, accountId: owner.accountId },
+      update: { $set: change(now), $setOnInsert: { expiresAt: notification.expiresAt } }, upsert: true,
+    } })));
+  };
   return {
     list: async (req: Request, res: Response) => {
-      const owner = identity(req);
+      const owner = await identity(req);
       const incremental = req.query.since !== undefined;
       const since = number(req, 'since', 0);
       const before = number(req, 'before', Number.MAX_SAFE_INTEGER);
@@ -78,28 +98,25 @@ export function notificationController(accountType: AccountType) {
     count: reply,
     read: async (req: Request, res: Response) => {
       const notification = await allowed(req);
-      const owner = identity(req);
+      const owner = await identity(req);
       await NotificationReceipt.updateOne({ notification: notification._id, accountType: owner.accountType, accountId: owner.accountId }, {
         $set: { readAt: new Date() }, $setOnInsert: { expiresAt: notification.expiresAt },
       }, { upsert: true });
       await reply(req, res);
     },
     readAll: async (req: Request, res: Response) => {
-      const owner = identity(req);
-      bodyObject(req.body);
-      if (!Array.isArray(req.body.ids) || req.body.ids.length > 100) throw new HttpError(400, 'Provide up to 100 visible notification IDs');
-      const ids = req.body.ids.map((value: unknown) => new mongoose.Types.ObjectId(id(value, 'Notification ID')));
-      const notifications = await Notification.find({ ...visibleNotifications(owner), _id: { $in: ids } }).select('_id expiresAt');
-      const now = new Date();
-      if (notifications.length) await NotificationReceipt.bulkWrite(notifications.map((notification) => ({ updateOne: {
-        filter: { notification: notification._id, accountType: owner.accountType, accountId: owner.accountId },
-        update: { $set: { readAt: now }, $setOnInsert: { expiresAt: notification.expiresAt } }, upsert: true,
-      } })));
+      await forSelected(req, (now) => ({ readAt: now }));
+      await reply(req, res);
+    },
+    // Deletes the selected notices for this account only: a broadcast stays for everyone else, and the notice
+    // itself expires with the rest after 90 days. IDs the account can't see are skipped, never an error.
+    dismissMany: async (req: Request, res: Response) => {
+      await forSelected(req, (now) => ({ dismissedAt: now, readAt: now }), true);
       await reply(req, res);
     },
     dismiss: async (req: Request, res: Response) => {
       const notification = await allowed(req);
-      const owner = identity(req);
+      const owner = await identity(req);
       await NotificationReceipt.updateOne({ notification: notification._id, accountType: owner.accountType, accountId: owner.accountId }, {
         $set: { dismissedAt: new Date(), readAt: new Date() }, $setOnInsert: { expiresAt: notification.expiresAt },
       }, { upsert: true });
@@ -114,7 +131,7 @@ export function notificationController(accountType: AccountType) {
         audience, title: text(req.body, 'title', { required: true, max: 120 }),
         message: text(req.body, 'message', { required: true, max: 1000 }),
         type: text(req.body, 'type', { required: true, max: 40 }),
-        link: notificationLink(text(req.body, 'link', { max: 500 })), createdBy: identity(req).accountId,
+        link: notificationLink(text(req.body, 'link', { max: 500 })), createdBy: (await identity(req)).accountId,
       });
       res.status(201).json({ message: 'Notification sent', notification: { _id: notification._id, audience, title: notification.title } });
     },

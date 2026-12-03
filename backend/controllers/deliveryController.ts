@@ -8,7 +8,7 @@ import Order, { type OrderDocument } from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { transaction } from "../services/orders.js";
-import { createNotification, notifyOrder } from "../services/notifications.js";
+import { createNotification, notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { NEXT_STEP, deliveryForPartner, ownApplication, record, syncOrder } from "../services/delivery.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
@@ -116,8 +116,7 @@ export function deliveryController(config: AppConfig) {
           ...fields, referenceHash: hashReference(reference), previousApplication: existing?._id ?? null,
           statusHistory: [{ ...history, note: existing ? "Applied again after an earlier application was not approved" : "Application submitted" }],
         }], { session });
-        await createNotification({
-          audience: "individual", recipient: "admin", recipientAccount: "admin", type: "account",
+        await notifyAdmin("deliveryApplications", {
           title: "Delivery partner application", message: "A new delivery partner application is ready for review.",
           link: "/admin/delivery/applications",
         }, session);

@@ -5,6 +5,8 @@ export interface NotificationTransport {
   read: (id: string, signal: AbortSignal) => Promise<{ unreadCount: number }>;
   readAll: (ids: string[], signal: AbortSignal) => Promise<{ unreadCount: number }>;
   dismiss: (id: string, signal: AbortSignal) => Promise<{ unreadCount: number }>;
+  /** Deletes the given notices for this account only. */
+  dismissMany: (ids: string[], signal: AbortSignal) => Promise<{ unreadCount: number }>;
 }
 export interface PollingEnvironment {
   visible: () => boolean;
@@ -165,4 +167,13 @@ export class NotificationStore {
     return this.mutate((signal) => this.api.readAll(ids, signal), (items) => items.map((item) => selected.has(item._id) ? { ...item, isRead: true, readAt: new Date().toISOString() } : item));
   };
   dismiss = (id: string) => this.mutate((signal) => this.api.dismiss(id, signal), (items) => items.filter((item) => item._id !== id));
+  // Selected notices only: anything that arrives while the request runs is never included.
+  readSelected = (ids: string[]) => {
+    const selected = new Set(ids);
+    return this.mutate((signal) => this.api.readAll([...selected], signal), (items) => items.map((item) => selected.has(item._id) && !item.isRead ? { ...item, isRead: true, readAt: new Date().toISOString() } : item));
+  };
+  dismissSelected = (ids: string[]) => {
+    const selected = new Set(ids);
+    return this.mutate((signal) => this.api.dismissMany([...selected], signal), (items) => items.filter((item) => !selected.has(item._id)));
+  };
 }

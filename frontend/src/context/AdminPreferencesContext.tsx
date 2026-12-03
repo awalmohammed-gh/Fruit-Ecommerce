@@ -11,7 +11,8 @@ interface PreferencesContext {
   loading: boolean;
   error: string | null;
   retry: () => void;
-  save: (preferences: AdminPreferences) => Promise<void>;
+  /** Saves only the preferences given, e.g. just the low-stock limit. */
+  save: (preferences: Partial<AdminPreferences>) => Promise<void>;
 }
 const Context = createContext<PreferencesContext | null>(null);
 
@@ -37,7 +38,7 @@ export function AdminPreferencesProvider({ children }: { children: ReactNode }) 
     return () => { active = false; configureAdminFormatting(DEFAULT_ADMIN_PREFERENCES); };
   }, [admin?.email, attempt]);
 
-  const save = async (draft: AdminPreferences) => {
+  const save = async (draft: Partial<AdminPreferences>) => {
     const result = await adminSettingsApi.savePreferences(draft);
     configureAdminFormatting(result.preferences);
     setPreferences(result.preferences);

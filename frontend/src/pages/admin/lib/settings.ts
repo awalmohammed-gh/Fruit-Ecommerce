@@ -1,26 +1,10 @@
-import { useSyncExternalStore } from "react";
+import { useAdminPreferences } from "../../../context/AdminPreferencesContext";
+import { DEFAULT_ADMIN_PREFERENCES } from "../../../frontApisRoute/adminSettings";
 
-// Stored per browser: it only changes how this admin's screens flag low stock.
-const KEY = "greenfarm_admin_low_stock";
-export const DEFAULT_LOW_STOCK = 10;
-const listeners = new Set<() => void>();
-
-function read() {
-  try {
-    const value = Number(localStorage.getItem(KEY));
-    return Number.isInteger(value) && value >= 1 ? value : DEFAULT_LOW_STOCK;
-  } catch { return DEFAULT_LOW_STOCK; }
-}
-
-export function setLowStockThreshold(value: number) {
-  try { localStorage.setItem(KEY, String(value)); } catch { /* storage unavailable; keep the default */ }
-  listeners.forEach((listener) => listener());
-}
+// Saved to the admin's account (Settings → General), so the dashboard and low-stock notices use the same limit.
+export const DEFAULT_LOW_STOCK = DEFAULT_ADMIN_PREFERENCES.lowStockThreshold;
+export const MAX_LOW_STOCK = 100000;
 
 export function useLowStockThreshold() {
-  return useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    window.addEventListener("storage", listener);
-    return () => { listeners.delete(listener); window.removeEventListener("storage", listener); };
-  }, read, () => DEFAULT_LOW_STOCK);
+  return useAdminPreferences().preferences.lowStockThreshold;
 }

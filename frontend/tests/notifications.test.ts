@@ -25,6 +25,7 @@ function setup(ownerId = 'alice', initial: AppNotification[] = [notice(1)]) {
   const dismissed = new Set<string>();
   const calls: Parameters<NotificationTransport['list']>[0][] = [];
   const readAllCalls: string[][] = [];
+  const dismissManyCalls: string[][] = [];
   let failNext = false;
   const count = () => source.filter((item) => !read.has(item._id) && !dismissed.has(item._id)).length;
   const response = (input: Parameters<NotificationTransport['list']>[0]): NotificationList => {
@@ -46,10 +47,11 @@ function setup(ownerId = 'alice', initial: AppNotification[] = [notice(1)]) {
     read: async (id) => { read.add(id); return { unreadCount: count() }; },
     readAll: async (ids) => { readAllCalls.push(ids); ids.forEach((id) => read.add(id)); return { unreadCount: count() }; },
     dismiss: async (id) => { dismissed.add(id); return { unreadCount: count() }; },
+    dismissMany: async (ids) => { dismissManyCalls.push(ids); ids.forEach((id) => dismissed.add(id)); return { unreadCount: count() }; },
   };
   const store = new NotificationStore(api, ownerId, environment);
   return {
-    store, api, source, read, dismissed, calls, readAllCalls, timers, visibilityListeners,
+    store, api, source, read, dismissed, calls, readAllCalls, dismissManyCalls, timers, visibilityListeners,
     failNext: () => { failNext = true; },
     visibility: (value: boolean) => { visible = value; visibilityListeners.forEach((callback) => callback()); },
     tick: async () => {
@@ -146,6 +148,38 @@ test('read-on-click completes before navigation, read-visible targets the curren
   assert.equal(fixture.store.getSnapshot().unreadCount, 0);
   await fixture.store.dismiss(notice(2)._id);
   assert.deepEqual(fixture.store.getSnapshot().notifications.map((item) => item.sequence), [1]);
+  stop();
+});
+
+test('selected notices can be marked read or deleted together, leaving every other notice alone', async () => {
+  const fixture = setup('alice', [notice(1), notice(2), notice(3), notice(4)]);
+  const stop = fixture.store.subscribe(() => {});
+  await flush();
+  await fixture.store.readSelected([notice(1)._id, notice(3)._id]);
+  assert.deepEqual(fixture.readAllCalls[0]!.sort(), [notice(1)._id, notice(3)._id].sort());
+  assert.deepEqual(fixture.store.getSnapshot().notifications.map((item) => [item.sequence, item.isRead]), [[4, false], [3, true], [2, false], [1, true]]);
+  assert.equal(fixture.store.getSnapshot().unreadCount, 2);
+
+  // A notice that arrives while the delete runs is not part of the selection and stays.
+  fixture.source.push(notice(5));
+  await fixture.store.dismissSelected([notice(2)._id, notice(3)._id]);
+  assert.deepEqual(fixture.dismissManyCalls[0]!.sort(), [notice(2)._id, notice(3)._id].sort());
+  assert.deepEqual(fixture.store.getSnapshot().notifications.map((item) => item.sequence), [4, 1]);
+  await fixture.tick();
+  assert.deepEqual(fixture.store.getSnapshot().notifications.map((item) => item.sequence), [5, 4, 1], 'the next poll adds the new notice and never brings back deleted ones');
+  assert.equal(fixture.store.getSnapshot().unreadCount, 2);
+  stop();
+});
+
+test('a failed delete keeps the selected notices and shows the error', async () => {
+  const fixture = setup('alice', [notice(1), notice(2)]);
+  fixture.api.dismissMany = async () => { throw new Error('Unable to delete notifications'); };
+  const stop = fixture.store.subscribe(() => {});
+  await flush();
+  await assert.rejects(fixture.store.dismissSelected([notice(1)._id, notice(2)._id]), /Unable to delete/);
+  assert.equal(fixture.store.getSnapshot().notifications.length, 2);
+  assert.equal(fixture.store.getSnapshot().error, 'Unable to delete notifications');
+  assert.equal(fixture.store.getSnapshot().saving, false);
   stop();
 });
 

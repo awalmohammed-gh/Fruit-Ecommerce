@@ -1,10 +1,11 @@
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
-import AdminSettings from '../models/AdminSettings.js';
+import AdminSettings, { ADMIN_ALERT_KEYS, MAX_LOW_STOCK } from '../models/AdminSettings.js';
 import { adminProfile, adminVersion, endAllSessions, isAdminLogin, startAdminSession, storedAdmin } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import * as validate from '../middleware/validate.js';
 import { signInLock } from '../middleware/rateLimit.js';
+import { notifyAdmin } from '../services/notifications.js';
 import type { AppConfig } from '../types.js';
 
 const OPTIONS = {
@@ -49,6 +50,9 @@ export function adminSettingsController(config: AppConfig) {
       await account.save();
       await endAllSessions('admin', req.admin._id);
       await startAdminSession(res, config);
+      // A record in the bell, so a change nobody expected is noticed. The password change itself has succeeded.
+      await notifyAdmin('systemAlerts', { title: 'Admin password changed', message: 'The admin password was changed and every other admin session was signed out.' })
+        .catch(() => console.error('Unable to record the admin password alert'));
       res.json({ message: 'Password changed. Other admin sessions have been signed out.' });
     },
     preferences: async (req: Request, res: Response) => {
@@ -57,12 +61,25 @@ export function adminSettingsController(config: AppConfig) {
       res.json({ preferences: account.preferences });
     },
     savePreferences: async (req: Request, res: Response) => {
-      onlyFields(req.body, Object.keys(OPTIONS));
+      onlyFields(req.body, [...Object.keys(OPTIONS), 'lowStockThreshold', 'notifications']);
       const values: Record<string, unknown> = {};
       for (const [key, choices] of Object.entries(OPTIONS)) {
         if (req.body[key] === undefined) continue;
         if (!(choices as readonly unknown[]).includes(req.body[key])) throw new HttpError(400, `Invalid ${key} preference`);
         values[`preferences.${key}`] = req.body[key];
+      }
+      const threshold = req.body.lowStockThreshold;
+      if (threshold !== undefined) {
+        if (!Number.isInteger(threshold) || threshold < 1 || threshold > MAX_LOW_STOCK) throw new HttpError(400, `Low-stock limit must be a whole number from 1 to ${MAX_LOW_STOCK}`);
+        values['preferences.lowStockThreshold'] = threshold;
+      }
+      const alerts: unknown = req.body.notifications;
+      if (alerts !== undefined) {
+        if (!alerts || typeof alerts !== 'object' || Array.isArray(alerts)) throw new HttpError(400, 'Invalid notifications preference');
+        for (const [key, value] of Object.entries(alerts)) {
+          if (!(ADMIN_ALERT_KEYS as readonly string[]).includes(key) || typeof value !== 'boolean') throw new HttpError(400, 'Invalid notifications preference');
+          values[`preferences.notifications.${key}`] = value;
+        }
       }
       if (!Object.keys(values).length) throw new HttpError(400, 'Provide preferences to update');
       const account = await AdminSettings.findOneAndUpdate({ email: req.admin.email }, { $set: values }, { returnDocument: "after", runValidators: true });

@@ -18,6 +18,7 @@ export function notificationRoutes(config: AppConfig, account: AccountType) {
   router.get('/', notifications.list);
   router.get('/unread-count', notifications.count);
   router.patch('/read-all', notifications.readAll);
+  router.patch('/dismiss', notifications.dismissMany);
   router.patch('/:id/read', notifications.read);
   router.delete('/:id', notifications.dismiss);
   // Only admins may broadcast (the controller refuses everyone else), and each one reaches every customer.

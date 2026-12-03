@@ -49,7 +49,9 @@ test('profile and preferences persist across logout and application restart with
   const restored = browser(createApp(config));
   const login = await restored.post('/api/auth/admin/login').set(header).send(credentials).expect(200);
   assert.equal(login.body.admin.fullName, 'Ama Mensah');
-  assert.deepEqual((await restored.get('/api/admin/preferences').expect(200)).body.preferences, preferences);
+  // Plus the low-stock limit and notification switches, which keep their defaults.
+  const notifications = { newOrders: true, lowStock: true, deliveryApplications: true, failedDeliveries: true, systemAlerts: true };
+  assert.deepEqual((await restored.get('/api/admin/preferences').expect(200)).body.preferences, { ...preferences, lowStockThreshold: 10, notifications });
   await admin.post('/api/auth/admin/login').set(header).send(credentials).expect(200);
   const separate = browser(createApp({ ...config, admin: { email: 'another@greenfarm.test', password: 'Another-password-123' } }));
   await separate.post('/api/auth/admin/login').set(header).send({ email: 'another@greenfarm.test', password: 'Another-password-123' }).expect(200);

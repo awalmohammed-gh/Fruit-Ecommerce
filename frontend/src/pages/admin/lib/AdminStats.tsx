@@ -4,6 +4,7 @@ import { productsApi, type ProductStats } from "../../../frontApisRoute/products
 import { customersApi, type CustomerStats } from "../../../frontApisRoute/customers";
 import { deliveryAdminApi } from "../../../frontApisRoute/delivery";
 import { useLowStockThreshold } from "./settings";
+import { useAdminPreferences } from "../../../context/AdminPreferencesContext";
 import { useResource } from "../../../hooks/useResource";
 
 interface AdminStats {
@@ -22,10 +23,12 @@ const AdminStatsContext = createContext<AdminStats | null>(null);
 export function AdminStatsProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const threshold = useLowStockThreshold();
+  // The low-stock limit is a saved preference: wait for it rather than counting with the default first.
+  const { loading: preferencesLoading } = useAdminPreferences();
   const needsCustomers = /^\/admin\/(?:dashboard|customers|reports)\/?$/.test(pathname);
   const [hasOpenedCustomers, setHasOpenedCustomers] = useState(false);
   if (needsCustomers && !hasOpenedCustomers) setHasOpenedCustomers(true);
-  const products = useResource(`product-stats:${threshold}`, () => productsApi.stats(threshold));
+  const products = useResource(preferencesLoading ? null : `product-stats:${threshold}`, () => productsApi.stats(threshold));
   const customers = useResource(needsCustomers || hasOpenedCustomers ? "customer-stats" : null, () => customersApi.stats());
   const applications = useResource("pending-applications", () => deliveryAdminApi.applications({ status: "Pending", limit: 1 }));
   const refresh: AdminStats["refresh"] = (scope) => {

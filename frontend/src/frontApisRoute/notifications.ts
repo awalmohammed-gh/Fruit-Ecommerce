@@ -38,6 +38,7 @@ export function notificationsApi(account: Account, ownerId: string): Notificatio
     read: (id, signal) => request(`/${encodeURIComponent(id)}/read`, 'PATCH', signal),
     readAll: (ids, signal) => request('/read-all', 'PATCH', signal, { ids }),
     dismiss: (id, signal) => request(`/${encodeURIComponent(id)}`, 'DELETE', signal),
+    dismissMany: (ids, signal) => request('/dismiss', 'PATCH', signal, { ids }),
   };
 }
 export const broadcastNotification = (input: BroadcastInput) => apiRequest<{ message: string }>('/admin/notifications/broadcast', { method: 'POST', body: JSON.stringify(input) });

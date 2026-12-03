@@ -9,6 +9,18 @@ export interface AdminPreferences {
   dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
   timeFormat: "12-hour" | "24-hour";
   currencyDisplay: "symbol" | "code";
+  /** Products with fewer units count as low stock. */
+  lowStockThreshold: number;
+  /** Which management notices appear in the bell. */
+  notifications: AdminNotificationPreferences;
+}
+
+export interface AdminNotificationPreferences {
+  newOrders: boolean;
+  lowStock: boolean;
+  deliveryApplications: boolean;
+  failedDeliveries: boolean;
+  systemAlerts: boolean;
 }
 
 export const DEFAULT_ADMIN_PREFERENCES: AdminPreferences = {
@@ -19,6 +31,8 @@ export const DEFAULT_ADMIN_PREFERENCES: AdminPreferences = {
   dateFormat: "DD/MM/YYYY",
   timeFormat: "24-hour",
   currencyDisplay: "symbol",
+  lowStockThreshold: 10,
+  notifications: { newOrders: true, lowStock: true, deliveryApplications: true, failedDeliveries: true, systemAlerts: true },
 };
 
 export const adminSettingsApi = {
@@ -38,7 +52,8 @@ export const adminSettingsApi = {
     }),
   preferences: () =>
     apiRequest<{ preferences: AdminPreferences }>("/admin/preferences"),
-  savePreferences: (preferences: AdminPreferences) =>
+  // Only the preferences given change; the rest stay as saved.
+  savePreferences: (preferences: Partial<AdminPreferences>) =>
     apiRequest<{ preferences: AdminPreferences; message: string }>(
       "/admin/preferences",
       { method: "PATCH", body: JSON.stringify(preferences) },

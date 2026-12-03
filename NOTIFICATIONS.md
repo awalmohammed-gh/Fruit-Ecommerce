@@ -5,7 +5,9 @@ Notifications use MongoDB, the existing JWT HTTP-only account cookies, and norma
 ## Using the feature
 
 - Signed-in customers, admins, and delivery partners have a notification bell in their header.
-- The bell displays the current account's unread count. Its panel supports reading individual notices, marking the visible page as read, dismissing individual notices, and viewing older pages.
+- The bell displays the current account's unread count. Its panel supports reading individual notices, marking the visible page as read, deleting individual notices (the bin icon), and viewing older pages.
+- **Select** switches the panel into select mode: tick notices (or **Select all** on the current page), then **Mark read** or **Delete**. Deleting asks for confirmation first. Only notices still on screen are acted on, so one that arrives or disappears meanwhile is never included by mistake. Escape steps back one level: the confirmation, then select mode, then the panel.
+- Deleting is per account and can't be undone: the notice disappears from that account's bell for good, but a broadcast stays for everyone else, and nothing is removed from the database before its normal 90-day expiry.
 - Clicking a linked notification marks it as read on the server before navigating. Failed reads leave the notice available and display an error.
 - Admins can send broadcasts from **Settings → Notifications** (`/admin/settings?section=notifications`). Choose **All Customers** or **Everyone**, enter a title and message, select or enter a type, and optionally supply a local page path.
 
@@ -34,7 +36,8 @@ Each base path provides:
 | GET | `/` | Recent, incremental, or older notifications and unread count |
 | GET | `/unread-count` | Current account's unread count |
 | PATCH | `/:id/read` | Mark an authorized notification read |
-| PATCH | `/read-all` | Mark only authorized IDs in the submitted `{ "ids": [...] }` visible page read |
+| PATCH | `/read-all` | Mark only authorized IDs in the submitted `{ "ids": [...] }` read (the visible page or a selection) |
+| PATCH | `/dismiss` | Delete (dismiss) up to 100 submitted `{ "ids": [...] }` for the current account; IDs it can't see are skipped |
 | DELETE | `/:id` | Dismiss a notice for the current account |
 | POST | `/broadcast` | Admin only; accepts title, message, audience, type, and optional link |
 
@@ -53,6 +56,22 @@ Notifications and receipts expire after 90 days through MongoDB TTL indexes. Que
 ## Existing event integrations
 
 The reusable `backend/services/notifications.ts` service supports individual and broadcast notices with flexible type strings. It is connected to order placement, admin order status changes, customer and automatic cancellation, delivery assignment/reassignment and cancellation, delivery progress, successful cash payment, and delivery-partner applications. Order creation retries do not duplicate notifications, and rolled-back business transactions leave no notification behind.
+
+## Management notices and their switches
+
+The admin chooses which notices appear in their bell under **Settings → Preferences → Notifications**. Each switch has its own notice type, and all are on by default:
+
+| Switch | Type | Sent when |
+| --- | --- | --- |
+| New orders | `new-order` | A customer places an order |
+| Low stock | `low-stock` | An order takes a product below the low-stock limit, or sells its last unit. Only the order that crosses the line sends it. |
+| New delivery applications | `delivery-application` | Someone applies to become a delivery partner |
+| Failed deliveries | `delivery-failed` | A partner reports a failed delivery or declines one |
+| Important system alerts | `system-alert` | The admin sign-in is locked after repeated wrong passwords (real admin email only), the admin password changes, or an unconfirmed order is cancelled automatically |
+
+Switching a type off hides it from the admin's feed and unread count without deleting anything; switching it back on shows what arrived in the meantime. Other admin notices (delivered and customer-cancelled orders, which keep type `order`, and broadcasts) are always shown. Notices created before these types existed keep their old types and expire normally.
+
+The low-stock limit (**Settings → General**, default 10) is saved to the admin's account with the other preferences, so the dashboard and the notices use the same value. Low-stock and order notices are written in the order's transaction, so a failed order leaves none behind. Notices are in-app only; no email is sent for them.
 
 The project has no separate manager role or inquiry submission flow. Existing admin permissions are reused; no new role or unrelated inquiry system has been introduced.
 

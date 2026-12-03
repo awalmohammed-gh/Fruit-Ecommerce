@@ -110,6 +110,42 @@ test('read-all covers only the visible authorized IDs and dismissing a broadcast
   assert.equal(await Notification.countDocuments(), 3);
 });
 
+test('deleting selected notices affects only the signed-in account and only notices it can see', async () => {
+  const shared = await broadcast('all');
+  const first = await privateNotice(aliceId, 'customer', 'First');
+  const second = await privateNotice(aliceId, 'customer', 'Second');
+  const kept = await privateNotice(aliceId, 'customer', 'Kept');
+  const bobs = await privateNotice(bobId, 'customer', 'Bob-only update');
+  const internal = await privateNotice('admin', 'admin', 'Internal update');
+  const unknown = new mongoose.Types.ObjectId().toString();
+
+  await alice.patch('/api/notifications/dismiss').set(header)
+    .send({ ids: [String(shared._id), String(first._id), String(second._id), String(bobs._id), String(internal._id), unknown] }).expect(200);
+  const left = (await alice.get('/api/notifications').expect(200)).body;
+  assert.deepEqual(left.notifications.map((item: { _id: string }) => item._id), [String(kept._id)]);
+  assert.equal(left.unreadCount, 1);
+  // Other accounts keep the shared broadcast and their own notices; nothing is removed from the database.
+  assert.deepEqual((await bob.get('/api/notifications').expect(200)).body.notifications.map((item: { title: string }) => item.title).sort(), ['Bob-only update', 'Store update']);
+  assert.equal((await admin.get('/api/admin/notifications').expect(200)).body.notifications.length, 2);
+  assert.equal(await NotificationReceipt.countDocuments({ notification: { $in: [bobs._id, internal._id] } }), 0);
+  assert.equal(await Notification.countDocuments(), 6);
+
+  // Repeating a delete is harmless; bad requests change nothing.
+  await alice.patch('/api/notifications/dismiss').set(header).send({ ids: [String(first._id)] }).expect(200);
+  for (const body of [{}, { ids: [] }, { ids: 'all' }, { ids: ['not-an-id'] }, { ids: Array.from({ length: 101 }, () => unknown) }])
+    await alice.patch('/api/notifications/dismiss').set(header).send(body).expect(400);
+  await alice.patch('/api/notifications/dismiss').send({ ids: [String(kept._id)] }).expect(403);
+  await request(app).patch('/api/notifications/dismiss').set(header).send({ ids: [String(kept._id)] }).expect(401);
+  assert.equal((await alice.get('/api/notifications').expect(200)).body.notifications.length, 1);
+
+  // The same works for admins and delivery partners on their own feeds.
+  await admin.patch('/api/admin/notifications/dismiss').set(header).send({ ids: [String(internal._id)] }).expect(200);
+  assert.deepEqual((await admin.get('/api/admin/notifications').expect(200)).body.notifications.map((item: { _id: string }) => item._id), [String(shared._id)]);
+  await partner.patch('/api/delivery/notifications/dismiss').set(header).send({ ids: [String(shared._id)] }).expect(200);
+  assert.deepEqual((await partner.get('/api/delivery/notifications').expect(200)).body.notifications, []);
+  assert.equal((await admin.get('/api/admin/notifications').expect(200)).body.notifications.length, 1, 'a partner deleting a broadcast leaves the admin copy');
+});
+
 test('management broadcasts validate audience, fields, CSRF and safe internal links', async () => {
   const input = { audience: 'customers', title: 'Opening hours', message: 'We close at 4 PM', type: 'custom-type', link: '/products?sort=price_asc' };
   await admin.post('/api/admin/notifications/broadcast').send(input).expect(403);

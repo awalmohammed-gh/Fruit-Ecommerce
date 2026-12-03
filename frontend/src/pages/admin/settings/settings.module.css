@@ -199,9 +199,16 @@
 .profileMetadata { display: flex; flex-wrap: wrap; gap: 16px 24px; padding: 16px 0; border-top: 1px solid var(--gf-border); border-bottom: 1px solid var(--gf-border); font-size: var(--gf-type-caption); color: var(--gf-muted); }
 .profileMetadata > span { display: flex; align-items: center; gap: 8px; }
 .profileMetadata strong { color: var(--gf-text); font-size: var(--gf-type-caption); font-weight: 500; }
-.notificationOptions { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
-.notificationOptions label { display: flex; align-items: center; gap: 10px; color: var(--gf-muted); font-size: var(--gf-type-label); }
-.notificationOptions label span { margin-left: auto; font-size: var(--gf-type-caption); }
+.notificationOptions { display: flex; flex-direction: column; gap: 12px; margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.notificationOptions label { display: flex; align-items: center; gap: 10px; color: var(--gf-text); font-size: var(--gf-type-label); cursor: pointer; }
+.notificationOptions input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--gf-accent); cursor: pointer; }
+.notificationOptions input:disabled { cursor: default; }
+.notificationOptions label span { margin-left: auto; color: var(--gf-muted); font-size: var(--gf-type-caption); text-align: right; }
+/* Narrow screens: each description sits under its option instead of beside it. */
+@media (max-width: 640px) {
+  .notificationOptions label { flex-wrap: wrap; row-gap: 2px; }
+  .notificationOptions label span { flex-basis: 100%; margin-left: 28px; text-align: left; }
+}
 
 /* ---------- SEO & Sharing previews ---------- */
 .searchPreview { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--gf-border); border-radius: 10px; background: #fff; color-scheme: light; min-width: 0; font-family: Arial, Helvetica, sans-serif; }

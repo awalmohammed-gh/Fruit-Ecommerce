@@ -13,6 +13,19 @@
 .panel button { font: inherit; }
 .toolbar button, .footer button, .error button { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 5px 0; color: var(--gf-accent, #22643b); font-size: var(--gf-type-button); font-weight: 600; cursor: pointer; }
 .panel button:disabled { opacity: .45; cursor: default; }
+/* Select mode: bulk actions, the delete confirmation and tickable notices. */
+.actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.toolbar button.danger { color: var(--gf-danger, #a63622); }
+.toolbar button.quiet { color: var(--gf-muted, #657366); }
+.confirm { background: var(--gf-danger-bg, #fff1ed); }
+.confirm > span { color: var(--gf-danger, #a63622); font-weight: 600; line-height: 1.4; }
+.selectAll { display: flex; align-items: center; gap: 8px; color: var(--gf-text-2, #566252); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.panel input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--gf-accent, #22643b); cursor: pointer; }
+.panel input[type="checkbox"]:focus-visible { outline: 2px solid var(--gf-focus, #247348); outline-offset: 2px; }
+.pick { padding-right: 18px; }
+.pick > input[type="checkbox"] { margin-top: 7px; }
+.picked { background: var(--gf-surface-2, #e8f0e5); box-shadow: inset 3px 0 0 var(--gf-accent, #22643b); }
+@media (max-width: 420px) { .actions { gap: 10px; } .toolbar { padding-inline: 14px; } }
 .list { overflow-y: auto; max-height: min(440px, 60dvh); overscroll-behavior: contain; }
 .list ul { list-style: none; margin: 0; padding: 0; }
 .item { display: flex; align-items: flex-start; border-top: 1px solid var(--gf-border-soft, #eef1ea); }

@@ -1,5 +1,15 @@
 import mongoose, { type InferSchemaType } from 'mongoose';
 
+// Which admin notices appear in the bell (services/notifications.ts ADMIN_ALERTS). All on unless turned off.
+export const ADMIN_ALERT_KEYS = ['newOrders', 'lowStock', 'deliveryApplications', 'failedDeliveries', 'systemAlerts'] as const;
+export type AdminAlertKey = typeof ADMIN_ALERT_KEYS[number];
+export const DEFAULT_LOW_STOCK = 10;
+export const MAX_LOW_STOCK = 100_000;
+const notifications = new mongoose.Schema(
+  Object.fromEntries(ADMIN_ALERT_KEYS.map((key) => [key, { type: Boolean, default: true }])) as Record<AdminAlertKey, { type: BooleanConstructor; default: true }>,
+  { _id: false },
+);
+
 // Personal settings belong to the configured admin, never to the storefront content document.
 const preferences = new mongoose.Schema({
   appearance: { type: String, enum: ['light', 'dark', 'system'], default: 'light' },
@@ -9,6 +19,9 @@ const preferences = new mongoose.Schema({
   dateFormat: { type: String, enum: ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'], default: 'DD/MM/YYYY' },
   timeFormat: { type: String, enum: ['12-hour', '24-hour'], default: '24-hour' },
   currencyDisplay: { type: String, enum: ['symbol', 'code'], default: 'symbol' },
+  // Products with fewer units count as low stock, on every screen and for low-stock notices.
+  lowStockThreshold: { type: Number, default: DEFAULT_LOW_STOCK, min: 1, max: MAX_LOW_STOCK, validate: Number.isInteger },
+  notifications: { type: notifications, default: () => ({}) },
 }, { _id: false });
 const schema = new mongoose.Schema({
   email: { type: String, required: true, unique: true },

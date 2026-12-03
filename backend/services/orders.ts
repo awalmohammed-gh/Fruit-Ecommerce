@@ -5,7 +5,7 @@ import Order, { OTP_VISIBLE_STATUSES, type OrderDocument, type OrderStatus } fro
 import { orderTotals, roundMoney } from "../config/pricing.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
-import { notifyOrder } from "./notifications.js";
+import { notifyOrder, notifyStockChange } from "./notifications.js";
 
 export interface CartLine { productId: string; quantity: number }
 
@@ -29,11 +29,13 @@ export async function quoteCart(lines: CartLine[], session: ClientSession | null
   return { items, problems, ...orderTotals(subtotal) };
 }
 
-// Conditional decrement: two shoppers can't both buy the last unit.
+// Conditional decrement: two shoppers can't both buy the last unit. Tells the admin when a product runs low or out.
 export async function reserveStock(lines: CartLine[], session: ClientSession) {
   for (const line of lines) {
-    const result = await Product.updateOne({ _id: line.productId, stock: { $gte: line.quantity } }, { $inc: { stock: -line.quantity } }, { session });
-    if (!result.modifiedCount) {
+    const before = await Product.findOneAndUpdate({ _id: line.productId, stock: { $gte: line.quantity } }, { $inc: { stock: -line.quantity } },
+      { session, returnDocument: "before", projection: { name: 1, stock: 1 } });
+    if (before) await notifyStockChange(before, before.stock, before.stock - line.quantity, session);
+    else {
       const product = await Product.findById(line.productId).session(session);
       throw new HttpError(409, product ? `Only ${product.stock} of ${product.name} left. Update your cart and try again.` : "A product in your cart is no longer available");
     }
@@ -88,7 +90,7 @@ export async function cancelUnconfirmedOrders(now = new Date()) {
       const order = await Order.findOne({ _id, status: "Order Placed" }).session(session);
       if (!order) return false;
       setStatus(order, "Cancelled", note);
-      await notifyOrder(order, "Cancelled", session, true);
+      await notifyOrder(order, "Cancelled", session, "automatic");
       order.cancelReason = note;
       await order.save({ session });
       await restoreStock(order, session);

@@ -18,6 +18,7 @@ import {
   restoreCustomer,
 } from "../middleware/auth.js";
 import { revokeResetTokens } from "../services/passwordReset.js";
+import { notifyAdmin } from "../services/notifications.js";
 import type { AppConfig } from "../types.js";
 
 // Compared against when the email isn't registered, so an unknown email takes as long as a wrong password.
@@ -66,7 +67,14 @@ export function authController(config: AppConfig) {
       const key = `admin:${email}`;
       await signIns.check(req, res, key);
       if (!(await isAdminLogin(config, email, password))) {
-        await signIns.fail(req, key);
+        const locked = await signIns.fail(req, key);
+        // Only for the real admin email, so guessing at made-up emails can't fill the admin's bell.
+        if (isAdminEmail(config, email) && (locked.addressLocked || locked.accountLocked)) await notifyAdmin("systemAlerts", {
+          title: "Admin sign-in locked",
+          message: locked.accountLocked
+            ? "Too many wrong passwords were entered for the admin account from several places. Admin sign-in is paused for up to 15 minutes."
+            : "Too many wrong passwords were entered for the admin account from one place. Sign-in from there is paused for up to 15 minutes.",
+        }).catch(() => console.error("Unable to record the admin sign-in alert"));
         throw new HttpError(401, "Admin email or password is incorrect");
       }
       await signIns.clear(req, key);
