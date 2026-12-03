@@ -149,6 +149,30 @@ const sameText = (a: string, b: string) => timingSafeEqual(createHash('sha256').
 export function isAdminEmail(config: AppConfig, email: string) {
   return !!config.admin && sameText(email, config.admin.email);
 }
+
+// ADMIN_LOGIN_PATH: the one address that opens the admin sign-in form (e.g. "Quiet-door-for-the-admin" for
+// https://<site>/Quiet-door-for-the-admin). The storefront asks the server whether an unknown address is it
+// (POST /api/auth/admin/entry), so the path never appears in the public JavaScript, and the admin sign-in API
+// answers as if it didn't exist unless the request names it (X-Admin-Entry).
+// One path segment, at least 12 characters, letters, digits and - _ ~ ! $ & ' ( ) * + , ; = : @ (no dots, so it
+// can't collide with a file such as favicon.png). Case matters. null when not set: then no address opens the form.
+const STORE_PAGES = ['forgot-password', 'reset-password', 'delivery-partner', 'my-orders', 'my-address'];
+const trimSlashes = (value: string) => value.trim().replace(/^\/+|\/+$/g, '');
+export function adminLoginPath(value = '') {
+  const path = trimSlashes(value);
+  if (!path) return null;
+  if (!/^[A-Za-z0-9_~!$&'()*+,;=:@-]{12,100}$/.test(path)) throw new Error("ADMIN_LOGIN_PATH must be one path segment of 12 to 100 characters: letters, digits and - _ ~ ! $ & ' ( ) * + , ; = : @");
+  if (STORE_PAGES.includes(path.toLowerCase())) throw new Error('ADMIN_LOGIN_PATH must not be the address of a store page');
+  return path;
+}
+export function isAdminEntry(config: AppConfig, path: unknown) {
+  return !!config.adminLoginPath && typeof path === 'string' && sameText(trimSlashes(path), config.adminLoginPath);
+}
+// In front of the admin sign-in: without the right X-Admin-Entry it gets the same 404 as an unknown route.
+export const requireAdminEntry = (config: AppConfig): RequestHandler => (req, _res, next) => {
+  if (config.adminLoginPath && !isAdminEntry(config, req.get('X-Admin-Entry'))) throw new HttpError(404, 'Route not found');
+  next();
+};
 export async function isAdminLogin(config: AppConfig, email: string, password: string) {
   // Compare both values so a wrong email and a wrong password take the same time.
   const emailMatches = isAdminEmail(config, email);

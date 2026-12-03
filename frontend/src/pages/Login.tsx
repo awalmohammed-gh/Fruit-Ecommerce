@@ -11,7 +11,7 @@ const Login = () => {
   const { user, loading: sessionLoading } = useCustomerAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  // Customer sign-in only (the admin uses /admin/login). Customers go back to the page that sent them here,
+  // Customer sign-in only (the admin signs in at a secret address, see routes/AdminEntry). Customers go back to the page that sent them here,
   // e.g. checkout. The page is kept in router state, which also survives a refresh of this page.
   const destination = customerDestination(location.state?.from) ?? CUSTOMER_HOME;
   // Set by the reset password page after a new password was saved.

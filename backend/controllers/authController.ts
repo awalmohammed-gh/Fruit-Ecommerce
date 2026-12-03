@@ -10,6 +10,7 @@ import {
   endSession,
   endAllSessions,
   isAdminEmail,
+  isAdminEntry,
   isAdminLogin,
   startAdminSession,
   adminProfile,
@@ -47,7 +48,7 @@ export function authController(config: AppConfig) {
       const password = validate.password(req.body, "password", false);
       const key = `customer:${email}`;
       await signIns.check(req, res, key);
-      // Customers only. The admin credentials are not accepted here; the admin signs in at /admin/login.
+      // Customers only. The admin credentials are not accepted here; the admin signs in at the ADMIN_LOGIN_PATH address.
       const user = await User.findOne({ email }).select("+password +tokenVersion");
       const matches = await bcrypt.compare(password, user?.password ?? NO_ACCOUNT_HASH);
       if (!user || !matches) {
@@ -60,6 +61,12 @@ export function authController(config: AppConfig) {
       res.json({ message: "Signed in", user: safeUser(user) });
     },
     // The only way into the admin dashboard: the .env admin credentials, never a customer account.
+    // Whether an address is the admin sign-in page. The same 404 as an unknown route when it isn't.
+    adminEntry: (req: Request, res: Response) => {
+      validate.bodyObject(req.body);
+      if (!isAdminEntry(config, req.body.path)) throw new HttpError(404, "Route not found");
+      res.json({ entry: true });
+    },
     adminLogin: async (req: Request, res: Response) => {
       validate.bodyObject(req.body);
       const email = validate.email(req.body);

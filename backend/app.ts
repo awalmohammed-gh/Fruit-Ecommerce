@@ -3,6 +3,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { HttpError, errorHandler } from './middleware/errors.js';
 import { securityHeaders } from './middleware/securityHeaders.js';
+import { adminLoginPath } from './middleware/auth.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { addressRoutes } from './routes/addressRoutes.js';
 import { cartRoutes } from './routes/cartRoutes.js';
@@ -63,9 +64,12 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY, process.env.VERCEL === '1'),
     authLimit: 20, loginLockout: 5, accountLockout: 50, requestLimits,
     admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null,
+    adminLoginPath: adminLoginPath(process.env.ADMIN_LOGIN_PATH),
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
     email: 'email' in overrides ? null : emailFromEnv(),
     ...overrides };
+  // Only for an admin from the environment (tests supply their own): without the path nobody can open the form.
+  if (config.admin && !config.adminLoginPath && !overrides.admin) console.warn('ADMIN_LOGIN_PATH is not set, so no address opens the admin sign-in form.');
   if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET_KEY must contain at least 32 characters');
   if (config.sameSite === 'none' && !config.secureCookies) throw new Error('COOKIE_SAME_SITE=none requires HTTPS cookies (NODE_ENV=production)');
   // Cookies are only sent to origins named exactly; a wildcard would hand them to any site.
@@ -86,7 +90,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
       origin: true,
       credentials: true,
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Content-Type', 'X-GreenFarm-Request', 'Idempotency-Key', 'X-Cart-Owner', 'X-Notification-Owner', 'X-Profile-Owner'],
+      allowedHeaders: ['Content-Type', 'X-GreenFarm-Request', 'Idempotency-Key', 'X-Cart-Owner', 'X-Notification-Owner', 'X-Profile-Owner', 'X-Admin-Entry'],
       maxAge: 600,
     });
   }));

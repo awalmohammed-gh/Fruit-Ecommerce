@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent, type KeyboardEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -14,23 +14,18 @@ import StoreIcon from "../../components/brand/StoreIcon";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import styles from "./AdminLogin.module.css";
 
-export default function AdminLogin() {
+// Shown only at the secret sign-in address (ADMIN_LOGIN_PATH, see routes/AdminEntry); `entry` is that address,
+// which the server needs with the sign-in.
+export default function AdminLogin({ entry }: { entry: string }) {
   const { admin, loading: sessionLoading, login: adminLogin } = useAdminAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const requested: unknown = location.state?.from;
-  const destination =
-    typeof requested === "string" &&
-    (requested === "/admin" || requested.startsWith("/admin/")) &&
-    !requested.startsWith("/admin/login")
-      ? requested
-      : "/admin/dashboard";
+  const destination = "/admin/dashboard";
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -38,7 +33,7 @@ export default function AdminLogin() {
     setLoading(true);
     setError("");
     try {
-      await adminLogin(email, password);
+      await adminLogin(email, password, entry);
       navigate(destination, { replace: true });
     } catch (error) {
       setError(error instanceof Error ? error.message : "Unable to sign in");

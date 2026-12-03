@@ -34,11 +34,18 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(input),
     }),
-  // Admin sign-in is separate from customers: its own endpoint, cookie and sign-out.
-  adminLogin: (email: string, password: string) =>
+  // Whether this address is the secret admin sign-in page (ADMIN_LOGIN_PATH, known only to the server).
+  // Any failure (not it, rate-limited, offline) counts as no: the address then shows the not-found page.
+  isAdminEntry: (path: string) =>
+    apiRequest<{ entry: boolean }>("/auth/admin/entry", { method: "POST", body: JSON.stringify({ path }) })
+      .then(({ entry }) => entry === true, () => false),
+  // Admin sign-in is separate from customers: its own endpoint, cookie and sign-out. The server answers 404
+  // unless the request names the secret sign-in address it was made from.
+  adminLogin: (email: string, password: string, entry: string) =>
     apiRequest<SignedIn<{ admin: AdminAccount }>>("/auth/admin/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+      headers: { "X-Admin-Entry": entry },
     }),
   adminCurrent: () => apiRequest<{ admin: AdminAccount | null }>("/auth/admin/me"),
   adminLogout: () => apiRequest<{ message: string }>("/auth/admin/logout", { method: "POST" }),

@@ -1,4 +1,4 @@
-import { Suspense } from "react"
+import { Suspense, type ReactNode } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { MotionConfig } from "motion/react"
 import Banner from "../components/common/Banner"
@@ -13,7 +13,8 @@ import MobileBottomNav from "../components/navbar/MobileBottomNav"
 import { storefrontLayout } from "../components/navbar/navConfig"
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard"
 
-const AppLayout = () => {
+// `children`: a page shown inside the store layout without a route of its own (StoreNotFound); otherwise the route's page.
+const AppLayout = ({ children }: { children?: ReactNode }) => {
   const { pathname } = useLocation();
   const { path: storePath, auth: signIn, checkout, mobileNavigation } = storefrontLayout(pathname);
   const keyboardOpen = useMobileKeyboard(mobileNavigation);
@@ -29,7 +30,7 @@ const AppLayout = () => {
       <main className="flex-1">
          {/* The header and footer stay while a page's code downloads the first time. */}
          <Suspense fallback={signIn ? <Loading fullScreen/> : <PageSkeleton/>}>
-           <Outlet/>
+           {children ?? <Outlet/>}
          </Suspense>
       </main>
       {checkout && <CheckoutBenefits/>}

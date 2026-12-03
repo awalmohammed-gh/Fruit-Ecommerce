@@ -8,6 +8,7 @@ import AppLayout from "./layout/AppLayout";
 import Home from "./pages/Home";
 import CustomerRoute from "./routes/CustomerRoute";
 import AdminRoute from "./routes/AdminRoute";
+import AdminEntry from "./routes/AdminEntry";
 import NotFound from "./pages/NotFound";
 import SeoManager from "./components/seo/SeoManager";
 import FaviconManager from "./components/seo/FaviconManager";
@@ -30,7 +31,6 @@ const Products = lazyPage(() => import("./pages/Product"));
 
 // Admin area
 const AdminLayout = lazyPage(() => import("./pages/admin/AdminLayout"));
-const AdminLogin = lazyPage(() => import("./pages/admin/AdminLogin"));
 const AdminDashboard = lazyPage(() => import("./pages/admin/AdminDashboard"));
 const AdminProducts = lazyPage(() => import("./pages/admin/AdminProducts"));
 const AdminProductForm = lazyPage(() => import("./pages/admin/AdminProductForm"));
@@ -122,8 +122,12 @@ const App = () => {
           <Route path="*" element={<NotFound />} />
         </Route>
 
+        {/* The admin sign-in has a secret address (ADMIN_LOGIN_PATH) that only the server knows: every one-segment
+            address that isn't a store page asks it (store pages above win over this pattern), and shows the sign-in
+            form or the store's not-found page. /admin/login is no longer special. */}
+        <Route path="/:entry" element={<AdminEntry />} />
+
         {/* Admin Pages */}
-        <Route path="/admin/login" element={<AdminLogin />} />
         <Route element={<AdminRoute />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Navigate to="dashboard" replace />} />

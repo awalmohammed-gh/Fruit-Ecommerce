@@ -5,8 +5,10 @@ The web app for GreenFarm, a grocery delivery store in Accra. One React app serv
 | Area | Start page | Who uses it |
 | --- | --- | --- |
 | Storefront | `/` | Customers: browse, cart, checkout, orders and tracking, account settings |
-| Admin | `/admin/dashboard` | The store admin: products, orders, inventory, deliveries, reports, settings |
+| Admin | `/admin/dashboard`, signed in at a secret address | The store admin: products, orders, inventory, deliveries, reports, settings |
 | Delivery partner | `/delivery-partner/dashboard` | Partners: assigned deliveries, history, profile |
+
+The admin signs in at a secret address (`ADMIN_LOGIN_PATH`, set on the backend). The app asks the server whether an unknown address is it (`src/routes/AdminEntry.tsx`), so the address never appears in the built files. Signed-out admin pages and `/admin/login` show the ordinary not-found page.
 
 All data comes from the API in `../backend` (see `backend/README.md`). The frontend never stores sign-in tokens: requests send the API's HTTP-only cookies.
 

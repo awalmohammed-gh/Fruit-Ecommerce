@@ -21,6 +21,9 @@ export interface AppConfig {
   requestLimits: RequestLimits;
   // From ADMIN_EMAIL / ADMIN_PSD. The admin is never stored in the database.
   admin: { email: string; password: string } | null;
+  // ADMIN_LOGIN_PATH: the secret address of the admin sign-in page (middleware/auth.ts adminLoginPath); null when
+  // not set, and then no address opens the form while the sign-in API works as before.
+  adminLoginPath: string | null;
   // The storefront's public address (PUBLIC_SITE_URL), used for canonical links, sharing tags and the sitemap.
   siteUrl: string;
   // Built storefront to serve with page metadata in the HTML (STOREFRONT_DIST); null when it's hosted elsewhere.

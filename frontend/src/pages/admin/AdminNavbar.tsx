@@ -37,7 +37,8 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
     setSigningOut(true);
     try {
       await adminLogout();
-      navigate("/admin/login", { replace: true });
+      // The store, not the sign-in: its address is secret (ADMIN_LOGIN_PATH).
+      navigate("/", { replace: true });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to sign out. Please try again.");
     } finally {

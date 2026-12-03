@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { customerAuth } from '../middleware/auth.js';
+import { customerAuth, requireAdminEntry } from '../middleware/auth.js';
 import { ipLimit, perAccount, perIp } from '../middleware/rateLimit.js';
 import { authController } from '../controllers/authController.js';
 import { passwordResetController } from '../controllers/passwordResetController.js';
@@ -41,7 +41,10 @@ export function authRoutes(config: AppConfig) {
   router.post('/forgot-password', ipLimit('password-reset-request', config.requestLimits.passwordResetRequest), reset.requestReset);
   router.post('/reset-password/validate', ipLimit('password-reset-validate', config.requestLimits.passwordResetToken), reset.validateToken);
   router.post('/reset-password', ipLimit('password-reset', config.requestLimits.passwordResetToken), reset.resetPassword);
-  router.post('/admin/login', perIp('admin-login', config.authLimit), controller.adminLogin);
+  // The secret admin sign-in address (ADMIN_LOGIN_PATH): the storefront asks whether an unknown address is it, and
+  // the sign-in itself answers 404 unless the request names it. See middleware/auth.ts adminLoginPath.
+  router.post('/admin/entry', perIp('admin-entry', 60), controller.adminEntry);
+  router.post('/admin/login', requireAdminEntry(config), perIp('admin-login', config.authLimit), controller.adminLogin);
   router.post('/admin/logout', controller.adminLogout);
   router.get('/admin/me', controller.adminCurrent);
   return router;

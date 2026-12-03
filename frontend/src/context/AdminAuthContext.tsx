@@ -8,10 +8,13 @@ import { ApiError } from "../frontApisRoute/client";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 export type { AdminAccount } from "../frontApisRoute/auth";
 
-/** The admin signed in via /admin/login (the adminToken cookie). Never a customer. */
+/** The admin signed in at the secret sign-in address (the adminToken cookie). Never a customer. */
 interface AdminAuth {
   admin: AdminAccount | null; isAuthenticated: boolean; loading: boolean;
-  login: (email: string, password: string) => Promise<AdminAccount>;
+  /** `entry`: the secret sign-in address the form was opened at; the server refuses admin sign-ins without it. */
+  login: (email: string, password: string, entry: string) => Promise<AdminAccount>;
+  /** The secret sign-in address was confirmed: check for an existing admin sign-in there as on admin pages. */
+  enterSignIn: (path: string) => void;
   logout: () => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
 }
@@ -19,7 +22,8 @@ const AdminAuthContext = createContext<AdminAuth | undefined>(undefined);
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const inWorkspace = /^\/admin(?:\/|$)/.test(pathname);
+  const [signInPath, setSignInPath] = useState<string | null>(null);
+  const inWorkspace = /^\/admin(?:\/|$)/.test(pathname) || pathname === signInPath;
   const [attempt, setAttempt] = useState(0);
   const [checkedAttempt, setCheckedAttempt] = useState(-1);
   const [admin, setAdmin] = useState<AdminAccount | null>(null);
@@ -58,8 +62,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const result = await authApi.adminLogin(email, password);
+  const login = async (email: string, password: string, entry: string) => {
+    const result = await authApi.adminLogin(email, password, entry);
     setAdmin(result.admin);
     setCheckedAttempt(attempt);
     announceSessionChange("admin");
@@ -77,7 +81,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AdminAuthContext.Provider value={{ admin, isAuthenticated: !!admin, loading: checkedAttempt !== attempt, login, logout, updateProfile }}>
+    <AdminAuthContext.Provider value={{ admin, isAuthenticated: !!admin, loading: checkedAttempt !== attempt, login, logout, updateProfile, enterSignIn: setSignInPath }}>
       {children}
     </AdminAuthContext.Provider>
   );

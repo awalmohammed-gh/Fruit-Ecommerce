@@ -24,7 +24,7 @@ async function start() {
   process.on("SIGINT", stop);
 }
 start().catch(async (error: unknown) => {
-  const message = error instanceof Error && /^(JWT_|ADMIN_EMAIL|MONGODB_URI|Use MongoDB|Invalid COOKIE|COOKIE_SAME_SITE|CLIENT_ORIGIN|TRUST_PROXY)/.test(error.message)
+  const message = error instanceof Error && /^(JWT_|ADMIN_EMAIL|ADMIN_LOGIN_PATH|MONGODB_URI|Use MongoDB|Invalid COOKIE|COOKIE_SAME_SITE|CLIENT_ORIGIN|TRUST_PROXY)/.test(error.message)
     ? error.message : "Check your database connection and environment configuration";
   console.error("Unable to start GreenFarm API:", message);
   await mongoose.disconnect();
