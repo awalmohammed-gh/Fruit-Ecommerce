@@ -9,21 +9,23 @@ import CartSignInDialog from "../components/auth/CartSignInDialog"
 import PageSkeleton from "../components/card/PageSkeleton"
 import Loading from "../components/card/Loading"
 import { CheckoutHeader, CheckoutBenefits } from "../components/Checkout/CheckoutChrome"
+import MobileBottomNav from "../components/navbar/MobileBottomNav"
+import { storefrontLayout } from "../components/navbar/navConfig"
+import { useMobileKeyboard } from "../hooks/useMobileKeyboard"
 
 const AppLayout = () => {
   const { pathname } = useLocation();
-  const storePath = pathname.toLowerCase().replace(/\/+$/, "");
-  const checkout = storePath === "/checkout";
-  // Sign-in and password reset pages stand alone, without the store's header and footer.
-  const signIn = storePath === "/login" || storePath === "/forgot-password" || storePath === "/reset-password";
+  const { path: storePath, auth: signIn, checkout, mobileNavigation } = storefrontLayout(pathname);
+  const keyboardOpen = useMobileKeyboard(mobileNavigation);
   const catalog = storePath === "/products" || storePath.startsWith("/category/");
   return (
     // Page height = banner + navbar + main + footer. On short pages main grows to fill the visible
     // viewport (dvh, not vh, so mobile URL bars don't add phantom scroll); long pages just scroll.
     // reducedMotion="user": visitors who ask their system for less motion get fades only, no movement.
     <MotionConfig reducedMotion="user">
-    <div className={`flex min-h-dvh flex-col${checkout ? " checkout-shell" : catalog ? " catalog-store" : storePath === "/deals" ? " deals-store" : ""}`}>
-     {!signIn && (checkout ? <CheckoutHeader/> : <><Banner/><Navbar/></>)}
+    <div className={`store-shell flex min-h-dvh flex-col${checkout ? " checkout-shell" : catalog ? " catalog-store" : storePath === "/deals" ? " deals-store" : ""}`}
+      data-mobile-navigation={mobileNavigation || undefined} data-mobile-keyboard={keyboardOpen || undefined}>
+     {!signIn && (checkout ? <CheckoutHeader/> : <><Banner/><Navbar mobileNavigation={mobileNavigation}/></>)}
       <main className="flex-1">
          {/* The header and footer stay while a page's code downloads the first time. */}
          <Suspense fallback={signIn ? <Loading fullScreen/> : <PageSkeleton/>}>
@@ -32,6 +34,7 @@ const AppLayout = () => {
       </main>
       {checkout && <CheckoutBenefits/>}
       {!signIn && <><Footer/><CartModal/><CartSignInDialog/></>}
+      {mobileNavigation && <MobileBottomNav path={storePath} />}
     </div>
     </MotionConfig>
   )

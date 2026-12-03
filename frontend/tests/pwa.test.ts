@@ -50,8 +50,8 @@ test('install and update notices never interrupt paying, signing in or filling i
   for (const page of ['/', '/products', '/products/cheese-200g', '/cart', '/my-orders', '/my-orders/abc', '/admin/dashboard', '/admin/orders', '/delivery-partner/dashboard']) {
     assert.equal(quietRoute(page), false, page);
   }
-  // Notices sit above the bars fixed to the bottom of small screens.
-  assert.equal(bottomBarRoute('/products/cheese-200g'), true);
+  // Notices sit above the driver workspace tabs fixed to the bottom of small screens.
+  assert.equal(bottomBarRoute('/products/cheese-200g'), false);
   assert.equal(bottomBarRoute('/delivery-partner/deliveries'), true);
   assert.equal(bottomBarRoute('/delivery-partner/dashboard'), true);
   assert.equal(bottomBarRoute('/products'), false);

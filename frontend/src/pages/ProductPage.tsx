@@ -181,17 +181,17 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
       <RelatedProduct category={product.category} excludeId={product._id} />
 
       {/* Mobile sticky purchase bar */}
-      <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={{ duration: 0.45, ease, delay: 0.3 }} className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-app-border bg-white/95 backdrop-blur px-4 py-3">
+      <div className="store-purchase-bar lg:hidden fixed inset-x-0 z-35 border-t border-app-border bg-white/95 backdrop-blur px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center gap-3">
           <div className="min-w-0">
             <p className="text-ui-card font-semibold text-app-green leading-none">{total}</p>
-            <p className="text-ui-caption text-app-text-light mt-1">{displayQuantity} × {product.unit}</p>
+            <p className="text-ui-caption text-app-text-light mt-1 truncate">{displayQuantity} × {product.unit}</p>
           </div>
           <button type="button" onClick={primaryAction} disabled={!available} className="ml-auto min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-app-green text-white font-semibold text-ui-button px-6 hover:bg-app-green-light disabled:opacity-40 disabled:cursor-not-allowed">
             <ShoppingBag className="size-4" aria-hidden="true" />{primaryLabel}
           </button>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 };

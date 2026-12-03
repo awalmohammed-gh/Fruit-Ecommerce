@@ -29,3 +29,30 @@
 .empty { margin: 0; padding: 35px 20px; text-align: center; font-size: var(--gf-type-body); color: var(--gf-muted, #657366); }
 .error { margin: 0 14px 10px; padding: 10px; border-radius: 8px; background: var(--gf-danger-bg, #fff1ed); color: var(--gf-danger, #a63622); font-size: var(--gf-type-caption); line-height: 1.5; }
 @media (max-width: 640px) { .panel { position: fixed; top: 74px; left: 16px; right: 16px; width: auto; } }
+@media (width < 768px) {
+  :global([data-mobile-navigation]) .root { position: static; }
+  :global([data-mobile-navigation]) .bell { position: relative; width: 44px; height: 44px; }
+  :global([data-mobile-navigation]) .bell > .badge {
+    position: absolute;
+    inset: 0 0 auto auto;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: 3px;
+    border: 1px solid var(--color-app-cream);
+    background: var(--color-app-orange);
+    color: var(--color-app-green);
+    font-size: .625rem;
+    line-height: 1;
+  }
+  :global([data-mobile-navigation]) .panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: auto;
+    right: 0;
+    width: min(380px, calc(100vw - 2 * var(--gf-store-gutter)));
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 64px - env(safe-area-inset-top, 0px) - var(--store-fixed-bottom) - 12px);
+  }
+}

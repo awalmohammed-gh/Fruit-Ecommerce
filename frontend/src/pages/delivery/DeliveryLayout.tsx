@@ -165,7 +165,7 @@ export default function DeliveryLayout() {
       </div>
 
       {/* Phones and tablets: thumb-reachable bottom navigation instead of the sidebar */}
-      <nav aria-label="Driver workspace" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-app-border grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Driver workspace" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-app-border grid grid-cols-4 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {pages.map(({ to, short, icon: Icon }) => (
           <NavLink key={to} to={to} className={({ isActive }) => `flex flex-col items-center justify-center gap-1 h-16 text-ui-nav font-medium ${isActive ? "text-app-green" : "text-zinc-500"}`}>
             {({ isActive }) => (

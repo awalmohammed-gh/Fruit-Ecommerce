@@ -126,7 +126,7 @@
 .catalog-delivery-cta{display:inline-flex;align-items:center;gap:10px;background:#e96500;border-radius:999px;padding:10px 24px;color:#fff;font-size:var(--gf-type-button);font-weight:600;margin-top:18px;min-height:42px;box-shadow:0 8px 20px rgba(0,0,0,.22)}
 .catalog-delivery-cta:hover{background:#ff7612;transform:translateY(-1px)}
 .catalog-extra-promos:not(:empty){margin-top:36px}
-.catalog-filter-dialog{position:fixed;inset:0 0 0 auto;margin:0;padding:0;width:390px;max-width:95vw;height:100dvh;max-height:100dvh;border:0;color:#143e2a;background:#fcf9f3}
+.catalog-filter-dialog{position:fixed;inset:0 0 0 auto;margin:0;padding:0 env(safe-area-inset-right,0px) 0 0;width:390px;max-width:95vw;height:100dvh;max-height:100dvh;border:0;color:#143e2a;background:#fcf9f3}
 .catalog-filter-dialog[open]{display:flex;flex-direction:column}
 .catalog-filter-dialog::backdrop{background:#15351f66;backdrop-filter:blur(3px)}
 .catalog-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid var(--catalog-border);flex-shrink:0}

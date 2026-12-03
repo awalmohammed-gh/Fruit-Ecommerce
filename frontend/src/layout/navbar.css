@@ -27,6 +27,8 @@
 .nav-search input:hover{border-color:#cbbfa9}
 .nav-search input:focus{outline:none;border-color:#7f9a74;box-shadow:0 0 0 4px #7f9a7426}
 .nav-search>svg{position:absolute;left:16px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:#7b8178;pointer-events:none}
+.nav-search-submit{position:absolute;inset:0 auto auto 0;width:44px;height:44px;border-radius:50%}
+.nav-search-submit:focus-visible{outline:2px solid var(--color-app-orange-dark);outline-offset:-4px}
 /* "/" focuses the search box from anywhere on the page; the hint shows while it's empty. */
 .nav-search kbd{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;border:1px solid #e3dacb;background:#faf6ef;font:600 12px/1 var(--font-sans,inherit);color:#8a8f86;pointer-events:none}
 .nav-search input:focus~kbd{display:none}
@@ -36,7 +38,9 @@
 
 /* Icons on the right */
 .nav-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;color:var(--nav-green)}
+.nav-desktop-account{display:contents}
 .nav-icon-btn{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--nav-green);transition:background .2s}
+.nav-mobile-account{display:none}
 .nav-icon-btn:hover{background:#f1ece2}
 .nav-icon-btn:focus-visible,.nav-cart:focus-visible,.nav-signin:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
 .nav-icon-btn svg{width:22px;height:22px;stroke-width:1.8}
@@ -77,7 +81,9 @@
 .nav-mega-foot svg{width:16px;height:16px}
 
 /* Search under the bar on phones */
-.nav-search-row{display:none}
+.nav-search-slot{display:contents}
+.nav-search-row,.nav-search-popup{display:none}
+.nav-search-toggle{display:none}
 
 /* Phone menu */
 .nav-menu{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.22,1,.36,1)}
@@ -109,25 +115,44 @@
   .nav-cart.has-items{background:transparent;padding-right:9px}
 }
 @media(min-width:1024px){.nav-menu{display:none}}
-/* Phones: a 64px bar, and the search box on its own row, which tucks away while scrolling down. */
-@media(max-width:767px){
+/* Phones: a 64px bar with a dedicated search row. */
+@media(width < 768px){
+  [data-mobile-navigation] .store-navbar{background:var(--nav-cream);backdrop-filter:none;-webkit-backdrop-filter:none}
+  [data-mobile-navigation] .nav-burger,
+  [data-mobile-navigation] .nav-menu,
+  [data-mobile-navigation] .nav-desktop-account{display:none}
   .nav-bar{height:64px;gap:10px}
   .nav-brand{gap:10px}
   .nav-bar>.nav-search{display:none}
   .nav-actions{margin-left:auto;gap:2px}
+  [data-mobile-navigation] .nav-actions{position:relative;gap:12px}
+  [data-mobile-navigation] .nav-mobile-account{display:grid;width:44px;height:44px}
+  [data-mobile-navigation] .nav-search-toggle{display:grid;width:44px;height:44px;margin-inline-end:-8px}
+  .nav-search-toggle[aria-expanded=true]{background:var(--color-app-cream-dark)}
+  .nav-mobile-account[aria-current=page]{background:var(--color-app-cream-dark)}
   .nav-signin{width:40px;padding:0;justify-content:center;margin-left:2px}
   .nav-signin span{display:none}
   /* The search strip sticks under the 64px bar and slides behind it while scrolling down. Sliding (not
      collapsing) keeps the page the same height, so the browser never re-adjusts the scroll position. */
-  .store-navbar{border-bottom-color:transparent}
+  .store-navbar{border-bottom-color:transparent;top:env(safe-area-inset-top, 0px)}
   .store-navbar.is-scrolled{box-shadow:none}
   .store-navbar.is-scrolled.is-search-hidden{box-shadow:0 8px 24px #4a35140f}
-  .nav-search-row{display:block;position:sticky;top:64px;z-index:39;padding:0 var(--gf-store-gutter) 12px;background:color-mix(in srgb,var(--nav-cream,#fcf8f2) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid #ece2d3;transition:transform .25s ease,box-shadow .25s}
+  .nav-search-row{display:block;position:sticky;top:calc(64px + env(safe-area-inset-top, 0px));z-index:39;padding-block-end:12px;background:color-mix(in srgb,var(--nav-cream,#fcf8f2) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid #ece2d3;transition:transform .25s ease,box-shadow .25s}
   .nav-search-row.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
   .nav-search-row.is-hidden{transform:translateY(calc(-100% - 1px));box-shadow:none}
-  .nav-search-row .nav-search{max-width:none;margin:0}
+  [data-mobile-navigation] .nav-search-slot{display:block;min-height:57px}
+  [data-mobile-navigation] .nav-search-row{position:relative;top:auto;background:var(--nav-cream,#fcf8f2)}
+  .nav-search-row.is-covered{visibility:hidden}
+  [data-mobile-navigation] .nav-search-popup{display:block;position:absolute;inset:100% 0 auto;z-index:1;padding-block-end:12px;background:var(--nav-cream);border-bottom:1px solid var(--nav-line);box-shadow:0 8px 24px #4a35140f}
+  .nav-search-row>.nav-search,.nav-search-popup>.nav-search{width:var(--gf-store-width);min-width:0;max-width:none;margin-inline:auto}
   /* 16px stops iPhones zooming the page when the search box is focused. */
   .nav-search input{height:44px}
   .nav-search kbd{display:none}
+  .nav-search-row:focus-within{transform:none}
+}
+@media(width < 360px){
+  [data-mobile-navigation] .nav-bar:has(.nav-search-toggle){gap:4px}
+  [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand{gap:6px}
+  [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand>span:first-child{max-width:32px;max-height:32px}
 }
 @media(prefers-reduced-motion:reduce){.store-navbar,.nav-mega,.nav-menu,.nav-search-row,.nav-link svg{transition:none}}

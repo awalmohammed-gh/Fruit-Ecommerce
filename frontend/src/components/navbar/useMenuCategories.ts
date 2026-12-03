@@ -6,15 +6,24 @@ import { categoryPhoto, inHomeOrder } from "../../utils/categoryPhotos";
 export function useActiveCategory() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
-  return pathname.startsWith("/category/") ? decodeURIComponent(pathname.slice("/category/".length))
-    : pathname === "/products" ? searchParams.get("category") : null;
+  const path = pathname.replace(/\/+$/, "");
+  const category = /^\/category\/([^/]+)$/i.exec(path)?.[1];
+  if (category) {
+    try { return decodeURIComponent(category); } catch { return category; }
+  }
+  return path.toLowerCase() === "/products" ? searchParams.get("category") : null;
 }
 
 /** The categories for the navbar menus: the home page's order and the same photo the home page shows. */
 export function useMenuCategories(needed: boolean) {
-  const { categories, data } = useStoreCategories(needed);
-  return inHomeOrder(categories).map((category) => {
+  return useMenuCategoryResource(needed).categories;
+}
+
+export function useMenuCategoryResource(needed: boolean) {
+  const { categories, data, error, loading, reload } = useStoreCategories(needed);
+  const menuCategories = inHomeOrder(categories).map((category) => {
     const own = data?.categories.find((item) => item.slug === category.slug)?.image;
     return { ...category, photo: categoryPhoto({ slug: category.slug, image: own }) || category.image };
   });
+  return { categories: menuCategories, error, loading, reload };
 }

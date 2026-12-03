@@ -48,9 +48,9 @@ export default function AppNotices() {
   if (connection === "online" && !showUpdate && !showInstall) return null;
 
   return (
-    <div className={`pointer-events-none fixed z-90 inset-x-3 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-100 ${bottomBarRoute(pathname)
+    <div className={`pointer-events-none fixed z-90 left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] flex flex-col gap-2 sm:left-auto sm:right-[max(1rem,env(safe-area-inset-right))] sm:w-100 ${bottomBarRoute(pathname)
       ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
-      : "bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(1rem+env(safe-area-inset-bottom))]"}`}>
+      : "bottom-[calc(0.75rem+var(--store-fixed-bottom)+var(--store-purchase-height))] sm:bottom-[calc(1rem+var(--store-fixed-bottom)+var(--store-purchase-height))]"}`}>
       {connection !== "online" && <ConnectionNotice unreachable={connection === "unreachable"} />}
       {showUpdate && <UpdateNotice ready={update === "ready"} onLater={() => setUpdateLater(true)} />}
       {showInstall && <InstallOffer way={install.way!} />}

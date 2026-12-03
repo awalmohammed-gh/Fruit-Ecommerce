@@ -130,6 +130,10 @@ body {
     background-color: var(--color-app-cream);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* The page runs edge to edge (viewport-fit=cover in index.html). On a notched phone held sideways the
+       content keeps clear of the notch and rounded corners; elsewhere these are 0. */
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
 }
 
 .leaflet-container .leaflet-popup-content {
