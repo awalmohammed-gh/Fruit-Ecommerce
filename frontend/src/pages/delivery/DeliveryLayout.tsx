@@ -96,16 +96,27 @@ export default function DeliveryLayout() {
             </NavLink>
           ))}
         </nav>
-        <div className={`mt-auto border border-white/20 rounded-xl flex items-center gap-3 ${collapsed ? "flex-col px-1 py-3" : "px-2.5 py-3.5"}`}>
-          <span className="size-9 rounded-full bg-[#eff3df] text-app-green font-semibold flex-center shrink-0" aria-hidden="true">{initial}</span>
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="text-ui-body font-semibold text-white leading-snug [overflow-wrap:anywhere]">{partner ? partner.fullName : placeholder}</div>
-              <p className="text-ui-caption text-white/85">Delivery partner</p>
+        {/* The rider's name and role each on one line: the name gets the card's full width, with sign out below it
+            (side by side, the narrow sidebar left too little room and both wrapped). */}
+        {collapsed ? (
+          <div className="mt-auto border border-white/20 rounded-xl flex flex-col items-center gap-3 px-1 py-3">
+            <span className="size-9 rounded-full bg-[#eff3df] text-app-green font-semibold flex-center shrink-0" aria-hidden="true">{initial}</span>
+            <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className="grid size-10 shrink-0 place-items-center text-white/90 hover:text-white hover:bg-white/10 rounded-lg"><LogOutIcon className="size-4" /></button>
+          </div>
+        ) : (
+          <div className="mt-auto border border-white/20 rounded-xl p-2.5 space-y-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="size-8 rounded-full bg-[#eff3df] text-app-green font-semibold flex-center shrink-0" aria-hidden="true">{initial}</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-ui-body font-semibold text-white truncate" title={partner?.fullName}>{partner ? partner.fullName : placeholder}</div>
+                <p className="text-ui-caption text-white/85 truncate">Delivery partner</p>
+              </div>
             </div>
-          )}
-          <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className="grid size-10 shrink-0 place-items-center text-white/90 hover:text-white hover:bg-white/10 rounded-lg"><LogOutIcon className="size-4" /></button>
-        </div>
+            <button type="button" onClick={signOut} className="flex w-full min-h-10 items-center justify-center gap-2 rounded-lg border border-white/15 text-ui-button font-medium text-white/90 hover:text-white hover:bg-white/10">
+              <LogOutIcon className="size-4" aria-hidden="true" />Sign out
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* min-w-0 lets the main area shrink below its content's width, so wide content can't push past the sidebar. */}
