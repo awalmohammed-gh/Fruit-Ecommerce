@@ -12,7 +12,7 @@ const SHARE_SIZE = { width: 1200, height: 630 };
 const FAVICON_SIZE = { width: 512, height: 512 };
 const FAVICON_FORMATS = { types: ["image/png", "image/jpeg", "image/webp", "image/x-icon", "image/vnd.microsoft.icon"], extensions: [".ico"], label: "PNG, JPG, WebP or ICO" };
 // The storefront's built-in icon, used when no favicon is saved.
-const DEFAULT_FAVICON = "/favicon.svg";
+const DEFAULT_FAVICON = "/favicon.png";
 
 // Site-wide search and sharing defaults. Products and categories have their own optional SEO fields;
 // anything left empty there falls back to these.

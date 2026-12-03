@@ -62,7 +62,7 @@ test('install and update notices never interrupt paying, signing in or filling i
 
 const ORIGIN = 'https://shop.test';
 const ENTRY = '/assets/index-abc.js';
-const SHELL = ['/index.html', '/offline.html', '/favicon.svg', ENTRY, '/assets/index-abc.css'];
+const SHELL = ['/index.html', '/offline.html', '/favicon.png', ENTRY, '/assets/index-abc.css'];
 
 type Handler = (event: unknown) => void;
 interface FakeRequest { url: string; method: string; mode: string; headers: Headers }
@@ -143,7 +143,7 @@ const site = (url: string) => {
   if (path === '/offline.html') return response('offline', 'text/html');
   if (path.endsWith('.js')) return response('code', 'text/javascript');
   if (path.endsWith('.css')) return response('style', 'text/css');
-  if (path.endsWith('.svg')) return response('<svg/>', 'image/svg+xml');
+  if (path.endsWith('.png')) return response('png', 'image/png');
   return response('page', 'text/html');
 };
 

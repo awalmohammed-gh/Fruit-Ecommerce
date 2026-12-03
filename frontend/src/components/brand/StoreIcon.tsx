@@ -2,7 +2,7 @@ import { useSiteContent } from "../../hooks/useSiteContent";
 import { sizedImage } from "../../utils/links";
 
 // The store's built-in icon, shown when no favicon is saved (the same file index.html uses).
-const BUILT_IN = "/favicon.svg";
+const BUILT_IN = "/favicon.png";
 
 interface StoreIconProps {
   /** Width and height in pixels. */

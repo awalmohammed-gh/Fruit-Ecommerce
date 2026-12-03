@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useSiteContent } from "../../hooks/useSiteContent";
 
 // The built-in icon from index.html: shown until the saved favicon is known, and whenever none is saved.
-const FALLBACK = "/favicon.svg";
+const FALLBACK = "/favicon.png";
 
 // Puts the favicon saved in Admin → Settings → Search & sharing in the browser tab, on every page.
 // Each page load asks the backend for the site settings once; the built-in icon shows until they arrive.
@@ -17,8 +17,8 @@ export default function FaviconManager() {
     const link = document.createElement("link");
     link.rel = "icon";
     link.href = href;
-    // The fallback is an SVG; a saved favicon can be any image type, which the browser works out itself.
-    if (href === FALLBACK) link.type = "image/svg+xml";
+    // The fallback is a PNG; a saved favicon can be any image type, which the browser works out itself.
+    if (href === FALLBACK) link.type = "image/png";
     if (current) current.replaceWith(link);
     else document.head.appendChild(link);
   }, [href]);

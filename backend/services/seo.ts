@@ -165,7 +165,7 @@ function homePage(siteUrl: string, content: Content): Page {
     jsonLd: [
       {
         '@context': 'https://schema.org', '@type': 'Organization',
-        name: siteName, url: `${siteUrl}/`, logo: `${siteUrl}/favicon.svg`,
+        name: siteName, url: `${siteUrl}/`, logo: `${siteUrl}/icons/pwa-512.png`,
         ...(store.description && { description: store.description }),
         ...(store.email && { email: store.email }),
         ...(store.phone && { telephone: store.phone }),

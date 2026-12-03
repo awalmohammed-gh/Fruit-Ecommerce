@@ -28,7 +28,7 @@ function serviceWorker(): Plugin {
       }
       visit(entry.fileName)
       const template = readFileSync(new URL('./pwa/service-worker.js', import.meta.url), 'utf8')
-      const shell = ['/index.html', '/offline.html', '/favicon.svg', ...startup]
+      const shell = ['/index.html', '/offline.html', '/favicon.png', ...startup]
       const release = createHash('sha256').update(template).update(Object.keys(bundle).sort().join('\n')).digest('hex').slice(0, 12)
       const filled = template
         .replace('__RELEASE__', JSON.stringify(release))

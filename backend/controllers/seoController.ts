@@ -13,8 +13,8 @@ const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&':
 // title bar, and its cream page background (--color-app-cream) for the splash screen while the app starts.
 const APP_THEME_COLOR = '#1b3022';
 const APP_BACKGROUND_COLOR = '#faf7f2';
-// Built from frontend/public/favicon.svg. Maskable icons are the same tile without rounded corners (the device
-// applies its own shape); the leaf sits well inside the central safe area, so no shape crops it.
+// Made from the store's logo (the green G with a leaf). Maskable icons are the same tile without rounded corners
+// (the device applies its own shape); the mark sits well inside the central safe area, so no shape crops it.
 const APP_ICONS = [
   { src: '/icons/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
   { src: '/icons/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
