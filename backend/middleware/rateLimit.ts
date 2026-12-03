@@ -2,6 +2,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import RateLimit from '../models/RateLimit.js';
 import type { RequestLimit } from '../config/rateLimits.js';
 import { HttpError } from './errors.js';
+import { securityLog } from '../services/securityLog.js';
 
 const WINDOW_MS = 15 * 60_000;
 
@@ -137,7 +138,12 @@ export function signInGuard(name: string, perAddress: number, perAccount: number
       const seconds = Math.max(await nearby.waitFor(here(req, account)), await everywhere.waitFor(account));
       if (seconds) throw tooMany(res, seconds, signInMessage(Math.ceil(seconds / 60)));
     },
-    fail: async (req: Request, account: string) => { await Promise.all([nearby.add(here(req, account)), everywhere.add(account)]); },
+    fail: async (req: Request, account: string) => {
+      // account is "customer:email", "admin:email" or "partner:email"; the email is logged only as a fingerprint.
+      const split = account.indexOf(':');
+      securityLog(req, 'sign-in-failed', { account: account.slice(0, split), subject: account.slice(split + 1) });
+      await Promise.all([nearby.add(here(req, account)), everywhere.add(account)]);
+    },
     clear: async (req: Request, account: string) => { await Promise.all([nearby.clear(here(req, account)), everywhere.clear(account)]); },
     clearEverywhere: async (account: string) => { await Promise.all([nearby.clearStartingWith(`${account}@`), everywhere.clear(account)]); },
   };

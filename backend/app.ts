@@ -17,6 +17,7 @@ import { seoController } from './controllers/seoController.js';
 import { storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
 import { emailFromEnv } from './services/email.js';
+import { useSecurityLogKey } from './services/securityLog.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
 
@@ -71,6 +72,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   if (config.origins.some((origin) => origin === '*' || origin.includes('*'))) throw new Error('CLIENT_ORIGIN must list exact origins, e.g. https://greenfarm.com');
   if (config.admin && (!config.admin.email.includes('@') || config.admin.password.length < 8)) throw new Error('ADMIN_EMAIL must be an email and ADMIN_PSD at least 8 characters');
 
+  // Email fingerprints in the security log are keyed with the server's secret.
+  useSecurityLogKey(config.jwtSecret);
   const app = express(); app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.use(securityHeaders(config));

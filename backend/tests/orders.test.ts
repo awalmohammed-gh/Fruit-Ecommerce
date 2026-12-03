@@ -138,10 +138,17 @@ test('approved partners only see and update their own deliveries, one step at a 
   await ama.post(`/api/orders/${orderId}/cancel`).set(header).expect(409);
 });
 
-test('delivery needs the customer code, marks cash paid and unlocks reviews', async () => {
+test('delivery needs the customer code, marks cash paid and unlocks reviews', async (context) => {
   await ama.post(`/api/products/${mango}/reviews`).set(header).send({ rating: 5 }).expect(403);
   const wrong = otp === '000000' ? '111111' : '000000';
   await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: wrong }).expect(400);
+  // A wrong code is recorded in the security log, without the code itself.
+  const logged = context.mock.method(console, 'warn', () => {});
+  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: wrong }).expect(400);
+  const entry = logged.mock.calls.map((call) => String(call.arguments[0])).find((text) => text.includes('delivery-code-failed'));
+  assert.ok(entry, 'wrong delivery code is logged');
+  assert.equal(entry!.includes(wrong), false, 'the code itself is never logged');
+  logged.mock.restore();
   // Non-ASCII input of the same length is just a wrong code, not a server error.
   await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: 'ééé' }).expect(400);
   const delivered = (await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp }).expect(200)).body.delivery;

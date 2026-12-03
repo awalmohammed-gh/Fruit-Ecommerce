@@ -1,0 +1,50 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import type { Request } from 'express';
+
+/**
+ * Security events, one JSON line each on the server log (Vercel's runtime logs in production), so failed sign-ins,
+ * refused requests and rate limits can be investigated:
+ *
+ *   {"type":"security","event":"sign-in-failed","at":"…","ip":"203.0.113.5","method":"POST","path":"/api/auth/admin/login","account":"admin","subject":"9f2c…"}
+ *
+ * Never logged: passwords, tokens, delivery codes, request bodies or query strings. An email appears only as
+ * `subject`, a keyed fingerprint: the same email always gives the same fingerprint (so attempts on one account can be
+ * grouped), but it can't be turned back into the email without the server's secret.
+ */
+export type SecurityEvent =
+  | 'sign-in-failed'        // wrong email or password at a sign-in form
+  | 'delivery-code-failed'  // a delivery partner entered a wrong customer code
+  | 'unauthenticated'       // a signed-in area was called without a valid sign-in
+  | 'forbidden'             // refused: wrong origin, missing CSRF header, inactive or suspended account, etc.
+  | 'rate-limited';         // a rate limit or sign-in lockout answered 429
+
+// Replaced by createApp with a key derived from JWT_SECRET_KEY, so every instance gives the same fingerprints.
+let fingerprintKey = randomBytes(32);
+export function useSecurityLogKey(secret: string) {
+  fingerprintKey = createHmac('sha256', secret).update('greenfarm-security-log').digest();
+}
+export const fingerprint = (value: string) => createHmac('sha256', fingerprintKey).update(value.trim().toLowerCase()).digest('hex').slice(0, 16);
+
+// The path only: query strings can hold search text and other personal input.
+const pathOf = (req: Request) => (req.originalUrl || req.url || '').split('?')[0]!.slice(0, 200);
+
+export function securityLog(req: Request, event: SecurityEvent, details: { account?: string; subject?: string; status?: number; reason?: string } = {}) {
+  console.warn(JSON.stringify({
+    type: 'security', event, at: new Date().toISOString(), ip: req.ip || 'unknown', method: req.method, path: pathOf(req),
+    ...(details.account && { account: details.account }),
+    ...(details.subject && { subject: fingerprint(details.subject) }),
+    ...(details.status && { status: details.status }),
+    ...(details.reason && { reason: details.reason.slice(0, 120) }),
+  }));
+}
+
+/** For unexpected (500) errors: where it happened, never the error's message, which can contain user data. */
+export function errorLog(req: Request, error: { name?: unknown; code?: unknown; stack?: unknown }) {
+  const frames = typeof error.stack === 'string'
+    ? error.stack.split('\n').filter((line) => line.trim().startsWith('at ') && !line.includes('node_modules')).slice(0, 3).map((line) => line.trim())
+    : [];
+  console.error(JSON.stringify({
+    type: 'error', at: new Date().toISOString(), method: req.method, path: pathOf(req),
+    error: typeof error.name === 'string' ? error.name : 'Error', ...(error.code !== undefined && { code: String(error.code) }), frames,
+  }));
+}

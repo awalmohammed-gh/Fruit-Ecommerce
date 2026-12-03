@@ -13,6 +13,7 @@ import { NEXT_STEP, deliveryForPartner, ownApplication, record, syncOrder } from
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
+import { securityLog } from "../services/securityLog.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
@@ -315,7 +316,10 @@ export function deliveryController(config: AppConfig) {
         record(assignment, "Delivered", "partner");
         return `Delivered by ${req.deliveryPartner.fullName}`;
       }).catch(async (error: unknown) => {
-        if (error === mismatch) await wrongCodes.fail(key);
+        if (error === mismatch) {
+          securityLog(req, "delivery-code-failed", { account: "partner" });
+          await wrongCodes.fail(key);
+        }
         throw error;
       });
       await wrongCodes.clear(key);
