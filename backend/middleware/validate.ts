@@ -4,6 +4,7 @@ import { MAX_GALLERY_PHOTOS, categorySlug } from '../models/Product.js';
 import { slugify } from '../models/Category.js';
 import { AVAILABILITY, ID_TYPES, MOTORISED, TRANSPORT_TYPES } from '../models/DeliveryPartner.js';
 import { orderLimits } from '../config/orderLimits.js';
+import cloudinary from '../config/cloudinary.js';
 type Body = Record<string, unknown>;
 export function bodyObject(body: unknown): asserts body is Body {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'A JSON object is required');
@@ -33,20 +34,32 @@ export function password(body: Body, key = 'password', isNew = true) {
   if (typeof value !== 'string' || !value || Buffer.byteLength(value) > 72 || (isNew && value.length < 8)) throw new HttpError(400, `${key} must be ${isNew ? 'at least 8 characters and ' : ''}no more than 72 bytes`);
   return value;
 }
-export function profile(body: unknown, partial = false) {
+// linkedAvatar: the admin's own profile, where any HTTPS image may be pasted (only the admin sees it).
+export function profile(body: unknown, partial = false, { linkedAvatar = false } = {}) {
   bodyObject(body);
   const fields: { fullName?: string; phone?: string; avatar?: string } = {};
   if (!partial || body.fullName !== undefined) fields.fullName = text(body, 'fullName', { required: true });
   if (!partial || body.phone !== undefined) fields.phone = phone(body);
   if (body.avatar !== undefined) {
     fields.avatar = text(body, 'avatar', { max: 2048 });
-    if (fields.avatar) {
+    if (fields.avatar && linkedAvatar) {
       let url: URL;
       try { url = new URL(fields.avatar); } catch { throw new HttpError(400, 'Avatar must be an HTTPS image URL'); }
       if (url.protocol !== 'https:' || url.username || url.password) throw new HttpError(400, 'Avatar must be an HTTPS image URL');
     }
+    // Customers: only a photo uploaded to this store's own Cloudinary account (what the photo upload saves). Any other
+    // address would load from someone else's server wherever the avatar is shown, including the admin's customer list.
+    else if (fields.avatar && !ownCloudinaryImage(fields.avatar)) throw new HttpError(400, 'Upload a profile photo instead of linking to one');
   }
   return fields;
+}
+function ownCloudinaryImage(value: string) {
+  const cloud = cloudinary.config().cloud_name;
+  if (!cloud) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'res.cloudinary.com' && !url.username && !url.password && url.pathname.startsWith(`/${cloud}/image/upload/`);
+  } catch { return false; }
 }
 export function address(body: unknown, partial = false) {
   bodyObject(body);

@@ -12,6 +12,7 @@ import User from '../models/User.js';
 import Session from '../models/Session.js';
 import RateLimit from '../models/RateLimit.js';
 import Address from '../models/Address.js';
+import cloudinary from '../config/cloudinary.js';
 
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax' });
 const alice = browser(app);
@@ -66,8 +67,8 @@ test('registration and login reject invalid fields, duplicates and invalid crede
   assert.equal(invalid.body.account, 'customer', 'tells the browser which sign-in to clear');
 });
 
-test('profile whitelist protects role, active state, ID, email and password', async () => {
-  const response = await alice.patch('/api/auth/profile').set(header).send({ fullName: 'Alice Updated', phone: '+233241234567', avatar: 'https://example.com/avatar.png', role: 'admin', isActive: false, _id: bobId, email: 'hijack@example.com', password: 'hijacked-password' }).expect(200);
+test('profile whitelist protects role, active state, ID, email and password', async (context) => {
+  const response = await alice.patch('/api/auth/profile').set(header).send({ fullName: 'Alice Updated', phone: '+233241234567', role: 'admin', isActive: false, _id: bobId, email: 'hijack@example.com', password: 'hijacked-password' }).expect(200);
   assert.equal(response.body.user.fullName, 'Alice Updated');
   assert.equal(response.body.user._id, aliceId);
   assert.equal(response.body.user.email, 'alice@example.com');
@@ -75,6 +76,15 @@ test('profile whitelist protects role, active state, ID, email and password', as
   assert.equal(response.body.user.isActive, true);
   assert.equal(response.body.user.password, undefined);
   await alice.patch('/api/auth/profile').set(header).send({ avatar: 'javascript:alert(1)' }).expect(400);
+  // An avatar is a photo in this store's own Cloudinary account, never a link to another server.
+  context.mock.method(cloudinary, 'config', () => ({ cloud_name: 'greenfarm-test' }));
+  for (const avatar of ['https://example.com/avatar.png', 'https://tracker.example/pixel.png', 'https://res.cloudinary.com/someone-else/image/upload/a.png', 'http://res.cloudinary.com/greenfarm-test/image/upload/a.png']) {
+    await alice.patch('/api/auth/profile').set(header).send({ avatar }).expect(400);
+  }
+  const own = 'https://res.cloudinary.com/greenfarm-test/image/upload/v1/greenfarm/avatars/a.png';
+  assert.equal((await alice.patch('/api/auth/profile').set(header).send({ avatar: own }).expect(200)).body.user.avatar, own);
+  assert.equal((await alice.patch('/api/auth/profile').set(header).send({ avatar: '' }).expect(200)).body.user.avatar, '');
+  await request(app).post('/api/auth/register').set(header).send({ fullName: 'Linker', email: 'linker@example.com', password, avatar: 'https://tracker.example/pixel.png' }).expect(400);
   await alice.patch('/api/auth/profile').set(header).send({ phone: 'not-a-phone' }).expect(400);
   assert.equal((await bob.get('/api/auth/me').expect(200)).body.user.fullName, 'Bob Test');
 });

@@ -23,7 +23,7 @@ export function adminSettingsController(config: AppConfig) {
   return {
     profile: async (req: Request, res: Response) => {
       onlyFields(req.body, ['fullName', 'phone', 'avatar']);
-      const fields = validate.profile(req.body, true);
+      const fields = validate.profile(req.body, true, { linkedAvatar: true });
       if (!Object.keys(fields).length) throw new HttpError(400, 'Provide profile details to update');
       const account = await AdminSettings.findOneAndUpdate({ email: req.admin.email }, { $set: fields }, { returnDocument: "after", runValidators: true });
       if (!account) throw new HttpError(404, 'Admin account not found');
