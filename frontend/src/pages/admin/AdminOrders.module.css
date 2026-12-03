@@ -1,0 +1,79 @@
+/* The orders table. It sizes itself to the panel it sits in (not the window, which also holds the sidebar):
+   six fixed-width columns when there's room, otherwise one compact card per order. Nothing scrolls sideways. */
+.orders { container-type: inline-size; }
+
+/* ---------- Cell contents (both layouts) ---------- */
+.stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.meta { font-size: var(--gf-type-caption); color: var(--gf-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Long names wrap; long emails end in "…" (the full email is in the tooltip and the order details). */
+.name { font-weight: 600; color: var(--gf-ink); overflow-wrap: anywhere; }
+.email, .partner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.email { font-size: var(--gf-type-caption); color: var(--gf-muted); }
+.partner { color: var(--gf-text); }
+.total { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.amount { font-weight: 700; color: var(--gf-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { font-size: var(--gf-type-caption); color: var(--gf-muted); }
+.view { width: 100%; }
+
+/* ---------- Wide panels: a six-column table ---------- */
+.orders table { table-layout: fixed; }
+.orders table th, .orders table td { padding-left: 12px; padding-right: 12px; }
+.orders table th:first-child, .orders table td:first-child { padding-left: 20px; }
+.orders table th:last-child, .orders table td:last-child { padding-right: 20px; }
+/* Pixel widths (table cells ignore clamp() with percentages); the customer column takes the rest. */
+.orders th[data-col="order"] { width: 150px; }
+.orders th[data-col="total"] { width: 122px; }
+.orders th[data-col="status"] { width: 150px; }
+.orders th[data-col="delivery"] { width: 164px; }
+.orders th[data-col="actions"] { width: 98px; }
+@container (min-width: 1100px) {
+  .orders th[data-col="order"] { width: 172px; }
+  .orders th[data-col="total"] { width: 140px; }
+  .orders th[data-col="status"] { width: 172px; }
+  .orders th[data-col="delivery"] { width: 210px; }
+  .orders th[data-col="actions"] { width: 108px; }
+}
+
+/* ---------- Narrow panels: one card per order ----------
+   #15A04424 · 03/12/2026 · 9 items          GH₵913.00
+   Yaw Mensah · yaw@example.com                 Unpaid
+   Status            Delivery                   [View]          */
+@container (max-width: 839px) {
+  .orders table, .orders tbody { display: block; width: 100%; }
+  .orders thead { display: none; }
+  .orders tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: 16px; row-gap: 10px;
+    grid-template-areas: "order order total" "customer customer total" "status delivery actions";
+    align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--gf-border-soft);
+  }
+  .orders tbody tr:last-child { border-bottom: 0; }
+  .orders table td, .orders table td:first-child, .orders table td:last-child { display: block; min-width: 0; padding: 0; border: 0; text-align: left; }
+  .orders tbody tr:hover td { background: none; }
+  .orders td[data-col="order"] { grid-area: order; }
+  .orders td[data-col="customer"] { grid-area: customer; }
+  .orders td[data-col="total"] { grid-area: total; align-self: start; }
+  .orders td[data-col="status"] { grid-area: status; }
+  .orders td[data-col="delivery"] { grid-area: delivery; }
+  /* Pinned right, so every card's View button lines up. */
+  .orders td[data-col="actions"] { grid-area: actions; justify-self: end; }
+  /* A small caption names the status and delivery values, since the column headings are hidden. */
+  .orders td[data-col="status"]::before, .orders td[data-col="delivery"]::before {
+    content: attr(data-label); display: block; margin-bottom: 4px; font-size: var(--gf-type-caption); color: var(--gf-muted);
+  }
+  /* Loading, empty and error rows: one cell across the whole card. */
+  .orders tbody td:not([data-col]) { grid-column: 1 / -1; }
+  .orders tbody tr[aria-hidden="true"] td[data-col="total"] { align-self: center; }
+  .orders tbody tr[aria-hidden="true"] td::before { content: none; }
+  /* The order line keeps the number and date together, then the item count. */
+  .orders .stack { gap: 4px; }
+}
+
+/* Phones: status and delivery side by side, and a full-width View button underneath. */
+@container (max-width: 479px) {
+  .orders tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "order total" "customer customer" "status delivery" "actions actions";
+  }
+  .orders td[data-col="total"] { justify-self: end; }
+  .orders td[data-col="actions"] { justify-self: stretch; }
+}

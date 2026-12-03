@@ -17,6 +17,7 @@ import { downloadCsv } from "./lib/csv";
 import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
+import css from "./AdminOrders.module.css";
 
 const itemCount = (order: Order) => order.items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -63,22 +64,41 @@ export default function AdminOrders() {
     }
   };
 
+  // Six columns that fit the panel: the order (number, date, items), customer, total with payment, status, delivery, view.
+  // Below ~840px of panel width each order becomes a compact card instead (AdminOrders.module.css).
   const columns: Column<Order>[] = [
-    { key: "id", header: "Order ID", primary: true, render: (order) => <button type="button" className={`${styles.linkCell} ${ui.mono}`} onClick={() => setViewing(order)}>#{order.number}</button> },
-    { key: "customer", header: "Customer", render: (order) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{order.customer.name}</span><span className={ui.cellSecondary}>{order.customer.email}</span></div> },
-    { key: "date", header: "Date", render: (order) => <span className={ui.num}>{date(order.createdAt)}</span> },
-    { key: "items", header: "Items", align: "right", render: (order) => <span className={ui.num}>{number(itemCount(order))}</span> },
-    { key: "amount", header: "Amount", align: "right", render: (order) => <strong className={ui.num}>{money(order.total)}</strong> },
-    { key: "payment", header: "Payment", render: (order) => <PaymentBadge paid={order.isPaid} /> },
-    { key: "status", header: "Order status", render: (order) => <OrderStatusBadge status={order.status} /> },
     {
-      key: "partner", header: "Delivery", render: (order) => order.deliveryPartner
-        ? <div className={ui.cellStack}><span>{order.deliveryPartner.fullName}</span>{order.deliveryStatus ? <DeliveryStatusBadge status={order.deliveryStatus} /> : <span className={ui.cellSecondary}>{order.deliveryPartner.phone}</span>}</div>
-        : order.status === "Cancelled" || order.status === "Delivered" ? <span className={ui.cellSecondary}>–</span>
-        : order.status === "Order Placed" ? <span className={ui.cellSecondary}>Confirm first</span>
+      key: "order", header: "Order", primary: true, render: (order) => (
+        <div className={css.stack}>
+          <button type="button" className={`${styles.linkCell} ${ui.mono}`} onClick={() => setViewing(order)}>#{order.number}</button>
+          <span className={css.meta}>{date(order.createdAt)} · {number(itemCount(order))} {itemCount(order) === 1 ? "item" : "items"}</span>
+        </div>
+      ),
+    },
+    {
+      key: "customer", header: "Customer", render: (order) => (
+        <div className={css.stack}>
+          <span className={css.name}>{order.customer.name}</span>
+          <span className={css.email} title={order.customer.email}>{order.customer.email}</span>
+        </div>
+      ),
+    },
+    { key: "total", header: "Total", align: "right", render: (order) => <div className={css.total}><span className={css.amount}>{money(order.total)}</span><PaymentBadge paid={order.isPaid} /></div> },
+    { key: "status", header: "Status", render: (order) => <OrderStatusBadge status={order.status} compact /> },
+    {
+      key: "delivery", header: "Delivery", render: (order) => order.deliveryPartner
+        ? <div className={css.stack}><span className={css.partner} title={order.deliveryPartner.fullName}>{order.deliveryPartner.fullName}</span>{order.deliveryStatus ? <span><DeliveryStatusBadge status={order.deliveryStatus} /></span> : <span className={css.muted}>{order.deliveryPartner.phone}</span>}</div>
+        : order.status === "Cancelled" || order.status === "Delivered" ? <span className={css.muted}>Not needed</span>
+        : order.status === "Order Placed" ? <span className={css.muted}>Confirm first</span>
         : <button type="button" className={styles.textLink} onClick={() => setViewing(order)}><TruckIcon aria-hidden="true" /> {order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined" ? "Reassign" : "Assign"}</button>,
     },
-    { key: "actions", header: "", align: "right", render: (order) => <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setViewing(order)}><EyeIcon aria-hidden="true" /> View details</button> },
+    {
+      key: "actions", header: "", align: "right", render: (order) => (
+        <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small} ${css.view}`} onClick={() => setViewing(order)} aria-label={`View order #${order.number}`}>
+          <EyeIcon aria-hidden="true" /> View
+        </button>
+      ),
+    },
   ];
 
   const hasFilters = Boolean(q || payment);
@@ -111,6 +131,8 @@ export default function AdminOrders() {
         </Toolbar>
         <DataTable
           label="Orders"
+          className={css.orders}
+          stack={false}
           columns={columns}
           rows={orders.data?.orders ?? null}
           rowKey={(order) => order._id}

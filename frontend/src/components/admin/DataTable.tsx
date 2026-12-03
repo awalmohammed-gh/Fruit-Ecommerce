@@ -27,10 +27,14 @@ interface DataTableProps<T> {
   /** Caps the height so long lists scroll under a sticky header. */
   tall?: boolean;
   skeletonRows?: number;
+  /** Extra class on the scroll wrapper, for a page that lays out its own table (cells carry data-col with their column key). */
+  className?: string;
+  /** Stack rows into label/value cards on phones (default). Off when the page's className handles small screens itself. */
+  stack?: boolean;
 }
 
 export default function DataTable<T>({
-  label, columns, rows, rowKey, loading = false, error, onRetry, empty, rowTone, tall, skeletonRows = 6,
+  label, columns, rows, rowKey, loading = false, error, onRetry, empty, rowTone, tall, skeletonRows = 6, className = "", stack = true,
 }: DataTableProps<T>) {
   const { preferences } = useAdminPreferences();
   const span = columns.length;
@@ -42,7 +46,7 @@ export default function DataTable<T>({
   } else if (!rows) {
     body = Array.from({ length: skeletonRows }, (_, index) => (
       <tr key={index} aria-hidden="true">
-        {columns.map((column) => <td key={column.key} data-label=""><span className={ui.skeletonCell} style={{ width: column.primary ? "70%" : "55%" }} /></td>)}
+        {columns.map((column) => <td key={column.key} data-label="" data-col={column.key}><span className={ui.skeletonCell} style={{ width: column.primary ? "70%" : "55%" }} /></td>)}
       </tr>
     ));
   } else if (!rows.length) {
@@ -53,7 +57,7 @@ export default function DataTable<T>({
       return (
         <tr key={rowKey(row)} className={tone === "danger" ? ui.rowDanger : tone === "warning" ? ui.rowWarning : undefined}>
           {columns.map((column) => (
-            <td key={column.key} className={alignClass(column)} data-label={column.header} data-primary={column.primary || undefined}>
+            <td key={column.key} className={alignClass(column)} data-label={column.header} data-primary={column.primary || undefined} data-col={column.key}>
               {column.render(row)}
             </td>
           ))}
@@ -63,12 +67,12 @@ export default function DataTable<T>({
   }
 
   return (
-    <div className={`${ui.tableWrap} ${tall ? ui.tableTall : ""} ${loading && rows ? ui.refetching : ""}`} role="region" aria-label={label} aria-busy={loading} tabIndex={tall ? 0 : undefined}>
+    <div className={`${ui.tableWrap} ${tall ? ui.tableTall : ""} ${loading && rows ? ui.refetching : ""} ${className}`} role="region" aria-label={label} aria-busy={loading} tabIndex={tall ? 0 : undefined}>
       {error && !!rows?.length && <div style={{ padding: "12px 20px 0" }}><ErrorState message={error} onRetry={onRetry} /></div>}
-      <table className={`${ui.table} ${ui.stack} ${preferences.tableDensity === "compact" ? ui.compactTable : ""}`}>
+      <table className={`${ui.table} ${stack ? ui.stack : ""} ${preferences.tableDensity === "compact" ? ui.compactTable : ""}`}>
         <caption className="sr-only">{label}</caption>
         <thead>
-          <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)}>{column.header}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)} data-col={column.key}>{column.header}</th>)}</tr>
         </thead>
         <tbody>{body}</tbody>
       </table>
