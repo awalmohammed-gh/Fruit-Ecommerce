@@ -248,6 +248,13 @@ button:focus-visible {
     animation: pulse-soft 2s ease-in-out infinite;
 }
 
+/* The animation engine failed to download (App.tsx loadMotion): animated elements still wear their starting
+   style (opacity 0, a small offset), so show them as they are. Only those elements set opacity 0 inline. */
+html[data-motion="unavailable"] [style*="opacity: 0"] {
+    opacity: 1 !important;
+    transform: none !important;
+}
+
 /* Toasts: a short slide and fade. Phones slide down from the top, larger screens in from the right. */
 @keyframes gfToastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes gfToastOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-8px); } }

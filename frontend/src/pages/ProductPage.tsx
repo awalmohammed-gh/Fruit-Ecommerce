@@ -12,13 +12,13 @@ import ReviewsSection from "../components/common/ReviewsSection";
 import ProductGallery from "../components/product/ProductGallery";
 import { usePricing } from "../hooks/usePricing";
 import "./product.css";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { ease, fadeUp, revealOnScroll, stagger } from "../components/common/motion";
 import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
 import { MAX_PER_PRODUCT, maxQuantity } from "../utils/orderLimits";
 
-const MotionLink = motion.create(Link);
+const MotionLink = m.create(Link);
 
 const currency = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
@@ -86,25 +86,25 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
       </nav>
 
       <div className="pd-grid">
-        <motion.div className="pd-gallery" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease }}>
+        <m.div className="pd-gallery" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease }}>
           <ProductGallery product={product} />
-        </motion.div>
+        </m.div>
 
         {/* Details: each block fades up in reading order. */}
-        <motion.div className="pd-info" initial="hidden" animate="show" variants={stagger(0.06, 0.1)}>
+        <m.div className="pd-info" initial="hidden" animate="show" variants={stagger(0.06, 0.1)}>
           <MotionLink variants={fadeUp} to={categoryLink} className="pd-chip"><Leaf aria-hidden="true" />{categoryName}</MotionLink>
-          <motion.h1 variants={fadeUp} className="pd-title">{product.name}</motion.h1>
+          <m.h1 variants={fadeUp} className="pd-title">{product.name}</m.h1>
           {product.rating > 0 && (
-            <motion.a variants={fadeUp} href="#product-reviews" className="pd-rating">
+            <m.a variants={fadeUp} href="#product-reviews" className="pd-rating">
               <span className="flex gap-0.5" aria-hidden="true">
                 {[1, 2, 3, 4, 5].map((star) => <Star key={star} className={`size-4 ${star <= Math.round(product.rating) ? "fill-amber-500 text-amber-600" : "text-[#d9d4cc] fill-[#d9d4cc]"}`} />)}
               </span>
               <strong>{product.rating}</strong><span>({product.reviewCount} review{product.reviewCount === 1 ? "" : "s"})</span>
-            </motion.a>
+            </m.a>
           )}
-          <motion.p variants={fadeUp} className="pd-lede">{product.description}</motion.p>
+          <m.p variants={fadeUp} className="pd-lede">{product.description}</m.p>
 
-          <motion.div variants={fadeUp}>
+          <m.div variants={fadeUp}>
             <div className="pd-rule" />
             <div className="pd-price">
               <span className="pd-price-now">{currency(product.price)}</span>
@@ -115,9 +115,9 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
               : lowStock ? <p className="pd-stock low"><CircleAlert aria-hidden="true" />Only {product.stock} left. Order soon</p>
               : <p className="pd-stock in"><CircleCheck aria-hidden="true" />In stock and ready for delivery</p>}
             <div className="pd-rule" />
-          </motion.div>
+          </m.div>
 
-          <motion.div variants={fadeUp}>
+          <m.div variants={fadeUp}>
             <div className="pd-buy">
               <span className="pd-buy-label" id="quantity-label">Quantity<span className="sr-only">{cartItem ? " in your cart" : ""}</span></span>
               <div role="group" aria-labelledby="quantity-label" className="pd-stepper">
@@ -130,23 +130,23 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
                 <span>
                   {primaryLabel}
                   {/* Re-keyed on quantity so the running total ticks when it changes. */}
-                  {available && <motion.span key={displayQuantity} className="pd-add-total inline-block" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>&nbsp;– {total}</motion.span>}
+                  {available && <m.span key={displayQuantity} className="pd-add-total inline-block" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>&nbsp;– {total}</m.span>}
                 </span>
               </button>
             </div>
             {displayQuantity >= maxQuantity(product) && available && <p role="status" className="pd-limit">{product.stock > MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${product.stock} available.`}</p>}
             <div className="pd-rule" />
-          </motion.div>
+          </m.div>
 
-          <motion.div variants={fadeUp} className="pd-perks">
+          <m.div variants={fadeUp} className="pd-perks">
             <div className="pd-perk"><Truck aria-hidden="true" /><div><p>Delivered to your doorstep</p><p>Delivery fees shown at checkout.</p></div></div>
             <div className="pd-perk"><ShieldCheck aria-hidden="true" /><div><p>Fresh &amp; quality assured</p><p>Sourced from trusted farms.</p></div></div>
             {product.isOrganic
               ? <div className="pd-perk"><Leaf aria-hidden="true" /><div><p>Certified organic</p><p>Grown the natural way.</p></div></div>
               : <div className="pd-perk"><Lock aria-hidden="true" /><div><p>Secure payment</p><p>Pay safely &amp; conveniently.</p></div></div>}
-          </motion.div>
+          </m.div>
 
-          <motion.div variants={fadeUp} className="pd-panels">
+          <m.div variants={fadeUp} className="pd-panels">
             <InfoPanel icon={Leaf} title="About this product">
               {benefits.length > 1
                 ? <ul>{benefits.map((benefit) => <li key={benefit}><Check aria-hidden="true" />{benefit}</li>)}</ul>
@@ -170,12 +170,12 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
                 </ul>
               ) : <p>Delivery fees are shown at checkout.</p>}
             </InfoPanel>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
 
-        <motion.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="pd-reviews">
+        <m.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="pd-reviews">
           <ReviewsSection productId={product._id} onChanged={onReviewChanged} />
-        </motion.div>
+        </m.div>
       </div>
 
       <RelatedProduct category={product.category} excludeId={product._id} />

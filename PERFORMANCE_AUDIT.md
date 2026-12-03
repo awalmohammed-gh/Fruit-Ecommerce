@@ -114,14 +114,12 @@ curl -sI https://fruit-ecommerce-two.vercel.app/api/content | grep -iE "x-vercel
 
 ## Remaining opportunities
 
-- **Move the catalogue pictures to Cloudinary.** This is the largest remaining image cost: about 145 KB per card,
-  which becomes about 23 KB once resized. The script below copies the 27 externally hosted pictures and updates the
-  records. It changes nothing unless `--apply` is given. Check which database `backend/.env` names first.
-  ```
-  cd backend
-  npx tsx scripts/moveImagesToCloudinary.ts          # dry run
-  npx tsx scripts/moveImagesToCloudinary.ts --apply
-  ```
-- **The animation library** (`motion`) is about 130 KB of the entry script. Switching the storefront to `LazyMotion`
-  with `m` components would defer most of it. That touches every animated component, so it was left out here.
+- **Done (3 December 2026): catalogue pictures moved to Cloudinary.** All 27 product pictures now come from Cloudinary
+  at the size each card needs: about 12 KB each as WebP instead of 116 KB. The old addresses are saved in a backup
+  outside the repository; `npx tsx scripts/moveImagesToCloudinary.ts --restore <backup>` in `backend` undoes it.
+- **Done (3 December 2026): the animation library loads separately.** Animated elements use Motion's small `m`
+  components inside `LazyMotion` (`App.tsx`), and the animation engine (`domAnimation`, about 14 KB gzipped) is
+  its own script fetched straight after start-up. The first script went from 501 KB to 420 KB (156 KB to 131 KB
+  gzipped). The installed app stores the engine with its start-up files, and if it ever fails to download, animated
+  content is shown without animation instead of staying hidden.
 - **The free M0 Atlas tier** is shared and throttled. A dedicated tier in the same region would lower query time further.

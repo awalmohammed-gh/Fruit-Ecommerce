@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { ClipboardListIcon, ClockIcon, KeyRoundIcon, MapPinIcon, SmartphoneIcon, TruckIcon, UserCheckIcon } from "lucide-react";
 import { deliveryApi, type PartnerApplication } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
@@ -24,14 +24,14 @@ const steps = [
 
 function Intro() {
   return (
-    <motion.section initial="hidden" animate="show" variants={stagger(0.08)} className={`${styles.intro} relative overflow-hidden rounded-3xl bg-app-green text-white`}>
+    <m.section initial="hidden" animate="show" variants={stagger(0.08)} className={`${styles.intro} relative overflow-hidden rounded-3xl bg-app-green text-white`}>
       <div className="absolute -right-16 -top-16 size-64 rounded-full bg-white/5" aria-hidden="true" />
-      <motion.p variants={fadeUp} className="text-ui-caption font-semibold uppercase tracking-wider text-green-200 mb-3">GreenFarm delivery partners</motion.p>
-      <motion.h1 variants={fadeUp} className={styles.title}>Bring fresh groceries to your neighbours.</motion.h1>
-      <motion.p variants={fadeUp} className="text-white/75 mt-4 max-w-xl text-ui-body leading-relaxed">
+      <m.p variants={fadeUp} className="text-ui-caption font-semibold uppercase tracking-wider text-green-200 mb-3">GreenFarm delivery partners</m.p>
+      <m.h1 variants={fadeUp} className={styles.title}>Bring fresh groceries to your neighbours.</m.h1>
+      <m.p variants={fadeUp} className="text-white/75 mt-4 max-w-xl text-ui-body leading-relaxed">
         Apply to deliver GreenFarm orders by motorbike, bicycle, car or van. Every application is reviewed by our team before you can take deliveries.
-      </motion.p>
-      <motion.ul variants={fadeUp} className={styles.perks}>
+      </m.p>
+      <m.ul variants={fadeUp} className={styles.perks}>
         {perks.map(({ icon: Icon, title, text }) => (
           <li key={title} className={styles.perk}>
             <Icon className="size-5 text-orange-300 mb-2" aria-hidden="true" />
@@ -39,8 +39,8 @@ function Intro() {
             <p className="text-ui-caption text-white/70 mt-1">{text}</p>
           </li>
         ))}
-      </motion.ul>
-    </motion.section>
+      </m.ul>
+    </m.section>
   );
 }
 

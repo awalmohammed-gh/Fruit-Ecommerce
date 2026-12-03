@@ -1,7 +1,7 @@
 import ProductCard from "../card/ProductCard";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { cardIn, fadeUp, revealOnScroll } from "./motion";
 import { productsApi } from "../../frontApisRoute/products";
 import { useResource } from "../../hooks/useResource";
@@ -19,15 +19,15 @@ const RelatedProduct = ({ category, excludeId }: { category: string; excludeId: 
   if (!products.length) return null;
   return (
     <section aria-labelledby="related-heading" className="pd-related">
-      <motion.div {...revealOnScroll} variants={fadeUp}>
+      <m.div {...revealOnScroll} variants={fadeUp}>
         <p className="pd-related-eyebrow">Complete your basket</p>
         <div className="pd-related-head">
           <h2 id="related-heading">You may also like</h2>
           <Link to={isPublic ? categoryPath(category) : "/products"}>View more products <ArrowRight aria-hidden="true" /></Link>
         </div>
-      </motion.div>
+      </m.div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
-        {products.map((product, index) => <motion.div key={product._id} custom={index} variants={cardIn} {...revealOnScroll} className="grid min-w-0"><ProductCard product={product} /></motion.div>)}
+        {products.map((product, index) => <m.div key={product._id} custom={index} variants={cardIn} {...revealOnScroll} className="grid min-w-0"><ProductCard product={product} /></m.div>)}
       </div>
     </section>
   );

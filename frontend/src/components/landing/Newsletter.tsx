@@ -1,5 +1,5 @@
 import { Mail, ArrowRight } from "lucide-react";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import ContentLink from "../common/ContentLink";
 import { fadeUp, revealOnScroll } from "../common/motion";
 import { useSiteContent } from "../../hooks/useSiteContent";
@@ -9,7 +9,7 @@ import { sizedImage } from "../../utils/links";
 // The deals strip at the bottom of the home page, set in Admin → Settings → Advertisements.
 // The admin preview renders the view with unsaved changes.
 export const NewsletterView = ({ ad }: { ad: Advert }) => (
-    <motion.section {...revealOnScroll} variants={fadeUp} aria-labelledby="newsletter-heading" className="grid md:grid-cols-[1fr_auto] items-center gap-6 rounded-2xl border border-app-border bg-white p-6 sm:p-8">
+    <m.section {...revealOnScroll} variants={fadeUp} aria-labelledby="newsletter-heading" className="grid md:grid-cols-[1fr_auto] items-center gap-6 rounded-2xl border border-app-border bg-white p-6 sm:p-8">
       <div className="min-w-0">
         {ad.label && <div className="flex items-center gap-2 text-app-orange-dark text-ui-caption font-semibold uppercase tracking-widest mb-3"><Mail className="size-4" aria-hidden="true" />{ad.label}</div>}
         <h2 id="newsletter-heading" className="font-serif text-ui-section text-app-green wrap-break-word">{ad.title}</h2>
@@ -21,7 +21,7 @@ export const NewsletterView = ({ ad }: { ad: Advert }) => (
           {ad.ctaText && <ContentLink to={ad.ctaLink} className="inline-flex items-center justify-center gap-2 rounded-full border border-app-green/20 px-6 py-3 text-ui-button font-semibold text-app-green hover:bg-green-50">{ad.ctaText} <ArrowRight className="size-4" aria-hidden="true" /></ContentLink>}
         </div>
       )}
-    </motion.section>
+    </m.section>
 );
 
 const Newsletter = () => {

@@ -1,6 +1,7 @@
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { LazyMotion } from "motion/react";
 import { lazyPage, whenIdle } from "./utils/lazyPage";
 import Loading from "./components/card/Loading";
 import AppLayout from "./layout/AppLayout";
@@ -61,6 +62,18 @@ const DeliveryProfile = lazyPage(() => import("./pages/delivery/DeliveryProfile"
 // Pages shoppers usually open next are fetched while the browser is idle, so moving on from the home page stays instant.
 const likelyNext = [Products, ProductPage, Cart, FlashDeals, SearchResults, Login];
 
+// Animated elements (<m.*>) use only a small renderer; the animation engine downloads separately, straight after
+// the app starts. If that download fails, elements waiting to fade in are shown as they are (index.css), so a
+// page is never left blank.
+const loadMotion = () => import("./components/common/motionFeatures")
+  .then((module) => module.default)
+  .catch((error: unknown) => {
+    console.warn("Animations are unavailable for this visit.", error);
+    document.documentElement.dataset.motion = "unavailable";
+    // Never settles: LazyMotion has no failure path, and the page carries on without animations.
+    return new Promise<never>(() => {});
+  });
+
 const App = () => {
   const { pathname } = useLocation();
   const storefront = !pathname.startsWith("/admin") && !pathname.startsWith("/delivery");
@@ -69,7 +82,9 @@ const App = () => {
     if (storefront) likelyNext.forEach((page) => whenIdle(() => void page.preload().catch(() => {})));
   }, [storefront]);
   return (
-    <>
+    // Around every area, not just the store: admin settings preview the store's animated adverts and banners.
+    // strict: a full `motion.*` element (which would bring the whole engine back into the first download) is an error.
+    <LazyMotion features={loadMotion} strict>
       {/* GreenFarm toasts for the whole app: customer, admin and delivery partner pages */}
       <Toaster />
       {/* Title, description, canonical, sharing tags and structured data for the current address */}
@@ -146,7 +161,7 @@ const App = () => {
         <Route path="/delivery/*" element={<Navigate to="/delivery-partner/login" replace />} />
       </Routes>
       </Suspense>
-    </>
+    </LazyMotion>
   );
 };
 

@@ -27,6 +27,10 @@ function serviceWorker(): Plugin {
         chunk.imports.forEach(visit)
       }
       visit(entry.fileName)
+      // The animation engine is a separate download (App.tsx loadMotion), but every page asks for it at startup.
+      const motion = Object.values(bundle).find((file) => file.type === 'chunk' && !!file.facadeModuleId?.endsWith('/motionFeatures.ts'))
+      if (!motion) return this.error('No animation engine chunk for the service worker to store')
+      visit(motion.fileName)
       const template = readFileSync(new URL('./pwa/service-worker.js', import.meta.url), 'utf8')
       const shell = ['/index.html', '/offline.html', '/favicon.png', ...startup]
       const release = createHash('sha256').update(template).update(Object.keys(bundle).sort().join('\n')).digest('hex').slice(0, 12)
