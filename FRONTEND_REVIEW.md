@@ -1,5 +1,7 @@
 # Frontend review
 
+> **Historical (October 2026).** This review describes the early demo version, before the backend was connected, when screens used sample data. It is kept for reference and does not describe the current app. The items spot-checked in December 2026 have been resolved: the footer links and a not-found route, consistent cart and checkout pricing from the server, and a clean build and lint. Current documentation is in `backend/README.md`, `frontend/README.md`, `NOTIFICATIONS.md` and `CUSTOMER_SETTINGS.md`.
+
 Reviewed: 2 October 2026. Scope: frontend source, routes, state, customer/admin/delivery interactions, and local build checks. Backend inspection was limited to project structure; no backend changes were made.
 
 ## Current state

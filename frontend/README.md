@@ -1,73 +1,69 @@
-# React + TypeScript + Vite
+# GreenFarm frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The web app for GreenFarm, a grocery delivery store in Accra. One React app serves three areas:
 
-Currently, two official plugins are available:
+| Area | Start page | Who uses it |
+| --- | --- | --- |
+| Storefront | `/` | Customers: browse, cart, checkout, orders and tracking, account settings |
+| Admin | `/admin/dashboard` | The store admin: products, orders, inventory, deliveries, reports, settings |
+| Delivery partner | `/delivery-partner/dashboard` | Partners: assigned deliveries, history, profile |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+All data comes from the API in `../backend` (see `backend/README.md`). The frontend never stores sign-in tokens: requests send the API's HTTP-only cookies.
 
-## React Compiler
+Built with React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Leaflet (delivery maps) and Motion (animations).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run locally
 
-## Expanding the ESLint configuration
+1. Start the API first (`npm run dev` in `backend`, port 5000 by default).
+2. In this folder, run `npm install`, then `npm run dev`. The app opens on http://localhost:5174.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Vite forwards `/api`, `/sitemap.xml`, `/robots.txt` and `/manifest.webmanifest` to the API. Copy `.env.example` to `.env` to change where they go:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `API_PROXY_TARGET` | `http://localhost:5000` | Where the dev and preview servers forward API requests |
+| `VITE_API_URL` | `/api` | API address used by the built app. Leave it as `/api` when the API is served from the same site |
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Scripts
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server with hot reload |
+| `npm run build` | Type-checks, then builds to `dist/` (including the service worker `dist/sw.js`) |
+| `npm run preview` | Serves the built app locally, with the same API forwarding |
+| `npm run lint` | ESLint |
+| `npm test` | Unit tests in `tests/`, run with Node's built-in test runner |
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Before pushing, run `npm run build`, `npm run lint` and `npm test`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Folders
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Folder | Contents |
+| --- | --- |
+| `src/pages` | Storefront pages, plus `admin/` and `delivery/` for the other two areas |
+| `src/components` | Shared components (navigation, cart, notifications bell, landing sections, admin parts) |
+| `src/layout` | Storefront header, footer and page frame |
+| `src/context` | Signed-in customer, admin and partner, cart, addresses, admin preferences |
+| `src/frontApisRoute` | Every call to the API, one file per area |
+| `src/hooks`, `src/utils` | Data loading, pricing estimates, notification polling and other helpers |
+| `src/routes` | Guards for customer-only and admin-only pages |
+| `src/pwa`, `pwa/` | Installable app and offline support. `pwa/service-worker.js` is the template the build turns into `sw.js` |
+| `public/` | Logo and app icons, the offline page and local catalogue pictures |
+| `tests/` | Unit tests |
+
+## Installable app and offline use
+
+The production build registers a service worker; the dev server does not. Pages always try the network first; when it fails, the stored start page or `offline.html` is shown. Built scripts and styles, plus the public pictures in `content/` and `icons/`, are kept for reuse. Nothing under `/api/` is ever stored, so no account, cart or order data stays on the device. Each deployment that changes any file installs as a new version. The full rules are at the top of `pwa/service-worker.js`.
+
+When testing a new build locally, use a fresh browser profile or clear the site's data, or the previous build may be served from the cache.
+
+## Deployment
+
+The repository deploys to Vercel as two services, this app and the API, configured in `vercel.json` at the repository root. Pushing to `main` deploys to production. Other branches get preview deployments.
+
+## More documentation
+
+- `backend/README.md`: API routes, security, rate limits and environment variables
+- `NOTIFICATIONS.md`: the notification bell, polling and the admin notice switches
+- `CUSTOMER_SETTINGS.md`: the customer account page
+- `PERFORMANCE_AUDIT.md`: load-time measurements and remaining speed-ups

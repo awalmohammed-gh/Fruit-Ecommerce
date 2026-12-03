@@ -81,4 +81,6 @@ Run `npm test` and `npm run build` in both `backend` and `frontend`, plus `npm r
 
 The backend suite covers cookie authentication, private-ID access attempts, audience rules, independent broadcast receipts, concurrent reads, authorized visible-page reads, dismissals, link validation, incremental/history pagination, expiry, transactional ordering/rollback, order and delivery/payment events, and login persistence. Frontend tests cover polling, hidden tabs, errors, bounded history, cross-tab receipt updates, account switching, logout cleanup, and stale responses.
 
-Verified during implementation: **97 backend tests and 17 frontend tests passed**, both production builds passed, and frontend lint passed. Interactive browser verification was unavailable in this environment.
+The backend suite also covers the management notice switches, low-stock thresholds and selected-notice deletion. The frontend tests also cover selected-notice reads and deletes and a failed delete.
+
+Last verified on 3 December 2026: **156 backend tests and 42 frontend tests passed**, both production builds and frontend lint passed. The bell (select mode, mark read, delete with confirmation, Escape, light and dark themes) and the panel's fit at phone widths from 320 to 412 pixels were checked in a headless Edge simulation against a temporary in-memory database, not on a real phone.

@@ -19,7 +19,7 @@ test('migration removes only project-owned obsolete keys and preserves harmless 
   } });
   clearObsoleteBrowserStorage();
   clearObsoleteBrowserStorage();
-  assert.deepEqual([...local.keys()].sort(), ['another-app.preference', 'greenfarm.driver.sidebar', 'greenfarm_admin_low_stock'].sort());
+  assert.deepEqual([...local.keys()].sort(), ['another-app.preference', 'greenfarm.driver.sidebar'].sort());
   assert.deepEqual([...session.keys()], ['banner_dismissed']);
 });
 
