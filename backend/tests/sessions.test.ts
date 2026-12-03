@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { createApp } from '../app.js';
+import { createApp, trustProxy } from '../app.js';
 import { connectDatabase } from '../config/database.js';
 import Session from '../models/Session.js';
 import RateLimit from '../models/RateLimit.js';
@@ -214,6 +214,23 @@ test('each sign-in endpoint has its own per-address limit, kept in the database'
   await request(restarted).post('/api/auth/login').set(header).send({ email: 'nobody@example.com', password }).expect(429);
   assert.ok(await RateLimit.exists({ key: /^ip:login:/ }));
   assert.throws(() => { process.env.TRUST_PROXY = 'true'; try { createApp({ jwtSecret: randomBytes(48).toString('hex') }); } finally { delete process.env.TRUST_PROXY; } }, /number of proxies/);
+});
+
+test('on Vercel each visitor has their own sign-in budget; elsewhere a forged X-Forwarded-For is ignored', async () => {
+  assert.equal(trustProxy('', true), 1);
+  assert.equal(trustProxy('', false), false);
+  assert.equal(trustProxy('false', true), false, 'an explicit TRUST_PROXY wins');
+  assert.equal(trustProxy('2', true), 2);
+  await RateLimit.deleteMany({});
+  process.env.VERCEL = '1';
+  let onVercel;
+  try { onVercel = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 2, admin: adminLogin }); } finally { delete process.env.VERCEL; }
+  const attempt = (address: string) => request(onVercel).post('/api/auth/login').set(header).set('X-Forwarded-For', address).send({ email: 'nobody@example.com', password });
+  await attempt('203.0.113.20').expect(401);
+  await attempt('203.0.113.20').expect(401);
+  await attempt('203.0.113.20').expect(429);
+  // Another visitor is not blocked by the first one.
+  await attempt('198.51.100.20').expect(401);
 });
 
 test('cookie-authenticated changes need the request header and an allowed origin (CSRF)', async () => {

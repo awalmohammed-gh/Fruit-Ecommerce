@@ -32,9 +32,13 @@ function jwtSecrets() {
   return secrets;
 }
 // How many proxies sit in front of the API (e.g. 1 behind Render, Railway or Nginx), so req.ip is the visitor.
-function trustProxy(value = '') {
+// On Vercel (which sets VERCEL=1) every request comes through Vercel's edge, which replaces X-Forwarded-For with
+// the visitor's address, so one proxy is trusted unless TRUST_PROXY says otherwise. Without it every visitor would
+// share one address, and one person could use up the sign-in limits for everybody.
+export function trustProxy(value = '', onVercel = false) {
   const setting = value.trim();
-  if (!setting || setting === 'false') return false;
+  if (!setting) return onVercel ? 1 : false;
+  if (setting === 'false') return false;
   if (setting === 'true') throw new Error('TRUST_PROXY=true would trust any X-Forwarded-For header. Set the number of proxies in front of the API, e.g. 1');
   return /^\d+$/.test(setting) ? Number(setting) : setting;
 }
@@ -55,7 +59,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     siteUrl: (process.env.PUBLIC_SITE_URL?.trim() || (overrides.origins ?? origins)[0]!).replace(/\/+$/, ''),
     storefrontDist: process.env.STOREFRONT_DIST?.trim() || null,
     secureCookies: process.env.NODE_ENV === 'production', sameSite: sameSite as AppConfig['sameSite'],
-    cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY),
+    cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY, process.env.VERCEL === '1'),
     authLimit: 20, loginLockout: 5, accountLockout: 50, requestLimits,
     admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null,
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
