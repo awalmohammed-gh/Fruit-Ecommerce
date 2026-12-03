@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { authApi, type AuthUser, type ProfileInput, type RegisterInput, type CustomerPreferences } from "../frontApisRoute/auth";
 import { ApiError } from "../frontApisRoute/client";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
+import { RECONNECTED_EVENT } from "../pwa/connection";
 export type { AuthUser } from "../frontApisRoute/auth";
 
 /** The signed-in shopper. Only ever a customer; the admin and delivery partners have their own contexts. */
@@ -47,6 +48,14 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       }).finally(() => { if (active) { setCheckedAttempt(attempt); setLoading(false); } });
     return () => { active = false; };
   }, [attempt, checkedAttempt, storefront]);
+
+  // The check couldn't reach the server (offline or server down): check again once the connection is back.
+  useEffect(() => {
+    if (!error) return;
+    const recheck = () => { setLoading(true); setAttempt((value) => value + 1); };
+    window.addEventListener(RECONNECTED_EVENT, recheck);
+    return () => window.removeEventListener(RECONNECTED_EVENT, recheck);
+  }, [error]);
 
   useEffect(() => {
     const ended = (event: Event) => { if ((event as CustomEvent<Account>).detail === "customer") setUser(null); };

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { RECONNECTED_EVENT } from "../pwa/connection";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong");
 
@@ -31,5 +32,13 @@ export function useResource<T>(key: string | null, load: () => Promise<T>) {
   }, []);
 
   const settled = result.key === requestKey;
+  const failed = settled && result.error !== null;
+  // A screen that couldn't load (offline, or the server was down) loads again by itself once the connection is back.
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener(RECONNECTED_EVENT, reload);
+    return () => window.removeEventListener(RECONNECTED_EVENT, reload);
+  }, [failed, reload]);
+
   return { data: result.data, error: settled ? result.error : null, loading: requestKey !== null && !settled, reload, update };
 }

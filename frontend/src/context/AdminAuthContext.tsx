@@ -4,6 +4,8 @@ import { authApi, type AdminAccount } from "../frontApisRoute/auth";
 import { adminSettingsApi } from "../frontApisRoute/adminSettings";
 import type { ProfileInput } from "../frontApisRoute/auth";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
+import { ApiError } from "../frontApisRoute/client";
+import { RECONNECTED_EVENT } from "../pwa/connection";
 export type { AdminAccount } from "../frontApisRoute/auth";
 
 /** The admin signed in via /admin/login (the adminToken cookie). Never a customer. */
@@ -21,16 +23,25 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [checkedAttempt, setCheckedAttempt] = useState(-1);
   const [admin, setAdmin] = useState<AdminAccount | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
 
   // On load (and refresh) of an admin page, and when another tab signs the admin in or out.
   useEffect(() => {
     if (!inWorkspace || checkedAttempt === attempt) return;
     let active = true;
-    authApi.adminCurrent().then(({ admin }) => { if (active) setAdmin(admin); })
-      .catch(() => { if (active) setAdmin(null); })
+    authApi.adminCurrent().then(({ admin }) => { if (active) { setAdmin(admin); setUnreachable(false); } })
+      .catch((failure: unknown) => { if (active) { setAdmin(null); setUnreachable(failure instanceof ApiError && failure.status === 0); } })
       .finally(() => { if (active) setCheckedAttempt(attempt); });
     return () => { active = false; };
   }, [inWorkspace, attempt, checkedAttempt]);
+
+  // The check couldn't reach the server (offline or server down): check again once the connection is back.
+  useEffect(() => {
+    if (!unreachable) return;
+    const recheck = () => setAttempt((value) => value + 1);
+    window.addEventListener(RECONNECTED_EVENT, recheck);
+    return () => window.removeEventListener(RECONNECTED_EVENT, recheck);
+  }, [unreachable]);
 
   useEffect(() => {
     const ended = (event: Event) => { if ((event as CustomEvent<Account>).detail === "admin") setAdmin(null); };

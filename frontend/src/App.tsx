@@ -10,6 +10,7 @@ import AdminRoute from "./routes/AdminRoute";
 import NotFound from "./pages/NotFound";
 import SeoManager from "./components/seo/SeoManager";
 import FaviconManager from "./components/seo/FaviconManager";
+import AppNotices from "./components/pwa/AppNotices";
 
 // Customer pages
 const Login = lazyPage(() => import("./pages/Login"));
@@ -75,6 +76,8 @@ const App = () => {
       <SeoManager />
       {/* The favicon saved in Admin → Settings, on every page */}
       <FaviconManager />
+      {/* Installed-app notices: connection lost, new version, install offer */}
+      <AppNotices />
 
       {/* Pages outside the store layout (admin and partner areas) while their code loads. */}
       <Suspense fallback={<Loading fullScreen />}>

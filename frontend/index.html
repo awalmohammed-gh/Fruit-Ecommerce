@@ -6,6 +6,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1b3022" />
+    <!-- Installable app: the manifest (served by the API from the store's settings) and the home screen icons. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <!-- Page metadata. When the API serves the storefront (STOREFRONT_DIST) it replaces this block with the
          page's own title, description, canonical link, sharing tags and structured data; in the browser,
          SeoManager keeps them up to date on every navigation. -->

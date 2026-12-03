@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { ApiError } from "../frontApisRoute/client";
 import { deliveryApi, PARTNER_BLOCKED_EVENT, type PartnerApplication, type PartnerProfileInput } from "../frontApisRoute/delivery";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
+import { RECONNECTED_EVENT } from "../pwa/connection";
 
 /** The delivery partner signed in via /delivery-partner/login (the deliveryPartnerToken cookie). Never a customer or the admin. */
 interface PartnerAuth {
@@ -39,6 +40,13 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
       }).finally(() => { if (active) setCheckedAttempt(attempt); });
     return () => { active = false; };
   }, [inWorkspace, attempt, checkedAttempt]);
+
+  // The check couldn't reach the server (offline or server down): check again once the connection is back.
+  useEffect(() => {
+    if (!error) return;
+    window.addEventListener(RECONNECTED_EVENT, refresh);
+    return () => window.removeEventListener(RECONNECTED_EVENT, refresh);
+  }, [error, refresh]);
 
   useEffect(() => {
     const ended = (event: Event) => { if ((event as CustomEvent<Account>).detail === "partner") setPartner(null); };

@@ -2,12 +2,28 @@ import type { Request, Response } from 'express';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import { siteContent } from '../services/content.js';
+import { SEO_DEFAULTS } from '../config/siteDefaults.js';
 import { pageMeta } from '../services/seo.js';
 import { HttpError } from '../middleware/errors.js';
 import { sharedCache } from '../middleware/cache.js';
 import type { AppConfig } from '../types.js';
 
 const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
+// The installed app's colours: the storefront's brand green (index.html theme-color, --color-app-green) for the
+// title bar, and its cream page background (--color-app-cream) for the splash screen while the app starts.
+const APP_THEME_COLOR = '#1b3022';
+const APP_BACKGROUND_COLOR = '#faf7f2';
+// Built from frontend/public/favicon.svg. Maskable icons are the same tile without rounded corners (the device
+// applies its own shape); the leaf sits well inside the central safe area, so no shape crops it.
+const APP_ICONS = [
+  { src: '/icons/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+  { src: '/icons/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+  { src: '/icons/pwa-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+  { src: '/icons/pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+];
+// Home screens show about 12 characters under an icon.
+const shortName = (name: string) => (name.length <= 12 ? name : name.split(/\s+/)[0]!.slice(0, 12));
+
 const day = (date: Date | string | undefined) => (date ? new Date(date).toISOString().slice(0, 10) : undefined);
 
 export function seoController(config: AppConfig) {
@@ -49,6 +65,24 @@ export function seoController(config: AppConfig) {
         '</urlset>',
       ].join('\n');
       res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(xml);
+    },
+
+    // GET /manifest.webmanifest: what devices need to install the storefront as an app. The name and description
+    // come from Admin, Settings, Search & sharing, so a renamed store installs under its new name. If the database
+    // can't be read, the built-in defaults keep the app installable.
+    manifest: async (_req: Request, res: Response) => {
+      let seo: { siteName?: string | null; defaultDescription?: string | null } = SEO_DEFAULTS;
+      try { seo = (await siteContent()).seo ?? SEO_DEFAULTS; } catch { /* defaults below */ }
+      const name = seo.siteName?.trim() || SEO_DEFAULTS.siteName;
+      sharedCache(res, 3600);
+      res.type('application/manifest+json').send(JSON.stringify({
+        id: '/', name, short_name: shortName(name),
+        description: seo.defaultDescription?.trim() || SEO_DEFAULTS.defaultDescription,
+        start_url: '/', scope: '/', display: 'standalone',
+        theme_color: APP_THEME_COLOR, background_color: APP_BACKGROUND_COLOR,
+        lang: 'en-GH', dir: 'ltr', categories: ['shopping', 'food'],
+        icons: APP_ICONS,
+      }));
     },
 
     // Keeps crawlers out of private areas. These areas are still protected by sign-in; this only avoids wasted crawling.

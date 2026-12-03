@@ -111,11 +111,12 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/orders', orderRoutes(config));
   app.use('/api/delivery', deliveryRoutes(config));
   app.use('/api/content', contentRoutes());
-  // SEO: page metadata for the storefront, plus the sitemap and robots.txt at the site root.
+  // SEO: page metadata for the storefront, plus the sitemap, robots.txt and the app manifest at the site root.
   const seo = seoController(config);
   app.get('/api/seo', seo.meta);
   app.get('/sitemap.xml', seo.sitemap);
   app.get('/robots.txt', seo.robots);
+  app.get('/manifest.webmanifest', seo.manifest);
   if (config.storefrontDist) app.use(storefront(config.storefrontDist, config.siteUrl));
   app.use((_req, res) => { res.status(404).json({ message: 'Route not found' }); }); app.use(errorHandler);
   return app;

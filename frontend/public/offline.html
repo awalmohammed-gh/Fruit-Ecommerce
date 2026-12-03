@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-GH">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1b3022" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>You're offline</title>
+    <!-- Shown by the service worker when there's no connection and the app itself isn't stored yet.
+         Self-contained (no scripts, no other files except the logo), so it works with nothing but this page. -->
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+        padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+        background: #faf7f2; color: #1b3022;
+        font-family: Poppins, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: 100%; max-width: 26rem; text-align: center; background: #fff; border: 1px solid #e5e7eb;
+        border-radius: 1.5rem; padding: 2.25rem 1.75rem; box-shadow: 0 18px 40px -24px rgba(27, 48, 34, .35);
+      }
+      img { display: block; margin: 0 auto 1.25rem; border-radius: 14px; }
+      h1 { margin: 0 0 .5rem; font-size: 1.375rem; font-weight: 700; }
+      p { margin: 0 0 1.5rem; color: #6b7280; font-size: .9375rem; line-height: 1.6; }
+      a {
+        display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 1.75rem;
+        border-radius: 999px; background: #1b3022; color: #fff; font-weight: 600; font-size: .875rem; text-decoration: none;
+      }
+      a:hover { background: #2d4a35; }
+      a:focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/favicon.svg" width="56" height="56" alt="" />
+      <h1>You're offline</h1>
+      <p>You're currently offline. Please check your internet connection and try again.</p>
+      <!-- An empty link opens this same address again. -->
+      <a href="">Retry connection</a>
+    </main>
+  </body>
+</html>

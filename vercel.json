@@ -12,7 +12,7 @@
       "root": "frontend",
       "framework": "vite",
       "rewrites": [
-        { "source": "/(.*)", "destination": "/index.html" }
+        { "source": "/((?!assets/).*)", "destination": "/index.html" }
       ],
       "headers": [
         {
@@ -32,6 +32,14 @@
         {
           "source": "/content/(.*)",
           "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+        },
+        {
+          "source": "/(sw.js|offline.html)",
+          "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        },
+        {
+          "source": "/(icons/.*|apple-touch-icon.png)",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
         }
       ]
     }
@@ -40,6 +48,7 @@
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/sitemap.xml", "destination": { "service": "backend" } },
     { "source": "/robots.txt", "destination": { "service": "backend" } },
+    { "source": "/manifest.webmanifest", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }

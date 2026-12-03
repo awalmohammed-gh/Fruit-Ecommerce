@@ -1,4 +1,5 @@
 import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Account } from "./session";
+import { apiBaseUrl, reportNetworkFailure, reportNetworkSuccess, unreachableMessage } from "../pwa/connection";
 
 export class ApiError extends Error {
   status: number;
@@ -10,7 +11,7 @@ export class ApiError extends Error {
     this.reason = reason;
   }
 }
-const baseUrl = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
+const baseUrl = apiBaseUrl;
 const accounts: Account[] = ["customer", "admin", "partner"];
 const reads = new Map<string, Promise<unknown>>();
 const clearReads = () => reads.clear();
@@ -60,8 +61,11 @@ async function send<T>(
       },
     });
   } catch {
-    throw new ApiError("Unable to reach the server. Please try again.", 0);
+    // No answer at all: offline, or the server is down. The connection notice takes it from here.
+    reportNetworkFailure();
+    throw new ApiError(unreachableMessage(), 0);
   }
+  reportNetworkSuccess();
   const data = await response
     .json()
     .catch(() => ({ message: "The server returned an invalid response" }));

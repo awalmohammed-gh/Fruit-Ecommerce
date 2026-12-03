@@ -194,3 +194,42 @@ test('server-hosted storefront: metadata in the HTML, real 404s, private pages m
   await request(hosted).get('/api/products').expect(200).expect('Content-Type', /json/);
   await request(hosted).get('/api/nope').expect(404).expect('Content-Type', /json/);
 });
+
+test('app manifest: installable, named from the admin settings, public and short-lived in caches', async () => {
+  const response = await request(app).get('/manifest.webmanifest').expect(200).expect('Content-Type', /application\/manifest\+json/);
+  // Public data shared by every visitor: browsers revalidate, the CDN keeps a copy; never tied to a sign-in.
+  assert.equal(response.headers['cache-control'], 'public, max-age=0, must-revalidate');
+  assert.equal(response.headers['set-cookie'], undefined);
+  const manifest = JSON.parse(response.text);
+  assert.equal(manifest.name, 'GreenFarm');
+  assert.equal(manifest.short_name, 'GreenFarm');
+  assert.equal(manifest.description, 'Shop fresh fruit, vegetables, dairy, bakery and pantry staples online. GreenFarm delivers farm-fresh groceries to your door in Accra, Ghana.');
+  for (const [key, value] of Object.entries({ id: '/', start_url: '/', scope: '/', display: 'standalone', theme_color: '#1b3022', background_color: '#faf7f2', lang: 'en-GH' })) assert.equal(manifest[key], value, key);
+  const icons = manifest.icons.map((icon: { sizes: string; purpose: string }) => `${icon.sizes} ${icon.purpose}`);
+  assert.deepEqual(icons, ['192x192 any', '512x512 any', '192x192 maskable', '512x512 maskable']);
+  assert.ok(manifest.icons.every((icon: { src: string; type: string }) => icon.src.startsWith('/icons/') && icon.type === 'image/png'));
+
+  // A renamed store installs under its new name; long names get a short home screen label.
+  const { content } = (await admin.get('/api/admin/content').expect(200)).body;
+  await admin.put('/api/admin/content/seo').set(header).send({ ...content.seo, siteName: 'Green Farm Ghana Market', defaultDescription: 'Groceries for Accra, delivered fresh to your door every single day.' }).expect(200);
+  const renamed = JSON.parse((await request(app).get('/manifest.webmanifest').expect(200)).text);
+  assert.equal(renamed.name, 'Green Farm Ghana Market');
+  assert.equal(renamed.short_name, 'Green');
+  assert.equal(renamed.description, 'Groceries for Accra, delivered fresh to your door every single day.');
+  await admin.put('/api/admin/content/seo').set(header).send(content.seo).expect(200);
+});
+
+test('server-hosted storefront: the service worker and offline page are always revalidated', async () => {
+  fs.writeFileSync(path.join(dist, 'sw.js'), 'self.addEventListener("fetch", () => {});');
+  fs.writeFileSync(path.join(dist, 'offline.html'), '<!doctype html><title>Offline</title>');
+  fs.mkdirSync(path.join(dist, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dist, 'assets', 'index-abc123.js'), 'console.log(1);');
+  const worker = await request(hosted).get('/sw.js').expect(200).expect('Content-Type', /javascript/);
+  assert.equal(worker.headers['cache-control'], 'no-cache');
+  assert.equal((await request(hosted).get('/offline.html').expect(200)).headers['cache-control'], 'no-cache');
+  assert.match((await request(hosted).get('/assets/index-abc123.js').expect(200)).headers['cache-control']!, /immutable/);
+  // A missing built file is a real 404, never the app's HTML page standing in for a script.
+  await request(hosted).get('/assets/index-gone.js').expect(404);
+  // The manifest is answered by the API, also next to the hosted storefront.
+  await request(hosted).get('/manifest.webmanifest').expect(200).expect('Content-Type', /manifest/);
+});

@@ -31,7 +31,15 @@ export function storefront(dist: string, siteUrl: string) {
   });
   // Built files have content hashes in their names, so they can be cached for a long time.
   router.use('/assets', express.static(path.join(dist, 'assets'), { index: false, immutable: true, maxAge: '1y', fallthrough: false }));
-  router.use(express.static(dist, { index: false, maxAge: '1h' }));
+  // The service worker and its offline page are checked on every visit, so a new release reaches installed apps
+  // straight away (the browser also caps a worker's HTTP caching at 24 hours).
+  const revalidate = new Set(['/sw.js', '/offline.html']);
+  router.use(express.static(dist, {
+    index: false, maxAge: '1h',
+    setHeaders: (res, file) => {
+      if (revalidate.has(`/${path.relative(dist, file).split(path.sep).join('/')}`)) res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
   router.use(async (req, res, next) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) return next();
     const meta = await pageMeta(req.path, req.query as Record<string, unknown>, siteUrl);
