@@ -11,7 +11,7 @@ import { transaction } from "../services/orders.js";
 import { createNotification, notifyOrder } from "../services/notifications.js";
 import { NEXT_STEP, deliveryForPartner, ownApplication, record, syncOrder } from "../services/delivery.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
-import { failureLock, signInLock } from "../middleware/rateLimit.js";
+import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
@@ -89,7 +89,7 @@ async function byReference(body: unknown) {
 
 export function deliveryController(config: AppConfig) {
   // Failed sign-ins per partner account, and wrong delivery codes per delivery.
-  const attempts = signInLock("sign-in", config.loginLockout);
+  const attempts = signInGuard("sign-in", config.loginLockout, config.accountLockout);
   const wrongCodes = failureLock("delivery-code", CODE_ATTEMPTS, (minutes) => `Too many wrong codes for this delivery. Try again in ${minutes} minute${minutes === 1 ? "" : "s"} or contact GreenFarm.`);
   return {
     // ---------- Public: applying, checking status, activating ----------
@@ -146,15 +146,15 @@ export function deliveryController(config: AppConfig) {
       const email = validate.email(req.body);
       const password = validate.password(req.body, "password", false);
       const key = `partner:${email}`;
-      await attempts.check(res, key);
+      await attempts.check(req, res, key);
       const partner = await DeliveryPartner.findOne({ email, replaced: false }).select("+password +tokenVersion");
       const matches = await bcrypt.compare(password, partner?.password || NO_ACCOUNT_HASH);
       // Same answer for an unknown email, a wrong password and an account that never set one.
       if (!partner?.password || !matches) {
-        await attempts.fail(key);
+        await attempts.fail(req, key);
         throw new HttpError(401, "Email or password is incorrect");
       }
-      await attempts.clear(key);
+      await attempts.clear(req, key);
       const blocked = partnerBlock(partner);
       if (blocked) throw new HttpError(403, blocked);
       await startSession(res, config, "partner", partner._id, partner.tokenVersion);

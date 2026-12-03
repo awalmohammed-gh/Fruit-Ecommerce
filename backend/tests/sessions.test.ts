@@ -173,14 +173,28 @@ test('an admin sign-in ends after 30 minutes without activity', async () => {
   assert.equal((await office.get('/api/auth/admin/me').expect(200)).body.admin, null, 'the cookie was cleared');
 });
 
-test('repeated wrong passwords lock that account only, from any address', async () => {
-  for (let attempt = 0; attempt < 5; attempt++) await request(app).post('/api/auth/login').set(header).send({ email: 'esi@example.com', password: 'Wrong-guess-1' }).expect(401);
-  const locked = await request(app).post('/api/auth/login').set(header).send({ email: 'esi@example.com', password }).expect(429);
+test('repeated wrong passwords lock that account from that address only, so a stranger cannot lock the owner out', async () => {
+  // Behind one proxy, so each X-Forwarded-For below is a different visitor.
+  const proxied = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax', admin: adminLogin, trustProxy: 1 });
+  const from = (address: string) => request(proxied).post('/api/auth/login').set(header).set('X-Forwarded-For', address);
+  for (let attempt = 0; attempt < 5; attempt++) await from('203.0.113.5').send({ email: 'esi@example.com', password: 'Wrong-guess-1' }).expect(401);
+  const locked = await from('203.0.113.5').send({ email: 'esi@example.com', password }).expect(429);
   assert.match(locked.body.message, /Too many failed sign-in attempts/);
   assert.ok(Number(locked.headers['retry-after']) > 0);
-  await signIn('ama@example.com');
-  for (let attempt = 0; attempt < 5; attempt++) await request(app).post('/api/auth/admin/login').set(header).send({ ...adminLogin, password: 'Wrong-admin-guess' }).expect(401);
-  await request(app).post('/api/auth/admin/login').set(header).send(adminLogin).expect(429);
+  // The owner, from their own address, still signs in.
+  await from('198.51.100.7').send({ email: 'esi@example.com', password }).expect(200);
+  // The same for the admin, who has no reset link to get back in with.
+  const admin = (address: string) => request(proxied).post('/api/auth/admin/login').set(header).set('X-Forwarded-For', address);
+  for (let attempt = 0; attempt < 5; attempt++) await admin('203.0.113.5').send({ ...adminLogin, password: 'Wrong-admin-guess' }).expect(401);
+  await admin('203.0.113.5').send(adminLogin).expect(429);
+  await admin('198.51.100.7').send(adminLogin).expect(200);
+});
+
+test('guessing spread over many addresses still locks the account everywhere', async () => {
+  const proxied = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax', admin: adminLogin, trustProxy: 1, accountLockout: 8 });
+  const from = (address: string) => request(proxied).post('/api/auth/login').set(header).set('X-Forwarded-For', address);
+  for (let attempt = 0; attempt < 8; attempt++) await from(`203.0.113.${10 + attempt}`).send({ email: 'kofi@example.com', password: 'Wrong-guess-2' }).expect(401);
+  await from('198.51.100.8').send({ email: 'kofi@example.com', password }).expect(429);
 });
 
 test('each sign-in endpoint has its own per-address limit, kept in the database', async () => {

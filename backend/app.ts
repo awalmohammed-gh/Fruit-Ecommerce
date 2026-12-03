@@ -56,7 +56,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     storefrontDist: process.env.STOREFRONT_DIST?.trim() || null,
     secureCookies: process.env.NODE_ENV === 'production', sameSite: sameSite as AppConfig['sameSite'],
     cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY),
-    authLimit: 20, loginLockout: 5, requestLimits,
+    authLimit: 20, loginLockout: 5, accountLockout: 50, requestLimits,
     admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null,
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
     email: 'email' in overrides ? null : emailFromEnv(),

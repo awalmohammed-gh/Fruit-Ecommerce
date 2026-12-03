@@ -1,4 +1,4 @@
-import type { RequestHandler, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import RateLimit from '../models/RateLimit.js';
 import type { RequestLimit } from '../config/rateLimits.js';
 import { HttpError } from './errors.js';
@@ -40,7 +40,12 @@ class Counter {
     return entry && entry.count >= this.max ? Math.ceil((entry.expiresAt.getTime() - Date.now()) / 1000) : 0;
   }
   async clear(id: string) { await RateLimit.deleteOne({ key: this.key(id) }); }
+  /** Clears every counter whose id starts with `prefix`, e.g. one account's counters from every address. */
+  async clearStartingWith(prefix: string) {
+    await RateLimit.deleteMany({ key: { $regex: `^${escapeRegex(this.key(prefix))}` } });
+  }
 }
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function tooMany(res: Response, seconds: number, message: string) {
   res.set('Retry-After', String(Math.max(1, seconds)));
@@ -113,4 +118,27 @@ export function failureLock(name: string, max: number, message: (minutes: number
     clear: (id: string) => counter.clear(id),
   };
 }
-export const signInLock = (name: string, max: number) => failureLock(name, max, (minutes) => `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+const signInMessage = (minutes: number) => `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+export const signInLock = (name: string, max: number) => failureLock(name, max, signInMessage);
+
+/**
+ * Failed sign-ins to one account, counted twice:
+ *   - from one address (`perAddress`, e.g. 5): stops one person guessing, and locks only that address, so a
+ *     stranger who knows the email can't lock the real owner out (the admin has no reset link to get back in);
+ *   - from everywhere (`perAccount`, e.g. 50): stops guessing spread over many addresses.
+ * A success clears this address's count and the account's; a password reset clears the account from every address.
+ */
+export function signInGuard(name: string, perAddress: number, perAccount: number) {
+  const nearby = new Counter(`fail:${name}:address`, perAddress);
+  const everywhere = new Counter(`fail:${name}:account`, perAccount);
+  const here = (req: Request, account: string) => `${account}@${req.ip || 'unknown'}`;
+  return {
+    async check(req: Request, res: Response, account: string) {
+      const seconds = Math.max(await nearby.waitFor(here(req, account)), await everywhere.waitFor(account));
+      if (seconds) throw tooMany(res, seconds, signInMessage(Math.ceil(seconds / 60)));
+    },
+    fail: async (req: Request, account: string) => { await Promise.all([nearby.add(here(req, account)), everywhere.add(account)]); },
+    clear: async (req: Request, account: string) => { await Promise.all([nearby.clear(here(req, account)), everywhere.clear(account)]); },
+    clearEverywhere: async (account: string) => { await Promise.all([nearby.clearStartingWith(`${account}@`), everywhere.clear(account)]); },
+  };
+}

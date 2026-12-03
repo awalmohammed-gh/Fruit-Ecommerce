@@ -14,8 +14,9 @@ export interface AppConfig {
   secureCookies: boolean; sameSite: 'lax' | 'strict' | 'none'; cookieDomain: string | null;
   // TRUST_PROXY: how many proxies are in front of the API, so rate limits see the visitor's address.
   trustProxy: number | string | false;
-  // Requests per IP per 15 minutes on each sign-in endpoint, and failed sign-ins per account before a lockout.
-  authLimit: number; loginLockout: number;
+  // Requests per IP per 15 minutes on each sign-in endpoint. Failed sign-ins before a lockout: per account from one
+  // address (loginLockout), and per account from all addresses together (accountLockout).
+  authLimit: number; loginLockout: number; accountLockout: number;
   // How often other costly endpoints (quotes, search, orders, uploads...) may be called: config/rateLimits.ts.
   requestLimits: RequestLimits;
   // From ADMIN_EMAIL / ADMIN_PSD. The admin is never stored in the database.

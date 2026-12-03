@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import User from '../models/User.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import { allowance, signInLock } from '../middleware/rateLimit.js';
+import { allowance, signInGuard } from '../middleware/rateLimit.js';
 import { endAllSessions, endSession, isAdminEmail } from '../middleware/auth.js';
 import { sendEmail } from '../services/email.js';
 import { passwordResetEmail } from '../services/emailTemplates.js';
@@ -32,7 +32,7 @@ const addressKey = (email: string) => createHash('sha256').update(email).digest(
 export function passwordResetController(config: AppConfig) {
   const emailsPerAddress = allowance('password-reset-email', config.requestLimits.passwordResetEmail);
   // The sign-in lockout (authController's): a successful reset lifts it, so the customer can sign in at once.
-  const signInAttempts = signInLock('sign-in', config.loginLockout);
+  const signInAttempts = signInGuard('sign-in', config.loginLockout, config.accountLockout);
   const production = config.secureCookies;
 
   // Everything after the answer: looking the address up, creating the link and sending the email. Doing it in the
@@ -91,7 +91,7 @@ export function passwordResetController(config: AppConfig) {
       await Promise.all([
         endAllSessions('customer', user._id),
         revokeResetTokens(user._id),
-        signInAttempts.clear(`customer:${user.email}`),
+        signInAttempts.clearEverywhere(`customer:${user.email}`),
       ]);
       // This browser too: the customer signs in again with the new password.
       await endSession(req, res, config, 'customer');

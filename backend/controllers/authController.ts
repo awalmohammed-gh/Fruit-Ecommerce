@@ -4,7 +4,7 @@ import User, { safeUser } from "../models/User.js";
 import AdminSettings from "../models/AdminSettings.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
-import { signInLock } from "../middleware/rateLimit.js";
+import { signInGuard, signInLock } from "../middleware/rateLimit.js";
 import {
   startSession,
   endSession,
@@ -24,7 +24,9 @@ import type { AppConfig } from "../types.js";
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 
 export function authController(config: AppConfig) {
-  // Failed sign-ins per account, wherever they come from.
+  // Failed sign-ins: per account from one address, and per account from everywhere (middleware/rateLimit.ts).
+  const signIns = signInGuard("sign-in", config.loginLockout, config.accountLockout);
+  // Wrong current passwords while signed in, per account (only someone with the session can try).
   const attempts = signInLock("sign-in", config.loginLockout);
   return {
     register: async (req: Request, res: Response) => {
@@ -43,15 +45,15 @@ export function authController(config: AppConfig) {
       const email = validate.email(req.body);
       const password = validate.password(req.body, "password", false);
       const key = `customer:${email}`;
-      await attempts.check(res, key);
+      await signIns.check(req, res, key);
       // Customers only. The admin credentials are not accepted here; the admin signs in at /admin/login.
       const user = await User.findOne({ email }).select("+password +tokenVersion");
       const matches = await bcrypt.compare(password, user?.password ?? NO_ACCOUNT_HASH);
       if (!user || !matches) {
-        await attempts.fail(key);
+        await signIns.fail(req, key);
         throw new HttpError(401, "Email or password is incorrect");
       }
-      await attempts.clear(key);
+      await signIns.clear(req, key);
       if (!user.isActive) throw new HttpError(403, "This account is inactive");
       await startSession(res, config, "customer", user._id, user.tokenVersion);
       res.json({ message: "Signed in", user: safeUser(user) });
@@ -62,12 +64,12 @@ export function authController(config: AppConfig) {
       const email = validate.email(req.body);
       const password = validate.password(req.body, "password", false);
       const key = `admin:${email}`;
-      await attempts.check(res, key);
+      await signIns.check(req, res, key);
       if (!(await isAdminLogin(config, email, password))) {
-        await attempts.fail(key);
+        await signIns.fail(req, key);
         throw new HttpError(401, "Admin email or password is incorrect");
       }
-      await attempts.clear(key);
+      await signIns.clear(req, key);
       const account = await AdminSettings.findOneAndUpdate({ email: config.admin!.email }, {
         $set: { lastLoginAt: new Date() }, $setOnInsert: { bootstrapVersion: adminVersion(config) },
       }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true });
