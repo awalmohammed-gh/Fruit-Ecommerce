@@ -15,6 +15,8 @@ interface AdminAuth {
   login: (email: string, password: string, entry: string) => Promise<AdminAccount>;
   /** The secret sign-in address was confirmed: check for an existing admin sign-in there as on admin pages. */
   enterSignIn: (path: string) => void;
+  /** The current page is the confirmed secret sign-in address (its address can't be listed anywhere in the app). */
+  onSignInPage: boolean;
   logout: () => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
 }
@@ -23,7 +25,8 @@ const AdminAuthContext = createContext<AdminAuth | undefined>(undefined);
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [signInPath, setSignInPath] = useState<string | null>(null);
-  const inWorkspace = /^\/admin(?:\/|$)/.test(pathname) || pathname === signInPath;
+  const onSignInPage = pathname === signInPath;
+  const inWorkspace = /^\/admin(?:\/|$)/.test(pathname) || onSignInPage;
   const [attempt, setAttempt] = useState(0);
   const [checkedAttempt, setCheckedAttempt] = useState(-1);
   const [admin, setAdmin] = useState<AdminAccount | null>(null);
@@ -81,7 +84,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AdminAuthContext.Provider value={{ admin, isAuthenticated: !!admin, loading: checkedAttempt !== attempt, login, logout, updateProfile, enterSignIn: setSignInPath }}>
+    <AdminAuthContext.Provider value={{ admin, isAuthenticated: !!admin, loading: checkedAttempt !== attempt, login, logout, updateProfile, enterSignIn: setSignInPath, onSignInPage }}>
       {children}
     </AdminAuthContext.Provider>
   );

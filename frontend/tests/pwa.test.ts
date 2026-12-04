@@ -43,11 +43,11 @@ test('"Not now" keeps the install offer away for a while, then it may return', (
 });
 
 test('install and update notices never interrupt paying, signing in or filling in forms', () => {
-  for (const page of ['/checkout', '/checkout/', '/login', '/forgot-password', '/reset-password', '/account', '/my-address', '/admin/login',
+  for (const page of ['/checkout', '/checkout/', '/login', '/forgot-password', '/reset-password', '/account', '/my-address',
     '/admin/products/new', '/admin/products/abc123/edit', '/admin/settings', '/delivery-partner/login', '/delivery-partner/apply', '/delivery-partner/deliveries/abc123']) {
     assert.equal(quietRoute(page), true, page);
   }
-  for (const page of ['/', '/products', '/products/cheese-200g', '/cart', '/my-orders', '/my-orders/abc', '/admin/dashboard', '/admin/orders', '/delivery-partner/dashboard']) {
+  for (const page of ['/', '/products', '/products/cheese-200g', '/cart', '/my-orders', '/my-orders/abc', '/admin/login', '/admin/dashboard', '/admin/orders', '/delivery-partner/dashboard']) {
     assert.equal(quietRoute(page), false, page);
   }
   // Notices sit above the driver workspace tabs fixed to the bottom of small screens.

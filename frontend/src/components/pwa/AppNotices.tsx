@@ -6,6 +6,7 @@ import { applyUpdate, useUpdateState } from "../../pwa/serviceWorker";
 import { dismissInstallOffer, promptInstall, useInstallState } from "../../pwa/install";
 import { bottomBarRoute, quietRoute } from "../../pwa/routes";
 import { useSiteContent } from "../../hooks/useSiteContent";
+import { useAdminAuth } from "../../context/AdminAuthContext";
 import toast from "../toast/toast";
 
 // The install offer appears only once someone is actually using the store: after this long, or a few pages.
@@ -27,7 +28,9 @@ export default function AppNotices() {
   const connection = useConnection();
   const update = useUpdateState();
   const install = useInstallState();
-  const quiet = quietRoute(pathname);
+  // The admin sign-in counts as a sign-in page too; its address is secret, so it can't be in quietRoute's list.
+  const { onSignInPage } = useAdminAuth();
+  const quiet = quietRoute(pathname) || onSignInPage;
   const [updateLater, setUpdateLater] = useState(false);
   const [engaged, setEngaged] = useState(false);
   // Pages opened during this visit (counted while rendering, when the address changes).
