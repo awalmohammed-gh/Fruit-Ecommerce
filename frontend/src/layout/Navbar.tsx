@@ -166,7 +166,9 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
       const searchArea = searchPopup ? searchPopupRef.current : searchSlotRef.current;
       searchArea?.querySelector("input")?.blur();
       setSearchLocation(null);
-      window.scrollTo({ top: 0, behavior: "instant" });
+      // A new search from the results page starts at the top. From any other page, ScrollMemory does that,
+      // and scrolling here would move (and remember) the page being left instead.
+      if (pathname === "/search") window.scrollTo({ top: 0, behavior: "instant" });
     }
   };
   return (
@@ -207,7 +209,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
           )}
           {user && !authLoading && <NotificationBell key={`${user._id}:${JSON.stringify(user.preferences?.notifications)}`} account="customer" ownerId={user._id} />}
           <div className="nav-desktop-account">
-          <Link to="/cart" onClick={() => { closeMobileMenu(); window.scrollTo(0, 0); }} className={`nav-cart${cartCount > 0 ? " has-items" : ""}`}
+          <Link to="/cart" onClick={closeMobileMenu} className={`nav-cart${cartCount > 0 ? " has-items" : ""}`}
             aria-label={cartCount > 0 ? `Basket, ${cartCount} item${cartCount === 1 ? "" : "s"}, ${money(subtotal)}` : "Basket, empty"}>
             <span className="nav-cart-icon">
               <ShoppingCartIcon aria-hidden="true" />
@@ -225,8 +227,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
               <RefreshCwIcon aria-hidden="true" />
             </button>
             : <NavLink to={user ? accountPage : "/login"} end state={user ? undefined : { from: accountPage }}
-              className="nav-mobile-account nav-icon-btn" aria-label={user ? "My account" : "Sign in to your account"}
-              onClick={() => window.scrollTo(0, 0)}>
+              className="nav-mobile-account nav-icon-btn" aria-label={user ? "My account" : "Sign in to your account"}>
               {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-8 text-ui-caption" /> : <UserIcon aria-hidden="true" />}
             </NavLink>}
         </div>

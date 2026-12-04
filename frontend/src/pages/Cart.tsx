@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ChevronRight, Leaf, Minus, Plus, ShoppingBasket, Trash2, Truck } from "lucide-react";
 import { useCart } from "../context/CartContext";
@@ -10,7 +9,6 @@ const money = (value: number) => value.toLocaleString("en-GH", { style: "currenc
 
 const Cart = () => {
   const { items, cartCount, cartTotal, updateQuantity, removeFromCart, loading, saving, error, refresh } = useCart();
-  useEffect(() => { window.scrollTo(0, 0); }, []);
   const savings = items.reduce((total, item) => total + Math.max(0, item.product.originalPrice - item.product.price) * item.quantity, 0);
 
   return (

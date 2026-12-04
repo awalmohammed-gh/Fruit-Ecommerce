@@ -251,7 +251,6 @@ const CartModal = () => {
                 onClick={() => {
                   setIsCartOpen(false);
                   navigate("/cart");
-                  window.scrollTo(0, 0);
                 }}
                 className="w-full py-3 border border-app-green/20 text-app-green font-semibold rounded-xl hover:bg-green-50 flex-center gap-2"
               >
@@ -263,7 +262,6 @@ const CartModal = () => {
                 onClick={() => {
                   setIsCartOpen(false);
                   navigate("/checkout");
-                  window.scrollTo(0, 0);
                 }}
                 className="w-full py-3.5 bg-app-orange text-white font-semibold rounded-xl hover:bg-orange-600 transition-all duration-300 flex-center gap-2 active:scale-[0.98] shadow-lg hover:shadow-xl group"
               >

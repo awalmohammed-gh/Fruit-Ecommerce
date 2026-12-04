@@ -13,6 +13,7 @@ import NotFound from "./pages/NotFound";
 import SeoManager from "./components/seo/SeoManager";
 import FaviconManager from "./components/seo/FaviconManager";
 import AppNotices from "./components/pwa/AppNotices";
+import ScrollMemory from "./components/common/ScrollMemory";
 
 // Customer pages
 const Login = lazyPage(() => import("./pages/Login"));
@@ -93,6 +94,8 @@ const App = () => {
       <FaviconManager />
       {/* Installed-app notices: connection lost, new version, install offer */}
       <AppNotices />
+      {/* New pages open at the top; pages visited before open where they were left */}
+      <ScrollMemory />
 
       {/* Pages outside the store layout (admin and partner areas) while their code loads. */}
       <Suspense fallback={<Loading fullScreen />}>

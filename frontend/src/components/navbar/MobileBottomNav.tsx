@@ -10,7 +10,10 @@ import { activeMobileTab, phoneViewport } from "./navConfig";
 import { useActiveCategory, useMenuCategoryResource } from "./useMenuCategories";
 import "./mobileNavigation.css";
 
+// Tapping the tab of the page already open goes back to its top. A tab for another page is left to ScrollMemory
+// (top for a page not seen yet, otherwise where it was left); scrolling here would move the page being left.
 function scrollToTop(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.currentTarget.pathname !== window.location.pathname) return;
   if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }

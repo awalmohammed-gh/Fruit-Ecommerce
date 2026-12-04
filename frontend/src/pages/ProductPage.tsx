@@ -200,7 +200,6 @@ const ProductPage = () => {
   // :id is the readable slug (/products/cheese-200g) or, for older links, the database ID.
   const { id } = useParams();
   const navigate = useNavigate();
-  useEffect(() => { window.scrollTo(0, 0); }, [id]);
   const alias = useRef<Awaited<ReturnType<typeof productsApi.get>> | null>(null);
   const result = useResource(id ? `product:${id}` : null, async () => {
     const cached = alias.current;
