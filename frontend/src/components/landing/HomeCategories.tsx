@@ -5,11 +5,13 @@ import { useSiteContent } from "../../hooks/useSiteContent";
 import { responsiveImage } from "../../utils/links";
 import { categoryPhoto, homeCategories as defaults, inHomeOrder } from "../../utils/categoryPhotos";
 
+const extraCategories = new Set(["personal-care", "baby-care", "baby"]);
+
 export default function HomeCategories() {
   const { categories, data, error, reload } = useStoreCategories();
   const heading = useSiteContent().data?.sections.categories;
 
-  const shown = data
+  const ordered = data
     ? inHomeOrder(categories).map((category) => {
         const savedImage = data.categories.find((item) => item.slug === category.slug)?.image;
         return {
@@ -18,6 +20,10 @@ export default function HomeCategories() {
         };
       })
     : defaults;
+  const shown = [
+    ...ordered.filter(({ slug }) => !extraCategories.has(slug)),
+    ...ordered.filter(({ slug }) => extraCategories.has(slug)),
+  ].slice(0, 8);
 
   return (
     <section id="categories" className="home-categories" aria-labelledby="categories-heading">
@@ -43,6 +49,7 @@ export default function HomeCategories() {
           </Link>
         ))}
       </div>
+      {ordered.length > shown.length && <Link to="/products" className="home-section-link home-category-more">View all categories</Link>}
       {error && (
         <p className="category-retry">
           The category list is temporarily unavailable. <button onClick={reload}>Try again</button>

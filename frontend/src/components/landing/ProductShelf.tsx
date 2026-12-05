@@ -1,125 +1,97 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import ProductCard from "../card/ProductCard";
 import { productsApi, type ProductQuery } from "../../frontApisRoute/products";
-import { useResource } from "../../hooks/useResource";
 import { useNearViewport } from "../../hooks/useNearViewport";
+import { useResource } from "../../hooks/useResource";
 import type { Product } from "../../types";
-import { sizedImage } from "../../utils/links";
-
-export interface ShelfResult { products: Product[]; total: number }
 
 interface ProductShelfProps {
-  /** Unique per shelf: the section's id and the cache key of its request. */
   id: string;
-  query: ProductQuery;
-  /** The heading block: eyebrow, title, and anything else (e.g. a category photo). */
-  heading: ReactNode;
+  title: string;
+  headingDetail?: ReactNode;
+  query: ProductQuery & { limit: number };
   seeAll: { to: string; label: string };
-  /** A tile shown before the products, e.g. the deals summary. Gets the loaded result. */
-  lead?: (result: ShelfResult) => ReactNode;
-  /** A last tile linking to everything, so a short shelf still looks finished and a long one ends somewhere. */
-  end?: { title: string; detail: string; image?: string };
-  /** Wait until the shelf is close to the screen before loading (everything below the first screen). */
-  lazy?: boolean;
+  kind: "popular" | "deals" | "aisle";
+  aislePhoto?: ReactNode;
 }
 
-const SKELETONS = 5;
+const POPULAR_LIMIT = 12;
+const MOBILE_POPULAR_LIMIT = 8;
 
-/**
- * A horizontal row of product cards, like a shelf in a market aisle. Scrolls with touch, trackpad or the arrow
- * buttons, snapping to cards; the next card peeks in at the edge so it's clear there's more. Hidden entirely
- * when there's nothing to show, so an empty aisle never leaves a gap in the page.
- */
-export default function ProductShelf({ id, query, heading, seeAll, lead, end, lazy = false }: ProductShelfProps) {
-  // Loading and rendering a shelf mid-scroll makes scrolling stutter, so lazy shelves load in the browser's quiet
-  // moments after the page has loaded, or well before they reach the screen if the shopper gets there first.
-  const { ref: section, near } = useNearViewport(lazy, { margin: "800px 0px", idle: true });
-  const track = useRef<HTMLUListElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: true });
+// Rotate through departments while preserving the ranking within each one.
+function popularSelection(products: Product[]) {
+  const byCategory = new Map<string, Product[]>();
+  for (const product of products) {
+    const group = byCategory.get(product.category);
+    if (group) group.push(product);
+    else byCategory.set(product.category, [product]);
+  }
+  const picks: Product[] = [];
+  const limit = Math.min(products.length, POPULAR_LIMIT);
+  for (let rank = 0; picks.length < limit; rank++) {
+    for (const group of byCategory.values()) {
+      const product = group[rank];
+      if (product) picks.push(product);
+      if (picks.length === limit) break;
+    }
+  }
+  return picks;
+}
 
-  const key = `shelf:${id}:${JSON.stringify(query)}`;
-  const { data, error, reload } = useResource<ShelfResult>(near ? key : null, async () => {
-    const result = await productsApi.list({ ...query, view: "card" });
-    return { products: result.products, total: result.pagination.total };
-  });
+export default function ProductShelf({ id, title, headingDetail, query, seeAll, kind, aislePhoto }: ProductShelfProps) {
+  const [expanded, setExpanded] = useState(false);
+  const { ref, near } = useNearViewport(true, { margin: "600px 0px" });
+  const { data, error, reload } = useResource(near ? `home-products:${id}` : null, () => productsApi.list({ ...query, view: "card" }));
+  const maxProducts = kind === "popular" ? POPULAR_LIMIT : query.limit;
+  const products = data && (kind === "popular" ? popularSelection(data.products) : data.products.slice(0, maxProducts));
+  if (kind === "deals" && products?.length === 0) return null;
 
-  // Which ends still have cards past them: drives the arrow buttons and the edge fades. Scroll events fire
-  // many times a frame, so this runs at most once per frame.
-  const frame = useRef(0);
-  const measure = () => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      const element = track.current;
-      if (!element) return;
-      const start = element.scrollLeft <= 4;
-      const end = element.scrollLeft + element.clientWidth >= element.scrollWidth - 4;
-      setEdges((previous) => (previous.start === start && previous.end === end ? previous : { start, end }));
-    });
-  };
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  useEffect(() => {
-    const element = track.current;
-    if (!element) return;
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [data]);
-
-  // A page at a time, landing exactly on a card's edge: forward brings the first cut-off card to the front,
-  // back brings in the cards that fill the view before the current first one.
-  const scroll = (direction: 1 | -1) => {
-    const element = track.current;
-    if (!element) return;
-    const inset = parseFloat(getComputedStyle(element).paddingLeft) || 0;
-    const items = [...element.children] as HTMLElement[];
-    const viewStart = element.scrollLeft, viewEnd = viewStart + element.clientWidth;
-    const target = direction === 1
-      ? items.find((item) => item.offsetLeft + item.offsetWidth > viewEnd + 1)
-      : items.find((item) => item.offsetLeft - inset >= viewStart - element.clientWidth + inset - 1);
-    const left = target ? target.offsetLeft - inset : direction === 1 ? element.scrollWidth : 0;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.scrollTo({ left, behavior: smooth ? "smooth" : "auto" });
-  };
-
-  if (data && !data.products.length) return null;
   const headingId = `${id}-heading`;
+  const gridId = `${id}-products`;
   return (
-    <section ref={section} id={id} className="shelf" aria-labelledby={headingId}>
-      <div className="shelf-head">
-        <div className="shelf-title" id={headingId}>{heading}</div>
-        <div className="shelf-actions">
-          <Link to={seeAll.to} className="shelf-see-all">{seeAll.label} <ArrowRight aria-hidden="true" /></Link>
-          {!(edges.start && edges.end) && <div className="shelf-arrows">
-            <button type="button" onClick={() => scroll(-1)} disabled={edges.start} aria-controls={`${id}-track`} aria-label="Scroll back"><ChevronLeft aria-hidden="true" /></button>
-            <button type="button" onClick={() => scroll(1)} disabled={edges.end} aria-controls={`${id}-track`} aria-label="Scroll forward"><ChevronRight aria-hidden="true" /></button>
-          </div>}
-        </div>
+    <section ref={ref} id={id} className={kind === "aisle" ? "home-aisle-shelf" : `home-${kind}`} aria-labelledby={headingId}>
+      {kind === "aisle" && (
+        <h3 id={headingId}>
+          <Link to={seeAll.to} className="home-aisle">
+            {aislePhoto}
+            <span>{title} <ArrowRight aria-hidden="true" /></span>
+          </Link>
+        </h3>
+      )}
+      <div className="home-section-heading">
+        {kind !== "aisle" && <div>
+          <h2 id={headingId}>{title}</h2>
+          {headingDetail && <p className="home-section-detail">{headingDetail}</p>}
+        </div>}
+        <Link to={seeAll.to} className="home-section-link" aria-label={kind === "aisle" ? `Shop all ${title}` : undefined}>
+          {seeAll.label} <ArrowRight aria-hidden="true" />
+        </Link>
       </div>
       {error && !data ? (
         <p className="home-catalog-status" role="alert">We couldn't load these products. <button type="button" onClick={reload}>Try again</button></p>
+      ) : products?.length === 0 ? (
+        <p className="home-catalog-status">Fresh picks are on their way. <Link to="/products">Explore the shop</Link></p>
       ) : (
-        // The edge fades are drawn over the row by .shelf-viewport, not as a mask on the scrolling list:
-        // a mask is redrawn on every scroll frame, an overlay isn't.
-        <div className="shelf-viewport" data-start={edges.start} data-end={edges.end}>
-        <ul ref={track} id={`${id}-track`} className="shelf-track" onScroll={measure}>
-          {data ? <>
-            {lead && <li className="shelf-lead">{lead(data)}</li>}
-            {data.products.map((product) => <li key={product._id} className="shelf-item"><ProductCard product={product} /></li>)}
-            {end && <li className="shelf-item">
-              <Link to={seeAll.to} className="shelf-end">
-                {end.image && <img src={sizedImage(end.image, 200)} alt="" loading="lazy" decoding="async" width="96" height="96" />}
-                <span className="shelf-end-title">{end.title}</span>
-                <span className="shelf-end-detail">{end.detail}</span>
-                <span className="shelf-end-arrow" aria-hidden="true"><ArrowRight /></span>
-              </Link>
-            </li>}
-          </> : Array.from({ length: SKELETONS }, (_, index) => <li key={index} className="shelf-item" aria-hidden="true"><div className="shelf-skeleton" /></li>)}
+        <ul id={gridId} className="home-product-grid" data-mobile-collapsed={kind === "popular" && !expanded ? "true" : undefined}>
+          {products
+            ? products.map((product, index) => (
+              <li key={product._id} data-mobile-extra={kind === "popular" && index >= MOBILE_POPULAR_LIMIT ? true : undefined}>
+                <ProductCard product={product} variant={kind === "deals" ? "home-deal" : "home"} />
+              </li>
+            ))
+            : Array.from({ length: maxProducts }, (_, index) => (
+              <li key={index} className="home-product-placeholder" aria-hidden="true"
+                data-mobile-extra={kind === "popular" && index >= MOBILE_POPULAR_LIMIT ? true : undefined} />
+            ))}
         </ul>
-        </div>
+      )}
+      {kind === "popular" && products && products.length > MOBILE_POPULAR_LIMIT && (
+        <button type="button" className="home-more-products" aria-expanded={expanded} aria-controls={gridId}
+          onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show fewer products" : "Show more products"}
+        </button>
       )}
     </section>
   );

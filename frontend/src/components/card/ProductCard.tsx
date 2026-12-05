@@ -8,13 +8,13 @@ import { maxQuantity } from "../../utils/orderLimits";
 const formatPrice = (price: number) =>
   price.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-const ProductCard = ({ product }: { product: Product }) => {
+const ProductCard = ({ product, variant }: { product: Product; variant?: "home" | "home-deal" }) => {
   const { items, addToCart, updateQuantity } = useCart();
   const available = product.stock > 0;
   const cartItem = items.find((item) => item.product._id === product._id);
 
   return (
-    <article className="product-card group relative flex flex-col min-w-0 rounded-2xl border border-app-border bg-white p-2 sm:p-2.5 transition-all duration-300 hover:border-app-green/20 hover:shadow-lg hover:shadow-app-green/5 motion-safe:hover:-translate-y-0.5">
+    <article data-variant={variant} className="product-card group relative flex flex-col min-w-0 rounded-2xl border border-app-border bg-white p-2 sm:p-2.5 transition-all duration-300 hover:border-app-green/20 hover:shadow-lg hover:shadow-app-green/5 motion-safe:hover:-translate-y-0.5">
       <Link
         to={productPath(product)}
         aria-label={`View ${product.name}`}
@@ -29,19 +29,19 @@ const ProductCard = ({ product }: { product: Product }) => {
           height={320}
           className={`w-full h-full object-contain p-4 sm:p-6 transition-transform duration-500 motion-safe:group-hover:scale-105 ${available ? "" : "opacity-50 grayscale"}`}
         />
-        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
+        {(!variant || variant === "home-deal") && <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
           {product.discount > 0 ? (
             <span className="rounded-full bg-orange-100 px-2 py-0.5 text-ui-caption font-semibold text-orange-800">
               -{product.discount}%
             </span>
           ) : <span />}
-          {product.isOrganic && (
+          {!variant && product.isOrganic && (
             <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-ui-caption font-semibold text-app-green">
               <Leaf className="size-3" aria-hidden="true" />
               <span className="hidden sm:inline">Organic</span>
             </span>
           )}
-        </div>
+        </div>}
         {!available && (
           <span className="absolute bottom-2 left-2 rounded-full bg-white px-2.5 py-1 text-ui-caption font-semibold text-gray-600">
             Out of stock
@@ -52,7 +52,7 @@ const ProductCard = ({ product }: { product: Product }) => {
       <div className="flex flex-col flex-1 px-1.5 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2 text-ui-caption text-app-text-light">
           <span>Per {product.unit}</span>
-          {product.rating > 0 && (
+          {!variant && product.rating > 0 && (
             <span className="inline-flex items-center gap-1">
               <Star className="size-3.5 text-amber-600 fill-amber-500" aria-hidden="true" />
               <span className="font-medium text-gray-700">{product.rating}</span>

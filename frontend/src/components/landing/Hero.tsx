@@ -22,14 +22,13 @@ const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
 const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
     image: PREVIOUS_HERO_IMAGE,
-    label: "How GreenFarm Works",
-    heading: "Order Groceries Online,",
-    highlight: "Delivered to Your Door.",
-    description:
-      "Build your basket in minutes, track your rider live across Accra, and pay safely online or on delivery.",
-    primaryText: "Shop Groceries",
+    label: "",
+    heading: "Fresh groceries",
+    highlight: "delivered in Accra",
+    description: "GreenFarm is your online grocery store for fresh produce and everyday essentials. Build your basket, track your order and pay on delivery.",
+    primaryText: "Shop groceries",
     primaryLink: "/products",
-    secondaryText: "Browse Categories",
+    secondaryText: "Browse categories",
     secondaryLink: "#categories",
     active: true,
   },
@@ -57,6 +56,20 @@ const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     primaryLink: "/category/fruits-vegetables",
     secondaryText: "All Produce",
     secondaryLink: "/products",
+    active: true,
+  },
+  {
+    // The same photo as the delivery partner banner further down the home page.
+    image: "/content/delivery-banner.jpg",
+    label: "Delivery Partners",
+    heading: "Become a GreenFarm",
+    highlight: "Delivery Partner.",
+    description:
+      "Help GreenFarm deliver fresh groceries to homes across Accra. Apply online, then check your application any time with your reference number.",
+    primaryText: "Apply to Deliver",
+    primaryLink: "/delivery-partner/apply",
+    secondaryText: "Check Application Status",
+    secondaryLink: "/delivery-partner/status",
     active: true,
   },
 ];

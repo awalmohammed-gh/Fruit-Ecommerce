@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import * as m from "motion/react-m";
 import { ClipboardListIcon, ClockIcon, KeyRoundIcon, MapPinIcon, SmartphoneIcon, TruckIcon, UserCheckIcon } from "lucide-react";
@@ -62,6 +62,8 @@ function Steps() {
 
 // Public: anyone can apply here without a GreenFarm customer account.
 export default function DeliveryApply() {
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, []);
+
   // An application submitted during this page visit, retained across client-side navigation.
   const [saved, setSaved] = useState(savedApplication);
   // A refresh forgets the email and reference; status can still be checked by entering them again.

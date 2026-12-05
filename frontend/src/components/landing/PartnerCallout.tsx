@@ -1,47 +1,62 @@
-import * as m from "motion/react-m";
 import { ArrowRight, Bike, CircleCheck } from "lucide-react";
 import ContentLink from "../common/ContentLink";
-import { fadeUp, revealOnScroll, stagger } from "../common/motion";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import type { Advert } from "../../frontApisRoute/content";
-import { sizedImage } from "../../utils/links";
+import { responsiveImage } from "../../utils/links";
 
-// Recruits delivery partners from the home page (the application lives at /delivery-partner/apply).
-// The wording is set in Admin → Settings → Advertisements; the admin preview renders the view with unsaved changes.
-export const PartnerCalloutView = ({ ad }: { ad: Advert }) => (
-    <m.section aria-labelledby="partner-heading" className="rounded-3xl border border-app-border/70 bg-white overflow-hidden" {...revealOnScroll} variants={stagger(0.08)}>
-      <div className="grid md:grid-cols-[1fr_auto] items-center gap-6 p-6 sm:p-10">
-        <div className="min-w-0">
-          {ad.label && (
-            <m.span variants={fadeUp} className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 text-ui-caption font-semibold text-app-orange-dark mb-4">
-              <Bike className="size-4" aria-hidden="true" /> {ad.label}
-            </m.span>
-          )}
-          <m.h2 variants={fadeUp} id="partner-heading" className="font-serif text-ui-section text-app-green leading-tight wrap-break-word">{ad.title}</m.h2>
-          {ad.description && <m.p variants={fadeUp} className="text-ui-body text-app-text-light max-w-xl mt-3 leading-relaxed">{ad.description}</m.p>}
-          {ad.points.length > 0 && (
-            <m.ul variants={fadeUp} className="flex flex-wrap gap-x-6 gap-y-2 mt-5 text-ui-body text-zinc-700">
-              {ad.points.map((point) => <li key={point} className="flex items-center gap-2"><CircleCheck className="size-4 text-app-green" aria-hidden="true" /> {point}</li>)}
-            </m.ul>
-          )}
-        </div>
-        {(ad.image || ad.ctaText) && (
-          <m.div variants={fadeUp} className="flex flex-col items-stretch md:items-end gap-4">
-            {ad.image && <img src={sizedImage(ad.image, 450)} alt="" loading="lazy" decoding="async" className="w-full max-w-56 h-auto max-h-48 object-contain self-center md:self-end" />}
-            {ad.ctaText && (
-              <ContentLink to={ad.ctaLink}
-                className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 bg-app-green text-white font-semibold text-ui-button hover:bg-app-green-light hover:gap-3 shadow-lg group">
-                {ad.ctaText} <ArrowRight className="size-4 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
-              </ContentLink>
-            )}
-          </m.div>
+const defaultPartner: Advert = {
+  active: true,
+  label: "Delivery partners",
+  title: "Become a delivery partner",
+  description: "Help GreenFarm deliver fresh groceries to homes across Accra.",
+  points: [],
+  ctaText: "Apply to deliver",
+  ctaLink: "/delivery-partner/apply",
+  image: "",
+};
+
+// The storefront and admin preview both render the saved recruitment banner with this view.
+export function PartnerCalloutView({ ad }: { ad: Advert }) {
+  const photo = responsiveImage(ad.image || "/content/delivery-banner.jpg", 960, "(max-width: 767px) 94vw, 42vw");
+
+  return (
+    <section id="delivery-partner-banner" aria-labelledby="partner-heading"
+      className="grid overflow-hidden rounded-2xl bg-app-green text-white md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      <div className="min-w-0 p-5 sm:p-7 lg:p-8">
+        {ad.label && (
+          <p className="mb-2 inline-flex items-center gap-2 text-ui-caption font-semibold text-orange-200">
+            <Bike size={16} className="shrink-0" aria-hidden="true" /> {ad.label}
+          </p>
+        )}
+        <h2 id="partner-heading" className="wrap-anywhere font-serif text-ui-section">{ad.title}</h2>
+        {ad.description && <p className="mt-2 max-w-xl wrap-anywhere text-ui-body text-white/85">{ad.description}</p>}
+        {ad.points.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-ui-caption text-white/90">
+            {ad.points.map((point) => (
+              <li key={point} className="flex min-w-0 items-center gap-2 wrap-anywhere">
+                <CircleCheck size={15} className="shrink-0 text-orange-200" aria-hidden="true" /> {point}
+              </li>
+            ))}
+          </ul>
+        )}
+        {ad.ctaText && (
+          <ContentLink to={ad.ctaLink}
+            className="mt-4 inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg bg-orange-300 px-4 py-2.5 text-ui-button font-semibold text-app-green hover:bg-orange-200">
+            <span className="wrap-anywhere">{ad.ctaText}</span>
+            <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
+          </ContentLink>
         )}
       </div>
-    </m.section>
-);
+      <div className="relative min-h-36 sm:min-h-48">
+        <img {...photo} alt="" loading="lazy" decoding="async" width={960} height={320}
+          className="absolute inset-0 size-full object-cover object-right" />
+      </div>
+    </section>
+  );
+}
 
-const PartnerCallout = () => {
-  const ad = useSiteContent().data?.ads.partner;
-  return ad ? <PartnerCalloutView ad={ad} /> : null;
-};
-export default PartnerCallout;
+export default function PartnerCallout() {
+  const { data, error } = useSiteContent();
+  const ad = data ? data.ads.partner : error ? defaultPartner : null;
+  return ad?.active ? <PartnerCalloutView ad={ad} /> : null;
+}

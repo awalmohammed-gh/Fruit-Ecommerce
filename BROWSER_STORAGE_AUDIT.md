@@ -15,6 +15,7 @@ Audit performed before implementation on 2026-10-05. Searched the entire project
 | `banner_dismissed` | `frontend/src/components/common/Banner.tsx` | Public announcement message dismissed for this browser session | Keep | sessionStorage; harmless display preference |
 | `greenfarm.announcement.shown` | `frontend/src/components/common/Banner.tsx` (added later) | `1` or `0`: whether this browser showed the announcement bar last time, never the message | Keep | localStorage; only used to hold the bar's space while content loads |
 | `greenfarm.install-prompt.dismissed-at` | `frontend/src/pwa/install.ts` (added later) | Time the "install the app" offer was dismissed | Keep | localStorage; hides the offer for 30 days |
+| `greenfarm.partner-invite` | `frontend/src/utils/partnerInvite.ts` (added December 2026) | When the "become a delivery partner" invitation may appear again (a time), or `never` after applying or a partner sign-in on this device | Keep | localStorage; nothing about the visitor |
 
 Authentication already uses separate HTTP-only customer/admin/partner cookies, authenticated-user endpoints, `credentials: "include"`, server-side session validation, and protected backend routes. No JWT, password, payment secret, API secret, or trusted authorization flag is currently written to browser storage. The frontend has only the public `VITE_API_URL` configuration reference. There is no separate manager permission system in this codebase; the existing admin and delivery partner guards remain authoritative.
 
