@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { contentApi, type PublicContent } from "../frontApisRoute/content";
+import { errorMessage } from "../components/toast/toast";
 
 // The storefront's admin-managed content (hero, banners, section text, store details), shared by every
 // component that shows part of it: one request per page load.
@@ -29,7 +30,7 @@ function load() {
       if (revision !== current) return;
       requested = false;
       bypassCache ||= fresh;
-      publish({ data: state.data, error: error instanceof Error ? error.message : "Unable to load the store content" });
+      publish({ data: state.data, error: errorMessage(error, "Unable to load the store content") });
     },
   );
 }

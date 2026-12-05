@@ -7,7 +7,7 @@ import DeliveryPartner, { type DeliveryPartnerDocument } from '../models/Deliver
 import Session, { type AccountType } from '../models/Session.js';
 import bcrypt from 'bcryptjs';
 import AdminSettings, { type AdminSettingsData } from '../models/AdminSettings.js';
-import { HttpError } from './errors.js';
+import { HttpError, NOT_FOUND_MESSAGE } from './errors.js';
 import type { AppConfig } from '../types.js';
 
 /**
@@ -170,7 +170,7 @@ export function isAdminEntry(config: AppConfig, path: unknown) {
 }
 // In front of the admin sign-in: without the right X-Admin-Entry it gets the same 404 as an unknown route.
 export const requireAdminEntry = (config: AppConfig): RequestHandler => (req, _res, next) => {
-  if (config.adminLoginPath && !isAdminEntry(config, req.get('X-Admin-Entry'))) throw new HttpError(404, 'Route not found');
+  if (config.adminLoginPath && !isAdminEntry(config, req.get('X-Admin-Entry'))) throw new HttpError(404, NOT_FOUND_MESSAGE);
   next();
 };
 export async function isAdminLogin(config: AppConfig, email: string, password: string) {

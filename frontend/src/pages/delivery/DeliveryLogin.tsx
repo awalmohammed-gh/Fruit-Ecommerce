@@ -9,6 +9,7 @@ import illustration1440 from "../../assets/optimized/delivery-login-1440.webp";
 import illustration1920 from "../../assets/optimized/delivery-login-1920.webp";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
 import PasswordInput from "../../components/Delivery/PasswordInput";
+import { errorMessage } from "../../components/toast/toast";
 
 // Delivery partner sign-in. Checks DeliveryPartner accounts only; customer accounts can't sign in here.
 export default function DeliveryLogin() {
@@ -28,7 +29,7 @@ export default function DeliveryLogin() {
       await login(email.trim(), password);
       navigate("/delivery-partner/dashboard", { replace: true });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to sign in");
+      setError(errorMessage(failure, "Unable to sign in"));
       setLoading(false);
     }
   };

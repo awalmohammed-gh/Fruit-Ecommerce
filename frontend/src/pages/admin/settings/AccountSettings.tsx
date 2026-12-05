@@ -3,7 +3,7 @@ import { EyeIcon, EyeOffIcon, LoaderCircleIcon, LockKeyholeIcon, SaveIcon, Shiel
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
 import { adminSettingsApi } from "../../../frontApisRoute/adminSettings";
 import { date } from "../lib/format";
@@ -31,7 +31,7 @@ function SecuritySettings() {
       setCurrent(""); setNext(""); setConfirm("");
       toast.success(result.message);
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : "Unable to change password";
+      const message = errorMessage(failure, "Unable to change password");
       setError(message); toast.error(message);
     } finally { setSaving(false); }
   };
@@ -79,7 +79,7 @@ export default function AccountSettings({ onDirty }: { onDirty: (section: string
       await updateProfile(draft);
       toast.success("Account updated successfully");
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : "Unable to update account";
+      const message = errorMessage(failure, "Unable to update account");
       setError(message); toast.error(message);
     } finally { setSaving(false); }
   };

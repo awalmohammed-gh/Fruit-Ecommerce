@@ -5,6 +5,7 @@ import { deliveryApi, PARTNER_BLOCKED_EVENT, type PartnerApplication, type Partn
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { stopPartnerInvite } from "../utils/partnerInvite";
+import { errorMessage } from "../components/toast/toast";
 
 /** The delivery partner signed in via /delivery-partner/login (the deliveryPartnerToken cookie). Never a customer or the admin. */
 interface PartnerAuth {
@@ -37,7 +38,7 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
         setPartner(null);
         // 401: signed out or expired. 403: suspended or no longer allowed in. Either way, back to sign-in.
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) setError(null);
-        else setError(failure instanceof Error ? failure.message : "Unable to check your session");
+        else setError(errorMessage(failure, "Unable to check your session"));
       }).finally(() => { if (active) setCheckedAttempt(attempt); });
     return () => { active = false; };
   }, [inWorkspace, attempt, checkedAttempt]);

@@ -7,7 +7,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -110,7 +110,7 @@ function CategoryModal({
       onSaved();
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Unable to save the category",
+        errorMessage(error, "Unable to save the category"),
       );
       setSaving(false);
     }
@@ -264,9 +264,7 @@ export default function AdminCategories() {
       categories.reload();
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to delete the category",
+        errorMessage(error, "Unable to delete the category"),
       );
     } finally {
       setBusy(false);

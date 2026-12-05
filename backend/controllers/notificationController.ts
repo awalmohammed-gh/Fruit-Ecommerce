@@ -7,6 +7,7 @@ import AdminSettings from '../models/AdminSettings.js';
 import { visibleNotifications, receiptLookup, unreadCount, createNotification, notificationLink, mutedAdminTypes, type NotificationIdentity } from '../services/notifications.js';
 import { bodyObject, id, text } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
+import { fieldName } from '../middleware/fieldName.js';
 
 export function notificationIdentity(req: Request, accountType: AccountType): NotificationIdentity {
   return { accountType, accountId: String(accountType === 'customer' ? req.user._id : accountType === 'admin' ? req.admin._id : req.deliveryPartner._id) };
@@ -14,12 +15,12 @@ export function notificationIdentity(req: Request, accountType: AccountType): No
 const field = (req: Request, key: string) => {
   const value = req.query[key];
   if (value === undefined) return '';
-  if (typeof value !== 'string') throw new HttpError(400, `${key} must be text`);
+  if (typeof value !== 'string') throw new HttpError(400, `${fieldName(key)} isn't valid`);
   return value;
 };
 function number(req: Request, key: string, fallback: number, max = Number.MAX_SAFE_INTEGER) {
   const value = Number(field(req, key) || fallback);
-  if (!Number.isSafeInteger(value) || value < 0 || value > max) throw new HttpError(400, `Invalid ${key}`);
+  if (!Number.isSafeInteger(value) || value < 0 || value > max) throw new HttpError(400, `${fieldName(key)} isn't valid`);
   return value;
 }
 const publicFields = { _id: 1, title: 1, message: 1, type: 1, link: 1, createdAt: 1, expiresAt: 1, sequence: 1, readAt: 1, isRead: { $ne: ['$readAt', null] } };
@@ -49,7 +50,7 @@ export function notificationController(accountType: AccountType) {
     const owner = await identity(req);
     bodyObject(req.body);
     const submitted: unknown = req.body.ids;
-    if (!Array.isArray(submitted) || submitted.length > 100 || (required && !submitted.length)) throw new HttpError(400, 'Provide up to 100 visible notification IDs');
+    if (!Array.isArray(submitted) || submitted.length > 100 || (required && !submitted.length)) throw new HttpError(400, "We couldn't update your notifications. Please refresh the page and try again.");
     const ids = submitted.map((value: unknown) => new mongoose.Types.ObjectId(id(value, 'Notification ID')));
     const notifications = await Notification.find({ ...visibleNotifications(owner), _id: { $in: ids } }).select('_id expiresAt');
     const now = new Date();
@@ -66,7 +67,7 @@ export function notificationController(accountType: AccountType) {
       const before = number(req, 'before', Number.MAX_SAFE_INTEGER);
       const limit = number(req, 'limit', 20, 50);
       const page = number(req, 'page', 1, 10000);
-      if (!limit || !page || (incremental && req.query.before !== undefined)) throw new HttpError(400, 'Invalid notification pagination');
+      if (!limit || !page || (incremental && req.query.before !== undefined)) throw new HttpError(400, "We couldn't load more notifications. Please refresh the page and try again.");
       const watermark = (await NotificationCounter.findById('feed').lean())?.value ?? 0;
       const sequence = incremental ? { $gt: since, $lte: watermark } : { $lt: before, $lte: watermark };
       const rows = await Notification.aggregate([
@@ -81,7 +82,7 @@ export function notificationController(accountType: AccountType) {
       // Metadata for the bounded list already in this browser synchronizes reads/dismissals in other tabs.
       const knownRaw = field(req, 'known');
       const known = knownRaw ? knownRaw.split(',') : [];
-      if (known.length > 100) throw new HttpError(400, 'At most 100 notification states can be checked');
+      if (known.length > 100) throw new HttpError(400, "We couldn't check your notifications. Please refresh the page and try again.");
       const knownIds = known.map((value) => new mongoose.Types.ObjectId(id(value, 'Notification ID')));
       const states = knownIds.length ? await Notification.aggregate([
         { $match: { ...visibleNotifications(owner), _id: { $in: knownIds } } }, ...receiptLookup(owner),
@@ -126,7 +127,7 @@ export function notificationController(accountType: AccountType) {
       if (accountType !== 'admin') throw new HttpError(403, 'Only management can send broadcast notifications');
       bodyObject(req.body);
       const audience = req.body.audience;
-      if (audience !== 'customers' && audience !== 'all') throw new HttpError(400, 'Audience must be customers or all');
+      if (audience !== 'customers' && audience !== 'all') throw new HttpError(400, 'Choose who receives this notification: customers or everyone');
       const notification = await createNotification({
         audience, title: text(req.body, 'title', { required: true, max: 120 }),
         message: text(req.body, 'message', { required: true, max: 1000 }),

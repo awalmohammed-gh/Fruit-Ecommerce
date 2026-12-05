@@ -19,7 +19,9 @@ export interface NotificationState {
   error: string | null; hasOlder: boolean; history: boolean;
 }
 export const NOTIFICATION_POLL_MS = 5000;
-const errorMessage = (failure: unknown) => failure instanceof Error ? failure.message : 'Unable to load notifications';
+// Same rule as errorMessage in components/toast/toast.ts (kept here so this file runs in Node tests): built-in errors such as
+// TypeError come from bugs and their text is never shown.
+const errorMessage = (failure: unknown) => failure instanceof Error && failure.name === 'Error' && failure.message ? failure.message : 'Unable to load notifications';
 
 // One in-memory store per authenticated header/account. No browser storage, sockets or server timers.
 export class NotificationStore {

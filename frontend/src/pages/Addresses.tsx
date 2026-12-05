@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import type { AddressInput, SavedAddress } from "../frontApisRoute/addresses";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
-import toast from "../components/toast/toast";
+import toast, { errorMessage } from "../components/toast/toast";
 import { useAddresses } from "../hooks/useAddresses";
 import {
   MapPinIcon,
@@ -75,7 +75,7 @@ const Addresses = () => {
       resetForm();
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "Unable to save address",
+        errorMessage(error, "Unable to save address"),
       );
     }
   };
@@ -106,7 +106,7 @@ const Addresses = () => {
       toast.success("Address deleted");
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Unable to delete address",
+        errorMessage(error, "Unable to delete address"),
       );
     }
   };
@@ -117,9 +117,7 @@ const Addresses = () => {
       toast.success("Default address updated");
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to update default address",
+        errorMessage(error, "Unable to update default address"),
       );
     }
   };

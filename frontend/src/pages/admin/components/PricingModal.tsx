@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { LoaderCircleIcon } from "lucide-react";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import Modal from "../../../components/admin/Modal";
 import Thumb from "../../../components/admin/Thumb";
 import Badge from "../../../components/admin/Badge";
@@ -36,7 +36,7 @@ export default function PricingModal({ product, onClose, onSaved }: PricingModal
       toast.success(result.product.discount > 0 ? `${result.product.name} is now ${result.product.discount}% off` : `${result.product.name} price updated`);
       onSaved(result.product);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to update pricing");
+      setError(errorMessage(error, "Unable to update pricing"));
       setSaving(false);
     }
   };

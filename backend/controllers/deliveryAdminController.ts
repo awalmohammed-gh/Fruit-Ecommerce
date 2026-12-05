@@ -32,7 +32,7 @@ const limitOf = (req: Request) => {
   if (!value) return PAGE_SIZE;
   const limit = Number(value);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-    throw new HttpError(400, "limit must be between 1 and 100");
+    throw new HttpError(400, "Choose between 1 and 100 results");
   return limit;
 };
 const pagination = (page: number, total: number, limit: number) => ({

@@ -2,7 +2,7 @@ import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangleIcon, BoxesIcon, CheckIcon, DownloadIcon, LoaderCircleIcon, PackageCheckIcon, PackageXIcon, SettingsIcon, WalletIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import StatCard from "../../components/admin/StatCard";
@@ -39,7 +39,7 @@ function InlineStock({ product, onSaved }: { product: AdminProduct; onSaved: (pr
       toast.success(`${result.product.name}: ${number(result.product.stock)} in stock`);
       onSaved(result.product);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update stock");
+      toast.error(errorMessage(error, "Unable to update stock"));
     } finally {
       setSaving(false);
     }
@@ -95,7 +95,7 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
         rows.map((product) => [product.name, categories.nameOf(product.category), product.unit, product.stock, stockState(product.stock, threshold), product.price, Math.round(product.price * product.stock * 100) / 100, product.updatedAt]));
       toast.success(`Exported ${number(rows.length)} products`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
+      toast.error(errorMessage(error, "Export failed"));
     } finally {
       setExporting(false);
     }

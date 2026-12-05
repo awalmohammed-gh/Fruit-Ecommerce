@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { LoaderCircleIcon, MinusIcon, PlusIcon } from "lucide-react";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import Modal from "../../../components/admin/Modal";
 import Thumb from "../../../components/admin/Thumb";
 import { StockBadge } from "../../../components/admin/Badge";
@@ -30,7 +30,7 @@ export default function StockModal({ product, threshold, onClose, onSaved }: Sto
       toast.success(`Stock for ${result.product.name} set to ${number(result.product.stock)}`);
       onSaved(result.product);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to update stock");
+      setError(errorMessage(error, "Unable to update stock"));
       setSaving(false);
     }
   };

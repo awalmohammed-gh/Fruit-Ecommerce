@@ -7,6 +7,7 @@ import type { TransportType } from "../../types";
 import { AVAILABILITY_LABEL, ID_LABEL, TRANSPORT_LABEL, isMotorised } from "../../utils/delivery";
 import { stopPartnerInvite } from "../../utils/partnerInvite";
 import styles from "./ApplicationForm.module.css";
+import { errorMessage } from "../toast/toast";
 
 export const inputClass = "w-full px-4 py-2.5 text-ui-field rounded-xl border border-app-border focus:border-app-green focus:ring-2 focus:ring-app-green/20 outline-none bg-white disabled:bg-app-cream disabled:text-app-text-light";
 const TRANSPORT_ICON: Record<TransportType, LucideIcon> = { motorbike: BikeIcon, bicycle: BikeIcon, car: CarIcon, van: BusIcon, other: TruckIcon };
@@ -81,7 +82,7 @@ export default function ApplicationForm({ previous, onSubmitted }: Props) {
       stopPartnerInvite(); // they've applied: no more invitations to become a partner on this device
       onSubmitted(result.application, result.reference);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to submit your application");
+      setError(errorMessage(failure, "Unable to submit your application"));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setSaving(false);

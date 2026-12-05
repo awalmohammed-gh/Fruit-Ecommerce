@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { Order } from "../types";
-import toast from "../components/toast/toast";
+import toast, { errorMessage } from "../components/toast/toast";
 import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "../hooks/useResource";
 import { useVisiblePolling } from "../hooks/useVisiblePolling";
@@ -55,7 +55,7 @@ const OrderTracking = () => {
       toast.success("Order cancelled");
       reload();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to cancel this order");
+      toast.error(errorMessage(error, "Unable to cancel this order"));
     } finally {
       setCancelling(false);
     }

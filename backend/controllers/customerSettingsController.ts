@@ -71,12 +71,12 @@ export const customerSettingsController = {
           !["order", "account", "promotion", "system"].includes(key) ||
           typeof value !== "boolean"
         )
-          throw new HttpError(400, "Invalid notification preference");
+          throw new HttpError(400, "Choose which notifications you want to receive");
         fields[`preferences.notifications.${key}`] = value;
       }
     }
     if (!Object.keys(fields).length)
-      throw new HttpError(400, "Provide preferences to update");
+      throw new HttpError(400, "There are no changes to save");
     await save(req, res, fields, "Preferences saved");
   },
 };

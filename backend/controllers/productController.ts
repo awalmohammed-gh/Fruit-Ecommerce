@@ -4,6 +4,7 @@ import Product, { type ProductDocument } from "../models/Product.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { removeReviewsFor } from "./reviewController.js";
+import { fieldName } from "../middleware/fieldName.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
@@ -28,7 +29,7 @@ const CARD_FIELDS = "name slug category price originalPrice discount image unit 
 
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
-    throw new HttpError(400, "Invalid product ID");
+    throw new HttpError(400, "We couldn't find that product");
 }
 
 function param(req: Request, key: string) {
@@ -41,14 +42,14 @@ function positiveNumber(req: Request, key: string) {
   if (!raw) return undefined;
   const value = Number(raw);
   if (!Number.isFinite(value) || value < 0)
-    throw new HttpError(400, `${key} must be a number of zero or more`);
+    throw new HttpError(400, `${fieldName(key)} must be a number of zero or more`);
   return value;
 }
 
 function pageNumber(req: Request, key: string, fallback: number, max = Infinity) {
   const value = Number(param(req, key) || fallback);
   if (!Number.isInteger(value) || value < 1)
-    throw new HttpError(400, `${key} must be a whole number of 1 or more`);
+    throw new HttpError(400, `${fieldName(key)} must be a whole number of 1 or more`);
   return Math.min(value, max);
 }
 
@@ -78,14 +79,14 @@ function catalogueFilter(req: Request) {
   };
   const stock = param(req, "stock");
   if (stock) {
-    if (!stockFilters[stock]) throw new HttpError(400, "stock must be in, low, out or restock");
+    if (!stockFilters[stock]) throw new HttpError(400, "Choose a valid stock filter");
     filter.stock = stockFilters[stock];
   }
 
   const min = positiveNumber(req, "minPrice");
   const max = positiveNumber(req, "maxPrice");
   if (min !== undefined && max !== undefined && min > max)
-    throw new HttpError(400, "minPrice cannot be greater than maxPrice");
+    throw new HttpError(400, "The lowest price can't be more than the highest price");
   if (min !== undefined || max !== undefined)
     filter.price = { ...(min !== undefined && { $gte: min }), ...(max !== undefined && { $lte: max }) };
 
@@ -109,7 +110,7 @@ function originalPriceFor(
   if (requested === undefined && current && (current.originalPrice ?? 0) > current.price)
     originalPrice = current.originalPrice!;
   if (originalPrice < price)
-    throw new HttpError(400, "originalPrice cannot be lower than price");
+    throw new HttpError(400, "The original price can't be lower than the selling price");
   return originalPrice;
 }
 

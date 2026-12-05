@@ -15,7 +15,7 @@ import { useCustomerAuth, type AuthUser } from "../../context/CustomerAuthContex
 import { useClickOutside } from "../../hooks/useClickOutside";
 import { dropdownPanel } from "./navConfig";
 import UserAvatar from "./UserAvatar";
-import toast from "../toast/toast";
+import toast, { errorMessage } from "../toast/toast";
 
 const accountLinks = [
   { name: "My Account", path: "/account", icon: UserIcon },
@@ -36,7 +36,7 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
   const handleLogout = async () => {
     setLoggingOut(true);
     try { await logout(); close(); navigate("/"); }
-    catch (error) { toast.error(error instanceof Error ? error.message : "Unable to sign out"); }
+    catch (error) { toast.error(errorMessage(error, "Unable to sign out")); }
     finally { setLoggingOut(false); }
   };
 

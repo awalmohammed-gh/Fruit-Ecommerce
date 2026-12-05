@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import User, { safeUser } from "../models/User.js";
 import AdminSettings from "../models/AdminSettings.js";
 import * as validate from "../middleware/validate.js";
-import { HttpError } from "../middleware/errors.js";
+import { HttpError, NOT_FOUND_MESSAGE } from "../middleware/errors.js";
 import { signInGuard, signInLock } from "../middleware/rateLimit.js";
 import {
   startSession,
@@ -64,7 +64,7 @@ export function authController(config: AppConfig) {
     // Whether an address is the admin sign-in page. The same 404 as an unknown route when it isn't.
     adminEntry: (req: Request, res: Response) => {
       validate.bodyObject(req.body);
-      if (!isAdminEntry(config, req.body.path)) throw new HttpError(404, "Route not found");
+      if (!isAdminEntry(config, req.body.path)) throw new HttpError(404, NOT_FOUND_MESSAGE);
       res.json({ entry: true });
     },
     adminLogin: async (req: Request, res: Response) => {
@@ -112,7 +112,7 @@ export function authController(config: AppConfig) {
     updateProfile: async (req: Request, res: Response) => {
       const fields = validate.profile(req.body, true);
       if (!Object.keys(fields).length)
-        throw new HttpError(400, "Provide fullName, phone, or avatar to update");
+        throw new HttpError(400, "There are no changes to save");
       Object.assign(req.user, fields);
       await req.user.save();
       res.json({ message: "Profile updated", user: safeUser(req.user) });

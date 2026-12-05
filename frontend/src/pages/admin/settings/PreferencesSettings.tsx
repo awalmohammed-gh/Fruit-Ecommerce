@@ -3,7 +3,7 @@ import { PaletteIcon, LayoutDashboardIcon, CalendarClockIcon, BellIcon } from "l
 import { SaveBar } from "./fields";
 import Panel from "../../../components/admin/Panel";
 import { ErrorState, LoadingState } from "../../../components/admin/States";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import { useAdminPreferences } from "../../../context/AdminPreferencesContext";
 import type { AdminNotificationPreferences, AdminPreferences } from "../../../frontApisRoute/adminSettings";
 import ui from "../../../components/admin/ui.module.css";
@@ -57,7 +57,7 @@ function PreferencesForm({ onDirty }: Props) {
     if (saving || !dirty) return;
     setSaving(true);
     try { await save(draft); toast.success("Preferences saved successfully"); }
-    catch (failure) { toast.error(failure instanceof Error ? failure.message : "Unable to save preferences"); }
+    catch (failure) { toast.error(errorMessage(failure, "Unable to save preferences")); }
     finally { setSaving(false); }
   };
 

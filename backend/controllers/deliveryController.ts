@@ -14,6 +14,7 @@ import { endSession, partnerBlock, restorePartner, startSession } from "../middl
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
 import { securityLog } from "../services/securityLog.js";
+import { fieldName } from "../middleware/fieldName.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
@@ -230,7 +231,7 @@ export function deliveryController(config: AppConfig) {
           const value = param(req, key);
           if (!value) continue;
           const day = new Date(`${value}T00:00:00Z`);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(day.getTime())) throw new HttpError(400, `${key} must be a date such as 2026-05-01`);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(day.getTime())) throw new HttpError(400, `${fieldName(key)} must be a date such as 2026-05-01`);
           // "to" includes the whole day.
           range[operator] = key === "to" ? new Date(day.getTime() + 86_400_000) : day;
         }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import { RepeatIcon, TruckIcon } from "lucide-react";
 import Modal from "../../../components/admin/Modal";
 import Thumb from "../../../components/admin/Thumb";
@@ -51,7 +51,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
       updated(result.order);
       toast.success(result.message);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update the order");
+      toast.error(errorMessage(error, "Unable to update the order"));
     } finally {
       setBusy(false);
     }

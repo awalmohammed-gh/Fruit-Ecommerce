@@ -4,6 +4,7 @@ import { authApi, type AuthUser, type ProfileInput, type RegisterInput, type Cus
 import { ApiError } from "../frontApisRoute/client";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { RECONNECTED_EVENT } from "../pwa/connection";
+import { errorMessage } from "../components/toast/toast";
 export type { AuthUser } from "../frontApisRoute/auth";
 
 /** The signed-in shopper. Only ever a customer; the admin and delivery partners have their own contexts. */
@@ -44,7 +45,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setUser(null);
         // 401: the sign-in expired and the server cleared its cookie, so this browser is simply signed out.
-        setError(failure instanceof ApiError && failure.status === 401 ? null : failure instanceof Error ? failure.message : "Unable to check your session");
+        setError(failure instanceof ApiError && failure.status === 401 ? null : errorMessage(failure, "Unable to check your session"));
       }).finally(() => { if (active) { setCheckedAttempt(attempt); setLoading(false); } });
     return () => { active = false; };
   }, [attempt, checkedAttempt, storefront]);

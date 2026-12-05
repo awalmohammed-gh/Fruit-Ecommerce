@@ -66,13 +66,26 @@ async function send<T>(
     throw new ApiError(unreachableMessage(), 0);
   }
   reportNetworkSuccess();
-  const data = await response
-    .json()
-    .catch(() => ({ message: "The server returned an invalid response" }));
+  // Not JSON: an error page from the hosting in front of the API, for example. Never shown as it is.
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     // The server names which sign-in a 401 is about (and has already cleared its cookie); end only that one.
     if (response.status === 401 && accounts.includes(data.account)) endLocalSession(data.account);
-    throw new ApiError(data.message || "Request failed", response.status, typeof data.reason === "string" ? data.reason : undefined);
+    const message = typeof data.message === "string" && data.message.trim() ? data.message : fallbackMessage(response.status);
+    throw new ApiError(message, response.status, typeof data.reason === "string" ? data.reason : undefined);
   }
   return data as T;
+}
+
+/** What people read when the server sent no message of its own. Status numbers are never shown. */
+export function fallbackMessage(status: number) {
+  if (status === 400 || status === 422) return "Some of the details aren't valid. Please check them and try again.";
+  if (status === 401) return "Please sign in to continue.";
+  if (status === 403) return "You don't have permission to do that.";
+  if (status === 404) return "We couldn't find what you were looking for.";
+  if (status === 408 || status === 504) return "This is taking longer than usual. Please try again.";
+  if (status === 409) return "This changed while you were working. Please refresh the page and try again.";
+  if (status === 413) return "That is too large to send. Please make it smaller and try again.";
+  if (status === 429) return "Too many attempts. Please wait a moment and try again.";
+  return "Something went wrong on our side. Please try again in a moment.";
 }

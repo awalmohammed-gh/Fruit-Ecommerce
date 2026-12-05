@@ -14,6 +14,7 @@ import {
   type SavedAddress,
 } from "../frontApisRoute/addresses";
 import { useCustomerAuth } from "./CustomerAuthContext";
+import { errorMessage } from "../components/toast/toast";
 interface AddressContextType {
   addresses: SavedAddress[];
   loading: boolean;
@@ -66,7 +67,7 @@ export function AddressProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (active)
           setError(
-            error instanceof Error ? error.message : "Unable to load addresses",
+            errorMessage(error, "Unable to load addresses"),
           );
       })
       .finally(() => {

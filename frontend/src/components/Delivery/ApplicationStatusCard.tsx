@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRightIcon, BanIcon, CheckCircle2Icon, ClockIcon, CopyIcon, KeyRoundIcon, LoaderCircleIcon, RotateCcwIcon, XCircleIcon, type LucideIcon } from "lucide-react";
-import toast from "../toast/toast";
+import toast, { errorMessage } from "../toast/toast";
 import type { ApplicationStatus, PartnerApplication } from "../../frontApisRoute/delivery";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import { TRANSPORT_LABEL, applicationStatusClass, shortDate } from "../../utils/delivery";
@@ -45,7 +45,7 @@ function ActivationForm({ email, reference }: { email: string; reference: string
       // No toast: on phones it would sit over the dashboard header for its first seconds.
       navigate("/delivery-partner/dashboard", { replace: true });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to activate your account");
+      setError(errorMessage(failure, "Unable to activate your account"));
       setSaving(false);
     }
   };

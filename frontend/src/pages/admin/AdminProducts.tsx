@@ -2,7 +2,7 @@ import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BadgePercentIcon, BoxesIcon, DownloadIcon, LoaderCircleIcon, PackageIcon, PackageXIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -86,7 +86,7 @@ export default function AdminProducts() {
       setConfirm(null);
       afterChange();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Something went wrong");
+      toast.error(errorMessage(error, "Something went wrong"));
     } finally {
       setBusy(false);
     }
@@ -101,7 +101,7 @@ export default function AdminProducts() {
           stockState(product.stock, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));
       toast.success(`Exported ${number(rows.length)} products`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
+      toast.error(errorMessage(error, "Export failed"));
     } finally {
       setExporting(false);
     }

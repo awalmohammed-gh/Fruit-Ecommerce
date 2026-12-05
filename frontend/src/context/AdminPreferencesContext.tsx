@@ -3,6 +3,7 @@ import { adminSettingsApi, DEFAULT_ADMIN_PREFERENCES, type AdminPreferences } fr
 import { useAdminAuth } from "./AdminAuthContext";
 import { configureAdminFormatting } from "../pages/admin/lib/format";
 import { useAdminTheme } from "../hooks/useAdminTheme";
+import { errorMessage } from "../components/toast/toast";
 import "../pages/admin/adminTheme.css";
 
 interface PreferencesContext {
@@ -33,7 +34,7 @@ export function AdminPreferencesProvider({ children }: { children: ReactNode }) 
       setPreferences(result.preferences);
       setError(null);
     }).catch((failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : "Unable to load preferences");
+      if (active) setError(errorMessage(failure, "Unable to load preferences"));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; configureAdminFormatting(DEFAULT_ADMIN_PREFERENCES); };
   }, [admin?.email, attempt]);

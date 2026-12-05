@@ -8,7 +8,7 @@ import { sharedCache } from "../middleware/cache.js";
 
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
-    throw new HttpError(400, "Invalid category ID");
+    throw new HttpError(400, "We couldn't find that category");
 }
 
 // Product count per category, plus a cover picture from its newest product for categories without their own image.

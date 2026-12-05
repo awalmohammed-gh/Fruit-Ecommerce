@@ -5,6 +5,7 @@ import { passwordErrors } from '../../utils/customerSettings';
 import { Feedback } from './SettingsUi';
 import { useFormState, type FormState } from '../../hooks/useSettingsForm';
 import s from './settings.module.css';
+import { errorMessage } from '../toast/toast';
 const empty = { current: '', next: '', confirm: '' };
 export default function SecuritySettings({ onState }: { onState: FormState }) {
   const { changePassword } = useCustomerAuth();
@@ -20,7 +21,7 @@ export default function SecuritySettings({ onState }: { onState: FormState }) {
     event.preventDefault(); setChecked(true); if (busy || Object.values(errors).some(Boolean)) return;
     setBusy(true); setError(''); setSuccess('');
     try { await changePassword(draft.current, draft.next); setSuccess('Password updated. Your other sessions have been signed out.'); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to change your password.'); }
+    catch (failure) { setError(errorMessage(failure, 'Unable to change your password.')); }
     finally { setDraft(empty); setVisible({ current: false, next: false, confirm: false }); setChecked(false); setBusy(false); }
   };
   return <form noValidate onSubmit={submit}><Feedback error={error} success={success} /><div className={s.security}>

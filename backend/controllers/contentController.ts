@@ -17,7 +17,7 @@ const BLOCK_SAVED: Record<ContentBlock, string> = {
 };
 
 async function findBanner(req: Request) {
-  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw new HttpError(400, 'Invalid banner ID');
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw new HttpError(400, "We couldn't find that banner");
   const banner = await Banner.findById(req.params.id);
   if (!banner) throw new HttpError(404, 'Banner not found');
   return banner;
@@ -41,7 +41,7 @@ export const contentController = {
   // Saves one block (hero, store, ...). Each Settings section saves on its own.
   save: async (req: Request, res: Response) => {
     const block = req.params.block as ContentBlock;
-    if (!CONTENT_BLOCKS.includes(block)) throw new HttpError(404, 'Unknown settings section');
+    if (!CONTENT_BLOCKS.includes(block)) throw new HttpError(404, "We couldn't find that settings section");
     const value = validate[block](req.body);
     const content = await siteContent();
     content.set(block, value);
@@ -64,7 +64,7 @@ export const contentController = {
     res.json({ message: 'Banner updated', banner });
   },
   setBannerActive: async (req: Request, res: Response) => {
-    if (typeof req.body?.active !== 'boolean') throw new HttpError(400, 'active must be true or false');
+    if (typeof req.body?.active !== 'boolean') throw new HttpError(400, 'Choose whether the banner is shown');
     const banner = await findBanner(req);
     banner.active = req.body.active;
     await banner.save();

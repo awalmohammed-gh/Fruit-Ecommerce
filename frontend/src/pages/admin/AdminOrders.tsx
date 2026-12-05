@@ -2,7 +2,7 @@ import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DownloadIcon, EyeIcon, LoaderCircleIcon, ShoppingBagIcon, TruckIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -58,7 +58,7 @@ export default function AdminOrders() {
           order.isPaid ? "Paid" : "Unpaid", order.status, order.deliveryStatus ?? "", order.deliveryPartner?.fullName ?? "", order.shippingAddress.city, order.shippingAddress.region]));
       toast.success(`Exported ${number(rows.length)} orders`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
+      toast.error(errorMessage(error, "Export failed"));
     } finally {
       setExporting(false);
     }

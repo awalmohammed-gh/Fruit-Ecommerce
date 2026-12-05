@@ -5,6 +5,7 @@ import { broadcastNotification, type BroadcastInput } from '../../../frontApisRo
 import { TextField } from './fields';
 import ui from '../../../components/admin/ui.module.css';
 import s from './settings.module.css';
+import { errorMessage } from '../../../components/toast/toast';
 
 const EMPTY: BroadcastInput = { title: '', message: '', audience: 'customers', type: 'system', link: '' };
 export default function NotificationSettings({ onDirty }: { onDirty: (section: string, dirty: boolean) => void }) {
@@ -24,7 +25,7 @@ export default function NotificationSettings({ onDirty }: { onDirty: (section: s
       await broadcastNotification(draft);
       setSent(`“${draft.title.trim()}” sent to ${draft.audience === 'customers' ? 'all customers' : 'everyone'}.`);
       setDraft(EMPTY);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to send this notification'); }
+    } catch (failure) { setError(errorMessage(failure, 'Unable to send this notification')); }
     finally { setSending(false); }
   };
   return <Panel icon={SendIcon} title="Send a notification" description="Share opening hours, offers and store updates. Each recipient can read or dismiss their own copy.">

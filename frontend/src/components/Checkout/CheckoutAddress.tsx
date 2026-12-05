@@ -4,7 +4,7 @@ import type { AddressInput, SavedAddress } from "../../frontApisRoute/addresses"
 import { useAddresses } from "../../hooks/useAddresses";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import AddressForm from "../common/AddressForm";
-import toast from "../toast/toast";
+import toast, { errorMessage } from "../toast/toast";
 
 interface Props {
   address: SavedAddress | undefined;
@@ -43,7 +43,7 @@ export default function CheckoutAddress({ address, setAddress, setStep, instruct
       }
       toast.success(editingId ? "Address updated" : "Address added");
       setShowForm(false); setEditingId(null);
-    } catch (failure) { setFormError(failure instanceof Error ? failure.message : "Unable to save this address"); }
+    } catch (failure) { setFormError(errorMessage(failure, "Unable to save this address")); }
   };
   return <section className="checkout-panel checkout-address" aria-labelledby="delivery-address-heading">
     <div className="checkout-panel-heading"><MapPin aria-hidden="true" /><h2 id="delivery-address-heading">Delivery address</h2></div>

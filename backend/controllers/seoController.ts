@@ -32,7 +32,7 @@ export function seoController(config: AppConfig) {
     // GET /api/seo?path=/products/cheese-200g%3Fpage%3D2: the storefront calls this on every navigation.
     meta: async (req: Request, res: Response) => {
       const raw = typeof req.query.path === 'string' ? req.query.path : '';
-      if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600) throw new HttpError(400, 'path must be a page on this site, such as /products');
+      if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600) throw new HttpError(400, 'The page must be an address on this site, such as /products');
       const url = new URL(raw, 'http://storefront');
       const meta = await pageMeta(decodeURIComponent(url.pathname), Object.fromEntries(url.searchParams), config.siteUrl);
       sharedCache(res, 300);

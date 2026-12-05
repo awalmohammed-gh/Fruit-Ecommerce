@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import { HttpError, errorHandler } from './middleware/errors.js';
+import { HttpError, errorHandler, NOT_FOUND_MESSAGE } from './middleware/errors.js';
 import { securityHeaders } from './middleware/securityHeaders.js';
 import { adminLoginPath } from './middleware/auth.js';
 import { authRoutes } from './routes/authRoutes.js';
@@ -86,7 +86,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use(cors((req, callback) => {
     const origin = req.headers.origin;
     const allowed = !origin || config.origins.includes(origin) || sameHost(origin, req.headers.host);
-    callback(allowed ? null : new HttpError(403, 'Origin is not allowed'), {
+    callback(allowed ? null : new HttpError(403, "This request isn't allowed. Please open GreenFarm from its usual address and try again.", {}, 'Origin is not allowed'), {
       origin: true,
       credentials: true,
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
@@ -100,7 +100,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   // add a custom header without a CORS preflight, which the origin check above refuses, so a forged form or
   // cross-site request never reaches a handler with the visitor's cookies. GET requests never change anything.
   app.use('/api', (req, _res, next) => {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('X-GreenFarm-Request') !== 'true') throw new HttpError(403, 'Missing request verification header');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('X-GreenFarm-Request') !== 'true') throw new HttpError(403, "We couldn't verify this request. Please refresh the page and try again.", {}, 'Missing request verification header');
     next();
   });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
@@ -122,6 +122,6 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.get('/robots.txt', seo.robots);
   app.get('/manifest.webmanifest', seo.manifest);
   if (config.storefrontDist) app.use(storefront(config.storefrontDist, config.siteUrl));
-  app.use((_req, res) => { res.status(404).json({ message: 'Route not found' }); }); app.use(errorHandler);
+  app.use((_req, res) => { res.status(404).json({ message: NOT_FOUND_MESSAGE }); }); app.use(errorHandler);
   return app;
 }

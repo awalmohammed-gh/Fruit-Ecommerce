@@ -8,6 +8,7 @@ import { roundMoney } from "../config/pricing.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { closeForCancelledOrder } from "../services/delivery.js";
 import { notifyOrder } from "../services/notifications.js";
+import { fieldName } from "../middleware/fieldName.js";
 
 export const STAGES: Record<string, OrderStatus[]> = {
   pending: ["Order Placed", "Confirmed"],
@@ -24,7 +25,7 @@ const param = (req: Request, key: string) => (typeof req.query[key] === "string"
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function pageNumber(req: Request, key: string, fallback: number, max = Infinity) {
   const value = Number(param(req, key) || fallback);
-  if (!Number.isInteger(value) || value < 1) throw new HttpError(400, `${key} must be a whole number of 1 or more`);
+  if (!Number.isInteger(value) || value < 1) throw new HttpError(400, `${fieldName(key)} must be a whole number of 1 or more`);
   return Math.min(value, max);
 }
 
@@ -60,7 +61,7 @@ export const adminOrderController = {
     const payment = param(req, "payment");
     if (payment === "paid" || payment === "unpaid") base.isPaid = payment === "paid";
     const stage = param(req, "stage");
-    if (stage && !STAGES[stage]) throw new HttpError(400, "stage must be pending, processing, completed or cancelled");
+    if (stage && !STAGES[stage]) throw new HttpError(400, "Choose a valid order stage");
     const filter = stage ? { ...base, status: { $in: STAGES[stage] } } : base;
     const page = pageNumber(req, "page", 1);
     const limit = pageNumber(req, "limit", PAGE_SIZE, 100);
@@ -142,7 +143,7 @@ export const adminOrderController = {
     if (granularity === "daily") starts = Array.from({ length: 15 }, (_, index) => new Date(dayStart(now).getTime() + (index - 13) * DAY));
     else if (granularity === "weekly") starts = Array.from({ length: 13 }, (_, index) => new Date(weekStart(now).getTime() + (index - 11) * 7 * DAY));
     else if (granularity === "monthly") starts = Array.from({ length: 13 }, (_, index) => monthStart(now, index - 11));
-    else throw new HttpError(400, "granularity must be daily, weekly or monthly");
+    else throw new HttpError(400, "Choose daily, weekly or monthly");
     const orders = await Order.find({ ...counted, createdAt: { $gte: starts[0]!, $lt: starts[starts.length - 1]! } }).select("createdAt total").lean();
     const buckets = starts.slice(0, -1).map((start, index) => {
       const end = starts[index + 1]!;

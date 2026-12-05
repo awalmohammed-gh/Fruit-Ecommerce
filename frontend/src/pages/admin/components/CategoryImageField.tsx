@@ -4,6 +4,7 @@ import { uploadsApi } from "../../../frontApisRoute/customers";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "./CategoryImageField.module.css";
 import { validCategoryImageUrl } from "../lib/categoryImages";
+import { errorMessage } from "../../../components/toast/toast";
 
 interface Props {
   value: string;
@@ -50,7 +51,7 @@ export default function CategoryImageField({ value, original, disabled, onChange
       setLocalPreview(URL.createObjectURL(file));
       onChange((await uploadsApi.image(file, "content")).url);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The image could not be uploaded. Try another file.");
+      setError(errorMessage(failure, "The image could not be uploaded. Try another file."));
     } finally {
       setLocalPreview("");
       setUploading(false);

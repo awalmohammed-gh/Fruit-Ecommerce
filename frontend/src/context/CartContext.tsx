@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import toast from "../components/toast/toast";
+import toast, { errorMessage } from "../components/toast/toast";
 import { cartApi, type CartResponse } from "../frontApisRoute/cart";
 import type { CartItem, Product } from "../types";
 import { MAX_PER_PRODUCT } from "../utils/orderLimits";
@@ -64,7 +64,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         success?.();
       } catch (failure) {
         if (!current()) return;
-        const message = failure instanceof Error ? failure.message : "Unable to update your cart";
+        const message = errorMessage(failure, "Unable to update your cart");
         setSnapshot((previous) => ({ owner, items: previous.owner === owner ? previous.items : [], loaded: true, error: message }));
         throw failure;
       }
@@ -79,7 +79,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (owner) void enqueue(cartApi.list).catch(() => { /* Display the load error with a retry. */ });
   }, [owner, attempt, enqueue]);
 
-  const notifyFailure = (failure: unknown) => toast.error(failure instanceof Error ? failure.message : "Unable to update your cart");
+  const notifyFailure = (failure: unknown) => toast.error(errorMessage(failure, "Unable to update your cart"));
   const putInCart = useCallback((product: Product, quantity: number) => {
     void enqueue((id) => cartApi.add(id, product._id, Math.min(quantity, MAX_PER_PRODUCT)), () => {
       setIsCartOpen(true);

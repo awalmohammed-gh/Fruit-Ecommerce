@@ -7,6 +7,7 @@ import * as validate from '../middleware/validate.js';
 import { signInLock } from '../middleware/rateLimit.js';
 import { notifyAdmin } from '../services/notifications.js';
 import type { AppConfig } from '../types.js';
+import { fieldName } from '../middleware/fieldName.js';
 
 const OPTIONS = {
   appearance: ['light', 'dark', 'system'], sidebar: ['expanded', 'collapsed'], tableDensity: ['comfortable', 'compact'],
@@ -25,7 +26,7 @@ export function adminSettingsController(config: AppConfig) {
     profile: async (req: Request, res: Response) => {
       onlyFields(req.body, ['fullName', 'phone', 'avatar']);
       const fields = validate.profile(req.body, true, { linkedAvatar: true });
-      if (!Object.keys(fields).length) throw new HttpError(400, 'Provide profile details to update');
+      if (!Object.keys(fields).length) throw new HttpError(400, 'There are no changes to save');
       const account = await AdminSettings.findOneAndUpdate({ email: req.admin.email }, { $set: fields }, { returnDocument: "after", runValidators: true });
       if (!account) throw new HttpError(404, 'Admin account not found');
       res.json({ message: 'Account updated successfully', admin: adminProfile(config, account) });
@@ -65,7 +66,7 @@ export function adminSettingsController(config: AppConfig) {
       const values: Record<string, unknown> = {};
       for (const [key, choices] of Object.entries(OPTIONS)) {
         if (req.body[key] === undefined) continue;
-        if (!(choices as readonly unknown[]).includes(req.body[key])) throw new HttpError(400, `Invalid ${key} preference`);
+        if (!(choices as readonly unknown[]).includes(req.body[key])) throw new HttpError(400, `Choose a valid option for ${fieldName(key).toLowerCase()}`);
         values[`preferences.${key}`] = req.body[key];
       }
       const threshold = req.body.lowStockThreshold;
@@ -75,13 +76,13 @@ export function adminSettingsController(config: AppConfig) {
       }
       const alerts: unknown = req.body.notifications;
       if (alerts !== undefined) {
-        if (!alerts || typeof alerts !== 'object' || Array.isArray(alerts)) throw new HttpError(400, 'Invalid notifications preference');
+        if (!alerts || typeof alerts !== 'object' || Array.isArray(alerts)) throw new HttpError(400, 'Choose which notifications you want to receive');
         for (const [key, value] of Object.entries(alerts)) {
-          if (!(ADMIN_ALERT_KEYS as readonly string[]).includes(key) || typeof value !== 'boolean') throw new HttpError(400, 'Invalid notifications preference');
+          if (!(ADMIN_ALERT_KEYS as readonly string[]).includes(key) || typeof value !== 'boolean') throw new HttpError(400, 'Choose which notifications you want to receive');
           values[`preferences.notifications.${key}`] = value;
         }
       }
-      if (!Object.keys(values).length) throw new HttpError(400, 'Provide preferences to update');
+      if (!Object.keys(values).length) throw new HttpError(400, 'There are no changes to save');
       const account = await AdminSettings.findOneAndUpdate({ email: req.admin.email }, { $set: values }, { returnDocument: "after", runValidators: true });
       if (!account) throw new HttpError(404, 'Admin account not found');
       res.json({ message: 'Preferences saved successfully', preferences: account.preferences });

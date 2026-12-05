@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Check, Info, ShieldCheck, ShoppingBasket, Truck } from "lucide-react";
-import toast from "../components/toast/toast";
+import toast, { errorMessage } from "../components/toast/toast";
 import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "../hooks/useResource";
 import { usePricing } from "../hooks/usePricing";
@@ -58,7 +58,7 @@ export default function Checkout() {
       toast.success(`Order #${order.number} placed`);
       navigate(`/my-orders/${order._id}`,{replace:true});
     } catch(failure){
-      const message=failure instanceof Error ? failure.message : "Unable to place your order";
+      const message=errorMessage(failure, "Unable to place your order");
       setOrderError(message);toast.error(message);quoteResult.reload();
     } finally {placing.current=false;setLoading(false);}
   };

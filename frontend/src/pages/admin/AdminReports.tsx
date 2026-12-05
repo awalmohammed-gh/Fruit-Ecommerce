@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BoxesIcon, DownloadIcon, FolderTreeIcon, LoaderCircleIcon, PackageIcon, ShoppingBagIcon, TrendingUpIcon, UsersIcon, type LucideIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Badge from "../../components/admin/Badge";
 import { productsApi } from "../../frontApisRoute/products";
@@ -95,7 +95,7 @@ export default function AdminReports() {
       const count = await report.run();
       toast.success(`${report.title}: ${number(count)} rows exported`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
+      toast.error(errorMessage(error, "Export failed"));
     } finally {
       setRunning(null);
     }

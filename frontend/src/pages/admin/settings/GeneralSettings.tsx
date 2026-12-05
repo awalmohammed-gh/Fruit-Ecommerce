@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { PackageIcon, ServerIcon } from "lucide-react";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
 import { apiRequest } from "../../../frontApisRoute/client";
@@ -39,7 +39,7 @@ export default function GeneralSettings({ active }: { active: boolean }) {
     try {
       await save({ lowStockThreshold: draftValue });
       toast.success(`Low stock now means fewer than ${draftValue} units`);
-    } catch (failure) { toast.error(failure instanceof Error ? failure.message : "Unable to save the low-stock limit"); }
+    } catch (failure) { toast.error(errorMessage(failure, "Unable to save the low-stock limit")); }
     finally { setSaving(false); }
   };
 

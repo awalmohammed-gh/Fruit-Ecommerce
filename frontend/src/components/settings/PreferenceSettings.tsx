@@ -5,6 +5,7 @@ import { useCustomerAuth } from '../../context/CustomerAuthContext';
 import { Feedback, SaveActions } from './SettingsUi';
 import { useFormState, type FormState } from '../../hooks/useSettingsForm';
 import s from './settings.module.css';
+import { errorMessage } from '../toast/toast';
 const choices = [
   { key: 'order', label: 'Order updates', description: 'Order progress, deliveries and payment confirmations.' },
   { key: 'account', label: 'Account updates', description: 'General news and updates about your account.' },
@@ -24,7 +25,7 @@ export default function PreferenceSettings({ user, notifications = false, onStat
     event.preventDefault(); if (busy || !dirty) return;
     setBusy(true); setError(''); setSuccess('');
     try { await updatePreferences(notifications ? { notifications: draft.notifications } : { productSort: draft.productSort }); setSuccess(notifications ? 'Notification preferences saved. Your bell now reflects these choices.' : 'Your shopping preference has been saved.'); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to save your preferences.'); }
+    catch (failure) { setError(errorMessage(failure, 'Unable to save your preferences.')); }
     finally { setBusy(false); }
   };
   return <form onSubmit={submit}><Feedback error={error} success={success} />{notifications ? <>

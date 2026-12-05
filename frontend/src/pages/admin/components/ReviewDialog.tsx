@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { LoaderCircleIcon } from "lucide-react";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import Modal from "../../../components/admin/Modal";
 import { deliveryAdminApi, type ApplicationStatus } from "../../../frontApisRoute/delivery";
 import ui from "../../../components/admin/ui.module.css";
@@ -40,7 +40,7 @@ export default function ReviewDialog({ partner, action, onClose, onDone }: Props
       if (result.openDeliveries) toast.warning(`${result.openDeliveries} open ${result.openDeliveries === 1 ? "delivery is" : "deliveries are"} still with ${partner.fullName}`, { description: `Reassign ${result.openDeliveries === 1 ? "it" : "them"} from Delivery Assignments.`, duration: 7000 });
       onDone();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update the application");
+      toast.error(errorMessage(error, "Unable to update the application"));
     } finally {
       setBusy(false);
     }

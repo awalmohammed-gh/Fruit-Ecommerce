@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, LoaderCircleIcon, LogOutIcon, MenuIcon, SearchIcon, SettingsIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { breadcrumbFor } from "./lib/navigation";
 import ui from "../../components/admin/ui.module.css";
@@ -40,7 +40,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
       // The store, not the sign-in: its address is secret (ADMIN_LOGIN_PATH).
       navigate("/", { replace: true });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to sign out. Please try again.");
+      toast.error(errorMessage(error, "Unable to sign out. Please try again."));
     } finally {
       setSigningOut(false);
     }

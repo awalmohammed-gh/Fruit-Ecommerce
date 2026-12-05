@@ -10,7 +10,7 @@ export const MAX_ADDRESSES = 20;
 
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
-    throw new HttpError(400, "Invalid address ID");
+    throw new HttpError(400, "We couldn't find that address");
 }
 async function snapshot(
   userId: mongoose.Types.ObjectId,

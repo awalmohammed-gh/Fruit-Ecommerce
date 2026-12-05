@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LoaderCircleIcon, PencilIcon, StarIcon } from "lucide-react";
-import toast from "../toast/toast";
+import toast, { errorMessage } from "../toast/toast";
 import { reviewsApi, type Review } from "../../frontApisRoute/reviews";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { useResource } from "../../hooks/useResource";
@@ -31,7 +31,7 @@ function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: str
       toast.success(existing ? "Your review was updated" : "Thanks for your review");
       onSaved();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to save your review");
+      toast.error(errorMessage(error, "Unable to save your review"));
     } finally {
       setSaving(false);
     }

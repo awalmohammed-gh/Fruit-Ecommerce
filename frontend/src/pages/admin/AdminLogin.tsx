@@ -13,6 +13,7 @@ import {
 import StoreIcon from "../../components/brand/StoreIcon";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import styles from "./AdminLogin.module.css";
+import { errorMessage } from "../../components/toast/toast";
 
 // Shown only at the secret sign-in address (ADMIN_LOGIN_PATH, see routes/AdminEntry); `entry` is that address,
 // which the server needs with the sign-in.
@@ -36,7 +37,7 @@ export default function AdminLogin({ entry }: { entry: string }) {
       await adminLogin(email, password, entry);
       navigate(destination, { replace: true });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to sign in");
+      setError(errorMessage(error, "Unable to sign in"));
     } finally {
       setLoading(false);
     }

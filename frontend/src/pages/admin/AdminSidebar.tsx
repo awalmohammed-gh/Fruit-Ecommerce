@@ -3,7 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { ArrowUpRightIcon, XIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import StoreIcon from "../../components/brand/StoreIcon";
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import { adminNavigation } from "./lib/navigation";
 import { useAdminStats } from "./lib/AdminStats";
 import ui from "../../components/admin/ui.module.css";
@@ -15,7 +15,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
   const toggleSidebar = async () => {
     setSaving(true);
     try { await save({ ...preferences, sidebar: preferences.sidebar === "expanded" ? "collapsed" : "expanded" }); }
-    catch (error) { toast.error(error instanceof Error ? error.message : "Unable to save sidebar preference"); }
+    catch (error) { toast.error(errorMessage(error, "Unable to save sidebar preference")); }
     finally { setSaving(false); }
   };
   const { products, pendingApplications } = useAdminStats();

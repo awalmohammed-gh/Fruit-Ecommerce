@@ -5,6 +5,7 @@ import { deliveryApi, type PartnerApplication } from "../../frontApisRoute/deliv
 import ApplicationStatusCard from "../../components/Delivery/ApplicationStatusCard";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
 import { saveApplication, savedApplication } from "../../utils/partnerApplication";
+import { errorMessage } from "../../components/toast/toast";
 
 // Public: check an application, and activate it once approved, using the email and reference code from applying.
 export default function DeliveryStatus() {
@@ -23,7 +24,7 @@ export default function DeliveryStatus() {
       saveApplication({ email: application.email, reference });
       setFound({ application, reference });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to check your application");
+      setError(errorMessage(failure, "Unable to check your application"));
     } finally {
       setChecking(false);
     }

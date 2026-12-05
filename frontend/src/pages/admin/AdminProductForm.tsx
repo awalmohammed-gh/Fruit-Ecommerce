@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeftIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SaveIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import SeoFields from "../../components/admin/SeoFields";
@@ -105,7 +105,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
       set("image", (await uploadsApi.image(file)).url);
       toast.success("Image uploaded");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed");
+      toast.error(errorMessage(error, "Upload failed"));
     } finally {
       setUploading(false);
     }
@@ -123,7 +123,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
       setForm((current) => ({ ...current, gallery: [...current.gallery, url].slice(0, MAX_GALLERY_PHOTOS) }));
       toast.success("Photo added");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed");
+      toast.error(errorMessage(error, "Upload failed"));
     } finally {
       setUploadingPhoto(false);
     }
@@ -149,7 +149,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
       stats.refresh("products");
       navigate("/admin/products");
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : "Unable to save the product");
+      setServerError(errorMessage(error, "Unable to save the product"));
       setSaving(false);
     }
   };
@@ -163,7 +163,7 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
       stats.refresh("products");
       navigate("/admin/products");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to delete the product");
+      toast.error(errorMessage(error, "Unable to delete the product"));
       setDeleting(false);
     }
   };

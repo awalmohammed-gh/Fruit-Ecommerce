@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { LoaderCircleIcon, LockIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import { ghanaRegions } from "../../frontApisRoute/addresses";
 import type { Availability, PartnerProfileInput } from "../../frontApisRoute/delivery";
 import { AVAILABILITY_LABEL, TRANSPORT_LABEL, applicationStatusClass, shortDate } from "../../utils/delivery";
@@ -25,7 +25,7 @@ export default function DeliveryProfile() {
     try {
       toast.success(await updateProfile(form));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to save your profile");
+      setError(errorMessage(failure, "Unable to save your profile"));
     } finally {
       setSaving(false);
     }

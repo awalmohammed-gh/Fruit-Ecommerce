@@ -24,7 +24,7 @@ export function notificationLink(value = '') {
   if (value.length > 500 || !/^\/(?!\/)/.test(value) || /[\\\s\u0000-\u001f]/.test(value))
     throw new HttpError(400, 'Use a local page path for the notification link');
   let url: URL;
-  try { url = new URL(value, 'https://greenfarm.invalid'); } catch { throw new HttpError(400, 'Invalid notification link'); }
+  try { url = new URL(value, 'https://greenfarm.invalid'); } catch { throw new HttpError(400, 'The notification link must be a page on this site, such as /products'); }
   if (url.origin !== 'https://greenfarm.invalid' || [...url.searchParams.keys()].some((key) => /(?:token|password|secret|otp|reference|credential|code)/i.test(key)))
     throw new HttpError(400, 'Notification links cannot contain credentials or private codes');
   return value;

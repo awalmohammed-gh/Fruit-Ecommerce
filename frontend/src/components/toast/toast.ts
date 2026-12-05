@@ -53,9 +53,12 @@ function show(type: ToastType, message: string, options: ToastOptions = {}) {
   return id;
 }
 
-/** The message to show for a failed request: the server's own message when it sent one, otherwise `fallback`. */
+/**
+ * The message to show for a failure: the server's own (plain language) message, or one the app wrote itself.
+ * Built-in errors such as TypeError come from bugs, and their technical text is never shown: people get `fallback`.
+ */
 export const errorMessage = (error: unknown, fallback = "Something went wrong. Please try again.") =>
-  error instanceof Error && error.message ? error.message : fallback;
+  error instanceof Error && error.name === "Error" && error.message ? error.message : fallback;
 
 const toast = {
   success: (message: string, options?: ToastOptions) => show("success", message, options),

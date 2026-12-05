@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { RECONNECTED_EVENT } from "../pwa/connection";
+import { errorMessage } from "../components/toast/toast";
 
-const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong");
+const message = (error: unknown) => (errorMessage(error, "Something went wrong"));
 
 /**
  * Loads data for a screen. Pass a null key until the data is needed.

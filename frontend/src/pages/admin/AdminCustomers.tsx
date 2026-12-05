@@ -2,7 +2,7 @@ import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DownloadIcon, EyeIcon, LoaderCircleIcon, MapPinIcon, UserCheckIcon, UserXIcon, UsersIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -136,7 +136,7 @@ export default function AdminCustomers() {
       customers.reload();
       stats.refresh("customers");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update the customer");
+      toast.error(errorMessage(error, "Unable to update the customer"));
     } finally {
       setBusy(false);
     }
@@ -149,7 +149,7 @@ export default function AdminCustomers() {
       downloadCsv("greenfarm-customers", ["Name", "Email", "Phone", "Status", "Joined"], rows.map((customer) => [customer.fullName, customer.email, customer.phone, customer.isActive ? "Active" : "Inactive", customer.createdAt]));
       toast.success(`Exported ${number(rows.length)} customers`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
+      toast.error(errorMessage(error, "Export failed"));
     } finally {
       setExporting(false);
     }

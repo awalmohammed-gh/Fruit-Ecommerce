@@ -6,6 +6,7 @@ import { HttpError } from "../middleware/errors.js";
 import { endAllSessions } from "../middleware/auth.js";
 import Order from "../models/Order.js";
 import { present } from "../services/orders.js";
+import { fieldName } from "../middleware/fieldName.js";
 
 // Order count and spend per customer; cancelled orders count as orders but not as spend.
 async function orderStats(userIds: mongoose.Types.ObjectId[]) {
@@ -21,7 +22,7 @@ const MAX_PAGE_SIZE = 100;
 
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
-    throw new HttpError(400, "Invalid customer ID");
+    throw new HttpError(400, "We couldn't find that customer");
 }
 
 function param(req: Request, key: string) {
@@ -32,7 +33,7 @@ function param(req: Request, key: string) {
 function pageNumber(req: Request, key: string, fallback: number, max = Infinity) {
   const value = Number(param(req, key) || fallback);
   if (!Number.isInteger(value) || value < 1)
-    throw new HttpError(400, `${key} must be a whole number of 1 or more`);
+    throw new HttpError(400, `${fieldName(key)} must be a whole number of 1 or more`);
   return Math.min(value, max);
 }
 
@@ -91,7 +92,7 @@ export const customerController = {
   setStatus: async (req: Request, res: Response) => {
     validId(req);
     if (typeof req.body?.isActive !== "boolean")
-      throw new HttpError(400, "isActive must be true or false");
+      throw new HttpError(400, "Choose whether the account is active");
     const user = await User.findById(req.params.id).select("+tokenVersion");
     if (!user) throw new HttpError(404, "Customer not found");
     if (user.isActive !== req.body.isActive) {

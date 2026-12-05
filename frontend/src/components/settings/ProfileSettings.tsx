@@ -8,6 +8,7 @@ import { photoError, profileErrors } from '../../utils/customerSettings';
 import { Feedback, SaveActions } from './SettingsUi';
 import { useFormState, type FormState } from '../../hooks/useSettingsForm';
 import s from './settings.module.css';
+import { errorMessage } from '../toast/toast';
 
 function PhotoEditor({ user, onState }: { user: AuthUser; onState: FormState }) {
   const { uploadAvatar, removeAvatar } = useCustomerAuth();
@@ -26,7 +27,7 @@ function PhotoEditor({ user, onState }: { user: AuthUser; onState: FormState }) 
       if (remove) await removeAvatar(); else await uploadAvatar(selected!.file);
       setSelected(null); setReady(false);
       setSuccess(remove ? 'Profile photo removed.' : 'Your profile photo has been updated.');
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to update your photo.'); }
+    } catch (failure) { setError(errorMessage(failure, 'Unable to update your photo.')); }
     finally { setBusy(false); }
   };
   return <div><Feedback error={error} success={success} /><div className={s.photo}>
@@ -63,7 +64,7 @@ export default function ProfileSettings({ user, onState }: { user: AuthUser; onS
     event.preventDefault(); setChecked(true); if (busy || !dirty || Object.values(errors).some(Boolean)) return;
     setSaving(true); setError(''); setSuccess('');
     try { await updateProfile({ fullName: name.trim(), phone: phone.trim() }); setName(name.trim()); setPhone(phone.trim()); setSuccess('Your profile details have been saved.'); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to save your profile.'); }
+    catch (failure) { setError(errorMessage(failure, 'Unable to save your profile.')); }
     finally { setSaving(false); }
   };
   return <><PhotoEditor user={user} onState={photoState} /><form noValidate onSubmit={submit}><Feedback error={error} success={success} /><div className={s.fields}>

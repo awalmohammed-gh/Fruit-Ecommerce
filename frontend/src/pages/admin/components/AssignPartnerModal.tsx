@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { LoaderCircleIcon, TruckIcon } from "lucide-react";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import Modal from "../../../components/admin/Modal";
 import Badge from "../../../components/admin/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/admin/States";
@@ -38,7 +38,7 @@ export default function AssignPartnerModal({ order, currentPartnerId, onClose, o
       toast.success(result.message);
       onAssigned(result.order);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to assign the delivery");
+      toast.error(errorMessage(error, "Unable to assign the delivery"));
     } finally {
       setBusy(false);
     }

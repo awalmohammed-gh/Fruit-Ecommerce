@@ -1,4 +1,5 @@
 import { HttpError } from './errors.js';
+import { fieldName, thingName } from './fieldName.js';
 import { regions } from '../config/regions.js';
 import { MAX_GALLERY_PHOTOS, categorySlug } from '../models/Product.js';
 import { slugify } from '../models/Category.js';
@@ -7,15 +8,18 @@ import { orderLimits } from '../config/orderLimits.js';
 import cloudinary from '../config/cloudinary.js';
 type Body = Record<string, unknown>;
 export function bodyObject(body: unknown): asserts body is Body {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'A JSON object is required');
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'We couldn\x27t read that request. Please refresh the page and try again.');
 }
 export function text(body: Body, key: string, { required = false, max = 100, fallback = '' } = {}) {
   const raw = body[key];
-  if (raw === undefined && !required) return fallback;
-  if (typeof raw !== 'string') throw new HttpError(400, `${key} must be text`);
+  if (raw === undefined || raw === null) {
+    if (required) throw new HttpError(400, `${fieldName(key)} is required`);
+    if (raw === undefined) return fallback;
+  }
+  if (typeof raw !== 'string') throw new HttpError(400, `${fieldName(key)} isn't valid`);
   const value = raw.trim();
-  if (required && !value) throw new HttpError(400, `${key} is required`);
-  if (value.length > max) throw new HttpError(400, `${key} must be at most ${max} characters`);
+  if (required && !value) throw new HttpError(400, `${fieldName(key)} is required`);
+  if (value.length > max) throw new HttpError(400, `${fieldName(key)} can be at most ${max} characters`);
   return value;
 }
 export function phone(body: Body, required = false, key = 'phone') {
@@ -31,7 +35,10 @@ export function email(body: Body) {
 }
 export function password(body: Body, key = 'password', isNew = true) {
   const value = body[key];
-  if (typeof value !== 'string' || !value || Buffer.byteLength(value) > 72 || (isNew && value.length < 8)) throw new HttpError(400, `${key} must be ${isNew ? 'at least 8 characters and ' : ''}no more than 72 bytes`);
+  if (typeof value !== 'string' || !value) throw new HttpError(400, `Please enter your ${fieldName(key).toLowerCase()}`);
+  if (isNew && value.length < 8) throw new HttpError(400, `${fieldName(key)} must be at least 8 characters long`);
+  // 72 bytes is bcrypt's limit: about 72 plain letters, fewer with accents or emoji.
+  if (Buffer.byteLength(value) > 72) throw new HttpError(400, `${fieldName(key)} is too long. Please use a shorter one.`);
   return value;
 }
 // linkedAvatar: the admin's own profile, where any HTTPS image may be pasted (only the admin sees it).
@@ -73,19 +80,19 @@ export function address(body: unknown, partial = false) {
   if (!partial || body.phone !== undefined) fields.phone = phone(body, true);
   if (fields.region !== undefined && !regions.includes(fields.region)) throw new HttpError(400, 'Select a valid Ghana region');
   if (fields.country === '') throw new HttpError(400, 'Country is required');
-  if (body.isDefault !== undefined && typeof body.isDefault !== 'boolean') throw new HttpError(400, 'isDefault must be true or false');
+  if (body.isDefault !== undefined && typeof body.isDefault !== 'boolean') throw new HttpError(400, 'Choose whether this is your default address');
   return { fields, makeDefault: body.isDefault === true };
 }
 // Accepts numbers or numeric strings (HTML number inputs submit strings).
 function amount(body: Body, key: string, { required = false, integer = false } = {}) {
   let raw = body[key];
   if (raw === undefined || raw === null || raw === '') {
-    if (required) throw new HttpError(400, `${key} is required`);
+    if (required) throw new HttpError(400, `${fieldName(key)} is required`);
     return undefined;
   }
   if (typeof raw === 'string' && raw.trim()) raw = Number(raw);
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) throw new HttpError(400, `${key} must be a number of zero or more`);
-  if (integer && !Number.isInteger(raw)) throw new HttpError(400, `${key} must be a whole number`);
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) throw new HttpError(400, `${fieldName(key)} must be a number of zero or more`);
+  if (integer && !Number.isInteger(raw)) throw new HttpError(400, `${fieldName(key)} must be a whole number`);
   return raw;
 }
 const cents = (value: number) => Math.round(value * 100) / 100;
@@ -104,7 +111,7 @@ export function product(body: unknown, partial = false) {
   if (has('unit')) fields.unit = text(body, 'unit', { required: true, max: 30 });
   if (has('category')) {
     fields.category = text(body, 'category', { required: true, max: 60 }).toLowerCase();
-    if (!categorySlug.test(fields.category)) throw new HttpError(400, 'category must be a slug such as dairy-eggs');
+    if (!categorySlug.test(fields.category)) throw new HttpError(400, 'Choose a valid category');
   }
   if (has('image')) fields.image = imageUrl(body, 'image', true);
   if (has('price')) fields.price = cents(amount(body, 'price', { required: true })!);
@@ -116,7 +123,7 @@ export function product(body: unknown, partial = false) {
   // Stock defaults to 0 on create, but an update can't blank it.
   if (has('stock')) fields.stock = amount(body, 'stock', { required: partial, integer: true }) ?? 0;
   if (body.isOrganic !== undefined) {
-    if (typeof body.isOrganic !== 'boolean') throw new HttpError(400, 'isOrganic must be true or false');
+    if (typeof body.isOrganic !== 'boolean') throw new HttpError(400, 'Choose whether the product is organic');
     fields.isOrganic = body.isOrganic;
   }
   // Optional search-engine overrides (empty = use the name and description).
@@ -129,23 +136,23 @@ export function product(body: unknown, partial = false) {
 }
 // A list of up to MAX_GALLERY_PHOTOS image URLs, in the order they're shown. Blanks and repeats are dropped.
 function gallery(value: unknown) {
-  if (!Array.isArray(value)) throw new HttpError(400, 'gallery must be a list of image URLs');
+  if (!Array.isArray(value)) throw new HttpError(400, 'Extra photos must be a list of image addresses');
   const photos = [...new Set(value.map((item, index) => {
-    if (typeof item !== 'string') throw new HttpError(400, 'gallery must be a list of image URLs');
-    return checkImageUrl(item.trim(), `gallery photo ${index + 1}`);
+    if (typeof item !== 'string') throw new HttpError(400, 'Extra photos must be a list of image addresses');
+    return checkImageUrl(item.trim(), `Extra photo ${index + 1}`);
   }).filter(Boolean))];
   if (photos.length > MAX_GALLERY_PHOTOS) throw new HttpError(400, `A product can have up to ${MAX_GALLERY_PHOTOS} extra photos`);
   return photos;
 }
 function imageUrl(body: Body, key: string, required: boolean) {
-  return checkImageUrl(text(body, key, { required, max: 2048 }), key);
+  return checkImageUrl(text(body, key, { required, max: 2048 }), fieldName(key));
 }
 function checkImageUrl(value: string, label: string) {
   if (!value) return value;
-  if (value.length > 2048) throw new HttpError(400, `${label} is too long`);
+  if (value.length > 2048) throw new HttpError(400, `The address for ${label.toLowerCase()} is too long`);
   let url: URL;
-  try { url = new URL(value); } catch { throw new HttpError(400, `${label} must be an image URL`); }
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new HttpError(400, `${label} must be an image URL`);
+  try { url = new URL(value); } catch { throw new HttpError(400, `${label} must be a web address of an image`); }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new HttpError(400, `${label} must be a web address of an image`);
   return value;
 }
 // The slug is derived from the name unless one is supplied; updates can't change it.
@@ -159,19 +166,20 @@ export function category(body: unknown, partial = false) {
   if (body.seoDescription !== undefined) fields.seoDescription = text(body, 'seoDescription', { max: 160 });
   if (body.seoImage !== undefined) fields.seoImage = imageUrl(body, 'seoImage', false);
   if (body.isActive !== undefined) {
-    if (typeof body.isActive !== 'boolean') throw new HttpError(400, 'isActive must be true or false');
+    if (typeof body.isActive !== 'boolean') throw new HttpError(400, 'Choose whether the category is shown in the store');
     fields.isActive = body.isActive;
   }
   if (!partial) {
     const supplied = text(body, 'slug', { max: 60 }).toLowerCase();
     fields.slug = supplied || slugify(fields.name!);
-    if (!categorySlug.test(fields.slug)) throw new HttpError(400, 'slug must use lowercase letters, numbers and hyphens, such as dairy-eggs');
+    if (!categorySlug.test(fields.slug)) throw new HttpError(400, 'The web address name can use only lowercase letters, numbers and hyphens, such as dairy-eggs');
   }
   return fields;
 }
 const objectId = /^[a-f\d]{24}$/i;
 export function id(value: unknown, label: string) {
-  if (typeof value !== 'string' || !objectId.test(value)) throw new HttpError(400, `${label} is invalid`);
+  // A malformed ID almost always comes from an old or mistyped link, so say what the person would see.
+  if (typeof value !== 'string' || !objectId.test(value)) throw new HttpError(400, `We couldn't find that ${thingName(label)}`);
   return value;
 }
 // Cart lines: duplicates are merged, and prices are never read from the client.
@@ -181,7 +189,7 @@ export function cartItems(body: unknown) {
   if (body.items.length > 50) throw new HttpError(400, 'An order can contain at most 50 different products');
   const quantities = new Map<string, number>();
   for (const line of body.items) {
-    if (!line || typeof line !== 'object') throw new HttpError(400, 'Each item needs a productId and quantity');
+    if (!line || typeof line !== 'object') throw new HttpError(400, 'Each item needs a product and a quantity');
     const { productId, quantity } = line as Body;
     id(productId, 'productId');
     if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new HttpError(400, 'Quantities must be whole numbers from 1 to 999');
@@ -193,7 +201,7 @@ export function cartItems(body: unknown) {
 // The storefront's random ID for one checkout attempt (the Idempotency-Key header). Optional.
 export function checkoutKey(value: unknown) {
   if (value === undefined || value === '') return null;
-  if (typeof value !== 'string' || !/^[\w-]{16,100}$/.test(value)) throw new HttpError(400, 'Idempotency-Key must be 16 to 100 letters, numbers, dashes or underscores');
+  if (typeof value !== 'string' || !/^[\w-]{16,100}$/.test(value)) throw new HttpError(400, 'We couldn\x27t place this order. Please refresh the page and try again.');
   return value;
 }
 export function newOrder(body: unknown) {
@@ -218,7 +226,7 @@ function region(body: Body) {
 function dateOfBirth(body: Body) {
   const raw = text(body, 'dateOfBirth', { required: true, max: 10 });
   const value = new Date(`${raw}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(value.getTime())) throw new HttpError(400, 'dateOfBirth must be a date such as 1995-04-21');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(value.getTime())) throw new HttpError(400, 'Please enter a valid date of birth');
   const today = new Date();
   const age = today.getUTCFullYear() - value.getUTCFullYear() - (today < new Date(Date.UTC(today.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate())) ? 1 : 0);
   if (age < 18) throw new HttpError(400, 'Delivery partners must be at least 18 years old');
@@ -269,7 +277,7 @@ export function partnerProfile(body: unknown) {
   if (body.digitalAddress !== undefined) fields.digitalAddress = text(body, 'digitalAddress', { max: 40 }).toUpperCase();
   if (body.availability !== undefined) fields.availability = choice(body, 'availability', AVAILABILITY, 'Choose when you are available');
   if (body.emergencyContactName !== undefined || body.emergencyContactPhone !== undefined) fields.emergencyContact = emergencyContact(body);
-  if (!Object.keys(fields).length) throw new HttpError(400, 'Nothing to update');
+  if (!Object.keys(fields).length) throw new HttpError(400, 'There are no changes to save');
   return fields;
 }
 export function review(body: unknown) {
@@ -281,6 +289,6 @@ export function review(body: unknown) {
 export function location(body: unknown) {
   bodyObject(body);
   const { lat, lng } = body;
-  if (typeof lat !== 'number' || typeof lng !== 'number' || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new HttpError(400, 'lat and lng must be valid coordinates');
+  if (typeof lat !== 'number' || typeof lng !== 'number' || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new HttpError(400, 'We couldn\x27t read your location. Please try again.');
   return { lat, lng };
 }

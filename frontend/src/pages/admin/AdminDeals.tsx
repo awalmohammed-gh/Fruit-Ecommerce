@@ -1,7 +1,7 @@
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { BadgePercentIcon, PencilIcon, PlusIcon, TagIcon, TrophyIcon, XCircleIcon } from "lucide-react";
-import toast from "../../components/toast/toast";
+import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import StatCard from "../../components/admin/StatCard";
@@ -80,7 +80,7 @@ export default function AdminDeals() {
       setEnding(null);
       refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to end the deal");
+      toast.error(errorMessage(error, "Unable to end the deal"));
     } finally {
       setBusy(false);
     }

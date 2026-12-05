@@ -7,7 +7,7 @@ import ProfileSettings from '../components/settings/ProfileSettings';
 import SecuritySettings from '../components/settings/SecuritySettings';
 import PreferenceSettings from '../components/settings/PreferenceSettings';
 import PortalDialog from '../components/Delivery/PortalDialog';
-import toast from '../components/toast/toast';
+import toast, { errorMessage } from '../components/toast/toast';
 import { footerData } from '../assets/assets';
 import s from '../components/settings/settings.module.css';
 const sections = [
@@ -57,7 +57,7 @@ function SettingsContent({ user }: { user: AuthUser }) {
     if (busy || signingOut) return;
     if (dirty) { setPending({ logout: true }); return; }
     setSigningOut(true);
-    try { await logout(); } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Unable to sign out.'); }
+    try { await logout(); } catch (failure) { toast.error(errorMessage(failure, 'Unable to sign out.')); }
     finally { setSigningOut(false); }
   };
   return <div className={s.page}><header className={s.heading}><div className={s.eyebrow}>Your GreenFarm account</div><h1>Settings</h1><p>Manage your account, profile and preferences</p></header>
@@ -78,7 +78,7 @@ function SettingsContent({ user }: { user: AuthUser }) {
       </div></section>
     </div>
     {pending && <PortalDialog title="Discard unsaved changes?" description="Your unsaved details or selected photo will be discarded. Changes you have already saved will stay on your account." confirmLabel="Discard changes" busy={false} onClose={() => setPending(null)} onConfirm={() => {
-      if (pending.logout) { setDirty(false); setPending(null); setSigningOut(true); void logout().catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'Unable to sign out.')).finally(() => setSigningOut(false)); }
+      if (pending.logout) { setDirty(false); setPending(null); setSigningOut(true); void logout().catch((failure: unknown) => toast.error(errorMessage(failure, 'Unable to sign out.'))).finally(() => setSigningOut(false)); }
       else go(pending);
     }} />}
   </div>;

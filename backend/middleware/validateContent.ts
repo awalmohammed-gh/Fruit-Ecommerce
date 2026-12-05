@@ -2,20 +2,21 @@ import { HttpError } from './errors.js';
 import { bodyObject, text } from './validate.js';
 import { categorySlug } from '../models/Product.js';
 import { PLACEMENTS, type Placement } from '../models/Banner.js';
+import { fieldName } from './fieldName.js';
 
 // Checks for Admin → Settings content. Each function takes one block from the request and returns
 // the clean value that replaces it.
 type Body = Record<string, unknown>;
 
 function object(value: unknown, name: string): Body {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, `${name} must be an object`);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, "We couldn't read these settings. Please refresh the page and try again.");
   return value as Body;
 }
 
 function flag(body: Body, key: string, fallback: boolean) {
   const value = body[key];
   if (value === undefined) return fallback;
-  if (typeof value !== 'boolean') throw new HttpError(400, `${key} must be true or false`);
+  if (typeof value !== 'boolean') throw new HttpError(400, `Choose whether ${fieldName(key).toLowerCase()} is on or off`);
   return value;
 }
 
@@ -77,7 +78,7 @@ export function hero(value: unknown) {
   const seconds = body.autoplaySeconds ?? 6;
   if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 0 || seconds > 30)
     throw new HttpError(400, 'Time per slide must be between 0 (off) and 30 seconds');
-  if (!Array.isArray(body.slides)) throw new HttpError(400, 'slides must be a list');
+  if (!Array.isArray(body.slides)) throw new HttpError(400, "We couldn't read the slides. Please refresh the page and try again.");
   if (body.slides.length > MAX_SLIDES) throw new HttpError(400, `The slider can have at most ${MAX_SLIDES} slides`);
   return {
     mode: body.mode,

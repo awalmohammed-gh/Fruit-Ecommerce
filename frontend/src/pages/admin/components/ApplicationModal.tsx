@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BanIcon, CheckIcon, KeyRoundIcon, LoaderCircleIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import toast from "../../../components/toast/toast";
+import toast, { errorMessage } from "../../../components/toast/toast";
 import Modal from "../../../components/admin/Modal";
 import { ApplicationStatusBadge } from "../../../components/admin/Badge";
 import { ErrorState, LoadingState, Notice } from "../../../components/admin/States";
@@ -31,7 +31,7 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
     try {
       setNewCode((await deliveryAdminApi.activationCode(application._id)).reference);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to issue a code");
+      toast.error(errorMessage(error, "Unable to issue a code"));
     } finally {
       setIssuing(false);
     }
