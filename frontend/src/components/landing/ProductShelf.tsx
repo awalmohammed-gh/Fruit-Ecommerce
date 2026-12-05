@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import ProductCard from "../card/ProductCard";
@@ -18,7 +18,6 @@ interface ProductShelfProps {
 }
 
 const POPULAR_LIMIT = 12;
-const MOBILE_POPULAR_LIMIT = 8;
 
 // Rotate through departments while preserving the ranking within each one.
 function popularSelection(products: Product[]) {
@@ -41,7 +40,6 @@ function popularSelection(products: Product[]) {
 }
 
 export default function ProductShelf({ id, title, headingDetail, query, seeAll, kind, aislePhoto }: ProductShelfProps) {
-  const [expanded, setExpanded] = useState(false);
   const { ref, near } = useNearViewport(true, { margin: "600px 0px" });
   const { data, error, reload } = useResource(near ? `home-products:${id}` : null, () => productsApi.list({ ...query, view: "card" }));
   const maxProducts = kind === "popular" ? POPULAR_LIMIT : query.limit;
@@ -74,24 +72,18 @@ export default function ProductShelf({ id, title, headingDetail, query, seeAll, 
       ) : products?.length === 0 ? (
         <p className="home-catalog-status">Fresh picks are on their way. <Link to="/products">Explore the shop</Link></p>
       ) : (
-        <ul id={gridId} className="home-product-grid" data-mobile-collapsed={kind === "popular" && !expanded ? "true" : undefined}>
+        // On phones, popular picks and weekly deals are a row to swipe through (home.css); no automatic sliding.
+        <ul id={gridId} className="home-product-grid">
           {products
-            ? products.map((product, index) => (
-              <li key={product._id} data-mobile-extra={kind === "popular" && index >= MOBILE_POPULAR_LIMIT ? true : undefined}>
+            ? products.map((product) => (
+              <li key={product._id}>
                 <ProductCard product={product} variant={kind === "deals" ? "home-deal" : "home"} />
               </li>
             ))
             : Array.from({ length: maxProducts }, (_, index) => (
-              <li key={index} className="home-product-placeholder" aria-hidden="true"
-                data-mobile-extra={kind === "popular" && index >= MOBILE_POPULAR_LIMIT ? true : undefined} />
+              <li key={index} className="home-product-placeholder" aria-hidden="true" />
             ))}
         </ul>
-      )}
-      {kind === "popular" && products && products.length > MOBILE_POPULAR_LIMIT && (
-        <button type="button" className="home-more-products" aria-expanded={expanded} aria-controls={gridId}
-          onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Show fewer products" : "Show more products"}
-        </button>
       )}
     </section>
   );

@@ -12,6 +12,8 @@
 }
 .home-sections {
   display: grid;
+  /* A row that slides sideways (phones) must not widen its section to fit every item. */
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(1.5rem, 3vw, 3rem);
   padding-block: clamp(.75rem, 1.5vw, 1.25rem) clamp(1.5rem, 3vw, 2.75rem);
 }
@@ -158,16 +160,6 @@
 /* Native product cards with the homepage's compact layouts. */
 .home-product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 1.2vw, 1rem); }
 .home-product-grid > li { display: grid; min-width: 0; }
-.home-more-products {
-  display: none;
-  min-height: 44px;
-  margin: .75rem auto 0;
-  padding-inline: 1rem;
-  border: 1px solid var(--color-app-green);
-  border-radius: .75rem;
-  font-weight: var(--gf-weight-section);
-}
-.home-more-products:hover { background: var(--color-app-green); color: white; }
 .home-product-placeholder { min-height: 8rem; border-radius: 1rem; background: #f1e8d9; }
 .home-product-grid .product-card {
   height: 100%;
@@ -293,24 +285,37 @@
   .home-popular .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .home-deals .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (360px <= width < 640px) {
-  .home-popular .product-card {
-    display: grid;
-    grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
-    align-items: start;
-    gap: .375rem;
-  }
-  .home-popular .product-card > a { aspect-ratio: 1; }
-  .home-popular .product-card > div { padding-top: 0; }
-}
 @media (width < 360px) {
   .home-deals .product-card { grid-template-columns: minmax(0, 1fr); }
   .home-section-heading { flex-wrap: wrap; }
 }
 @media (width < 768px) {
-  .home-product-grid[data-mobile-collapsed="true"] > [data-mobile-extra] { display: none; }
-  .home-more-products { display: block; }
   .greenfarm-home section[id] { scroll-margin-top: 136px; }
+
+  /* Phones: popular picks, weekly deals and the categories are one row each, swiped sideways to see the next
+     ones (no automatic sliding). The row runs to the screen edges, and the next item peeks in to show there's
+     more. Each swipe settles on an item. */
+  .home-popular .home-product-grid,
+  .home-deals .home-product-grid,
+  .category-grid {
+    /* On phones the page is the screen width less this gutter on each side. */
+    --home-gutter: var(--gf-store-gutter);
+    display: flex;
+    gap: .625rem;
+    margin-inline: calc(-1 * var(--home-gutter));
+    padding: .25rem var(--home-gutter) .5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--home-gutter);
+    scrollbar-width: none;
+  }
+  .home-popular .home-product-grid::-webkit-scrollbar,
+  .home-deals .home-product-grid::-webkit-scrollbar,
+  .category-grid::-webkit-scrollbar { display: none; }
+  .home-popular .home-product-grid > li { flex: 0 0 min(44%, 11rem); scroll-snap-align: start; }
+  .home-deals .home-product-grid > li { flex: 0 0 min(84%, 22rem); scroll-snap-align: start; }
+  .category-tile { flex: 0 0 4.75rem; scroll-snap-align: start; }
 }
 
 /* Preserve the existing announcement strip above the hero. */
