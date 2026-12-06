@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { errorMessage } from "../components/toast/toast";
+import { ApiError } from "../frontApisRoute/client";
 
 const message = (error: unknown) => (errorMessage(error, "Something went wrong"));
 
@@ -12,14 +13,14 @@ const message = (error: unknown) => (errorMessage(error, "Something went wrong")
 export function useResource<T>(key: string | null, load: () => Promise<T>) {
   const [attempt, setAttempt] = useState(0);
   const requestKey = key === null ? null : `${key}#${attempt}`;
-  const [result, setResult] = useState<{ key: string; data: T | null; error: string | null }>({ key: "", data: null, error: null });
+  const [result, setResult] = useState<{ key: string; data: T | null; error: string | null; status?: number }>({ key: "", data: null, error: null });
 
   useEffect(() => {
     if (requestKey === null || requestKey === result.key) return;
     let active = true;
     load().then(
       (data) => { if (active) setResult({ key: requestKey, data, error: null }); },
-      (error: unknown) => { if (active) setResult((previous) => ({ key: requestKey, data: previous.data, error: message(error) })); },
+      (error: unknown) => { if (active) setResult((previous) => ({ key: requestKey, data: previous.data, error: message(error), status: error instanceof ApiError ? error.status : undefined })); },
     );
     return () => { active = false; };
     // `key` describes everything `load` reads, so it is the dependency.
@@ -41,5 +42,6 @@ export function useResource<T>(key: string | null, load: () => Promise<T>) {
     return () => window.removeEventListener(RECONNECTED_EVENT, reload);
   }, [failed, reload]);
 
-  return { data: result.data, error: settled ? result.error : null, loading: requestKey !== null && !settled, reload, update };
+  // errorStatus: the HTTP status of a failed request, for decisions such as "not found". Never shown to people.
+  return { data: result.data, error: settled ? result.error : null, errorStatus: settled ? result.status : undefined, loading: requestKey !== null && !settled, reload, update };
 }

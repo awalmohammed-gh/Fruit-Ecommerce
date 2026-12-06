@@ -209,7 +209,8 @@ const ProductPage = () => {
   const loadedProduct = result.data?.product;
   const matchesRoute = loadedProduct && (loadedProduct._id === id || loadedProduct.slug === id);
   const product = (!result.loading && !result.error) || matchesRoute ? loadedProduct : undefined;
-  const missing = result.error && /not found|invalid/i.test(result.error);
+  // Decided by the status, not the wording, so rewording a message can never change which page shows.
+  const missing = result.errorStatus === 404 || result.errorStatus === 400;
   // Older ID links move to the readable address, so there is one address per product.
   const readable = product ? productPath(product) : null;
   useEffect(() => {
