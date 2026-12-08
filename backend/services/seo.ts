@@ -42,7 +42,7 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/reset-password$/, 'Reset password'],
   [/^\/cart$/, 'Your cart'],
   [/^\/checkout$/, 'Checkout'],
-  [/^\/account$/, 'My account'],
+  [/^\/account(?:\/(?:profile|account|security|preferences|notifications|help))?$/, 'My account'],
   [/^\/my-orders(\/.*)?$/, 'My orders'],
   [/^\/my-address$/, 'Saved addresses'],
   [/^\/admin(\/.*)?$/, 'GreenFarm Management'],

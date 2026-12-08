@@ -7,7 +7,7 @@ import { SettingsSkeleton } from '../components/settings/SettingsUi';
 export default function CustomerRoute() {
   const { user, loading, error, retrySession, signedOut } = useCustomerAuth();
   const location = useLocation();
-  if (loading) return location.pathname === '/account' ? <SettingsSkeleton /> : <Loading label="Loading your account" />;
+  if (loading) return /^\/account(?:\/|$)/.test(location.pathname) ? <SettingsSkeleton /> : <Loading label="Loading your account" />;
   if (error) {
     return (
       <div className="min-h-[calc(100dvh-9rem)] flex flex-col items-center justify-center p-6 text-center">

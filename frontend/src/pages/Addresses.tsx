@@ -127,14 +127,14 @@ const Addresses = () => {
   const addressCount = addresses.length;
 
   return (
-    <div className="bg-app-cream pb-20">
-      <div className="store-container py-8">
+    <div className="bg-app-cream">
+      <div className="w-full">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
             <h1 className="text-ui-page text-gray-800 flex items-center gap-2">
               <MapPinIcon className="size-7 text-app-orange" />
-              My Addresses
+              Saved addresses
             </h1>
             <p className="text-ui-body text-app-text-light mt-1">
               Manage your delivery addresses for faster checkout

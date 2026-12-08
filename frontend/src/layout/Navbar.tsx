@@ -14,7 +14,7 @@ import StoreIcon from "../components/brand/StoreIcon";
 import "./navbar.css";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
-const accountPage = "/account?tab=account";
+const accountPage = "/account/account";
 
 function NavSearch({ onSearched, query, setQuery, showSubmit = false }: {
   onSearched: () => void;

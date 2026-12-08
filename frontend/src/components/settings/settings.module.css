@@ -1,19 +1,27 @@
 .page { width: var(--gf-store-width); margin-inline: auto; padding-block: 42px 72px; min-height: 70vh; }
 .heading { margin-bottom: 32px; }
-.eyebrow { color: var(--color-app-text-light); font-size: var(--gf-type-caption); letter-spacing: .14em; text-transform: uppercase; font-weight: 600; margin-bottom: 8px; }
 .heading h1 { font-size: var(--gf-type-page); font-weight: var(--gf-weight-page); letter-spacing: -.035em; line-height: 1.2; }
 .heading p, .intro p { color: var(--color-app-text-light); font-size: var(--gf-type-body); margin-top: 8px; line-height: 1.65; }
-.layout { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 36px; align-items: start; }
-.nav { display: grid; gap: 4px; }
-.nav button, .nav a { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border-radius: 7px; font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); color: var(--color-app-text-light); text-align: left; }
-.nav button[aria-current=page] { background: #e8ede7; color: var(--color-app-green); font-weight: var(--gf-weight-nav); }
+.layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
+.sidebar { position: sticky; top: 96px; background: white; border: 1px solid var(--color-app-border); border-radius: 12px; overflow: hidden; }
+.identity { display: flex; align-items: center; gap: 12px; padding: 18px 16px; border-bottom: 1px solid var(--color-app-border); }
+.identity > div:last-child { display: grid; min-width: 0; gap: 2px; }
+.identity strong { font-size: var(--gf-type-body); font-weight: 600; overflow-wrap: anywhere; }
+.identity span { color: var(--color-app-text-light); font-size: var(--gf-type-caption); }
+.content { min-width: 0; }
+.menuButton { display: none; }
+.nav { display: grid; gap: 3px; padding: 10px; }
+.nav button, .nav a { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 9px 12px; border-radius: 7px; font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); color: var(--color-app-text-light); text-align: left; }
+.nav svg { flex-shrink: 0; }
+.nav a[aria-current=page] { background: #e8ede7; color: var(--color-app-green); box-shadow: inset 3px 0 var(--color-app-green); }
 .nav button:hover, .nav a:hover { background: #f0f1ec; color: var(--color-app-green); }
 .nav button:disabled { opacity: .6; cursor: wait; }
-.navExtra { border-top: 1px solid var(--color-app-border); margin-top: 16px; padding-top: 16px; display: grid; gap: 4px; }
-.mobileNav { display: none; }
+.navDivider { margin-top: 10px; position: relative; }
+.navDivider::before { content: ''; position: absolute; top: -7px; inset-inline: 4px; border-top: 1px solid var(--color-app-border); }
+.nav :focus-visible, .menuButton:focus-visible { outline: 2px solid var(--color-app-green); outline-offset: -2px; }
 .panel { background: white; border: 1px solid var(--color-app-border); border-radius: 10px; overflow: hidden; min-width: 0; }
 .intro { padding: 28px 32px 22px; border-bottom: 1px solid var(--color-app-border); }
-.intro h2 { font-size: var(--gf-type-section); font-weight: var(--gf-weight-section); letter-spacing: -.02em; }
+.intro h1 { font-size: var(--gf-type-page); font-weight: var(--gf-weight-page); letter-spacing: -.035em; line-height: 1.2; }
 .body { padding: 28px 32px; }
 .photo { display: flex; gap: 22px; align-items: center; padding-bottom: 28px; margin-bottom: 28px; border-bottom: 1px solid var(--color-app-border); }
 .photoCopy { min-width: 0; flex: 1; }
@@ -69,11 +77,15 @@
 .skeleton { height: 46px; background: #edf0eb; border-radius: 7px; animation: pulse 1.5s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .5; } }
 @media (max-width: 767px) {
-  .page { padding-block: 28px 48px; }
+  .page { padding-block: 20px 48px; }
   .heading { margin-bottom: 24px; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .nav { display: none; }
-  .mobileNav { display: grid; gap: 8px; font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); }
+  .sidebar { position: static; }
+  .identity { padding: 12px 16px; }
+  .menuButton { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 10px 16px; text-align: left; color: var(--color-app-green); font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); }
+  .menuButton[aria-expanded=true] svg { transform: rotate(180deg); }
+  .nav { padding-top: 0; }
+  .nav[data-open=false] { display: none; }
   .intro { padding: 22px 20px 18px; }
   .body { padding: 24px 20px; }
   .photo { gap: 16px; align-items: flex-start; }

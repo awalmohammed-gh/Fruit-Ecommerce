@@ -16,6 +16,7 @@ import AppNotices from "./components/pwa/AppNotices";
 import LaunchScreen from "./components/pwa/LaunchScreen";
 import ScrollMemory from "./components/common/ScrollMemory";
 import PartnerInvite from "./components/partners/PartnerInvite";
+import { settingsSections } from "./utils/customerAccountRoutes";
 
 // Customer pages
 const Login = lazyPage(() => import("./pages/Login"));
@@ -30,6 +31,7 @@ const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
 const Addresses = lazyPage(() => import("./pages/Addresses"));
 const MyAccount = lazyPage(() => import("./pages/MyAccount"));
+const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLayout"));
 const Products = lazyPage(() => import("./pages/Product"));
 
 // Admin area
@@ -122,10 +124,13 @@ const App = () => {
           <Route path="delivery-partner/status" element={<DeliveryStatus />} />
           <Route element={<CustomerRoute />}>
             <Route path="checkout" element={<Checkout />} />
-            <Route path="my-orders" element={<MyOrders />} />
-            <Route path="my-orders/:id" element={<OrderTracking />} />
-            <Route path="my-address" element={<Addresses />} />
-            <Route path="account" element={<MyAccount />} />
+            <Route element={<CustomerAccountLayout />}>
+              <Route path="account" element={<MyAccount />} />
+              {settingsSections.map((section) => <Route key={section.key} path={`account/${section.key}`} element={<MyAccount section={section} />} />)}
+              <Route path="my-orders" element={<MyOrders />} />
+              <Route path="my-orders/:id" element={<OrderTracking />} />
+              <Route path="my-address" element={<Addresses />} />
+            </Route>
           </Route>
           {/* Anything else: a proper not-found page (the server marks it 404 and noindex), never a redirect home. */}
           <Route path="*" element={<NotFound />} />

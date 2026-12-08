@@ -77,8 +77,8 @@ const OrderTracking = () => {
   };
 
   return (
-    <div className="bg-app-cream pb-20 ">
-      <div className="store-container py-8">
+    <div className="bg-app-cream">
+      <div className="w-full">
         {/* Back Button */}
         <button
           onClick={() => navigate("/my-orders")}
@@ -126,9 +126,9 @@ const OrderTracking = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Left Column - Timeline & Map */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="xl:col-span-2 space-y-6">
             {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
             <RiderChoice key={`${order.fulfilment}:${order.pickup?.riderName ?? ""}`} order={order} onChange={(next) => update(() => ({ order: next }))} />
 

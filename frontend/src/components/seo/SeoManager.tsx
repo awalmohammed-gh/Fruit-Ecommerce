@@ -2,10 +2,12 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { seoApi, type PageMeta } from "../../frontApisRoute/seo";
 import { useSiteContent } from "../../hooks/useSiteContent";
+import { settingsSections } from "../../utils/customerAccountRoutes";
 
 const privatePages: [RegExp, string][] = [
   [/^\/login$/, "Sign in"], [/^\/forgot-password$/, "Forgot password"], [/^\/reset-password$/, "Reset password"], [/^\/cart$/, "Your cart"], [/^\/checkout$/, "Checkout"],
   [/^\/account$/, "My account"], [/^\/my-orders(?:\/.*)?$/, "My orders"], [/^\/my-address$/, "Saved addresses"],
+  ...settingsSections.map(({ key, label }): [RegExp, string] => [new RegExp(`^/account/${key}$`), label]),
   [/^\/admin(?:\/.*)?$/, "GreenFarm Management"], [/^\/delivery(?:-partner)?(?:\/.*)?$/, "Delivery partner"],
 ];
 

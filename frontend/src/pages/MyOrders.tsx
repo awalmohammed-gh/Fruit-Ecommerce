@@ -59,8 +59,8 @@ const MyOrders = () => {
   }
 
   return (
-    <div className="bg-app-cream pb-20">
-      <div className="store-container py-8">
+    <div className="bg-app-cream">
+      <div className="w-full">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div>

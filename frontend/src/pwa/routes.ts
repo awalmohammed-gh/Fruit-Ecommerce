@@ -8,7 +8,7 @@ const path = (pathname: string) => pathname.toLowerCase().replace(/\/+$/, "") ||
  * because it explains why something there won't work.
  */
 const QUIET = [
-  /^\/checkout$/, /^\/login$/, /^\/forgot-password$/, /^\/reset-password$/, /^\/account$/, /^\/my-address$/,
+  /^\/checkout$/, /^\/login$/, /^\/forgot-password$/, /^\/reset-password$/, /^\/account(?:\/|$)/, /^\/my-address$/,
   /^\/admin\/products\/(new|[^/]+\/edit)$/, /^\/admin\/settings$/,
   /^\/delivery-partner\/(login|apply)$/, /^\/delivery-partner\/deliveries\/[^/]+$/,
 ];

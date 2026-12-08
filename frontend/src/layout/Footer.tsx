@@ -29,7 +29,7 @@ const navGroups: { title: string; links: FooterLink[] }[] = [
       { label: "Track Your Order", to: "/my-orders" },
       { label: "Delivery Addresses", to: "/my-address" },
       { label: "Shopping Basket", to: "/cart" },
-      { label: "Help & Support", to: "/account?tab=help" },
+      { label: "Help & Support", to: "/account/help" },
     ],
   },
   {

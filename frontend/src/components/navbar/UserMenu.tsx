@@ -21,7 +21,7 @@ const accountLinks = [
   { name: "My Account", path: "/account", icon: UserIcon },
   { name: "My Orders", path: "/my-orders", icon: Package2Icon },
   { name: "Saved Addresses", path: "/my-address", icon: MapPinIcon },
-  { name: "Notifications", path: "/account?tab=notifications", icon: BellIcon },
+  { name: "Notifications", path: "/account/notifications", icon: BellIcon },
 ];
 
 /**
@@ -88,7 +88,7 @@ const UserMenu = ({ user, variant = "desktop" }: { user: AuthUser | null; varian
         </div>
 
         <div className="border-t border-app-border py-1">
-          <Link to="/account?tab=help" onClick={close} className="dropdown-link">
+          <Link to="/account/help" onClick={close} className="dropdown-link">
             <LifeBuoyIcon size={16} />
             Help & Support
           </Link>
