@@ -115,11 +115,20 @@
     }
 }
 
-/* Stop the browser's elastic overscroll, which lets the page be dragged past its top and bottom
-   and shows the body colour behind it. The page itself already ends exactly at the footer. */
+/* Stop the browser's elastic overscroll, which lets the page be dragged past its edges: past the top and
+   bottom (showing the body colour behind it), and sideways with a touchpad or a mouse that scrolls
+   sideways, where the whole page slides along (and the browser may offer to go back or forward).
+   The page itself already ends exactly at the footer and fits the window's width. Rails that scroll
+   sideways (categories, deal tabs) keep their own scrolling. */
 html,
 body {
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
+}
+
+/* Safety net: the page never scrolls sideways, even if something is ever drawn wider than the window.
+   "clip" (not "hidden") so sticky headers keep working. */
+html {
+    overflow-x: clip;
 }
 
 body {
