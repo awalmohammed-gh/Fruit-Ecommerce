@@ -102,7 +102,12 @@ export interface Order {
     deliveryStatus: DeliveryStatus | null;
     // Admin only: every delivery attempt, oldest first.
     assignments?: OrderAssignment[];
-    // Only present for the customer, while a partner is on the way.
+    // "pickup": the customer's own rider collects it at the store, giving the order number and the code.
+    fulfilment: "delivery" | "pickup";
+    pickup: { riderName: string; riderPhone: string; requestedAt: string } | null;
+    // GreenFarm told the customer no rider is free yet. Cleared once a rider is assigned.
+    riderNotice: { note: string; at: string } | null;
+    // Only present for the customer: while a partner is on the way, or while their own rider is due to collect.
     deliveryOtp?: string;
     liveLocation?: { lat: number; lng: number; updatedAt: string };
     createdAt: string;

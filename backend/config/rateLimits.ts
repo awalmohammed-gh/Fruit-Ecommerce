@@ -11,6 +11,8 @@ export const requestLimits = {
   // Per signed-in customer.
   placeOrder: { max: 20, windowMs: 60 * MINUTE },
   cancelOrder: { max: 20, windowMs: 60 * MINUTE },
+  // Choosing to send their own rider, changing that rider, or going back to delivery: each tells the admin.
+  orderPickup: { max: 20, windowMs: 60 * MINUTE },
   avatar: { max: 10, windowMs: 60 * MINUTE },
   review: { max: 20, windowMs: 60 * MINUTE },
   cart: { max: 300, windowMs: 15 * MINUTE },

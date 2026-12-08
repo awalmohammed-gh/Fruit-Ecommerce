@@ -6,6 +6,7 @@ import type { AccountType } from '../models/Session.js';
 import type { OrderDocument } from '../models/Order.js';
 import { HttpError } from '../middleware/errors.js';
 import { queueOrderEmail } from './orderEmails.js';
+import type { OrderUpdateDetails } from './emailTemplates.js';
 
 export interface NotificationIdentity { accountType: AccountType; accountId: string; mutedTypes?: string[] }
 export interface NotificationInput {
@@ -96,18 +97,35 @@ export function notifyAdmin(alert: AdminAlertKey | 'order', notice: { title: str
   }, session);
 }
 
+/** What the customer's notification says about `status`; `details` name the rider, or carry GreenFarm's note. */
+function customerNotice(order: OrderDocument, status: string, details: OrderUpdateDetails) {
+  const number = `#${order.number}`;
+  if (status === 'Order Placed') return { title: 'Order received', message: `Your order ${number} has been received.` };
+  if (status === 'Declined' || status === 'Failed Delivery') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}.` };
+  if (status === 'Assigned') return {
+    title: 'Rider assigned',
+    message: `${details.rider || 'A GreenFarm rider'}${details.transport ? ` (${details.transport})` : ''} will deliver your order ${number}. You can call them from your order page.`,
+  };
+  if (status === 'No Rider') return {
+    title: 'No rider free yet',
+    message: [`No GreenFarm rider is free to deliver your order ${number} right now.`, details.note ? `GreenFarm says: ${details.note}` : '',
+      'You can wait for one, or send your own rider to collect it from your order page.'].filter(Boolean).join(' '),
+  };
+  if (status === 'Delivered' && order.fulfilment === 'pickup') return { title: 'Order collected', message: `${details.collector || 'Your rider'} collected your order ${number}.` };
+  return { title: `Order ${status.toLowerCase()}`, message: `Your order ${number} is now ${status.toLowerCase()}.` };
+}
+
 /**
  * Tells the customer about an order's new status and, with `admin`, the admin too. "automatic" marks a change
  * nobody made by hand (an unconfirmed order cancelled by the server), which the admin sees as a system alert.
+ * Besides order and delivery statuses, `status` can be "No Rider": GreenFarm telling the customer none is free yet.
  * The customer's email about it (services/orderEmails.ts) goes out once the transaction has committed.
  */
-export async function notifyOrder(order: OrderDocument, status: string, session: ClientSession, admin: boolean | 'automatic' = false) {
-  queueOrderEmail(order, status, session);
-  const deliveryProblem = status === 'Declined' || status === 'Failed Delivery';
+export async function notifyOrder(order: OrderDocument, status: string, session: ClientSession, admin: boolean | 'automatic' = false, details: OrderUpdateDetails = {}) {
+  queueOrderEmail(order, status, session, details);
   await createNotification({
     audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'order',
-    title: status === 'Order Placed' ? 'Order received' : deliveryProblem ? 'Delivery needs attention' : `Order ${status.toLowerCase()}`,
-    message: status === 'Order Placed' ? `Your order #${order.number} has been received.` : deliveryProblem ? `GreenFarm is arranging another delivery attempt for order #${order.number}.` : `Your order #${order.number} is now ${status.toLowerCase()}.`,
+    ...customerNotice(order, status, details),
     link: `/my-orders/${order._id}`,
   }, session);
   if (!admin) return;

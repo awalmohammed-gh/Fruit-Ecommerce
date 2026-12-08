@@ -8,14 +8,12 @@ import { type LucideIcon,
 import type { Order } from "../../types";
 
 export const OrderTimeLine = ({ order }: { order: Order }) => {
-  const allStatuses = [
-    "Order Placed",
-    "Confirmed",
-    "Packed",
-    "Assigned",
-    "Out for Delivery",
-    "Delivered",
-  ];
+  // The customer's own rider collects from the store: no GreenFarm rider steps.
+  const pickup = order.fulfilment === "pickup";
+  const allStatuses = pickup
+    ? ["Order Placed", "Confirmed", "Packed", "Delivered"]
+    : ["Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
+  const label = (status: string) => (pickup && status === "Delivered" ? "Collected" : status);
   const currentIdx = allStatuses.indexOf(order.status);
 
   const statusIcons: Record<string, LucideIcon> = {
@@ -34,13 +32,13 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
       case "Confirmed":
         return "Your order has been confirmed by the seller";
       case "Packed":
-        return "Your items are packed and ready for delivery";
+        return pickup ? "Your items are packed and ready for your rider" : "Your items are packed and ready for delivery";
       case "Assigned":
         return "A delivery partner has been assigned";
       case "Out for Delivery":
         return "Your order is on the way!";
       case "Delivered":
-        return "Your order has been delivered";
+        return pickup ? "Your rider collected your order" : "Your order has been delivered";
       default:
         return "";
     }
@@ -51,7 +49,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-ui-section text-gray-800 flex items-center gap-2">
           <span className="w-1 h-6 bg-app-orange rounded-full"></span>
-          Delivery Progress
+          {pickup ? "Order Progress" : "Delivery Progress"}
         </h2>
         <span className="text-ui-caption text-app-text-light">
           {currentIdx + 1} of {allStatuses.length} steps
@@ -118,7 +116,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
  ${isCompleted ? "text-gray-800" : "text-app-text-light"}
                                     `}
                   >
-                    {status}
+                    {label(status)}
                   </p>
                   {isCurrent && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-ui-caption font-bold bg-app-orange text-white rounded-full animate-pulse">

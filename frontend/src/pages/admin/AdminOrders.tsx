@@ -13,6 +13,7 @@ import OrderDetailsModal from "./components/OrderDetailsModal";
 import { adminOrdersApi, type OrderStage } from "../../frontApisRoute/orders";
 import type { Order } from "../../types";
 import { useResource } from "../../hooks/useResource";
+import { orderStatusLabel } from "../../utils/delivery";
 import { downloadCsv } from "./lib/csv";
 import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
@@ -84,13 +85,18 @@ export default function AdminOrders() {
       ),
     },
     { key: "total", header: "Total", align: "right", render: (order) => <div className={css.total}><span className={css.amount}>{money(order.total)}</span><PaymentBadge paid={order.isPaid} /></div> },
-    { key: "status", header: "Status", render: (order) => <OrderStatusBadge status={order.status} compact /> },
+    { key: "status", header: "Status", render: (order) => <OrderStatusBadge status={orderStatusLabel(order)} compact /> },
     {
-      key: "delivery", header: "Delivery", render: (order) => order.deliveryPartner
+      key: "delivery", header: "Delivery", render: (order) => order.fulfilment === "pickup"
+        ? <div className={css.stack}><span className={css.partner} title={order.pickup?.riderName}>{order.pickup?.riderName ?? "Customer's rider"}</span><span className={css.muted}>{order.status === "Delivered" ? "Collected" : "Customer's own rider"}</span></div>
+        : order.deliveryPartner
         ? <div className={css.stack}><span className={css.partner} title={order.deliveryPartner.fullName}>{order.deliveryPartner.fullName}</span>{order.deliveryStatus ? <span><DeliveryStatusBadge status={order.deliveryStatus} /></span> : <span className={css.muted}>{order.deliveryPartner.phone}</span>}</div>
         : order.status === "Cancelled" || order.status === "Delivered" ? <span className={css.muted}>Not needed</span>
         : order.status === "Order Placed" ? <span className={css.muted}>Confirm first</span>
-        : <button type="button" className={styles.textLink} onClick={() => setViewing(order)}><TruckIcon aria-hidden="true" /> {order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined" ? "Reassign" : "Assign"}</button>,
+        : <div className={css.stack}>
+            <button type="button" className={styles.textLink} onClick={() => setViewing(order)}><TruckIcon aria-hidden="true" /> {order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined" ? "Reassign" : "Assign"}</button>
+            {order.riderNotice && <span className={css.muted}>Told: no rider yet</span>}
+          </div>,
     },
     {
       key: "actions", header: "", align: "right", render: (order) => (

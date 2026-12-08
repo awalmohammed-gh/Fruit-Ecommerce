@@ -1,5 +1,9 @@
-import type { DeliveryStatus, TransportType } from "../types";
+import type { DeliveryStatus, Order, TransportType } from "../types";
 import type { ApplicationStatus, Availability, IdType, PartnerDelivery } from "../frontApisRoute/delivery";
+
+/** The order's status as people read it: an order the customer's own rider collected is "Collected", not "Delivered". */
+export const orderStatusLabel = (order: Pick<Order, "status" | "fulfilment">) =>
+  order.fulfilment === "pickup" && order.status === "Delivered" ? "Collected" : order.status;
 
 // Labels shared by the application form, the partner portal and the admin delivery screens.
 export const TRANSPORT_LABEL: Record<TransportType, string> = { motorbike: "Motorbike", bicycle: "Bicycle", car: "Car", van: "Van", other: "Other" };

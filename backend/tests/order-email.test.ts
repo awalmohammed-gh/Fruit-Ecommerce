@@ -139,7 +139,7 @@ async function assignToRider(orderId: string) {
 }
 const subjects = () => outbox.map((message) => message.subject);
 
-test('confirmed, on its way and delivered each send one email; the steps in between send none', async () => {
+test('confirmed, rider assigned, on its way and delivered each send one email; the steps in between send none', async () => {
   const order = await placed();
   await setStatus(order._id, 'Confirmed').expect(200);
   const [confirmed] = await emails();
@@ -152,12 +152,15 @@ test('confirmed, on its way and delivered each send one email; the steps in betw
   assert.doesNotMatch(confirmed!.text + confirmed!.html, /—/);
 
   const delivery = await assignToRider(order._id);
+  const [, assigned] = await emails(2);
+  assert.equal(assigned!.subject, `A rider has been assigned to your GreenFarm order #${order.number}`);
+  assert.match(assigned!.text, new RegExp(`Yaw Rider \\(motorbike\\) will deliver your order #${order.number}\\.`));
   await delivery.step('Accepted');
   await quiet();
-  assert.equal(outbox.length, 1, 'assigning and accepting send nothing');
+  assert.equal(outbox.length, 2, 'the rider accepting sends nothing');
 
   await delivery.step('Picked Up');
-  const [, onTheWay] = await emails(2);
+  const [, , onTheWay] = await emails(3);
   assert.equal(onTheWay!.subject, `Your GreenFarm order #${order.number} is on its way`);
   assert.match(onTheWay!.text, new RegExp(`have GH₵${order.total.toFixed(2)} ready`));
   assert.match(onTheWay!.text, /delivery code, which you can find on your order page/);
@@ -166,14 +169,41 @@ test('confirmed, on its way and delivered each send one email; the steps in betw
 
   await delivery.step('On The Way');
   await quiet();
-  assert.equal(outbox.length, 2, '"On The Way" after "Picked Up" sends nothing more');
+  assert.equal(outbox.length, 3, '"On The Way" after "Picked Up" sends nothing more');
 
   await rider.post(`/api/delivery/deliveries/${delivery.id}/deliver`).set(header).send({ otp }).expect(200);
-  const [, , delivered] = await emails(3);
+  const [, , , delivered] = await emails(4);
   assert.equal(delivered!.subject, `Your GreenFarm order #${order.number} was delivered`);
   assert.match(delivered!.text, new RegExp(`cash payment of GH₵${order.total.toFixed(2)} has been recorded`));
   await quiet();
-  assert.equal(outbox.length, 3);
+  assert.equal(outbox.length, 4);
+});
+
+test("no rider free yet, and an order collected by the customer's own rider, each send one email", async () => {
+  const order = await placed();
+  await setStatus(order._id, 'Confirmed').expect(200);
+  await emails();
+  outbox.length = 0;
+  await admin.post(`/api/admin/orders/${order._id}/no-rider`).set(header).send({ note: 'Riders are back <after> 4 pm.' }).expect(200);
+  const [waiting] = await emails();
+  assert.equal(waiting!.subject, `Your GreenFarm order #${order.number} is waiting for a rider`);
+  assert.match(waiting!.text, /A note from GreenFarm: Riders are back <after> 4 pm\./);
+  assert.match(waiting!.text, /send your own rider to collect the order/);
+  assert.match(waiting!.html, /Riders are back &lt;after&gt; 4 pm\./, 'the note is escaped in the HTML');
+  assert.match(waiting!.html, /Choose what to do<\/a>/);
+
+  outbox.length = 0;
+  await ama.put(`/api/orders/${order._id}/pickup`).set(header).send({ riderName: 'Kwame Boateng', riderPhone: '0207654321' }).expect(200);
+  await quiet();
+  assert.equal(outbox.length, 0, 'choosing their own rider sends the customer nothing: they did it');
+  const code = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp as string;
+  await admin.post(`/api/admin/orders/${order._id}/handover`).set(header).send({ code }).expect(200);
+  const [collected] = await emails();
+  assert.equal(collected!.subject, `Your GreenFarm order #${order.number} was collected`);
+  assert.match(collected!.text, new RegExp(`Your rider, Kwame Boateng, collected your order #${order.number} from GreenFarm, and your cash payment of GH₵${order.total.toFixed(2)} has been recorded`));
+  assert.equal(collected!.text.includes(code) || collected!.html.includes(code), false, 'the code itself is never emailed');
+  await quiet();
+  assert.equal(outbox.length, 1);
 });
 
 test('a failed delivery and each kind of cancellation say what happened', async () => {
@@ -181,7 +211,7 @@ test('a failed delivery and each kind of cancellation say what happened', async 
   await setStatus(failing._id, 'Confirmed').expect(200);
   const delivery = await assignToRider(failing._id);
   await delivery.step('Accepted');
-  await emails();
+  await emails(2);
   outbox.length = 0;
   await rider.post(`/api/delivery/deliveries/${delivery.id}/fail`).set(header).send({ reason: 'Customer unreachable' }).expect(200);
   const [failed] = await emails();

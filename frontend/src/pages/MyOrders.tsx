@@ -10,11 +10,13 @@ import {
   ClockIcon,
   CheckCircleIcon,
   TruckIcon,
+  StarIcon,
 } from "lucide-react";
 import { statusColors } from "../assets/assets";
 import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "../hooks/useResource";
 import { sizedImage } from "../utils/links";
+import { orderStatusLabel } from "../utils/delivery";
 
 const MyOrders = () => {
   const [activeTab, setActiveTab] = useState("all");
@@ -143,7 +145,7 @@ const MyOrders = () => {
                       }`}
                     >
                       {getStatusIcon(order.status)}
-                      {order.status}
+                      {orderStatusLabel(order)}
                     </span>
                     <ChevronRightIcon className="size-4 text-app-text-light group-hover:text-app-green group-hover:translate-x-1 transition-all duration-300" />
                   </div>
@@ -185,6 +187,12 @@ const MyOrders = () => {
                       units
                     </span>
                   </span>
+                  {/* The order page has a "Write a review" link for each item once it's delivered. */}
+                  {order.status === "Delivered" && (
+                    <span className="inline-flex items-center gap-1 text-ui-caption font-semibold text-app-green group-hover:text-app-orange">
+                      <StarIcon className="size-3.5" aria-hidden="true" />Rate your items
+                    </span>
+                  )}
                   <div className="flex items-center gap-4">
                     <span className="text-ui-caption text-app-text-light">Total</span>
                     <span className="text-ui-card font-semibold text-app-orange">

@@ -46,6 +46,8 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   if (!order) throw new HttpError(404, "Order not found");
   if (FINAL_STATUSES.includes(order.status as OrderStatus)) throw new HttpError(409, `This order is already ${order.status.toLowerCase()}`);
   if (!READY_FOR_DELIVERY.includes(order.status as OrderStatus)) throw new HttpError(409, "Confirm the order before assigning a delivery partner");
+  if (order.fulfilment === "pickup")
+    throw new HttpError(409, `The customer's own rider${order.pickup?.riderName ? `, ${order.pickup.riderName},` : ""} is collecting this order. Ask the customer to switch back to delivery first.`);
 
   const current = await DeliveryAssignment.findOne({ order: order._id, active: true }).session(session);
   if (current && String(current.deliveryPartner) === String(partner._id)) throw new HttpError(409, `This delivery is already assigned to ${partner.fullName}`);
@@ -61,11 +63,13 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   order.deliveryPartner = partner._id;
   order.assignment = assignment!._id;
   order.deliveryStatus = "Assigned";
+  // The customer no longer needs the "no rider free yet" message.
+  order.riderNotice = null;
   const note = `${current ? "Reassigned" : "Assigned"} to ${partner.fullName}`;
   if (order.status === "Assigned") order.statusHistory.push({ status: "Assigned", note, timestamp: new Date() });
   else setStatus(order, "Assigned", note);
   await order.save({ session });
-  await notifyOrder(order, "Assigned", session);
+  await notifyOrder(order, "Assigned", session, false, { rider: partner.fullName, transport: transportWords(partner.transportType) });
   await createNotification({
     audience: "individual", recipient: String(partner._id), recipientAccount: "partner", type: "order",
     title: "Delivery assigned", message: `You have been assigned order #${order.number}.`,
@@ -78,6 +82,9 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   }, session);
   return { order, assignment: assignment!, partner };
 }
+
+/** How the customer reads the partner's transport: "motorbike", "bicycle"; nothing for "other". */
+const transportWords = (transport: string) => (transport && transport !== "other" ? transport : "");
 
 /** Closes the open assignment when management cancels the order. */
 export async function closeForCancelledOrder(order: OrderDocument, session: ClientSession) {

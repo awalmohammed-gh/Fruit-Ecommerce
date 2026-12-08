@@ -21,6 +21,11 @@ export const ordersApi = {
   mine: () => apiRequest<{ orders: Order[] }>("/orders"),
   get: (id: string) => apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  // The customer's own rider collects the order (or a different rider does); GreenFarm is told who is coming.
+  choosePickup: (id: string, rider: { riderName: string; riderPhone: string }) =>
+    apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/pickup`, { method: "PUT", body: JSON.stringify(rider) }),
+  // Back to delivery by a GreenFarm rider.
+  cancelPickup: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/pickup`, { method: "DELETE" }),
 };
 
 export type OrderStage = "pending" | "processing" | "completed" | "cancelled";
@@ -47,6 +52,12 @@ export const adminOrdersApi = {
   // Assigns or reassigns the delivery; earlier attempts are kept on the order.
   assign: (id: string, partnerId: string, notes = "") =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/partner`, { method: "PATCH", body: JSON.stringify({ partnerId, notes }) }),
+  // Tells the customer no rider is free yet; they can then wait or send their own rider.
+  noRider: (id: string, note = "") =>
+    apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/no-rider`, { method: "POST", body: JSON.stringify({ note }) }),
+  // Hands the order to the customer's own rider, who gives the pickup code from the customer's order page.
+  handOver: (id: string, code: string) =>
+    apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/handover`, { method: "POST", body: JSON.stringify({ code }) }),
   summary: () => apiRequest<{ summary: OrderSummary }>("/admin/orders/summary"),
   revenue: (granularity: Granularity) => apiRequest<{ buckets: RevenueBucketResponse[] }>(`/admin/orders/revenue${toQuery({ granularity })}`),
   productRevenue: () => apiRequest<{ products: ProductRevenue[] }>("/admin/orders/products"),

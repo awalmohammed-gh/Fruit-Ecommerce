@@ -1,18 +1,36 @@
 import type { Request, Response } from "express";
-import type { Types } from "mongoose";
-import Order, { type OrderStatus } from "../models/Order.js";
+import type { ClientSession, Types } from "mongoose";
+import Order, { BEFORE_RIDER, type OrderStatus } from "../models/Order.js";
+import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import Address from "../models/Address.js";
 import Cart from "../models/Cart.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { pricing } from "../config/pricing.js";
 import { orderLimits } from "../config/orderLimits.js";
-import { notifyOrder } from "../services/notifications.js";
+import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { newDeliveryOtp, present, quoteCart, reserveStock, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 
 // Customers can cancel until someone has been sent to pack or deliver the order.
 const CUSTOMER_CANCELLABLE: OrderStatus[] = ["Order Placed", "Confirmed"];
+
+/**
+ * The customer's own order, read inside a transaction, while it can still change how it reaches them: not finished,
+ * and no GreenFarm rider has it yet.
+ */
+async function beforeRider(req: Request, session: ClientSession) {
+  const order = await Order.findOne({ _id: validate.id(req.params.id, "Order ID"), user: req.user._id }).session(session);
+  if (!order) throw new HttpError(404, "Order not found");
+  if (order.status === "Cancelled") throw new HttpError(409, "This order was cancelled");
+  if (order.status === "Delivered") throw new HttpError(409, order.fulfilment === "pickup" ? "This order was already collected" : "This order was already delivered");
+  if (!BEFORE_RIDER.includes(order.status as OrderStatus) || await DeliveryAssignment.exists({ order: order._id, active: true }).session(session))
+    throw new HttpError(409, "A GreenFarm rider already has this order, so it can't change now. Contact GreenFarm if you need help.");
+  return order;
+}
+const adminLink = (order: { number?: string | null }) => `/admin/orders?q=${encodeURIComponent(String(order.number))}`;
+/** The order as its customer sees it, with the rider's details and the code. */
+const ownOrder = (id: unknown, userId: Types.ObjectId) => withPartner(Order.findOne({ _id: id, user: userId }).select("+deliveryOtp"));
 
 // The order an earlier send of the same checkout created, if there is one.
 const placedWith = (userId: Types.ObjectId, checkoutKey: string | null) =>
@@ -100,5 +118,50 @@ export const orderController = {
       return found;
     });
     res.json({ message: "Order cancelled", order: present(order, "customer") });
+  },
+  /**
+   * The customer sends their own rider to collect the order (or changes who is coming). The rider gives the order
+   * number and the pickup code at the store; GreenFarm checks the code when handing the order over.
+   */
+  choosePickup: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const riderName = validate.text(req.body, "riderName", { required: true, max: 80 });
+    const riderPhone = validate.phone(req.body, true, "riderPhone");
+    const changed = await transaction(async (session) => {
+      const order = await beforeRider(req, session);
+      const was = order.fulfilment === "pickup" ? order.pickup : null;
+      if (was && was.riderName === riderName && was.riderPhone === riderPhone) return false;
+      order.fulfilment = "pickup";
+      order.pickup = { riderName, riderPhone, requestedAt: new Date() };
+      order.riderNotice = null;
+      await order.save({ session });
+      await notifyAdmin("order", {
+        title: was ? "Customer changed their rider" : "Customer's own rider will collect",
+        message: `Order #${order.number}: ${riderName} (${riderPhone}) will collect it for ${order.customer?.name ?? "the customer"}. Check the pickup code before handing it over.`,
+        link: adminLink(order),
+      }, session);
+      return true;
+    });
+    const order = await ownOrder(req.params.id, req.user._id);
+    res.json({ message: changed ? "GreenFarm has been told your rider is coming" : "Nothing changed", order: present(order!, "customer") });
+  },
+  /** Back to delivery by a GreenFarm rider, before the customer's own rider has collected it. */
+  cancelPickup: async (req: Request, res: Response) => {
+    const changed = await transaction(async (session) => {
+      const order = await beforeRider(req, session);
+      if (order.fulfilment !== "pickup") return false;
+      const rider = order.pickup?.riderName ?? "The customer's rider";
+      order.fulfilment = "delivery";
+      order.pickup = null;
+      await order.save({ session });
+      await notifyAdmin("order", {
+        title: "Customer wants delivery again",
+        message: `Order #${order.number}: ${rider} is no longer collecting it. Assign a GreenFarm rider to deliver it.`,
+        link: adminLink(order),
+      }, session);
+      return true;
+    });
+    const order = await ownOrder(req.params.id, req.user._id);
+    res.json({ message: changed ? "GreenFarm will deliver your order" : "Nothing changed", order: present(order!, "customer") });
   },
 };

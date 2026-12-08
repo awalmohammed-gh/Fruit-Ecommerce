@@ -9,6 +9,11 @@ export const FINAL_STATUSES: OrderStatus[] = ['Delivered', 'Cancelled'];
 export const OTP_VISIBLE_STATUSES: OrderStatus[] = ['Assigned', 'Out for Delivery'];
 // Management can assign a partner once the order is confirmed.
 export const READY_FOR_DELIVERY: OrderStatus[] = ['Confirmed', 'Packed', 'Assigned', 'Out for Delivery'];
+// Until a GreenFarm rider has it, the customer can choose to send their own rider to collect the order instead.
+export const BEFORE_RIDER: OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed'];
+// A customer's own rider can collect once GreenFarm has confirmed the order.
+export const READY_FOR_COLLECTION: OrderStatus[] = ['Confirmed', 'Packed'];
+export const FULFILMENTS = ['delivery', 'pickup'] as const;
 
 const money = { type: Number, required: true, min: 0 };
 
@@ -45,7 +50,22 @@ const schema = new mongoose.Schema({
   assignment: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryAssignment', default: null },
   // Mirrors the latest assignment; kept separate from payment (isPaid) and from the order status.
   deliveryStatus: { type: String, enum: [...DELIVERY_STATUSES, null], default: null },
-  // Never sent to admins or partners; the partner must get it from the customer at the door.
+  // "pickup": the customer sends their own rider, who gives the order number and the code (deliveryOtp) at the store.
+  fulfilment: { type: String, enum: FULFILMENTS, default: 'delivery' },
+  pickup: {
+    type: new mongoose.Schema({
+      riderName: { type: String, required: true, trim: true, maxlength: 80 },
+      riderPhone: { type: String, required: true, trim: true, maxlength: 25 },
+      requestedAt: { type: Date, default: Date.now },
+    }, { _id: false }),
+    default: null,
+  },
+  // GreenFarm told the customer no rider is free yet (with an optional note). Cleared once a rider is assigned.
+  riderNotice: {
+    type: new mongoose.Schema({ note: { type: String, trim: true, maxlength: 300, default: '' }, at: { type: Date, default: Date.now } }, { _id: false }),
+    default: null,
+  },
+  // Never sent to admins or partners; the partner (or the customer's own rider) must get it from the customer.
   deliveryOtp: { type: String, required: true, select: false },
   liveLocation: { lat: Number, lng: Number, updatedAt: Date },
   // The storefront's ID for the checkout attempt that created this order, so sending it twice creates one order.

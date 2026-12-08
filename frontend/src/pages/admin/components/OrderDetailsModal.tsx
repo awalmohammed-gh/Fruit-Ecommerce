@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import toast, { errorMessage } from "../../../components/toast/toast";
-import { RepeatIcon, TruckIcon } from "lucide-react";
+import { BellRingIcon, PackageCheckIcon, RepeatIcon, TruckIcon } from "lucide-react";
 import Modal from "../../../components/admin/Modal";
 import Thumb from "../../../components/admin/Thumb";
 import { DeliveryStatusBadge, OrderStatusBadge, PaymentBadge } from "../../../components/admin/Badge";
@@ -9,8 +9,8 @@ import { Notice } from "../../../components/admin/States";
 import type { Order, OrderStatus } from "../../../types";
 import { adminOrdersApi } from "../../../frontApisRoute/orders";
 import { useResource } from "../../../hooks/useResource";
-import { MANAGEMENT_STATUSES, READY_FOR_DELIVERY } from "../lib/orders";
-import { TRANSPORT_LABEL } from "../../../utils/delivery";
+import { BEFORE_RIDER, MANAGEMENT_STATUSES, READY_FOR_COLLECTION, READY_FOR_DELIVERY } from "../lib/orders";
+import { TRANSPORT_LABEL, orderStatusLabel } from "../../../utils/delivery";
 import { date, money } from "../lib/format";
 import AssignPartnerModal from "./AssignPartnerModal";
 import ui from "../../../components/admin/ui.module.css";
@@ -31,10 +31,17 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   const order = detail.data?.order ?? initial;
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [tellingNoRider, setTellingNoRider] = useState(false);
+  const [noRiderNote, setNoRiderNote] = useState("");
+  const [pickupCode, setPickupCode] = useState("");
   const locked = FINAL.includes(order.status);
   const address = order.shippingAddress;
   const partner = order.deliveryPartner;
-  const canAssign = !locked && READY_FOR_DELIVERY.includes(order.status);
+  // The customer's own rider is collecting the order: no GreenFarm rider, and handing over needs their pickup code.
+  const pickup = order.fulfilment === "pickup" ? order.pickup : null;
+  const canAssign = !locked && !pickup && READY_FOR_DELIVERY.includes(order.status);
+  const canTellNoRider = !locked && !pickup && !partner && BEFORE_RIDER.includes(order.status);
+  const canHandOver = !!pickup && READY_FOR_COLLECTION.includes(order.status);
   const attemptFailed = !partner && (order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined");
   const lastAttempt = order.assignments?.[order.assignments.length - 1];
   // Management sets the early steps; Assigned onwards follows the partner.
@@ -57,6 +64,35 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
     }
   };
 
+  const tellNoRider = async () => {
+    setBusy(true);
+    try {
+      const result = await adminOrdersApi.noRider(order._id, noRiderNote.trim());
+      updated(result.order);
+      setTellingNoRider(false);
+      setNoRiderNote("");
+      toast.success(result.message);
+    } catch (error) {
+      toast.error(errorMessage(error, "Unable to tell the customer"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const handOver = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const result = await adminOrdersApi.handOver(order._id, pickupCode);
+      updated(result.order);
+      setPickupCode("");
+      toast.success(result.message);
+    } catch (error) {
+      toast.error(errorMessage(error, "Unable to hand over the order"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (assigning) {
     return <AssignPartnerModal order={order} currentPartnerId={partner?._id} onClose={() => setAssigning(false)} onAssigned={(next) => { setAssigning(false); updated(next); }} />;
   }
@@ -66,13 +102,13 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
       footer={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={busy}>Close</button>}>
       <div className={styles.stack20}>
         <div className={styles.badgeRow}>
-          <OrderStatusBadge status={order.status} />
+          <OrderStatusBadge status={orderStatusLabel(order)} />
           <PaymentBadge paid={order.isPaid} />
           {order.deliveryStatus && <DeliveryStatusBadge status={order.deliveryStatus} />}
           <span className={ui.hint}>Cash on delivery{order.paidAt ? ` · paid ${date(order.paidAt, true)}` : ""}</span>
         </div>
         {order.cancelReason && <p className={ui.hint}>Cancellation reason: {order.cancelReason}</p>}
-        {attemptFailed && !locked && (
+        {attemptFailed && !locked && !pickup && (
           <Notice tone="error">
             {order.deliveryStatus === "Declined" ? "The delivery partner declined this delivery" : "The last delivery attempt failed"}
             {lastAttempt?.failureReason ? ` (${lastAttempt.failureReason})` : ""}. Assign a partner to try again.
@@ -86,7 +122,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
             <p className={ui.cellSecondary}>{order.customer.email}{order.customer.phone ? ` · ${order.customer.phone}` : ""}</p>
           </div>
           <div className={styles.detailBlock}>
-            <h3>Deliver to</h3>
+            <h3>{pickup ? "Customer's address" : "Deliver to"}</h3>
             {order.deliveryInstructions && <p className={ui.cellSecondary}>Delivery instructions: {order.deliveryInstructions}</p>}
             <p className={ui.cellPrimary}>{address.label} · {address.fullName}</p>
             <p className={ui.cellSecondary}>{[address.addressLine1, address.addressLine2, address.city, address.region].filter(Boolean).join(", ")}</p>
@@ -124,6 +160,33 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
             </select>
             <span className={ui.hint}>{locked ? `${order.status} orders can't change.` : "Assigned, Out for Delivery and Delivered update automatically as the delivery partner works."}</span>
           </div>
+          {pickup ? (
+          <div className={ui.field}>
+            <span className={ui.label}>Customer's own rider</span>
+            <div className={styles.inlineStatus}>
+              <span className={styles.avatar} aria-hidden="true">{pickup.riderName.charAt(0)}</span>
+              <span className={ui.cellStack}>
+                <span className={ui.cellPrimary}>{pickup.riderName}</span>
+                <span className={ui.cellSecondary}><a href={`tel:${pickup.riderPhone}`}>{pickup.riderPhone}</a> · told GreenFarm {date(pickup.requestedAt, true)}</span>
+              </span>
+            </div>
+            {canHandOver ? (
+              <form onSubmit={handOver} className={ui.field}>
+                <label className={ui.label} htmlFor="pickup-code">Pickup code from the rider</label>
+                <input id="pickup-code" className={`${ui.input} ${ui.mono}`} inputMode="numeric" autoComplete="off" maxLength={9} required value={pickupCode} disabled={busy}
+                  onChange={(event) => setPickupCode(event.target.value)} placeholder="6 digits" />
+                <span className={ui.hint}>The rider gives order #{order.number} and the code from the customer's order page. Collect {money(order.total)} in cash.</span>
+                <div>
+                  <button type="submit" className={`${ui.button} ${ui.primary} ${ui.small}`} disabled={busy || !pickupCode.trim()}>
+                    <PackageCheckIcon aria-hidden="true" /> Hand over order
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <span className={ui.hint}>{order.status === "Order Placed" ? "Confirm the order before the rider can collect it." : order.status === "Delivered" ? "Collected." : "Not collected."}</span>
+            )}
+          </div>
+          ) : (
           <div className={ui.field}>
             <span className={ui.label}>Delivery partner</span>
             {partner ? (
@@ -142,7 +205,32 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                 </button>
               </div>
             )}
+            {order.riderNotice && !partner && !locked && (
+              <span className={ui.hint}>
+                Customer told no rider is free ({date(order.riderNotice.at, true)}){order.riderNotice.note ? `: "${order.riderNotice.note}"` : ""}. They can wait or send their own rider.
+              </span>
+            )}
+            {canTellNoRider && !tellingNoRider && (
+              <div>
+                <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setTellingNoRider(true)} disabled={busy}>
+                  <BellRingIcon aria-hidden="true" /> {order.riderNotice ? "Tell the customer again" : "No rider available"}
+                </button>
+              </div>
+            )}
+            {tellingNoRider && (
+              <div className={ui.field}>
+                <label className={ui.label} htmlFor="no-rider-note">Note for the customer <span className={ui.optional}>(optional)</span></label>
+                <textarea id="no-rider-note" className={ui.textarea} rows={2} maxLength={300} value={noRiderNote} disabled={busy}
+                  onChange={(event) => setNoRiderNote(event.target.value)} placeholder="e.g. Riders are back after 4 pm." />
+                <span className={ui.hint}>The customer gets a notification and an email saying no rider is free yet, and can choose to send their own rider.</span>
+                <div className={ui.actions}>
+                  <button type="button" className={`${ui.button} ${ui.primary} ${ui.small}`} onClick={tellNoRider} disabled={busy}>Tell the customer</button>
+                  <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setTellingNoRider(false)} disabled={busy}>Cancel</button>
+                </div>
+              </div>
+            )}
           </div>
+          )}
         </div>
 
         {!!order.assignments?.length && (

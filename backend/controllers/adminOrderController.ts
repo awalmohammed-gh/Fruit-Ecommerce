@@ -1,14 +1,17 @@
+import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import type { PipelineStage } from "mongoose";
-import Order, { FINAL_STATUSES, ORDER_STATUSES, type OrderDocument, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, FINAL_STATUSES, ORDER_STATUSES, READY_FOR_COLLECTION, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { roundMoney } from "../config/pricing.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { closeForCancelledOrder } from "../services/delivery.js";
-import { notifyOrder } from "../services/notifications.js";
+import { createNotification, notifyOrder } from "../services/notifications.js";
 import { fieldName } from "../middleware/fieldName.js";
+import { failureLock } from "../middleware/rateLimit.js";
+import { securityLog } from "../services/securityLog.js";
 
 export const STAGES: Record<string, OrderStatus[]> = {
   pending: ["Order Placed", "Confirmed"],
@@ -20,6 +23,9 @@ const PAGE_SIZE = 15;
 const counted = { status: { $ne: "Cancelled" as OrderStatus } }; // cancelled orders never count as revenue
 // Assigned, Out for Delivery and Delivered come from the delivery partner's progress, never from a dropdown.
 const MANAGEMENT_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Packed", "Cancelled"];
+
+// Wrong pickup codes per order before handing it over is paused: whoever is at the counter can't guess the six digits.
+const wrongPickupCodes = failureLock("pickup-code", 5, (minutes) => `Too many wrong codes for this order. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}, or call the customer.`);
 
 const param = (req: Request, key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -102,6 +108,65 @@ export const adminOrderController = {
       return found;
     });
     await respond(res, order, `Order marked ${status}`);
+  },
+  /**
+   * Tells the customer no GreenFarm rider is free for their order yet, with an optional note (sent again, it
+   * replaces the note). Their order page then offers to wait or to send their own rider.
+   */
+  noRider: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const note = validate.text(req.body, "note", { max: 300 });
+    const order = await transaction(async (session) => {
+      const found = await Order.findById(validate.id(req.params.id, "Order ID")).session(session);
+      if (!found) throw new HttpError(404, "Order not found");
+      if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()}`);
+      if (found.fulfilment === "pickup") throw new HttpError(409, "The customer's own rider is collecting this order, so it doesn't need a GreenFarm rider");
+      if (!BEFORE_RIDER.includes(found.status as OrderStatus) || await DeliveryAssignment.exists({ order: found._id, active: true }).session(session))
+        throw new HttpError(409, "A delivery partner already has this order");
+      found.riderNotice = { note, at: new Date() };
+      await found.save({ session });
+      await notifyOrder(found, "No Rider", session, false, { note });
+      return found;
+    });
+    await respond(res, order, "The customer has been told no rider is free yet");
+  },
+  /**
+   * Hands the order to the customer's own rider. The rider gives the order number and the pickup code from the
+   * customer's order page; a matching code completes the order (cash is paid at the counter).
+   */
+  handOver: async (req: Request, res: Response) => {
+    const id = validate.id(req.params.id, "Order ID");
+    const code = Buffer.from(typeof req.body?.code === "string" ? req.body.code.replace(/\s/g, "") : "");
+    if (!code.length) throw new HttpError(400, "Enter the pickup code the rider gives you");
+    await wrongPickupCodes.check(res, id);
+    const mismatch = new HttpError(400, "That code doesn't match this order. Ask the rider to check it with the customer.");
+    const order = await transaction(async (session) => {
+      const found = await Order.findById(id).select("+deliveryOtp").session(session);
+      if (!found) throw new HttpError(404, "Order not found");
+      if (found.fulfilment !== "pickup" || !found.pickup) throw new HttpError(409, "The customer hasn't chosen to send their own rider for this order");
+      if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()}`);
+      if (!READY_FOR_COLLECTION.includes(found.status as OrderStatus)) throw new HttpError(409, "Confirm the order before handing it over");
+      const expected = Buffer.from(found.deliveryOtp);
+      if (code.length !== expected.length || !timingSafeEqual(code, expected)) throw mismatch;
+      const collector = found.pickup.riderName;
+      setStatus(found, "Delivered", `Collected by ${collector}, the customer's rider`);
+      await found.save({ session });
+      await notifyOrder(found, "Delivered", session, false, { collector });
+      await createNotification({
+        audience: "individual", recipient: String(found.user), recipientAccount: "customer", type: "payment",
+        title: "Payment received", message: `Cash payment for order #${found.number} has been recorded.`,
+        link: `/my-orders/${found._id}`,
+      }, session);
+      return found;
+    }).catch(async (error: unknown) => {
+      if (error === mismatch) {
+        securityLog(req, "pickup-code-failed", { account: "admin" });
+        await wrongPickupCodes.fail(id);
+      }
+      throw error;
+    });
+    await wrongPickupCodes.clear(id);
+    await respond(res, order, `Order #${order.number} handed over to ${order.pickup?.riderName ?? "the rider"}`);
   },
   // Headline figures: orders by status, all-time revenue and the current vs previous day, week and month.
   summary: async (_req: Request, res: Response) => {

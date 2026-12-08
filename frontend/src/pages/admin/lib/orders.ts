@@ -7,11 +7,15 @@ export const ORDER_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Pack
 export const MANAGEMENT_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Packed", "Cancelled"];
 // Same rule as the API: a partner can be assigned once the order is confirmed.
 export const READY_FOR_DELIVERY: OrderStatus[] = ["Confirmed", "Packed", "Assigned", "Out for Delivery"];
+// Same rules as the API: before any GreenFarm rider has the order, management can tell the customer none is free yet;
+// the customer's own rider can collect once the order is confirmed.
+export const BEFORE_RIDER: OrderStatus[] = ["Order Placed", "Confirmed", "Packed"];
+export const READY_FOR_COLLECTION: OrderStatus[] = ["Confirmed", "Packed"];
 export const STAGE_LABEL: Record<OrderStage, string> = { pending: "Pending", processing: "Processing", completed: "Completed", cancelled: "Cancelled" };
 
 // Same grouping the API uses for its stage filter and counts.
 export function orderStage(status: string): OrderStage {
-  if (status === "Delivered") return "completed";
+  if (status === "Delivered" || status === "Collected") return "completed";
   if (status === "Cancelled") return "cancelled";
   if (status === "Order Placed" || status === "Confirmed") return "pending";
   return "processing";

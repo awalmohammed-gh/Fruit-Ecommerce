@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Order } from "../types";
 import toast, { errorMessage } from "../components/toast/toast";
 import { ordersApi } from "../frontApisRoute/orders";
@@ -14,11 +14,13 @@ import {
   CreditCardIcon,
   CalendarIcon,
   UserIcon,
+  StarIcon,
 } from "lucide-react";
 import { OrderOTP } from "../components/OrderTracking/OrderOTP";
 import LiveMap from "../components/OrderTracking/LiveMap";
 import { OrderTimeLine } from "../components/OrderTracking/OrderTimeLine";
-import { TRANSPORT_LABEL } from "../utils/delivery";
+import { RiderChoice } from "../components/OrderTracking/RiderChoice";
+import { TRANSPORT_LABEL, orderStatusLabel } from "../utils/delivery";
 import { sizedImage } from "../utils/links";
 
 const OrderTracking = () => {
@@ -28,7 +30,7 @@ const OrderTracking = () => {
   const order: Order | null = result.data?.order ?? null;
   const [cancelling, setCancelling] = useState(false);
   const active = !!order && order.status !== "Delivered" && order.status !== "Cancelled";
-  const { reload } = result;
+  const { reload, update } = result;
   // Status, rider and live location change while the order is on its way.
   useVisiblePolling(reload, 15_000, active);
 
@@ -114,7 +116,7 @@ const OrderTracking = () => {
             <span
               className={`px-4 py-2 text-ui-body font-semibold rounded-full border-2 ${getStatusColor(order.status)}`}
             >
-              {order.status}
+              {orderStatusLabel(order)}
             </span>
             {canCancel && (
               <button type="button" onClick={cancelOrder} disabled={cancelling} className="px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">
@@ -127,11 +129,14 @@ const OrderTracking = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column - Timeline & Map */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
+            <RiderChoice key={`${order.fulfilment}:${order.pickup?.riderName ?? ""}`} order={order} onChange={(next) => update(() => ({ order: next }))} />
+
             {/* OTP Section */}
             <OrderOTP order={order} />
 
-            {/* Live Tracking Map */}
-            <LiveMap order={order} liveLocation={order.liveLocation ?? null} />
+            {/* Live Tracking Map: only while a GreenFarm rider brings the order */}
+            {order.fulfilment !== "pickup" && <LiveMap order={order} liveLocation={order.liveLocation ?? null} />}
 
             {/* Progress Timeline */}
             <OrderTimeLine order={order} />
@@ -181,6 +186,9 @@ const OrderTracking = () => {
                 <MapPinIcon className="size-4 text-app-orange" />
                 Delivery Address
               </h3>
+              {order.fulfilment === "pickup" && (
+                <p className="text-ui-caption text-app-text-light mb-2">Your own rider collects this order, so it isn't delivered here.</p>
+              )}
               <div className="bg-app-cream/50 rounded-xl p-3">
                 <p className="text-ui-body font-medium text-gray-800">
                   {order.shippingAddress.label} · {order.shippingAddress.fullName}
@@ -244,6 +252,13 @@ const OrderTracking = () => {
                       <p className="text-ui-body font-medium text-gray-800 truncate">
                         {item.name}
                       </p>
+                      {/* Once delivered, each item links to its review form on the product page. */}
+                      {order.status === "Delivered" && (
+                        <Link to={`/products/${encodeURIComponent(item.product)}?review=1#product-reviews`}
+                          className="inline-flex items-center gap-1 mt-0.5 text-ui-caption font-semibold text-app-green hover:text-app-orange underline underline-offset-2">
+                          <StarIcon className="size-3.5" aria-hidden="true" />Write a review
+                        </Link>
+                      )}
                       <p className="text-ui-caption text-app-text-light">
                         Qty: {item.quantity} ×{" "}
                         {item.price.toLocaleString("en-GH", {

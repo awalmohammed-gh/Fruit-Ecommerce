@@ -192,7 +192,11 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
 }
 
 /** The order changes customers are emailed about (services/orderEmails.ts). */
-export type OrderUpdate = 'confirmed' | 'on-the-way' | 'delivered' | 'delivery-failed' | 'cancelled-by-customer' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
+export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-way' | 'delivered' | 'collected' | 'delivery-failed'
+  | 'cancelled-by-customer' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
+
+/** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected). */
+export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string }
 
 interface OrderUpdateEmail {
   to: string;
@@ -203,20 +207,31 @@ interface OrderUpdateEmail {
   /** The order's page on the storefront; null when the public address isn't usable (the email then has no button). */
   link: string | null;
   confirmWithinHours: number;
+  details?: OrderUpdateDetails;
 }
 
 const NOT_CHARGED = 'You have not been charged anything: GreenFarm orders are paid in cash on delivery.';
 
 /** What each update says: the subject (after "Your GreenFarm order #N"), the heading, the paragraphs and the button. */
-function updateWording(update: OrderUpdate, number: string, total: string, hours: number) {
+function updateWording(update: OrderUpdate, number: string, total: string, hours: number, details: OrderUpdateDetails = {}) {
   switch (update) {
     case 'confirmed': return { subject: `Your GreenFarm order #${number} is confirmed`, heading: 'Your order is confirmed', button: 'Track your order',
       lines: [`Good news: we have confirmed your order #${number} and are getting your groceries ready.`, "We will email you again when it's on its way."] };
+    case 'rider-assigned': return { subject: `A rider has been assigned to your GreenFarm order #${number}`, heading: 'A rider is assigned to your order', button: 'Track your order',
+      lines: [`${details.rider || 'A GreenFarm rider'}${details.transport ? ` (${details.transport})` : ''} will deliver your order #${number}.`,
+        "You can see the rider's details and call them from your order page. We will email you again when your order is on its way."] };
+    case 'no-rider': return { subject: `Your GreenFarm order #${number} is waiting for a rider`, heading: 'Your order is waiting for a rider', button: 'Choose what to do',
+      lines: [`We're sorry: no GreenFarm rider is free to deliver your order #${number} right now.`,
+        ...(details.note ? [`A note from GreenFarm: ${details.note}`] : []),
+        'We will assign a rider as soon as one is free. If you would rather not wait, you can send your own rider to collect the order: choose this on your order page.'] };
     case 'on-the-way': return { subject: `Your GreenFarm order #${number} is on its way`, heading: 'Your order is on its way', button: 'See your delivery code',
       lines: [`A GreenFarm rider has picked up your order #${number} and is on the way to you.`,
         `Please have ${total} ready, as you pay in cash when it arrives. The rider will ask for your delivery code, which you can find on your order page.`] };
     case 'delivered': return { subject: `Your GreenFarm order #${number} was delivered`, heading: 'Your order was delivered', button: 'View your order',
       lines: [`Your order #${number} has been delivered, and your cash payment of ${total} has been recorded.`, 'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
+    case 'collected': return { subject: `Your GreenFarm order #${number} was collected`, heading: 'Your order was collected', button: 'View your order',
+      lines: [`Your rider${details.collector ? `, ${details.collector},` : ''} collected your order #${number} from GreenFarm, and your cash payment of ${total} has been recorded.`,
+        'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
     case 'delivery-failed': return { subject: `We couldn't deliver your GreenFarm order #${number}`, heading: "We couldn't deliver your order", button: 'Track your order',
       lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
     case 'cancelled-by-customer': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
@@ -228,10 +243,10 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
   }
 }
 
-/** A short email about a change to an order: confirmed, on its way, delivered, a failed delivery, or cancelled. */
-export function orderUpdateEmail({ to, name, number, update, total, link, confirmWithinHours }: OrderUpdateEmail): EmailMessage {
+/** A short email about a change to an order: confirmed, a rider assigned (or none free yet), on its way, delivered or collected, a failed delivery, or cancelled. */
+export function orderUpdateEmail({ to, name, number, update, total, link, confirmWithinHours, details }: OrderUpdateEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
-  const wording = updateWording(update, number, money(total), confirmWithinHours);
+  const wording = updateWording(update, number, money(total), confirmWithinHours, details);
   const text = [greeting, '', ...wording.lines.flatMap((line) => [line, '']), ...(link ? [`${wording.button}: ${link}`, ''] : []),
     'GreenFarm', 'Fresh groceries delivered in Accra'].join('\n');
   const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">

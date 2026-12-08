@@ -24,6 +24,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/orders', orders.list); router.get('/orders/summary', orders.summary);
   router.get('/orders/revenue', orders.revenue); router.get('/orders/products', orders.productRevenue);
   router.get('/orders/:id', orders.get); router.patch('/orders/:id/status', orders.updateStatus); router.patch('/orders/:id/partner', delivery.assign);
+  // No GreenFarm rider free yet (tells the customer), and handing an order to the customer's own rider.
+  router.post('/orders/:id/no-rider', orders.noRider); router.post('/orders/:id/handover', orders.handOver);
   // Delivery management: applications, partners and the assignments they carry.
   router.get('/delivery/applications', delivery.applications); router.get('/delivery/applications/:id', delivery.application);
   router.patch('/delivery/applications/:id/status', delivery.review); router.post('/delivery/applications/:id/activation-code', delivery.activationCode);

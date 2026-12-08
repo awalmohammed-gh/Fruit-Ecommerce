@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import mongoose, { type ClientSession } from "mongoose";
 import Product from "../models/Product.js";
-import Order, { OTP_VISIBLE_STATUSES, type OrderDocument, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import { orderTotals, roundMoney } from "../config/pricing.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
@@ -83,11 +83,15 @@ const partnerFields = "fullName phone transportType";
 export const withPartner = <Q extends { populate: (path: string, select: string) => Q }>(query: Q) => query.populate("deliveryPartner", partnerFields);
 
 type Audience = "customer" | "admin" | "partner";
-/** Shapes an order for who's asking. Only the customer ever receives the delivery code. */
+/**
+ * Shapes an order for who's asking. Only the customer ever receives the delivery code: once a GreenFarm rider is on
+ * the way, or straight away when their own rider is collecting it (the rider gives it at the store).
+ */
 // Accepts populated and unpopulated documents alike.
-export function present(order: Pick<OrderDocument, "toObject" | "status" | "total">, audience: Audience) {
+export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment">, audience: Audience) {
   const { deliveryOtp, stockRestored: _restored, __v: _version, ...fields } = order.toObject();
-  const showOtp = audience === "customer" && OTP_VISIBLE_STATUSES.includes(order.status as OrderStatus);
+  const status = order.status as OrderStatus;
+  const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
   return { ...fields, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total) };
 }
 

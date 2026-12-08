@@ -240,3 +240,86 @@ test('admin revenue figures come from stored orders and exclude cancellations', 
   assert.equal(customers[0].totalSpent, 89);
   await ama.get('/api/admin/orders/summary').expect(401);
 });
+
+test('customers hear when a rider is assigned, or when none is free, and can send their own rider instead', async () => {
+  const latest = async () => (await ama.get('/api/notifications').expect(200)).body.notifications[0] as { title: string; message: string; link: string };
+  const adminLatest = async () => (await admin.get('/api/admin/notifications').expect(200)).body.notifications[0] as { title: string; message: string };
+  const id = (await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', items: [{ productId: cheese, quantity: 1 }] }).expect(201)).body.order._id;
+  const number = (await Order.findById(id))!.number;
+
+  // No rider free: the customer is told, with GreenFarm's note.
+  await admin.post(`/api/admin/orders/${id}/no-rider`).set(header).send({ note: 'x'.repeat(301) }).expect(400);
+  let order = (await admin.post(`/api/admin/orders/${id}/no-rider`).set(header).send({ note: 'Riders are back after 4 pm.' }).expect(200)).body.order;
+  assert.equal(order.riderNotice.note, 'Riders are back after 4 pm.');
+  let notice = await latest();
+  assert.equal(notice.title, 'No rider free yet');
+  assert.match(notice.message, new RegExp(`order #${number} right now\\. GreenFarm says: Riders are back after 4 pm\\.`));
+  assert.equal(notice.link, `/my-orders/${id}`);
+
+  // A rider assigned: named in the notification, and the no-rider message is cleared.
+  await admin.patch(`/api/admin/orders/${id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
+  order = (await admin.patch(`/api/admin/orders/${id}/partner`).set(header).send({ partnerId: riderId }).expect(200)).body.order;
+  assert.equal(order.riderNotice, null);
+  notice = await latest();
+  assert.equal(notice.title, 'Rider assigned');
+  assert.equal(notice.message, `Yaw Rider (motorbike) will deliver your order #${number}. You can call them from your order page.`);
+  // While a GreenFarm rider has it, neither side can switch to the customer's own rider or say none is free.
+  await ama.put(`/api/orders/${id}/pickup`).set(header).send({ riderName: 'Kwame Boateng', riderPhone: '0207654321' }).expect(409);
+  await admin.post(`/api/admin/orders/${id}/no-rider`).set(header).send({}).expect(409);
+  // The rider declines: back with GreenFarm, ready for the customer to choose.
+  const delivery = (await rider.get('/api/delivery/deliveries').expect(200)).body.deliveries.find((item: { order: { _id: string } }) => item.order._id === id);
+  await rider.post(`/api/delivery/deliveries/${delivery._id}/decline`).set(header).send({ reason: 'Too far' }).expect(200);
+  assert.equal((await Order.findById(id))!.status, 'Packed');
+
+  // The customer sends their own rider: name and phone are required, and GreenFarm is told who is coming.
+  const pickup = (body: object) => ama.put(`/api/orders/${id}/pickup`).set(header).send(body);
+  await pickup({ riderName: '', riderPhone: '0207654321' }).expect(400);
+  await pickup({ riderName: 'Kwame Boateng', riderPhone: 'call me' }).expect(400);
+  await kofi.put(`/api/orders/${id}/pickup`).set(header).send({ riderName: 'Kwame Boateng', riderPhone: '0207654321' }).expect(404);
+  order = (await pickup({ riderName: '  Kwame Boateng ', riderPhone: '020 765 4321' }).expect(200)).body.order;
+  assert.equal(order.fulfilment, 'pickup');
+  assert.deepEqual([order.pickup.riderName, order.pickup.riderPhone], ['Kwame Boateng', '020 765 4321']);
+  assert.match(order.deliveryOtp, /^\d{6}$/, 'the customer sees the pickup code for their rider straight away');
+  const code = order.deliveryOtp as string;
+  const told = await adminLatest();
+  assert.equal(told.title, "Customer's own rider will collect");
+  assert.match(told.message, new RegExp(`Order #${number}: Kwame Boateng \\(020 765 4321\\) will collect it for Ama Owusu`));
+  const forAdmin = (await admin.get(`/api/admin/orders/${id}`).expect(200)).body.order;
+  assert.equal(forAdmin.pickup.riderName, 'Kwame Boateng');
+  assert.equal(forAdmin.deliveryOtp, undefined, 'GreenFarm never sees the code: the rider must bring it');
+  // GreenFarm can't send its own rider or say none is free while the customer's rider is coming.
+  await admin.patch(`/api/admin/orders/${id}/partner`).set(header).send({ partnerId: riderId }).expect(409);
+  await admin.post(`/api/admin/orders/${id}/no-rider`).set(header).send({}).expect(409);
+
+  // Back to delivery and then the customer's rider again: each tells GreenFarm.
+  order = (await ama.delete(`/api/orders/${id}/pickup`).set(header).expect(200)).body.order;
+  assert.equal(order.fulfilment, 'delivery');
+  assert.equal(order.pickup, null);
+  assert.equal(order.deliveryOtp, undefined, 'the code is hidden again until a GreenFarm rider is on the way');
+  assert.equal((await adminLatest()).title, 'Customer wants delivery again');
+  await pickup({ riderName: 'Kwame Boateng', riderPhone: '0207654321' }).expect(200);
+
+  // Handing over needs the right code; a wrong one is refused and logged without the code.
+  await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({}).expect(400);
+  const wrong = code === '000000' ? '111111' : '000000';
+  await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({ code: wrong }).expect(400);
+  assert.equal((await Order.findById(id))!.status, 'Packed');
+  const handed = (await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({ code: ` ${code.slice(0, 3)} ${code.slice(3)} ` }).expect(200)).body.order;
+  assert.equal(handed.status, 'Delivered');
+  assert.equal(handed.isPaid, true, 'cash is paid at the counter');
+  assert.equal(handed.statusHistory.at(-1).note, "Collected by Kwame Boateng, the customer's rider");
+  notice = (await ama.get('/api/notifications').expect(200)).body.notifications.find((item: { title: string }) => item.title === 'Order collected');
+  assert.equal(notice.message, `Kwame Boateng collected your order #${number}.`);
+  await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({ code }).expect(409);
+  await ama.delete(`/api/orders/${id}/pickup`).set(header).expect(409);
+  assert.equal((await ama.get(`/api/products/${cheese}/reviews/mine`).expect(200)).body.canReview, true, 'collected orders unlock reviews too');
+});
+
+test('a pickup order must be confirmed before it is handed over, and the customer can still cancel it until then', async () => {
+  const id = (await ama.post('/api/orders').set(header).send({ addressId: amaAddress, paymentMethod: 'cash', items: [{ productId: cheese, quantity: 1 }] }).expect(201)).body.order._id;
+  const order = (await ama.put(`/api/orders/${id}/pickup`).set(header).send({ riderName: 'Kwame Boateng', riderPhone: '0207654321' }).expect(200)).body.order;
+  await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({ code: order.deliveryOtp }).expect(409);
+  await ama.post(`/api/orders/${id}/cancel`).set(header).expect(200);
+  await ama.put(`/api/orders/${id}/pickup`).set(header).send({ riderName: 'Kwame Boateng', riderPhone: '0207654321' }).expect(409);
+  assert.equal((await ama.get(`/api/orders/${id}`).expect(200)).body.order.deliveryOtp, undefined);
+});

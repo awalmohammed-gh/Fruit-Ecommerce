@@ -4,13 +4,14 @@ import type { OrderDocument } from '../models/Order.js';
 import { orderLimits } from '../config/orderLimits.js';
 import { inBackground } from './background.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
-import { orderPlacedEmail, orderUpdateEmail, type OrderUpdate } from './emailTemplates.js';
+import { orderPlacedEmail, orderUpdateEmail, type OrderUpdate, type OrderUpdateDetails } from './emailTemplates.js';
 import type { AppConfig } from '../types.js';
 
 /**
  * Emails to customers about their orders: a receipt when an order is placed, and a short update when it is
- * confirmed, picked up by a rider, delivered, couldn't be delivered, or cancelled. (Packed, assigned and a rider
- * declining stay in the notification bell only.)
+ * confirmed, given a rider (or GreenFarm has no rider free yet), picked up by the rider, delivered or collected by the
+ * customer's own rider, couldn't be delivered, or cancelled. (Packed, a rider accepting and a rider declining stay in
+ * the notification bell only.)
  *
  * notifyOrder queues the email on the transaction's session, and services/orders.ts transaction() sends what is
  * queued only after the transaction commits: a change that is rolled back sends nothing, and a retried transaction
@@ -26,16 +27,19 @@ export function useOrderEmails(config: Pick<AppConfig, 'email' | 'siteUrl' | 'se
   settings = { email: config.email, siteUrl: config.siteUrl, production: config.secureCookies };
 }
 
-type Queued = { order: OrderDocument; status: string };
+type Queued = { order: OrderDocument; status: string; details?: OrderUpdateDetails };
 const queues = new WeakMap<ClientSession, Queued[]>();
 
 /** A fresh queue for each attempt of a transaction. */
 export const startOrderEmails = (session: ClientSession) => { queues.set(session, []); };
 
-/** Queues the email for `status` (the order status or the delivery step), if that change has one. */
-export function queueOrderEmail(order: OrderDocument, status: string, session: ClientSession) {
+/**
+ * Queues the email for `status` (the order status, the delivery step, or "No Rider"), if that change has one.
+ * `details` are copied now, so the email names the rider assigned in this transaction.
+ */
+export function queueOrderEmail(order: OrderDocument, status: string, session: ClientSession, details?: OrderUpdateDetails) {
   if (!settings.email || (status !== 'Order Placed' && !UPDATES[status])) return;
-  queues.get(session)?.push({ order, status });
+  queues.get(session)?.push({ order, status, ...(details && { details: { ...details } }) });
 }
 
 /** After the commit: sends what the transaction queued. */
@@ -44,21 +48,25 @@ export function sendOrderEmails(session: ClientSession) {
   queues.delete(session);
   const email = settings.email;
   if (!email) return;
-  for (const { order, status } of queued) inBackground(`Order email (${status})`, () => send(email, order, status));
+  for (const { order, status, details } of queued) inBackground(`Order email (${status})`, () => send(email, order, status, details));
 }
 
 // Delivery steps and order statuses that send an update. "Picked Up" is the moment an order goes out for delivery
-// (the partner then marks "On The Way", which sends nothing more).
+// (the partner then marks "On The Way", which sends nothing more). "Assigned" is sent by management assigning a
+// rider (a partner accepting changes nothing the customer sees), and "No Rider" when GreenFarm tells the customer
+// none is free yet. An order the customer's own rider collected is Delivered too, with its own wording.
 const UPDATES: Record<string, (order: OrderDocument) => OrderUpdate> = {
   Confirmed: () => 'confirmed',
+  Assigned: () => 'rider-assigned',
+  'No Rider': () => 'no-rider',
   'Picked Up': () => 'on-the-way',
-  Delivered: () => 'delivered',
+  Delivered: (order) => order.fulfilment === 'pickup' ? 'collected' : 'delivered',
   'Failed Delivery': () => 'delivery-failed',
   Cancelled: (order) => order.cancelReason === 'Cancelled by customer' ? 'cancelled-by-customer'
     : order.cancelReason.startsWith('Cancelled automatically') ? 'cancelled-automatically' : 'cancelled-by-greenfarm',
 };
 
-async function send(email: EmailSettings, order: OrderDocument, status: string) {
+async function send(email: EmailSettings, order: OrderDocument, status: string, details?: OrderUpdateDetails) {
   const customer = order.customer;
   if (!customer?.email) return;
   const name = customer.name.trim().split(/\s+/)[0] ?? '';
@@ -76,5 +84,6 @@ async function send(email: EmailSettings, order: OrderDocument, status: string) 
   if (!user || !user.isActive || user.preferences?.notifications?.order === false) return;
   return sendEmail(email, orderUpdateEmail({
     to: customer.email, name, number, update: UPDATES[status]!(order), total: order.total, link, confirmWithinHours: orderLimits.confirmWithinHours,
+    ...(details && { details }),
   }));
 }
