@@ -2,6 +2,10 @@
 
 Why the GreenFarm storefront took several seconds to show content, what was changed, and the measured effect.
 
+> **Note (December 2026):** the site has since moved. Production is now the Vercel project "greenfarm" at
+> https://greenfarm-lovat.vercel.app. The measurements below were taken in October 2026 on the old address,
+> https://fruit-ecommerce-two.vercel.app, which no longer exists.
+
 ## How it was measured
 
 - **Production:** https://fruit-ecommerce-two.vercel.app, measured with curl and with Edge driven by Playwright.
@@ -107,7 +111,7 @@ Repeat visits were already fast at about 1 s LCP, because the hashed files are c
 ## After deploying, verify
 
 ```
-curl -sI https://fruit-ecommerce-two.vercel.app/api/content | grep -iE "x-vercel-id|x-vercel-cache|cdn-cache-control"
+curl -sI https://greenfarm-lovat.vercel.app/api/content | grep -iE "x-vercel-id|x-vercel-cache|cdn-cache-control"
 ```
 
 `x-vercel-id` should show `::cdg1::`, and a second request should show `X-Vercel-Cache: HIT`.
