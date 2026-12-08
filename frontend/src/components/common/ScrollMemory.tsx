@@ -28,7 +28,8 @@ const section = (hash: string) => {
 
 /**
  * Scroll position when moving between pages, by link or by the back and forward buttons:
- *   - a page not opened yet in this visit opens at the top (or at its #section, when the link names one);
+ *   - a page not opened yet in this visit opens at the top (or at its #section, when the link names one, also when
+ *     the address is opened directly: a new tab, a link from an email);
  *   - a page opened before opens where it was left, once its content has loaded far enough to get there.
  * Only a change of page counts: a new filter, sort or page of results (the query) or a #section on the same page
  * is left to that page, as before.
@@ -37,7 +38,9 @@ export default function ScrollMemory() {
   const { pathname, search, hash } = useLocation();
   const key = pathname + search;
   const current = useRef(key);
-  const shownPath = useRef(pathname);
+  // The first page is handled too when its address names a #section: the browser's own jump happens before the
+  // content exists. Otherwise the first page is left where the browser put it.
+  const shownPath = useRef<string | null>(hash ? null : pathname);
   const restoring = useRef(false);
 
   // The browser's own restoring only knows full page loads, and would fight this one on back and forward.

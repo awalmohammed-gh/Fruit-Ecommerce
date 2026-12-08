@@ -61,15 +61,20 @@ function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: str
 }
 
 /** The product page's reviews card: summary, the reviews themselves, and "Write a review" for whoever can. */
-export default function ReviewsSection({ productId, onChanged }: { productId: string; onChanged?: () => void }) {
+/** startWriting: opened from a delivered order's "Write a review", so the form opens by itself for whoever may review. */
+export default function ReviewsSection({ productId, onChanged, startWriting = false }: { productId: string; onChanged?: () => void; startWriting?: boolean }) {
   const { user } = useCustomerAuth();
   const location = useLocation();
   const [pages, setPages] = useState(1);
   const [version, setVersion] = useState(0);
-  const [writing, setWriting] = useState(false);
+  const [writingChosen, setWriting] = useState(false);
+  // The form opened by startWriting stays closed once posted or cancelled.
+  const [startDone, setStartDone] = useState(false);
   const { ref, near } = useNearViewport();
   const loadedPages = useRef(new Map<string, ReturnType<typeof reviewsApi.list>>());
-  const list = useResource(near ? `reviews:${productId}:${pages}:${version}` : null, async () => {
+  // Reviews load once the section is close to the screen, or straight away when the page was opened to write one.
+  const wanted = near || startWriting;
+  const list = useResource(wanted ? `reviews:${productId}:${pages}:${version}` : null, async () => {
     const results = await Promise.all(Array.from({ length: pages }, (_, index) => {
       const key = `${productId}:${index + 1}`;
       const cached = loadedPages.current.get(key);
@@ -83,20 +88,22 @@ export default function ReviewsSection({ productId, onChanged }: { productId: st
     }));
     return { ...results[results.length - 1]!, reviews: results.flatMap((result) => result.reviews) };
   });
-  const mine = useResource(near && user ? `my-review:${productId}:${user._id}:${version}` : null, () => reviewsApi.mine(productId));
+  const mine = useResource(wanted && user ? `my-review:${productId}:${user._id}:${version}` : null, () => reviewsApi.mine(productId));
   const summary = list.data?.summary;
   const maxCount = Math.max(1, ...Object.values(summary?.stars ?? {}));
   const ownReview = user && !mine.loading ? mine.data : null;
   const canReview = !!ownReview?.canReview;
   const existing = ownReview?.review ?? null;
+  const writing = writingChosen || (startWriting && canReview && !startDone);
+  const closeForm = () => { setWriting(false); setStartDone(true); };
 
   // "Write a review": signs a guest in (and brings them back), or opens the form for a customer who received it.
   const writeButton = (label: string) => !user
-    ? <Link to="/login" state={{ from: location.pathname + location.search }} className="pd-write"><PencilIcon aria-hidden="true" />{label}</Link>
+    ? <Link to="/login" state={{ from: location.pathname + location.search + location.hash }} className="pd-write"><PencilIcon aria-hidden="true" />{label}</Link>
     : canReview && !writing ? <button type="button" className="pd-write" onClick={() => setWriting(true)}><PencilIcon aria-hidden="true" />{existing ? "Edit your review" : label}</button>
     : null;
   const form = writing && canReview && <ReviewForm key={existing?._id ?? "new"} productId={productId} existing={existing}
-    onCancel={() => setWriting(false)} onSaved={() => { loadedPages.current.clear(); setWriting(false); setVersion((value) => value + 1); onChanged?.(); }} />;
+    onCancel={closeForm} onSaved={() => { loadedPages.current.clear(); closeForm(); setVersion((value) => value + 1); onChanged?.(); }} />;
 
   return (
     <section ref={ref} className="pd-reviews-card" aria-labelledby="reviews-heading">

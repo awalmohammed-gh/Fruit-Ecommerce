@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Product } from "../types";
@@ -48,6 +48,8 @@ function InfoPanel({ icon: Icon, title, children, onOpen }: { icon: LucideIcon; 
 }
 
 const ProductDetails = ({ product, onReviewChanged }: { product: Product; onReviewChanged: () => void }) => {
+  // ?review=1 (from a delivered order's "Write a review"): open the review form straight away.
+  const startReview = new URLSearchParams(useLocation().search).get("review") === "1";
   const { items, addToCart, updateQuantity, removeFromCart, setIsCartOpen } = useCart();
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const { pricing } = usePricing(deliveryOpened);
@@ -174,7 +176,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
         </m.div>
 
         <m.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="pd-reviews">
-          <ReviewsSection productId={product._id} onChanged={onReviewChanged} />
+          <ReviewsSection productId={product._id} onChanged={onReviewChanged} startWriting={startReview} />
         </m.div>
       </div>
 
@@ -200,6 +202,7 @@ const ProductPage = () => {
   // :id is the readable slug (/products/cheese-200g) or, for older links, the database ID.
   const { id } = useParams();
   const navigate = useNavigate();
+  const { search, hash } = useLocation();
   const alias = useRef<Awaited<ReturnType<typeof productsApi.get>> | null>(null);
   const result = useResource(id ? `product:${id}` : null, async () => {
     const cached = alias.current;
@@ -216,11 +219,12 @@ const ProductPage = () => {
   useEffect(() => {
     if (!result.loading && !result.error && readable && readable !== `/products/${id}`) {
       alias.current = result.data;
-      navigate(readable, { replace: true });
+      // Keeping ?review=1 and #product-reviews, so a link to the reviews still lands there.
+      navigate({ pathname: readable, search, hash }, { replace: true });
     } else if (!result.loading) {
       alias.current = null;
     }
-  }, [readable, id, navigate, result.data, result.error, result.loading]);
+  }, [readable, id, navigate, search, hash, result.data, result.error, result.loading]);
   if (!product && !result.error) return <Loading />;
   if (!product && !missing) return (
     <div role="alert" className="max-w-lg mx-auto px-6 py-24 text-center">
