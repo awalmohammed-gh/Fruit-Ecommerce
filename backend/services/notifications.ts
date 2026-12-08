@@ -5,6 +5,7 @@ import AdminSettings, { ADMIN_ALERT_KEYS, DEFAULT_LOW_STOCK, type AdminAlertKey 
 import type { AccountType } from '../models/Session.js';
 import type { OrderDocument } from '../models/Order.js';
 import { HttpError } from '../middleware/errors.js';
+import { queueOrderEmail } from './orderEmails.js';
 
 export interface NotificationIdentity { accountType: AccountType; accountId: string; mutedTypes?: string[] }
 export interface NotificationInput {
@@ -98,8 +99,10 @@ export function notifyAdmin(alert: AdminAlertKey | 'order', notice: { title: str
 /**
  * Tells the customer about an order's new status and, with `admin`, the admin too. "automatic" marks a change
  * nobody made by hand (an unconfirmed order cancelled by the server), which the admin sees as a system alert.
+ * The customer's email about it (services/orderEmails.ts) goes out once the transaction has committed.
  */
 export async function notifyOrder(order: OrderDocument, status: string, session: ClientSession, admin: boolean | 'automatic' = false) {
+  queueOrderEmail(order, status, session);
   const deliveryProblem = status === 'Declined' || status === 'Failed Delivery';
   await createNotification({
     audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'order',

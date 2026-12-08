@@ -8,7 +8,9 @@ import { connectDatabase } from '../config/database.js';
 import Order from '../models/Order.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { becomePartner, header } from './partners.js';
+import { cancelUnconfirmedOrders, transaction } from '../services/orders.js';
+import { queueOrderEmail } from '../services/orderEmails.js';
 
 // A test transport: emails are kept in memory. `failNext` makes the next send fail, like an SMTP outage.
 const outbox: OutgoingEmail[] = [];
@@ -23,6 +25,7 @@ const base = { jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secu
 const app = createApp({ ...base, email });
 const admin = browser(app);
 const ama = browser(app);
+const rider = browser(app);
 const product = { description: 'Fresh from the farm', image: 'https://example.com/item.png', unit: '1kg', category: 'fruits-vegetables', isOrganic: false };
 const address = { label: 'Home', fullName: 'Ama <b>Owusu</b>', phone: '0241234567', addressLine1: '4 Oxford Street', landmark: 'Near the blue gate', city: 'Osu', region: 'Greater Accra' };
 let database: MongoMemoryReplSet;
@@ -30,6 +33,7 @@ let mango: string;
 let pepper: string;
 let scarce: string;
 let amaAddress: string;
+let riderId: string;
 
 before(async () => {
   database = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
@@ -40,6 +44,7 @@ before(async () => {
   scarce = (await admin.post('/api/products').set(header).send({ ...product, name: 'Truffle', price: 90, stock: 1 }).expect(201)).body.product._id;
   await ama.post('/api/auth/register').set(header).send({ fullName: 'Ama Owusu', email: 'ama@example.com', password: 'Test-password-123' }).expect(201);
   amaAddress = (await ama.post('/api/addresses').set(header).send(address).expect(201)).body.addresses[0]._id;
+  riderId = await becomePartner(admin, rider, 'yaw@example.com', 'Yaw Rider');
 });
 after(async () => { await mongoose.disconnect(); await database?.stop(); });
 beforeEach(async () => {
@@ -114,6 +119,124 @@ test('a mail server failure never fails the order', async () => {
   await quiet();
   assert.equal(outbox.length, 0);
   assert.ok(await Order.exists({ _id: order._id }), 'the order is saved');
+});
+
+// ---------- Updates when the order changes ----------
+
+/** Places an order and waits for its receipt, then empties the outbox, so a test sees only the updates. */
+async function placed() {
+  const { order } = (await place([{ productId: pepper, quantity: 2 }]).expect(201)).body;
+  await emails();
+  outbox.length = 0;
+  return order as { _id: string; number: string; total: number };
+}
+const setStatus = (orderId: string, status: string) => admin.patch(`/api/admin/orders/${orderId}/status`).set(header).send({ status });
+async function assignToRider(orderId: string) {
+  await admin.patch(`/api/admin/orders/${orderId}/partner`).set(header).send({ partnerId: riderId }).expect(200);
+  const delivery = (await rider.get('/api/delivery/deliveries').expect(200)).body.deliveries.find((item: { order: { _id: string } }) => item.order._id === orderId);
+  const step = (status: string) => rider.patch(`/api/delivery/deliveries/${delivery._id}/status`).set(header).send({ status }).expect(200);
+  return { id: delivery._id as string, step };
+}
+const subjects = () => outbox.map((message) => message.subject);
+
+test('confirmed, on its way and delivered each send one email; the steps in between send none', async () => {
+  const order = await placed();
+  await setStatus(order._id, 'Confirmed').expect(200);
+  const [confirmed] = await emails();
+  assert.equal(confirmed!.subject, `Your GreenFarm order #${order.number} is confirmed`);
+  assert.equal(confirmed!.to, 'ama@example.com');
+  assert.match(confirmed!.text, /^Hi Ama,/);
+  assert.ok(confirmed!.text.includes(`https://shop.greenfarm.test/my-orders/${order._id}`));
+  assert.match(confirmed!.html, /Track your order<\/a>/);
+  assert.match(confirmed!.html, /turn off Order updates/);
+  assert.doesNotMatch(confirmed!.text + confirmed!.html, /—/);
+
+  const delivery = await assignToRider(order._id);
+  await delivery.step('Accepted');
+  await quiet();
+  assert.equal(outbox.length, 1, 'assigning and accepting send nothing');
+
+  await delivery.step('Picked Up');
+  const [, onTheWay] = await emails(2);
+  assert.equal(onTheWay!.subject, `Your GreenFarm order #${order.number} is on its way`);
+  assert.match(onTheWay!.text, new RegExp(`have GH₵${order.total.toFixed(2)} ready`));
+  assert.match(onTheWay!.text, /delivery code, which you can find on your order page/);
+  const otp = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp as string;
+  assert.equal(onTheWay!.text.includes(otp) || onTheWay!.html.includes(otp), false, 'the delivery code itself is never emailed');
+
+  await delivery.step('On The Way');
+  await quiet();
+  assert.equal(outbox.length, 2, '"On The Way" after "Picked Up" sends nothing more');
+
+  await rider.post(`/api/delivery/deliveries/${delivery.id}/deliver`).set(header).send({ otp }).expect(200);
+  const [, , delivered] = await emails(3);
+  assert.equal(delivered!.subject, `Your GreenFarm order #${order.number} was delivered`);
+  assert.match(delivered!.text, new RegExp(`cash payment of GH₵${order.total.toFixed(2)} has been recorded`));
+  await quiet();
+  assert.equal(outbox.length, 3);
+});
+
+test('a failed delivery and each kind of cancellation say what happened', async () => {
+  const failing = await placed();
+  await setStatus(failing._id, 'Confirmed').expect(200);
+  const delivery = await assignToRider(failing._id);
+  await delivery.step('Accepted');
+  await emails();
+  outbox.length = 0;
+  await rider.post(`/api/delivery/deliveries/${delivery.id}/fail`).set(header).send({ reason: 'Customer unreachable' }).expect(200);
+  const [failed] = await emails();
+  assert.equal(failed!.subject, `We couldn't deliver your GreenFarm order #${failing.number}`);
+  assert.match(failed!.text, /arrange another delivery attempt/);
+
+  outbox.length = 0;
+  await setStatus(failing._id, 'Cancelled').expect(200);
+  const [byGreenFarm] = await emails();
+  assert.equal(byGreenFarm!.subject, `Your GreenFarm order #${failing.number} was cancelled`);
+  assert.match(byGreenFarm!.text, /GreenFarm had to cancel your order/);
+  assert.match(byGreenFarm!.text, /not been charged/);
+
+  const mine = await placed();
+  await ama.post(`/api/orders/${mine._id}/cancel`).set(header).expect(200);
+  const [byCustomer] = await emails();
+  assert.match(byCustomer!.text, new RegExp(`As you asked, your order #${mine.number} has been cancelled`));
+
+  const forgotten = await placed();
+  // Straight to the collection: Mongoose won't change createdAt.
+  await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(forgotten._id) }, { $set: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+  assert.equal(await cancelUnconfirmedOrders(), 1);
+  const [automatic] = await emails();
+  assert.match(automatic!.text, new RegExp(`weren't able to confirm your order #${forgotten.number} within 24 hours`));
+});
+
+test('customers who turned off Order updates still get the receipt, but no updates', async () => {
+  const me = (await ama.get('/api/auth/me').expect(200)).body.user._id;
+  const preference = (on: boolean) => ama.patch('/api/auth/preferences').set(header).set('X-Profile-Owner', me).send({ notifications: { order: on } }).expect(200);
+  await preference(false);
+  try {
+    const { order } = (await place([{ productId: pepper, quantity: 1 }]).expect(201)).body;
+    await emails();
+    assert.deepEqual(subjects(), [`We received your GreenFarm order #${order.number}`]);
+    await setStatus(order._id, 'Confirmed').expect(200);
+    await setStatus(order._id, 'Cancelled').expect(200);
+    await quiet();
+    assert.equal(outbox.length, 1);
+  } finally {
+    await preference(true);
+  }
+});
+
+test('changes that are refused or rolled back send nothing', async () => {
+  const order = await placed();
+  await setStatus(order._id, 'Delivered').expect(400);
+  await setStatus(order._id, 'Order Placed').expect(200);
+  // Queued inside a transaction that then fails: never sent.
+  await assert.rejects(transaction(async (session) => {
+    const found = (await Order.findById(order._id).session(session))!;
+    queueOrderEmail(found, 'Confirmed', session);
+    throw new Error('something went wrong after the change');
+  }));
+  await quiet();
+  assert.deepEqual(subjects(), []);
 });
 
 test('without email set up, orders work as before and nothing is sent', async () => {

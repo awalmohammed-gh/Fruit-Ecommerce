@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
 import { ipLimit, perAccount } from '../middleware/rateLimit.js';
-import { orderController } from '../controllers/orderController.js';
+import { orderController as controller } from '../controllers/orderController.js';
 import type { AppConfig } from '../types.js';
 // Customer orders. Pricing and quotes are public so the cart can show real totals before sign-in.
 export function orderRoutes(config: AppConfig) {
-  const router = Router(); const auth = customerAuth(config); const controller = orderController(config);
+  const router = Router(); const auth = customerAuth(config);
   const limits = config.requestLimits;
   router.get('/pricing', controller.pricing); router.post('/quote', ipLimit('quote', limits.quote), controller.quote);
   // Placing and cancelling run a transaction that moves stock and notifies people, so each customer gets a budget.

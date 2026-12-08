@@ -191,6 +191,68 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
   return { to, subject, text, html };
 }
 
+/** The order changes customers are emailed about (services/orderEmails.ts). */
+export type OrderUpdate = 'confirmed' | 'on-the-way' | 'delivered' | 'delivery-failed' | 'cancelled-by-customer' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
+
+interface OrderUpdateEmail {
+  to: string;
+  name: string;
+  number: string;
+  update: OrderUpdate;
+  total: number;
+  /** The order's page on the storefront; null when the public address isn't usable (the email then has no button). */
+  link: string | null;
+  confirmWithinHours: number;
+}
+
+const NOT_CHARGED = 'You have not been charged anything: GreenFarm orders are paid in cash on delivery.';
+
+/** What each update says: the subject (after "Your GreenFarm order #N"), the heading, the paragraphs and the button. */
+function updateWording(update: OrderUpdate, number: string, total: string, hours: number) {
+  switch (update) {
+    case 'confirmed': return { subject: `Your GreenFarm order #${number} is confirmed`, heading: 'Your order is confirmed', button: 'Track your order',
+      lines: [`Good news: we have confirmed your order #${number} and are getting your groceries ready.`, "We will email you again when it's on its way."] };
+    case 'on-the-way': return { subject: `Your GreenFarm order #${number} is on its way`, heading: 'Your order is on its way', button: 'See your delivery code',
+      lines: [`A GreenFarm rider has picked up your order #${number} and is on the way to you.`,
+        `Please have ${total} ready, as you pay in cash when it arrives. The rider will ask for your delivery code, which you can find on your order page.`] };
+    case 'delivered': return { subject: `Your GreenFarm order #${number} was delivered`, heading: 'Your order was delivered', button: 'View your order',
+      lines: [`Your order #${number} has been delivered, and your cash payment of ${total} has been recorded.`, 'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
+    case 'delivery-failed': return { subject: `We couldn't deliver your GreenFarm order #${number}`, heading: "We couldn't deliver your order", button: 'Track your order',
+      lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
+    case 'cancelled-by-customer': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
+      lines: [`As you asked, your order #${number} has been cancelled.`, NOT_CHARGED] };
+    case 'cancelled-by-greenfarm': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
+      lines: [`We're sorry: GreenFarm had to cancel your order #${number}.`, NOT_CHARGED] };
+    case 'cancelled-automatically': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
+      lines: [`We're sorry: we weren't able to confirm your order #${number} within ${hours} hours, so it has been cancelled.`, NOT_CHARGED, 'You are welcome to place it again at any time.'] };
+  }
+}
+
+/** A short email about a change to an order: confirmed, on its way, delivered, a failed delivery, or cancelled. */
+export function orderUpdateEmail({ to, name, number, update, total, link, confirmWithinHours }: OrderUpdateEmail): EmailMessage {
+  const greeting = name ? `Hi ${name},` : 'Hello,';
+  const wording = updateWording(update, number, money(total), confirmWithinHours);
+  const text = [greeting, '', ...wording.lines.flatMap((line) => [line, '']), ...(link ? [`${wording.button}: ${link}`, ''] : []),
+    'GreenFarm', 'Fresh groceries delivered in Accra'].join('\n');
+  const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">
+              <tr>
+                <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
+                  <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">${wording.button}</a>
+                </td>
+              </tr>
+            </table>` : '';
+  const html = layout({
+    subject: wording.subject,
+    preview: wording.lines[0]!,
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${wording.heading}</h1>
+            <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
+            ${wording.lines.map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
+            ${button}`,
+    footer: `You received this email about an order placed with the GreenFarm account for ${escapeHtml(to)}. To stop these updates, turn off Order updates in your account settings.`,
+  });
+  return { to, subject: wording.subject, text, html };
+}
+
 interface SignUpCodeEmail {
   to: string;
   /** The new customer's first name, for the greeting. */

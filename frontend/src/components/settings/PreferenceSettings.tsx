@@ -7,7 +7,7 @@ import { useFormState, type FormState } from '../../hooks/useSettingsForm';
 import s from './settings.module.css';
 import { errorMessage } from '../toast/toast';
 const choices = [
-  { key: 'order', label: 'Order updates', description: 'Order progress, deliveries and payment confirmations.' },
+  { key: 'order', label: 'Order updates', description: 'Order progress, deliveries and payment confirmations, in the app and by email.' },
   { key: 'account', label: 'Account updates', description: 'General news and updates about your account.' },
   { key: 'promotion', label: 'Promotions', description: 'Offers, seasonal picks and special promotions.' },
   { key: 'system', label: 'System announcements', description: 'Store hours, maintenance and service announcements.' },

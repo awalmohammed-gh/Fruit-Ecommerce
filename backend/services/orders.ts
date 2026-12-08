@@ -6,6 +6,7 @@ import { orderTotals, roundMoney } from "../config/pricing.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
 import { notifyOrder, notifyStockChange } from "./notifications.js";
+import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
 
 export interface CartLine { productId: string; quantity: number }
 
@@ -62,7 +63,21 @@ export function setStatus(order: OrderDocument, status: OrderStatus, note: strin
 }
 
 /** Runs `work` in a transaction; the replica set required by connectDatabase makes this available everywhere. */
-export const transaction = <T>(work: (session: ClientSession) => Promise<T>) => mongoose.connection.transaction(work);
+/**
+ * Runs `work` in a MongoDB transaction. Order emails queued during it (services/orderEmails.ts) are sent only once
+ * it has committed; each retry of a transaction starts with an empty queue.
+ */
+export async function transaction<T>(work: (session: ClientSession) => Promise<T>) {
+  // Set inside the callback, so TypeScript must not narrow it to null.
+  let used = null as ClientSession | null;
+  const result = await mongoose.connection.transaction((session) => {
+    used = session;
+    startOrderEmails(session);
+    return work(session);
+  });
+  if (used) sendOrderEmails(used);
+  return result;
+}
 
 const partnerFields = "fullName phone transportType";
 export const withPartner = <Q extends { populate: (path: string, select: string) => Q }>(query: Q) => query.populate("deliveryPartner", partnerFields);

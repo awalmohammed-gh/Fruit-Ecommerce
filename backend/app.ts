@@ -19,6 +19,7 @@ import { storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
 import { emailFromEnv } from './services/email.js';
 import { useSecurityLogKey } from './services/securityLog.js';
+import { useOrderEmails } from './services/orderEmails.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
 
@@ -81,6 +82,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
 
   // Email fingerprints in the security log are keyed with the server's secret.
   useSecurityLogKey(config.jwtSecret);
+  // Order receipts and updates are sent from transactions (services/orderEmails.ts), which have no request to hand.
+  useOrderEmails(config);
   const app = express(); app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.use(securityHeaders(config));
