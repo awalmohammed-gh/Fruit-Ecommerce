@@ -3,6 +3,7 @@ import type { Types } from 'mongoose';
 import PasswordReset from '../models/PasswordReset.js';
 import User from '../models/User.js';
 import { HttpError } from '../middleware/errors.js';
+import { storefrontLink } from './email.js';
 
 /**
  * Customer password reset links.
@@ -27,18 +28,8 @@ const PROBLEMS: Record<ResetProblem, string> = {
 };
 export const resetProblem = (reason: ResetProblem) => new HttpError(400, PROBLEMS[reason], { reason });
 
-/**
- * The address reset links point at: the storefront's configured public address (PUBLIC_SITE_URL, or the first
- * CLIENT_ORIGIN), never the request's Host header, so a forged Host can't send links to another site. HTTPS is
- * required in production. Null when the address isn't usable; the caller then sends no email.
- */
-export function resetPageUrl(siteUrl: string, production: boolean) {
-  let url: URL;
-  try { url = new URL(siteUrl); } catch { return null; }
-  if (url.protocol !== 'https:' && (production || url.protocol !== 'http:')) return null;
-  if (url.username || url.password || url.search || url.hash) return null;
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}/reset-password`;
-}
+/** The address reset links point at (storefrontLink); null when it isn't usable, and then no email is sent. */
+export const resetPageUrl = (siteUrl: string, production: boolean) => storefrontLink(siteUrl, production, '/reset-password');
 
 /**
  * A new single-use link for a customer. Every older open link for the account stops working: those created

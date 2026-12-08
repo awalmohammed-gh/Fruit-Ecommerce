@@ -26,14 +26,23 @@ export type ProfileInput = Partial<Pick<AuthUser, "fullName" | "phone" | "avatar
 // Signing in sets an HTTP-only cookie; the response only carries the account (see session.ts).
 type UserResponse = { user: AuthUser; message?: string };
 type SignedIn<T> = T & { message: string };
+/** A sign-up waiting for the 6-digit code emailed to `email`. resendIn: seconds before another code can be sent. */
+export interface SignUpVerification { email: string; expiresAt: string; resendIn: number }
+type CodeSent = { message: string; verification: SignUpVerification };
 export const authApi = {
   // The signed-in customer after a refresh, or null when nobody is signed in.
   current: () => apiRequest<{ user: AuthUser | null }>("/auth/me"),
+  // Emails a code to confirm the address (the account is created by verifySignUp). A server without email in
+  // development creates the account at once instead, and answers with the user.
   register: (input: RegisterInput) =>
-    apiRequest<SignedIn<UserResponse>>("/auth/register", {
+    apiRequest<SignedIn<UserResponse> | CodeSent>("/auth/register", {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  verifySignUp: (email: string, code: string) =>
+    apiRequest<SignedIn<UserResponse>>("/auth/register/verify", { method: "POST", body: JSON.stringify({ email, code }) }),
+  resendSignUpCode: (email: string) =>
+    apiRequest<CodeSent>("/auth/register/resend", { method: "POST", body: JSON.stringify({ email }) }),
   // Whether this address is the secret admin sign-in page (ADMIN_LOGIN_PATH, known only to the server).
   // Any failure (not it, rate-limited, offline) counts as no: the address then shows the not-found page.
   isAdminEntry: (path: string) =>

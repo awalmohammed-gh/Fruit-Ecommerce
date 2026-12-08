@@ -21,8 +21,9 @@ const schema = new mongoose.Schema({
   defaultAddress: { type: mongoose.Schema.Types.ObjectId, ref: 'Address', default: null },
   addressRevision: { type: Number, default: 0, select: false },
 }, { timestamps: true, optimisticConcurrency: true });
+// $locals.passwordHashed: the password is already a bcrypt hash (a sign-up confirmed by email keeps only the hash).
 schema.pre('save', async function () {
-  if (this.isModified('password')) this.password = await bcrypt.hash(this.password, 12);
+  if (this.isModified('password') && !this.$locals.passwordHashed) this.password = await bcrypt.hash(this.password, 12);
 });
 export type UserDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export function safeUser(user: UserDocument) {

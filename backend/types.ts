@@ -31,6 +31,9 @@ export interface AppConfig {
   // Outgoing email (services/email.ts): SMTP, or a development outbox; null when not configured, and features
   // that need email (password reset) then say they are unavailable instead of pretending to send.
   email: EmailSettings | null;
+  // New customers confirm their email with a code before the account exists (controllers/signUpController.ts).
+  // Always on in production (where sign-up is unavailable until email works); elsewhere on whenever email is set up.
+  verifySignUps: boolean;
 }
 declare global {
   namespace Express { interface Request { user: UserDocument; admin: AdminProfile; deliveryPartner: DeliveryPartnerDocument } }

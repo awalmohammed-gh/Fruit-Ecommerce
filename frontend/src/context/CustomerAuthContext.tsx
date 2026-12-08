@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { authApi, type AuthUser, type ProfileInput, type RegisterInput, type CustomerPreferences } from "../frontApisRoute/auth";
+import { authApi, type AuthUser, type ProfileInput, type RegisterInput, type CustomerPreferences, type SignUpVerification } from "../frontApisRoute/auth";
 import { ApiError } from "../frontApisRoute/client";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { errorMessage } from "../components/toast/toast";
-export type { AuthUser } from "../frontApisRoute/auth";
+export type { AuthUser, SignUpVerification } from "../frontApisRoute/auth";
 
 /** The signed-in shopper. Only ever a customer; the admin and delivery partners have their own contexts. */
 interface CustomerAuth {
@@ -14,7 +14,11 @@ interface CustomerAuth {
   signedOut: boolean;
   retrySession: () => void;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (input: RegisterInput) => Promise<AuthUser>;
+  /** Emails a code to confirm the address ({ verification }); signs in at once only where the server has no email. */
+  register: (input: RegisterInput) => Promise<{ user: AuthUser } | { verification: SignUpVerification }>;
+  /** Creates the account with the emailed code and signs in. */
+  verifySignUp: (email: string, code: string) => Promise<AuthUser>;
+  resendSignUpCode: (email: string) => Promise<SignUpVerification>;
   logout: () => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
@@ -85,7 +89,12 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
     return result.user;
   };
   const login = async (email: string, password: string) => signedIn(await authApi.login(email, password));
-  const register = async (input: RegisterInput) => signedIn(await authApi.register(input));
+  const register = async (input: RegisterInput) => {
+    const result = await authApi.register(input);
+    return "verification" in result ? { verification: result.verification } : { user: signedIn(result) };
+  };
+  const verifySignUp = async (email: string, code: string) => signedIn(await authApi.verifySignUp(email, code));
+  const resendSignUpCode = async (email: string) => (await authApi.resendSignUpCode(email)).verification;
   const logout = async () => {
     await authApi.logout();
     setCheckedAttempt(attempt);
@@ -115,7 +124,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
     <CustomerAuthContext.Provider value={{
       user, isAuthenticated: !!user, loading, error, signedOut,
       retrySession: () => { setLoading(true); setAttempt((value) => value + 1); },
-      login, register, logout, updateProfile, uploadAvatar, removeAvatar, updatePreferences, changePassword,
+      login, register, verifySignUp, resendSignUpCode, logout, updateProfile, uploadAvatar, removeAvatar, updatePreferences, changePassword,
     }}>{children}</CustomerAuthContext.Provider>
   );
 }

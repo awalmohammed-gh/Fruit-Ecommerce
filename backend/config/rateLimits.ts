@@ -24,6 +24,10 @@ export const requestLimits = {
   // Reset emails to one address, however many devices ask for them, so nobody can flood an inbox. Requests over
   // the limit get the same answer as any other, and no email.
   passwordResetEmail: { max: 3, windowMs: 60 * MINUTE },
+  // Sign-up codes: emails to one address (on top of the minute's wait between them), and asking for a new code
+  // per IP address. Checking a code uses the sign-in budget (authLimit) and each code allows only 5 wrong tries.
+  signUpEmail: { max: 5, windowMs: 60 * MINUTE },
+  signUpResend: { max: 10, windowMs: 15 * MINUTE },
   // Per admin.
   adminUpload: { max: 100, windowMs: 60 * MINUTE },
   broadcast: { max: 20, windowMs: 60 * MINUTE },

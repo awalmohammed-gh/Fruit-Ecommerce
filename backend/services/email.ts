@@ -43,6 +43,19 @@ export function outboxTransport(directory: string): EmailTransport {
 /** Sends `message` from the configured sender. */
 export const sendEmail = (email: EmailSettings, message: EmailMessage) => email.transport.send({ ...message, from: email.from });
 
+/**
+ * A storefront page for a link in an email: `path` on the configured public address (PUBLIC_SITE_URL, or the first
+ * CLIENT_ORIGIN), never the request's Host header, so a forged Host can't point links at another site. HTTPS is
+ * required in production. Null when the address isn't usable.
+ */
+export function storefrontLink(siteUrl: string, production: boolean, path: string) {
+  let url: URL;
+  try { url = new URL(siteUrl); } catch { return null; }
+  if (url.protocol !== 'https:' && (production || url.protocol !== 'http:')) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}${path}`;
+}
+
 const DEFAULT_OUTBOX_FROM = 'GreenFarm <no-reply@greenfarm.localhost>';
 
 /**

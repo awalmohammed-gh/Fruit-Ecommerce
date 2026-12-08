@@ -1,8 +1,9 @@
-import React, { useState, type ReactNode } from "react";
+import React, { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { EyeIcon, EyeOffIcon, Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";
+import { ArrowLeft, EyeIcon, EyeOffIcon, Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";
 import toast, { errorMessage } from "../toast/toast";
-import { useCustomerAuth } from "../../context/CustomerAuthContext";
+import { useCustomerAuth, type SignUpVerification } from "../../context/CustomerAuthContext";
+import { ApiError } from "../../frontApisRoute/client";
 
 interface Props {
   initialMode?: "login" | "signup";
@@ -27,27 +28,146 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const { login, register } = useCustomerAuth();
+  // After "Sign Up": the account is created only once the code emailed to this address is entered.
+  const [verification, setVerification] = useState<SignUpVerification | null>(null);
+  const [code, setCode] = useState("");
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const { login, register, verifySignUp, resendSignUpCode } = useCustomerAuth();
 
   const busy = (value: boolean) => { setLoading(value); onBusyChange?.(value); };
+  const awaitCode = (next: SignUpVerification) => {
+    setVerification(next);
+    setCode("");
+    setNow(Date.now());
+    setResendAt(Date.now() + next.resendIn * 1000);
+  };
+  // The countdown on "Send a new code".
+  useEffect(() => {
+    if (!verification) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [verification]);
+  const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  const welcome = () => {
+    toast.success("Account created", { description: "Welcome to GreenFarm." });
+    busy(false);
+    onSuccess?.();
+  };
+  // The server's own message (e.g. "This email is already registered"), shown on the form and as a toast. When no
+  // sign-up is waiting any more (it was finished or abandoned long ago), the shopper goes back to the form.
+  const failed = (error: unknown, fallback: string) => {
+    const message = errorMessage(error, fallback);
+    setError(message);
+    toast.error(message);
+    if (error instanceof ApiError && error.reason === "restart") setVerification(null);
+    busy(false);
+  };
 
   const handleSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
     busy(true);
     setError("");
     try {
-      const signedIn = await (isLoginState ? login(email, password) : register({ fullName: name.trim(), email, phone, password }));
-      toast.success(isLoginState ? `Welcome back, ${signedIn.fullName.split(" ")[0]}` : "Account created", isLoginState ? undefined : { description: "Welcome to GreenFarm." });
+      if (isLoginState) {
+        const signedIn = await login(email, password);
+        toast.success(`Welcome back, ${signedIn.fullName.split(" ")[0]}`);
+        busy(false);
+        onSuccess?.();
+        return;
+      }
+      const result = await register({ fullName: name.trim(), email, phone, password });
+      if ("user" in result) return welcome();
+      awaitCode(result.verification);
       busy(false);
-      onSuccess?.();
     } catch (error) {
-      // The server's own message (e.g. "This email is already registered"), shown on the form and as a toast.
-      const message = errorMessage(error, isLoginState ? "Unable to sign in" : "Unable to create your account");
-      setError(message);
-      toast.error(message);
-      busy(false);
+      failed(error, isLoginState ? "Unable to sign in" : "Unable to create your account");
     }
   };
+
+  const handleVerify = async (e: React.SubmitEvent) => {
+    e.preventDefault();
+    if (!verification) return;
+    busy(true);
+    setError("");
+    try {
+      await verifySignUp(verification.email, code);
+      welcome();
+    } catch (error) {
+      setCode("");
+      failed(error, "Unable to confirm your email");
+    }
+  };
+
+  const handleResend = async () => {
+    if (!verification) return;
+    busy(true);
+    setError("");
+    try {
+      awaitCode(await resendSignUpCode(verification.email));
+      toast.success("New code sent", { description: `Check ${verification.email}` });
+      busy(false);
+    } catch (error) {
+      failed(error, "Unable to send a new code");
+    }
+  };
+
+  if (verification) return (
+    <>
+      <div className="text-center mb-10">
+        <Heading id={headingId} className="text-gray-800 mb-3">Check your email</Heading>
+        <p className="text-ui-body text-app-text-light">
+          We sent a 6-digit code to <strong className="text-gray-800 break-all">{verification.email}</strong>. Enter it below to finish creating your account.
+        </p>
+      </div>
+
+      <form onSubmit={handleVerify} className="space-y-6">
+        {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-ui-body text-red-700">{error}</p>}
+        <div className="space-y-1">
+          <label htmlFor="signup-code" className="text-ui-label font-semibold text-gray-700 ml-1">Verification code</label>
+          <input
+            id="signup-code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            required
+            autoFocus
+            placeholder="000000"
+            aria-describedby="signup-code-help"
+            className="w-full px-4 py-3 text-center text-2xl font-semibold tracking-[0.5em] bg-white rounded-xl border border-app-border focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none transition-all duration-300"
+          />
+          <p id="signup-code-help" className="text-ui-caption text-app-text-light ml-1">The code expires in 10 minutes. Check your spam folder if you can't find the email.</p>
+        </div>
+
+        <button
+          className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
+          disabled={loading || code.length !== 6}
+          type="submit"
+        >
+          {loading ? <Loader2Icon className="animate-spin size-5" /> : "Verify and create account"}
+        </button>
+      </form>
+
+      <div className="mt-6 flex flex-col items-center gap-3 text-ui-button">
+        <p className="text-app-text-light">
+          Didn't get it?{" "}
+          <button type="button" onClick={handleResend} disabled={loading || resendIn > 0}
+            className="font-semibold text-orange-500 hover:text-orange-600 hover:underline disabled:text-app-text-light disabled:no-underline disabled:cursor-not-allowed">
+            {resendIn > 0 ? `Send a new code in ${resendIn}s` : "Send a new code"}
+          </button>
+        </p>
+        <button type="button" disabled={loading} onClick={() => { setVerification(null); setError(""); }}
+          className="inline-flex items-center gap-1.5 text-app-text-light hover:text-green-600 hover:underline disabled:opacity-50">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Use a different email
+        </button>
+      </div>
+    </>
+  );
 
   return (
     <>

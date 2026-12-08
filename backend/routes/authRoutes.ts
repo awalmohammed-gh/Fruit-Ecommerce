@@ -3,6 +3,7 @@ import { customerAuth, requireAdminEntry } from '../middleware/auth.js';
 import { ipLimit, perAccount, perIp } from '../middleware/rateLimit.js';
 import { authController } from '../controllers/authController.js';
 import { passwordResetController } from '../controllers/passwordResetController.js';
+import { signUpController } from '../controllers/signUpController.js';
 import type { AppConfig } from '../types.js';
 import multer from 'multer';
 import { customerSettingsController } from '../controllers/customerSettingsController.js';
@@ -20,7 +21,12 @@ export function authRoutes(config: AppConfig) {
     if (expected && expected !== String(req.user._id)) throw new HttpError(409, 'Your account changed. Please sign in again.');
     next();
   };
-  router.post('/register', perIp('register', config.authLimit), controller.register);
+  // New customers confirm their email with a code before the account is created (signUpController), unless
+  // config.verifySignUps is off (development without email), when /register creates the account at once.
+  const signUp = signUpController(config);
+  router.post('/register', perIp('register', config.authLimit), config.verifySignUps ? signUp.start : controller.register);
+  router.post('/register/verify', perIp('register-verify', config.authLimit), signUp.verify);
+  router.post('/register/resend', ipLimit('register-resend', config.requestLimits.signUpResend), signUp.resend);
   router.post('/login', perIp('login', config.authLimit), controller.login);
   router.post('/logout', controller.logout);
   // Restores the sign-in after a refresh: { user: null } when nobody is signed in.

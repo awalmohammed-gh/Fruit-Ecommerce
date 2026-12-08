@@ -10,15 +10,42 @@ import { orderLimits } from "../config/orderLimits.js";
 import { notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { newDeliveryOtp, present, quoteCart, reserveStock, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
+import { sendEmail, storefrontLink } from "../services/email.js";
+import { orderPlacedEmail } from "../services/emailTemplates.js";
+import { inBackground } from "../services/background.js";
+import type { OrderDocument } from "../models/Order.js";
+import type { AppConfig } from "../types.js";
 
 // Customers can cancel until someone has been sent to pack or deliver the order.
 const CUSTOMER_CANCELLABLE: OrderStatus[] = ["Order Placed", "Confirmed"];
+
+/**
+ * Emails the customer a receipt for a new order. Runs after the order is saved and the answer is sent, so a slow or
+ * failing mail server never holds up or undoes a checkout; a failure is only logged. Without email set up, nothing.
+ */
+function sendOrderReceipt(config: AppConfig, order: OrderDocument) {
+  const customer = order.customer;
+  if (!config.email || !customer?.email) return;
+  const email = config.email;
+  const link = storefrontLink(config.siteUrl, config.secureCookies, `/my-orders/${order._id}`);
+  inBackground("Order confirmation email", () => sendEmail(email, orderPlacedEmail({
+    to: customer.email,
+    name: customer.name.trim().split(/\s+/)[0] ?? "",
+    number: String(order.number),
+    items: order.items.map(({ name, unit, price, quantity }) => ({ name, unit, price, quantity })),
+    subtotal: order.subtotal, deliveryFee: order.deliveryFee, tax: order.tax, total: order.total,
+    address: order.shippingAddress ?? {},
+    link,
+    confirmWithinHours: orderLimits.confirmWithinHours,
+  })));
+}
 
 // The order an earlier send of the same checkout created, if there is one.
 const placedWith = (userId: Types.ObjectId, checkoutKey: string | null) =>
   checkoutKey ? withPartner(Order.findOne({ user: userId, checkoutKey }).select("+deliveryOtp")) : null;
 
-export const orderController = {
+// Takes the app settings for the order confirmation email (sent once an order is placed).
+export const orderController = (config: AppConfig) => ({
   pricing: async (_req: Request, res: Response) => {
     // Fixed in config/pricing.ts; it only changes with a deployment.
     sharedCache(res, 3600);
@@ -66,14 +93,15 @@ export const orderController = {
       // The purchased cart is cleared atomically with stock reservation and order creation.
       await Cart.updateOne({ user: user._id }, { $set: { items: [] }, $inc: { __v: 1 } }, { session });
       await notifyOrder(created, "Order Placed", session, true);
-      return created;
+      return { order: created, placed: true };
     }).catch(async (error: unknown) => {
-      // Both sends ran at once and the other one won: answer with its order.
+      // Both sends ran at once and the other one won: answer with its order (that send emails the receipt).
       const duplicate = (error as { code?: number; keyPattern?: Record<string, unknown> }).code === 11000 && await placedWith(user._id, checkoutKey);
-      if (duplicate) return duplicate;
+      if (duplicate) return { order: duplicate, placed: false };
       throw error;
     });
-    res.status(201).json({ message: "Order placed", order: present(order, "customer") });
+    if (order.placed) sendOrderReceipt(config, order.order);
+    res.status(201).json({ message: "Order placed", order: present(order.order, "customer") });
   },
   mine: async (req: Request, res: Response) => {
     const orders = await withPartner(Order.find({ user: req.user._id }).sort({ createdAt: -1 }).select("+deliveryOtp"));
@@ -101,4 +129,4 @@ export const orderController = {
     });
     res.json({ message: "Order cancelled", order: present(order, "customer") });
   },
-};
+});

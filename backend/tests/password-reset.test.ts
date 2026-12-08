@@ -20,7 +20,9 @@ import { becomePartner, header } from './partners.js';
 const outbox: OutgoingEmail[] = [];
 const email = { from: 'GreenFarm <no-reply@greenfarm.test>', transport: { name: 'memory', send: async (message: OutgoingEmail) => { outbox.push(message); } } };
 const adminLogin = { email: 'boss@greenfarm.test', password: 'Static-admin-pass' };
-const config = { jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax' as const, admin: adminLogin, origins: ['https://shop.greenfarm.test'], email };
+const config = { jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax' as const, admin: adminLogin, origins: ['https://shop.greenfarm.test'], email,
+  // Customers are signed up directly here; sign-up codes have their own tests (signup-verification.test.ts).
+  verifySignUps: false };
 const app = createApp(config);
 const password = 'Original-pass-123';
 const newPassword = 'Brand-new-pass-456';

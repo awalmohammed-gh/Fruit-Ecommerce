@@ -67,7 +67,10 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     adminLoginPath: adminLoginPath(process.env.ADMIN_LOGIN_PATH),
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
     email: 'email' in overrides ? null : emailFromEnv(),
+    verifySignUps: false,
     ...overrides };
+  if (!('verifySignUps' in overrides)) config.verifySignUps = config.secureCookies || config.email !== null;
+  if (config.verifySignUps && !config.email) console.warn("New customers can't sign up: each sign-up needs an emailed code, and email isn't set up (SMTP_HOST, SMTP_USER, SMTP_PASS, EMAIL_FROM).");
   // Only for an admin from the environment (tests supply their own): without the path nobody can open the form.
   if (config.admin && !config.adminLoginPath && !overrides.admin) console.warn('ADMIN_LOGIN_PATH is not set, so no address opens the admin sign-in form.');
   if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET_KEY must contain at least 32 characters');
