@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { defineConfig, loadEnv, type Plugin } from 'vite'
+import net from 'node:net'
+import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -44,6 +45,52 @@ function serviceWorker(): Plugin {
   }
 }
 
+/**
+ * Holds requests for the API while it isn't accepting connections, instead of letting the proxy fail them with
+ * ECONNREFUSED. The API (`tsx watch` in backend/) restarts whenever a backend file changes, and is closed for a few
+ * seconds while it reconnects to MongoDB; requests made then now simply wait for it. If it is still down after
+ * WAIT_MS (not started, or crashed), the request gets a plain 503 the storefront shows as a friendly message, and
+ * the terminal gets one line saying how to start it, not a stack trace per request.
+ */
+function waitForApi(target: string, paths: string[]): Plugin {
+  const WAIT_MS = 20_000
+  const { hostname, port, protocol } = new URL(target)
+  const address = { host: hostname.replace(/^\[|\]$/g, ''), port: Number(port || (protocol === 'https:' ? 443 : 80)) }
+  const accepting = () => new Promise<boolean>((resolve) => {
+    const socket = net.connect(address)
+    const done = (up: boolean) => { socket.destroy(); resolve(up) }
+    socket.setTimeout(1000, () => done(false))
+    socket.once('connect', () => done(true))
+    socket.once('error', () => done(false))
+  })
+  let warnedAt = 0
+  const middleware: Connect.NextHandleFunction = async (req, res, next) => {
+    if (!paths.some((path) => req.url === path || req.url?.startsWith(`${path}/`) || req.url?.startsWith(`${path}?`))) return next()
+    const until = Date.now() + WAIT_MS
+    while (!(await accepting())) {
+      if (Date.now() >= until || req.destroyed) {
+        if (req.destroyed) return
+        if (Date.now() - warnedAt > 30_000) {
+          warnedAt = Date.now()
+          console.warn(`\n  The API at ${target} isn't running. Start it with "npm run dev" in the backend folder.\n`)
+        }
+        res.statusCode = 503
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Retry-After', '5')
+        return res.end(JSON.stringify({ message: "GreenFarm can't be reached right now. Please try again in a moment." }))
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    next()
+  }
+  return {
+    name: 'greenfarm-wait-for-api',
+    // Middlewares added here run before Vite's own, including the proxy.
+    configureServer: (server) => { server.middlewares.use(middleware) },
+    configurePreviewServer: (server) => { server.middlewares.use(middleware) },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
  const env = loadEnv(mode, process.cwd(), '')
@@ -51,7 +98,7 @@ export default defineConfig(({ mode }) => {
  const api = env.API_PROXY_TARGET || 'http://localhost:5000'
  const proxy = { '/api': api, '/sitemap.xml': api, '/robots.txt': api, '/manifest.webmanifest': api }
  return {
-  plugins: [react(), tailwindcss(), serviceWorker()],
+  plugins: [react(), tailwindcss(), serviceWorker(), waitForApi(api, Object.keys(proxy))],
   server:{port:5174, proxy},
   preview:{proxy}
  }
