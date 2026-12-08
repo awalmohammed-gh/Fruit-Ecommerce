@@ -129,7 +129,8 @@
   [data-mobile-navigation] .nav-mobile-account{display:grid;width:44px;height:44px}
   [data-mobile-navigation] .nav-search-toggle{display:grid;width:44px;height:44px;margin-inline-end:-8px}
   .nav-search-toggle[aria-expanded=true]{background:var(--color-app-cream-dark)}
-  .nav-mobile-account[aria-current=page]{background:var(--color-app-cream-dark)}
+  .nav-mobile-account[aria-current=page],.nav-account-toggle[aria-expanded=true]{background:var(--color-app-cream-dark)}
+  .nav-account-toggle{width:44px;height:44px}
   .nav-signin{width:40px;padding:0;justify-content:center;margin-left:2px}
   .nav-signin span{display:none}
   /* The search strip sticks under the 64px bar and slides behind it while scrolling down. Sliding (not

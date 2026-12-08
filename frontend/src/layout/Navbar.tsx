@@ -7,7 +7,6 @@ import { useCustomerAuth } from "../context/CustomerAuthContext";
 import { useClickOutside } from "../hooks/useClickOutside";
 import CategoriesDropdown from "../components/navbar/CategoriesDropdown";
 import MobileMenu from "../components/navbar/MobileMenu";
-import UserAvatar from "../components/navbar/UserAvatar";
 import UserMenu from "../components/navbar/UserMenu";
 import { navLinks, phoneViewport } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
@@ -226,9 +225,9 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
             : authError ? <button type="button" onClick={retrySession} className="nav-mobile-account nav-icon-btn" aria-label="Retry account" title={authError}>
               <RefreshCwIcon aria-hidden="true" />
             </button>
-            : <NavLink to={user ? accountPage : "/login"} end state={user ? undefined : { from: accountPage }}
-              className="nav-mobile-account nav-icon-btn" aria-label={user ? "My account" : "Sign in to your account"}>
-              {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-8 text-ui-caption" /> : <UserIcon aria-hidden="true" />}
+            : user ? <UserMenu key={user._id} user={user} variant="phone" />
+            : <NavLink to="/login" end state={{ from: accountPage }} className="nav-mobile-account nav-icon-btn" aria-label="Sign in to your account">
+              <UserIcon aria-hidden="true" />
             </NavLink>}
         </div>
       </div>

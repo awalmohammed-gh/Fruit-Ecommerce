@@ -9,7 +9,7 @@ import {
   UserIcon,
   UserPlusIcon,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCustomerAuth, type AuthUser } from "../../context/CustomerAuthContext";
 import { useClickOutside } from "../../hooks/useClickOutside";
@@ -24,7 +24,14 @@ const accountLinks = [
   { name: "Notifications", path: "/account?tab=notifications", icon: BellIcon },
 ];
 
-const UserMenu = ({ user }: { user: AuthUser | null }) => {
+/**
+ * The account menu. "desktop" (default): avatar and chevron in the header. "phone": the header's 44px avatar
+ * button on phones, opening the same menu, sized to fit the screen.
+ */
+const UserMenu = ({ user, variant = "desktop" }: { user: AuthUser | null; variant?: "desktop" | "phone" }) => {
+  const phone = variant === "phone";
+  // Both variants are in the page (one hidden by CSS), so each needs its own ID.
+  const menuId = useId();
   const { logout } = useCustomerAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -41,26 +48,26 @@ const UserMenu = ({ user }: { user: AuthUser | null }) => {
   };
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={phone ? "relative nav-mobile-account" : "relative"}>
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        aria-controls="navbar-account-menu"
+        aria-controls={menuId}
         aria-expanded={open}
         aria-label="Account menu"
-        className="flex items-center gap-1.5 h-10 pl-1 pr-2 rounded-full hover:bg-[#f1ece2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-orange"
+        className={phone ? "nav-icon-btn nav-account-toggle" : "flex items-center gap-1.5 h-10 pl-1 pr-2 rounded-full hover:bg-[#f1ece2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-orange"}
       >
-        {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className="size-8 text-ui-card" /> : <UserIcon className="size-5 text-zinc-900" aria-hidden="true" />}
-        <ChevronDownIcon
+        {user ? <UserAvatar name={user.fullName} avatar={user.avatar} className={phone ? "size-8 text-ui-caption" : "size-8 text-ui-card"} /> : <UserIcon className="size-5 text-zinc-900" aria-hidden="true" />}
+        {!phone && <ChevronDownIcon
           className={`size-3 text-zinc-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        />
+        />}
       </button>
 
       <div
-        id="navbar-account-menu"
+        id={menuId}
         aria-label="Account options"
         inert={!open}
-        className={`absolute right-0 top-full mt-2.5 w-64 bg-white rounded-xl shadow-lg border border-app-border py-2 z-50 origin-top-right ${dropdownPanel(open)}`}
+        className={`absolute right-0 top-full mt-2.5 w-64 ${phone ? "max-w-[calc(100vw-24px)] max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain" : ""} bg-white rounded-xl shadow-lg border border-app-border py-2 z-50 origin-top-right ${dropdownPanel(open)}`}
       >
         {user ? <>
         <div className="flex items-center gap-3 px-4 pt-1 pb-3 border-b border-app-border">
