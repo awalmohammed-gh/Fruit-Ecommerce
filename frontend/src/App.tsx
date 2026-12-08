@@ -13,6 +13,7 @@ import NotFound from "./pages/NotFound";
 import SeoManager from "./components/seo/SeoManager";
 import FaviconManager from "./components/seo/FaviconManager";
 import AppNotices from "./components/pwa/AppNotices";
+import LaunchScreen from "./components/pwa/LaunchScreen";
 import ScrollMemory from "./components/common/ScrollMemory";
 import PartnerInvite from "./components/partners/PartnerInvite";
 
@@ -93,6 +94,8 @@ const App = () => {
       <SeoManager />
       {/* The favicon saved in Admin → Settings, on every page */}
       <FaviconManager />
+      {/* The installed app's launch screen leaves once the first page is showing */}
+      <LaunchScreen />
       {/* Installed-app notices: connection lost, new version, install offer */}
       <AppNotices />
       {/* New pages open at the top; pages visited before open where they were left */}

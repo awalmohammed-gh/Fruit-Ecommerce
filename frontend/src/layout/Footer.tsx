@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Banknote, Clock, Leaf, Mail, MapPin, Phone, Truck } from "lucide-react";
 import { useSiteContent } from "../hooks/useSiteContent";
 import StoreIcon from "../components/brand/StoreIcon";
+import InstallAppButton from "../components/pwa/InstallApp";
 import "./footer.css";
 
 interface FooterLink {
@@ -99,6 +100,8 @@ export default function Footer() {
                   )}
                 </li>
               ))}
+              {/* Installing the store as an app: always here, unlike the one-off offer. Hidden inside the app. */}
+              {group.title === "Customer Care" && <li><InstallAppButton className="footer-install" /></li>}
             </ul>
           </nav>
         ))}

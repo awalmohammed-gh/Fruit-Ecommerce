@@ -23,8 +23,49 @@
     <meta data-seo property="og:title" content="GreenFarm | Fresh Groceries Delivered in Accra" />
     <meta data-seo name="twitter:card" content="summary_large_image" />
     <!--/seo-->
+    <!-- Launch screen of the installed app. Inline, so it paints before any script or stylesheet arrives (no white
+         flash); in a browser tab it stays hidden, so website visitors, search engines and page speed are unaffected.
+         src/pwa/launchScreen.ts removes it once the app is showing; if that never happens (the script failed), the
+         failsafe animation hides it by itself after 3 seconds. -->
+    <style>
+      #launch-screen { display: none; }
+      @media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+        #launch-screen {
+          position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px;
+          padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+          background: #faf7f2; animation: launch-out .3s ease 3s forwards;
+        }
+      }
+      #launch-screen.is-leaving { animation: launch-out .28s ease forwards; pointer-events: none; }
+      .launch-mark { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
+      .launch-ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+      .launch-ring circle { fill: none; stroke: #2d4a35; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 352; stroke-dashoffset: 352; opacity: .6; animation: launch-ring .9s cubic-bezier(.65,0,.35,1) .15s forwards; }
+      /* A background picture, not <img>: a hidden background is never downloaded, so browser tabs skip it. */
+      .launch-logo { width: 88px; height: 88px; background: url(/icons/pwa-192.png) center / contain no-repeat; opacity: 0; transform: scale(.86); animation: launch-logo .6s cubic-bezier(.2,.8,.2,1) forwards; }
+      .launch-dots { display: flex; gap: 6px; opacity: 0; animation: launch-fade .3s ease .45s forwards; }
+      .launch-dots i { width: 6px; height: 6px; border-radius: 50%; background: #1b3022; opacity: .25; animation: launch-dot 1s ease-in-out infinite; }
+      .launch-dots i:nth-child(2) { animation-delay: .15s; }
+      .launch-dots i:nth-child(3) { animation-delay: .3s; }
+      @keyframes launch-logo { to { opacity: 1; transform: none; } }
+      @keyframes launch-ring { to { stroke-dashoffset: 0; } }
+      @keyframes launch-fade { to { opacity: 1; } }
+      @keyframes launch-dot { 50% { opacity: .9; } }
+      @keyframes launch-out { to { opacity: 0; visibility: hidden; } }
+      @media (prefers-reduced-motion: reduce) {
+        .launch-logo, .launch-dots { opacity: 1; transform: none; animation: none; }
+        .launch-ring circle { stroke-dashoffset: 0; animation: none; }
+        .launch-dots i { animation: none; opacity: .4; }
+      }
+    </style>
   </head>
   <body>
+    <div id="launch-screen" aria-hidden="true">
+      <div class="launch-mark">
+        <svg class="launch-ring" viewBox="0 0 120 120" focusable="false"><circle cx="60" cy="60" r="56" /></svg>
+        <div class="launch-logo"></div>
+      </div>
+      <div class="launch-dots"><i></i><i></i><i></i></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -83,7 +83,8 @@
   gap: 0.55rem;
 }
 
-.footer-group a {
+.footer-group a,
+.footer-install {
   display: inline-flex;
   align-items: center;
   padding-block: 0.15rem;
@@ -94,9 +95,26 @@
   transition: color 0.18s ease, transform 0.18s ease;
 }
 
-.footer-group a:hover {
+.footer-group a:hover,
+.footer-install:hover {
   color: #ffb36b;
   transform: translateX(2px);
+}
+
+/* The Install button reads as one of the footer's links. */
+.footer-install {
+  gap: 0.45rem;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.footer-install svg {
+  color: #ffb36b;
+  flex-shrink: 0;
 }
 
 .footer-contact ul {
@@ -291,11 +309,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .footer-group a {
+  .footer-group a,
+  .footer-install {
     transition: none;
   }
 
-  .footer-group a:hover {
+  .footer-group a:hover,
+  .footer-install:hover {
     transform: none;
   }
 }

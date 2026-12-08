@@ -203,7 +203,7 @@ test('app manifest: installable, named from the admin settings, public and short
   const manifest = JSON.parse(response.text);
   assert.equal(manifest.name, 'GreenFarm');
   assert.equal(manifest.short_name, 'GreenFarm');
-  assert.equal(manifest.description, 'Shop fresh fruit, vegetables, dairy, bakery and pantry staples online. GreenFarm delivers farm-fresh groceries to your door in Accra, Ghana.');
+  assert.equal(manifest.description, 'Shop fresh groceries and everyday essentials.');
   for (const [key, value] of Object.entries({ id: '/', start_url: '/', scope: '/', display: 'standalone', theme_color: '#1b3022', background_color: '#faf7f2', lang: 'en-GH' })) assert.equal(manifest[key], value, key);
   const icons = manifest.icons.map((icon: { sizes: string; purpose: string }) => `${icon.sizes} ${icon.purpose}`);
   assert.deepEqual(icons, ['192x192 any', '512x512 any', '192x192 maskable', '512x512 maskable']);
@@ -215,7 +215,8 @@ test('app manifest: installable, named from the admin settings, public and short
   const renamed = JSON.parse((await request(app).get('/manifest.webmanifest').expect(200)).text);
   assert.equal(renamed.name, 'Green Farm Ghana Market');
   assert.equal(renamed.short_name, 'Green');
-  assert.equal(renamed.description, 'Groceries for Accra, delivered fresh to your door every single day.');
+  // The app's own short description stays; the search description is for search results.
+  assert.equal(renamed.description, 'Shop fresh groceries and everyday essentials.');
   await admin.put('/api/admin/content/seo').set(header).send(content.seo).expect(200);
 });
 
@@ -226,7 +227,13 @@ test('server-hosted storefront: the service worker and offline page are always r
   fs.writeFileSync(path.join(dist, 'assets', 'index-abc123.js'), 'console.log(1);');
   const worker = await request(hosted).get('/sw.js').expect(200).expect('Content-Type', /javascript/);
   assert.equal(worker.headers['cache-control'], 'no-cache');
-  assert.equal((await request(hosted).get('/offline.html').expect(200)).headers['cache-control'], 'no-cache');
+  // The worker obeys the policy sent with it: it may fetch the site and the catalogue pictures, nothing else.
+  assert.match(worker.headers['content-security-policy']!, /connect-src 'self' https:\/\/res\.cloudinary\.com;/);
+  assert.doesNotMatch(worker.headers['content-security-policy']!, /default-src 'none'/);
+  const offline = await request(hosted).get('/offline.html').expect(200);
+  assert.equal(offline.headers['cache-control'], 'no-cache');
+  // The offline page's own styles and logo are allowed.
+  assert.match(offline.headers['content-security-policy']!, /style-src 'self' 'unsafe-inline'/);
   assert.match((await request(hosted).get('/assets/index-abc123.js').expect(200)).headers['cache-control']!, /immutable/);
   // A missing built file is a real 404, never the app's HTML page standing in for a script.
   await request(hosted).get('/assets/index-gone.js').expect(404);

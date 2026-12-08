@@ -13,6 +13,9 @@ const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&':
 // title bar, and its cream page background (--color-app-cream) for the splash screen while the app starts.
 const APP_THEME_COLOR = '#1b3022';
 const APP_BACKGROUND_COLOR = '#faf7f2';
+// What install prompts and app lists show under the name. Deliberately short and separate from the search
+// description (Admin, Settings, Search & sharing), which is written for search results.
+const APP_DESCRIPTION = 'Shop fresh groceries and everyday essentials.';
 // Made from the store's logo (the green G with a leaf). Maskable icons are the same tile without rounded corners
 // (the device applies its own shape); the mark sits well inside the central safe area, so no shape crops it.
 const APP_ICONS = [
@@ -67,17 +70,17 @@ export function seoController(config: AppConfig) {
       res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(xml);
     },
 
-    // GET /manifest.webmanifest: what devices need to install the storefront as an app. The name and description
-    // come from Admin, Settings, Search & sharing, so a renamed store installs under its new name. If the database
-    // can't be read, the built-in defaults keep the app installable.
+    // GET /manifest.webmanifest: what devices need to install the storefront as an app. The name comes from Admin,
+    // Settings, Search & sharing, so a renamed store installs under its new name. If the database can't be read,
+    // the built-in default keeps the app installable.
     manifest: async (_req: Request, res: Response) => {
-      let seo: { siteName?: string | null; defaultDescription?: string | null } = SEO_DEFAULTS;
+      let seo: { siteName?: string | null } = SEO_DEFAULTS;
       try { seo = (await siteContent()).seo ?? SEO_DEFAULTS; } catch { /* defaults below */ }
       const name = seo.siteName?.trim() || SEO_DEFAULTS.siteName;
       sharedCache(res, 3600);
       res.type('application/manifest+json').send(JSON.stringify({
         id: '/', name, short_name: shortName(name),
-        description: seo.defaultDescription?.trim() || SEO_DEFAULTS.defaultDescription,
+        description: APP_DESCRIPTION,
         start_url: '/', scope: '/', display: 'standalone',
         theme_color: APP_THEME_COLOR, background_color: APP_BACKGROUND_COLOR,
         lang: 'en-GH', dir: 'ltr', categories: ['shopping', 'food'],

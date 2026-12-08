@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { CloudOff, Download, RefreshCw, Share, SquarePlus, WifiOff, X } from "lucide-react";
+import { CloudOff, Download, RefreshCw, WifiOff, X } from "lucide-react";
 import { checkConnection, OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, useConnection } from "../../pwa/connection";
 import { applyUpdate, useUpdateState } from "../../pwa/serviceWorker";
-import { dismissInstallOffer, promptInstall, useInstallState } from "../../pwa/install";
+import { dismissInstallOffer, offeredWay, promptInstall, useInstallState, type InstallWay } from "../../pwa/install";
+import { InstallSteps } from "./InstallApp";
 import { bottomBarRoute, quietRoute } from "../../pwa/routes";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import { useAdminAuth } from "../../context/AdminAuthContext";
@@ -18,10 +19,11 @@ const secondary = "h-10 px-4 inline-flex items-center justify-center text-ui-but
 
 /**
  * The app's own notices, shown at the bottom of every page (above any bottom bar on small screens):
- *   - no connection, with Retry connection;
+ *   - no connection, with Try again;
  *   - a new version, with Update now;
  *   - the offer to install the store as an app.
- * Only the connection notice shows on pages where someone is paying, signing in or filling in a form.
+ * Only the connection notice shows on pages where someone is paying, signing in or filling in a form, and while
+ * the store can't be reached (updates wait until it can).
  */
 export default function AppNotices() {
   const { pathname } = useLocation();
@@ -46,8 +48,10 @@ export default function AppNotices() {
     if (install.installed) toast.success("App installed", { description: "You'll find it on your home screen or in your apps." });
   }, [install.installed]);
 
-  const showUpdate = update !== "none" && !updateLater && !quiet;
-  const showInstall = !!install.way && !install.dismissed && (engaged || pages >= ENGAGED_AFTER_PAGES) && !quiet && !showUpdate && connection === "online";
+  // Offered only while online: the new version's pages are downloaded as they are opened, so updating offline could
+  // leave pages that can't load until the connection returns.
+  const showUpdate = update !== "none" && !updateLater && !quiet && connection === "online";
+  const showInstall = offeredWay(install.way) && !install.dismissed && (engaged || pages >= ENGAGED_AFTER_PAGES) && !quiet && !showUpdate && connection === "online";
   if (connection === "online" && !showUpdate && !showInstall) return null;
 
   return (
@@ -89,7 +93,7 @@ function ConnectionNotice({ unreachable }: { unreachable: boolean }) {
       <div className="mt-3 flex justify-end">
         <button type="button" onClick={retry} disabled={checking} className="h-10 px-5 inline-flex items-center gap-2 rounded-full bg-white text-app-green text-ui-button font-semibold hover:bg-app-cream disabled:opacity-70 transition-colors">
           <RefreshCw className={`size-4 ${checking ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" />
-          {checking ? "Checking..." : "Retry connection"}
+          {checking ? "Checking..." : "Try again"}
         </button>
       </div>
     </Card>
@@ -114,7 +118,7 @@ function UpdateNotice({ ready, onLater }: { ready: boolean; onLater: () => void 
   );
 }
 
-function InstallOffer({ way }: { way: NonNullable<ReturnType<typeof useInstallState>["way"]> }) {
+function InstallOffer({ way }: { way: Exclude<InstallWay, null> }) {
   const { data } = useSiteContent();
   const name = data?.seo?.siteName?.trim();
   const install = async () => {
@@ -130,8 +134,7 @@ function InstallOffer({ way }: { way: NonNullable<ReturnType<typeof useInstallSt
           <p className="font-semibold leading-snug">{name ? `Install the ${name} app` : "Install the app"}</p>
           <p className="mt-1 text-ui-caption text-app-text-light leading-relaxed">
             {way === "prompt" && "Open it straight from your home screen or desktop, in its own window."}
-            {way === "ios" && <>Tap <Share className="inline size-4 align-[-3px]" aria-label="Share" /> Share, then <SquarePlus className="inline size-4 align-[-3px]" aria-hidden="true" /> Add to Home Screen.</>}
-            {way === "mac-safari" && "In Safari's menu bar, choose File, then Add to Dock."}
+            {way !== "prompt" && <InstallSteps way={way} name={name || "GreenFarm"} />}
           </p>
         </div>
         <button type="button" onClick={dismissInstallOffer} aria-label="Close" className="-mt-1 -mr-1 size-9 shrink-0 inline-flex items-center justify-center rounded-full text-app-text-light hover:bg-app-cream-dark">

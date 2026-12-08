@@ -33,7 +33,8 @@ function serviceWorker(): Plugin {
       if (!motion) return this.error('No animation engine chunk for the service worker to store')
       visit(motion.fileName)
       const template = readFileSync(new URL('./pwa/service-worker.js', import.meta.url), 'utf8')
-      const shell = ['/index.html', '/offline.html', '/favicon.png', ...startup]
+      // The launch screen's logo (index.html) too, so the installed app starts the same way offline.
+      const shell = ['/index.html', '/offline.html', '/favicon.png', '/icons/pwa-192.png', ...startup]
       const release = createHash('sha256').update(template).update(Object.keys(bundle).sort().join('\n')).digest('hex').slice(0, 12)
       const filled = template
         .replace('__RELEASE__', JSON.stringify(release))

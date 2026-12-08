@@ -6,10 +6,17 @@ import { useSyncExternalStore } from "react";
  *                   The browser's event is kept and its prompt opens only when the visitor presses Install app.
  *   - "ios":        iPhone and iPad (every browser there): Share, then Add to Home Screen. No prompt exists.
  *   - "mac-safari": Safari 17 or later on a Mac: File, then Add to Dock. No prompt exists.
- *   - null:         no install option to offer (e.g. Firefox on a computer), or already running as the app.
+ *   - "menu":       Android browsers, and Chrome, Edge and Opera on a computer, before (or without) their prompt:
+ *                   the browser's menu or address bar has Install / Add to Home screen.
+ *   - "unsupported": browsers that can't install sites as apps (e.g. Firefox or older Safari on a computer).
+ *   - null:         already running as the installed app (or not in a browser).
+ * The automatic offer (AppNotices) appears only for "prompt", "ios" and "mac-safari"; the footer's Install
+ * GreenFarm button explains every way, so nobody is left without instructions.
  * Installation is only reported as done when the browser confirms it (the appinstalled event).
  */
-export type InstallWay = "prompt" | "ios" | "mac-safari" | null;
+export type InstallWay = "prompt" | "ios" | "mac-safari" | "menu" | "unsupported" | null;
+/** Ways worth offering unprompted: one tap, or steps that always work on that device. */
+export const offeredWay = (way: InstallWay) => way === "prompt" || way === "ios" || way === "mac-safari";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -17,12 +24,16 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 /** How a browser without an install prompt can still install, from its user agent. */
-export function manualInstallWay(userAgent: string, maxTouchPoints: number): Exclude<InstallWay, "prompt"> {
+export function manualInstallWay(userAgent: string, maxTouchPoints: number): Exclude<InstallWay, "prompt" | null> {
   // iPadOS asks for desktop sites by default, so an iPad reports itself as a Mac with a touch screen.
   if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return "ios";
   const safari = /Macintosh/.test(userAgent) && /Version\/(\d+)[\d.]* Safari\//.exec(userAgent);
   if (safari && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(userAgent) && Number(safari[1]) >= 17) return "mac-safari";
-  return null;
+  // Every main Android browser (Chrome, Samsung Internet, Firefox, Edge, Opera) can add a site from its menu.
+  if (/Android/.test(userAgent)) return "menu";
+  // Chromium on a computer installs from the address bar or menu, even when it hasn't sent its prompt (yet).
+  if (/Chrome\/|Chromium\/|Edg\//.test(userAgent) && !/Firefox/.test(userAgent)) return "menu";
+  return "unsupported";
 }
 
 const DISMISSED_KEY = "greenfarm.install-prompt.dismissed-at";

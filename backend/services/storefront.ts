@@ -13,7 +13,7 @@ const SEO_BLOCK = /<!--seo-->[\s\S]*?<!--\/seo-->/;
 // Structured data (<script type="application/ld+json">) is data, not script, so it isn't affected.
 const PAGE_POLICY = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob: https:", "connect-src 'self'",
+  "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob: https:", "connect-src 'self' https://res.cloudinary.com",
   "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
 
@@ -32,12 +32,14 @@ export function storefront(dist: string, siteUrl: string) {
   // Built files have content hashes in their names, so they can be cached for a long time.
   router.use('/assets', express.static(path.join(dist, 'assets'), { index: false, immutable: true, maxAge: '1y', fallthrough: false }));
   // The service worker and its offline page are checked on every visit, so a new release reaches installed apps
-  // straight away (the browser also caps a worker's HTTP caching at 24 hours).
+  // straight away (the browser also caps a worker's HTTP caching at 24 hours). Both get the page policy instead of
+  // the API's: a worker obeys the policy sent with its own script (its fetches need connect-src), and the offline
+  // page has its own styles and the logo.
   const revalidate = new Set(['/sw.js', '/offline.html']);
   router.use(express.static(dist, {
     index: false, maxAge: '1h',
     setHeaders: (res, file) => {
-      if (revalidate.has(`/${path.relative(dist, file).split(path.sep).join('/')}`)) res.setHeader('Cache-Control', 'no-cache');
+      if (revalidate.has(`/${path.relative(dist, file).split(path.sep).join('/')}`)) res.set({ 'Cache-Control': 'no-cache', 'Content-Security-Policy': PAGE_POLICY });
     },
   }));
   router.use(async (req, res, next) => {

@@ -3,6 +3,7 @@ import toast, { errorMessage } from "../components/toast/toast";
 import { cartApi, type CartResponse } from "../frontApisRoute/cart";
 import type { CartItem, Product } from "../types";
 import { MAX_PER_PRODUCT } from "../utils/orderLimits";
+import { RECONNECTED_EVENT } from "../pwa/connection";
 import { useCustomerAuth } from "./CustomerAuthContext";
 
 /** An Add to Cart pressed while signed out, waiting for sign-in on the same page. */
@@ -78,6 +79,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (owner) void enqueue(cartApi.list).catch(() => { /* Display the load error with a retry. */ });
   }, [owner, attempt, enqueue]);
+
+  // Back online after losing the connection: the cart (kept on screen meanwhile) is read again from the server,
+  // so prices, stock and any change made on another device are current before anyone checks out.
+  useEffect(() => {
+    if (!owner) return;
+    const revalidate = () => { void enqueue(cartApi.list).catch(() => { /* Shown as the cart's load error, with a retry. */ }); };
+    window.addEventListener(RECONNECTED_EVENT, revalidate);
+    return () => window.removeEventListener(RECONNECTED_EVENT, revalidate);
+  }, [owner, enqueue]);
 
   const notifyFailure = (failure: unknown) => toast.error(errorMessage(failure, "Unable to update your cart"));
   const putInCart = useCallback((product: Product, quantity: number) => {
