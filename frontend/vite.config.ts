@@ -97,7 +97,10 @@ export default defineConfig(({ mode }) => {
  const env = loadEnv(mode, process.cwd(), '')
  // The API also serves the sitemap, robots.txt and the app manifest from the site root.
  const api = env.API_PROXY_TARGET || 'http://localhost:5000'
- const proxy = { '/api': api, '/sitemap.xml': api, '/robots.txt': api, '/manifest.webmanifest': api }
+ // Keep the storefront Host for the local API's same-origin check. Remote targets need their own Host for routing.
+ const localApi = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(api).hostname)
+ const target = { target: api, changeOrigin: !localApi }
+ const proxy = { '/api': target, '/sitemap.xml': target, '/robots.txt': target, '/manifest.webmanifest': target }
  return {
   plugins: [react(), tailwindcss(), serviceWorker(), waitForApi(api, Object.keys(proxy))],
   server:{port:5174, proxy},
