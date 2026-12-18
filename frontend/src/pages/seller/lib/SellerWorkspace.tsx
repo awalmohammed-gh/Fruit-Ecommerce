@@ -1,6 +1,6 @@
 /**
- * Seller workspace context (Phase 9): the business being managed, shared by SellerLayout with every page under
- * /seller/:slug, plus SellerGate, which shows a "not available" state for pages the member can't open.
+ * Seller workspace context (Phase 9): the business being managed and the member's unread notification count, shared by
+ * SellerLayout with every page under /seller/:slug, plus SellerGate, which shows a "not available" state for pages the member can't open.
  *
  * Module: pages/seller. Provided by SellerLayout from the server's /vendors/mine answer (the user's own
  * memberships, with the permissions the server computed). Pages read it with useSellerWorkspace().
@@ -23,24 +23,32 @@ interface SellerWorkspace {
   reload: () => void;
   /** Address of a page of this business, e.g. path("orders") gives /seller/farm-a/orders. */
   path: (page: string) => string;
+  /** The member's unread notices (the sidebar badge); null until loaded or when the feed isn't open. */
+  unread: number | null;
+  /** Sets the badge from a server answer, e.g. after marking notices read. */
+  setUnread: (count: number) => void;
 }
 
 const Context = createContext<SellerWorkspace | null>(null);
 
-/** Props: seller (the selected membership), reload, children. */
+/** Props: seller (the selected membership), reload, unread and setUnread (owned by SellerLayout), children. */
 export function SellerWorkspaceProvider({
   seller,
   reload,
+  unread,
+  setUnread,
   children,
 }: {
   seller: Seller;
   reload: () => void;
+  unread: number | null;
+  setUnread: (count: number) => void;
   children: ReactNode;
 }) {
   const path = (page: string) =>
     `/seller/${encodeURIComponent(seller.slug)}/${page}`;
   return (
-    <Context.Provider value={{ seller, reload, path }}>
+    <Context.Provider value={{ seller, reload, path, unread, setUnread }}>
       {children}
     </Context.Provider>
   );
@@ -71,7 +79,7 @@ export function SellerGate({
     seller.status !== "approved" && seller.status !== "suspended"
       ? "This page opens once GreenFarm approves the business."
       : seller.status === "suspended"
-        ? "This business is suspended. Only its overview and order history stay open."
+        ? "This business is suspended. Only its overview, notifications and order history stay open."
         : "Your role in this business doesn't include this page. The business owner can change your access.";
   return (
     <EmptyState

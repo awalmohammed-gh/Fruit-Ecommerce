@@ -1,17 +1,27 @@
-/** Sends scoped account notifications and reads the super admin's platform stock-alert preferences. */
+/**
+ * Sends scoped account notifications and reads the super admin's platform stock-alert preferences.
+ * Phase 9 adds seller-team notices (audience "vendor"): notifyVendor, and the order, stock and listing-review notices
+ * built on it. vendorFeed is the only filter that reads them, and it requires the business's ID (resolved from the
+ * member's verified membership by vendorAuth, never from the request) and the member's permissions.
+ */
 import mongoose, { type ClientSession, type PipelineStage, type QueryFilter } from 'mongoose';
 import Notification, { NotificationCounter, type NotificationDocument } from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
 import AdminSettings, { ADMIN_ALERT_KEYS, DEFAULT_LOW_STOCK, type AdminAlertKey } from '../models/AdminSettings.js';
 import type { AccountType } from '../models/Session.js';
 import type { OrderDocument } from '../models/Order.js';
+import Vendor from '../models/Vendor.js';
+import type { VendorPermission } from '../models/VendorMembership.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { queueOrderEmail } from './orderEmails.js';
 import type { OrderUpdateDetails } from './emailTemplates.js';
 
 export interface NotificationIdentity { accountType: AccountType; accountId: string; mutedTypes?: string[] }
 export interface NotificationInput {
-  audience: 'individual' | 'customers' | 'all';
+  audience: 'individual' | 'customers' | 'all' | 'vendor';
+  vendorId?: mongoose.Types.ObjectId;
+  permission?: VendorPermission | null;
   recipient?: string;
   recipientAccount?: AccountType;
   title: string;
@@ -54,6 +64,19 @@ export function visibleNotifications(identity: NotificationIdentity): QueryFilte
     ],
   };
 }
+/**
+ * The notices a seller-team member may see: this business's vendor notices that need no permission or one the member
+ * holds. Customer, partner and admin feeds never match them (visibleNotifications has no "vendor" audience).
+ * @param vendorId the business, from req.vendorAccess (a verified active membership)
+ * @param permissions the member's effective permissions, from the same membership
+ */
+export function vendorFeed(vendorId: mongoose.Types.ObjectId, permissions: readonly VendorPermission[]): QueryFilter<NotificationDocument> {
+  return {
+    audience: 'vendor', vendorId, expiresAt: { $gt: new Date() },
+    $or: [{ permission: null }, { permission: { $in: [...permissions] } }],
+  };
+}
+
 export function receiptLookup(identity: NotificationIdentity): PipelineStage[] {
   return [
     { $lookup: {
@@ -98,6 +121,54 @@ export function notifyAdmin(alert: AdminAlertKey | 'order', notice: { title: str
   }, session);
 }
 
+/**
+ * A notice for one seller business's team (Phase 9). Members see it in the seller workspace when they hold
+ * `permission` (every active member when it is omitted). Nothing is sent for GreenFarm's own store, whose notices go
+ * to the admin. Pass the business transaction's session so a rollback leaves no notice behind.
+ * @param notice title, message, type ("vendor-order", "vendor-stock" or "vendor-listing") and a page under
+ *   /seller/:slug/ (`page`, e.g. "orders/123"); the business's slug is looked up here.
+ * Writes: one Notification (and the feed counter). Reads: the vendor's slug.
+ */
+export async function notifyVendor(vendorId: mongoose.Types.ObjectId | null | undefined,
+  notice: { title: string; message: string; type: string; permission?: VendorPermission; page?: string }, session: ClientSession) {
+  if (!vendorId || vendorId.equals(GREENFARM_VENDOR_ID)) return;
+  const vendor = await Vendor.findById(vendorId).select('slug').session(session).lean();
+  if (!vendor) return;
+  await createNotification({
+    audience: 'vendor', vendorId, permission: notice.permission ?? null, type: notice.type, title: notice.title, message: notice.message,
+    link: `/seller/${vendor.slug}/${notice.page ?? 'overview'}`,
+  }, session);
+}
+
+/**
+ * Tells the seller's team about a new, cancelled or delivered order (orders:read). The order number and its own
+ * products only: no customer details. Other statuses are ones the seller set or rider updates they follow on the page.
+ */
+export async function notifyVendorOrder(order: OrderDocument, status: string, session: ClientSession) {
+  const number = `#${order.number}`;
+  const items = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const notice = status === 'Order Placed' ? { title: 'New order', message: `Order ${number}: ${items} ${items === 1 ? 'item' : 'items'} to confirm and pack.` }
+    : status === 'Cancelled' ? { title: 'Order cancelled', message: `Order ${number} was cancelled. Its stock is back on sale.` }
+    : status === 'Delivered' ? { title: 'Order delivered', message: `Order ${number} was delivered.` }
+    : null;
+  if (notice) await notifyVendor(order.vendorId, { ...notice, type: 'vendor-order', permission: 'orders:read', page: `orders/${order._id}` }, session);
+}
+
+/**
+ * After an order takes stock from a seller's listing, tells the seller's team (catalog:read) when it has just run out
+ * or dropped below the business's own low-stock level. Only the order that crosses the line sends a notice.
+ */
+export async function notifyVendorStock(vendorId: mongoose.Types.ObjectId, product: { _id: unknown; name: string }, before: number, after: number,
+  threshold: number, session: ClientSession) {
+  const out = after <= 0 && before > 0;
+  if (!out && !(before >= threshold && after < threshold)) return;
+  await notifyVendor(vendorId, {
+    type: 'vendor-stock', permission: 'catalog:read', page: `products/${String(product._id)}`,
+    title: out ? 'Out of stock' : 'Low stock',
+    message: out ? `${product.name} has sold out.` : `${product.name} is running low: ${after} left.`,
+  }, session);
+}
+
 /** What the customer's notification says about `status`; `details` name the rider, or carry GreenFarm's note. */
 function customerNotice(order: OrderDocument, status: string, details: OrderUpdateDetails) {
   const number = `#${order.number}`;
@@ -121,9 +192,13 @@ function customerNotice(order: OrderDocument, status: string, details: OrderUpda
  * nobody made by hand (an unconfirmed order cancelled by the server), which the admin sees as a system alert.
  * Besides order and delivery statuses, `status` can be "No Rider": GreenFarm telling the customer none is free yet.
  * The customer's email about it (services/orderEmails.ts) goes out once the transaction has committed.
+ * For an independent seller's order the seller's team is told too (notifyVendorOrder), unless `seller` is false:
+ * the seller made the change themselves.
  */
-export async function notifyOrder(order: OrderDocument, status: string, session: ClientSession, admin: boolean | 'automatic' = false, details: OrderUpdateDetails = {}) {
+export async function notifyOrder(order: OrderDocument, status: string, session: ClientSession, admin: boolean | 'automatic' = false,
+  details: OrderUpdateDetails = {}, { seller = true }: { seller?: boolean } = {}) {
   queueOrderEmail(order, status, session, details);
+  if (seller) await notifyVendorOrder(order, status, session);
   await createNotification({
     audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'order',
     ...customerNotice(order, status, details),

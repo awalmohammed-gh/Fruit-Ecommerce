@@ -8,7 +8,8 @@
  *   out of lists and stock figures, because archiving is how a seller deletes a listing.
  * - archive (DELETE /api/vendors/:slug/products/:id) sets publicationStatus "archived" instead of deleting, so the
  *   listing leaves the store while past orders keep their link to it. Restoring is a PATCH back to "draft".
- * Also: marketplace browsing (marketplaceProducts) and platform moderation of seller listings.
+ * Also: marketplace browsing (marketplaceProducts) and platform moderation of seller listings, which tells the
+ * seller's catalogue team the decision (services/notifications.ts notifyVendor).
  */
 import mongoose, { type ClientSession, type QueryFilter, type Types } from "mongoose";
 import type { Request, Response } from "express";
@@ -19,6 +20,7 @@ import { removeReviewsFor } from "./reviewController.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { GREENFARM_VENDOR_ID, ownedByVendor, vendorData } from "../config/vendorOwnership.js";
 import VendorActivity from "../models/VendorActivity.js";
+import { notifyVendor } from "../services/notifications.js";
 import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
 import { publicVendorText } from "../services/publicVendors.js";
 import { productKey, publicCardFields, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
@@ -354,7 +356,11 @@ export const marketplaceProducts = {
   },
 };
 
-/** Platform review is bound to a vendor and the exact listing revision the operator reviewed. */
+/**
+ * Platform review is bound to a vendor and the exact listing revision the operator reviewed.
+ * Writes the listing's moderationStatus, a VendorActivity entry and (Phase 9) a seller notice for an approval or
+ * rejection, all in one transaction. Errors: 404 for GreenFarm or another vendor's listing, 409 for a stale revision.
+ */
 export async function moderateVendorProduct(req: Request, res: Response) {
   const vendorId = new mongoose.Types.ObjectId(validate.id(req.params.vendorId, 'Vendor ID'));
   if (vendorId.equals(GREENFARM_VENDOR_ID)) throw new HttpError(404, 'Vendor listing not found');
@@ -377,6 +383,14 @@ export async function moderateVendorProduct(req: Request, res: Response) {
     await VendorActivity.create([{
       vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'product-moderated', targetProductId: current._id, moderationStatus,
     }], { session });
+    // Phase 9: the seller's catalogue team hears the decision. Same transaction, so a rollback sends nothing.
+    if (moderationStatus !== 'pending') await notifyVendor(vendorId, {
+      type: 'vendor-listing', permission: 'catalog:read', page: `products/${current._id}`,
+      ...(moderationStatus === 'approved'
+        ? { title: 'Listing approved', message: current.publicationStatus === 'published'
+          ? `${current.name} is now live in the store.` : `${current.name} was approved. Publish it to show it in the store.` }
+        : { title: 'Listing not approved', message: `GreenFarm didn't approve ${current.name}. Edit the listing and publish it again for review.` }),
+    }, session);
     return current;
   });
   res.json({ product });

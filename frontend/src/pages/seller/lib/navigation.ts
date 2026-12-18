@@ -11,7 +11,7 @@
  */
 import type { Seller, SellerStatus } from "../../../frontApisRoute/vendors";
 
-export type SellerIcon = "overview" | "products" | "add" | "inventory" | "orders" | "analytics" | "promotions" | "profile" | "settings";
+export type SellerIcon = "overview" | "notifications" | "products" | "add" | "inventory" | "orders" | "analytics" | "promotions" | "profile" | "settings";
 
 export interface SellerNavItem {
   /** Path under /seller/:slug/; deeper addresses (products/123) belong to the longest matching item. */
@@ -30,7 +30,14 @@ export interface SellerNavItem {
 export interface SellerNavSection { title: string; items: SellerNavItem[] }
 
 export const sellerNavigation: SellerNavSection[] = [
-  { title: "Overview", items: [{ path: "overview", label: "Overview", icon: "overview" }] },
+  {
+    title: "Overview",
+    items: [
+      { path: "overview", label: "Overview", icon: "overview" },
+      // Every member; each notice is filtered by the member's permissions on the server. Open while suspended.
+      { path: "notifications", label: "Notifications", icon: "notifications", openWhileSuspended: true },
+    ],
+  },
   {
     title: "Catalogue",
     items: [

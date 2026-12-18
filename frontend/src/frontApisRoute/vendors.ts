@@ -191,6 +191,18 @@ export interface SellerMember {
   name: string;
   email: string;
 }
+/** A notice for the seller's team (Phase 9): orders, stock and listing reviews. Read state is the member's own. */
+export interface SellerNotification {
+  _id: string;
+  title: string;
+  message: string;
+  type: "vendor-order" | "vendor-stock" | "vendor-listing" | string;
+  /** A page in this seller workspace, e.g. /seller/farm-a/orders/123. */
+  link: string;
+  createdAt: string;
+  sequence: number;
+  isRead: boolean;
+}
 export interface SellerInvitation {
   _id: string;
   role: string;
@@ -289,6 +301,16 @@ export const sellerApi = {
     apiRequest<{ message: string }>(`${workspace(slug)}/members/invitations`, json("POST", { email, role, permissions })),
   changeMember: (slug: string, memberId: string, change: { role: SellerStaffRole; permissions?: string[] } | { status: "revoked" }) =>
     apiRequest<{ message: string }>(`${workspace(slug)}/members/${encodeURIComponent(memberId)}`, json("PATCH", change)),
+  /** This member's notices for the business, newest first, 20 at a time (before = the cursor). */
+  notifications: (slug: string, before?: number) =>
+    apiRequest<{ notifications: SellerNotification[]; unreadCount: number; nextBefore: number | null }>(
+      `${workspace(slug)}/notifications${toQuery({ before })}`,
+    ),
+  notificationCount: (slug: string) => apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/unread-count`),
+  readNotification: (slug: string, id: string) =>
+    apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/${encodeURIComponent(id)}/read`, json("PATCH", {})),
+  readAllNotifications: (slug: string) =>
+    apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/read-all`, json("PATCH", {})),
   settings: (slug: string) => apiRequest<{ settings: { lowStockThreshold: number } }>(`${workspace(slug)}/settings`),
   saveSettings: (slug: string, lowStockThreshold: number) =>
     apiRequest<{ settings: { lowStockThreshold: number } }>(`${workspace(slug)}/settings`, json("PATCH", { lowStockThreshold })),

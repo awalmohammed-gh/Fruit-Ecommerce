@@ -1,6 +1,8 @@
 /**
  * Vendor workspace routes. Authentication identifies the user, then vendorAuth checks
  * membership before any scoped resource handler runs.
+ * Phase 9 adds the seller notification feed (/notifications), open to every active member of an approved or
+ * suspended business; the controller filters notices by the member's own permissions.
  */
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
@@ -14,6 +16,7 @@ import { vendorOnboardingController as onboarding } from '../controllers/vendorO
 import { vendorStaff } from '../controllers/vendorStaffController.js';
 import { vendorOrders } from '../controllers/vendorOrdersController.js';
 import { vendorOverview } from '../controllers/vendorOverviewController.js';
+import { vendorNotifications } from '../controllers/vendorNotificationsController.js';
 import type { AppConfig } from '../types.js';
 
 export function vendorRoutes(config: AppConfig) {
@@ -54,6 +57,10 @@ export function vendorRoutes(config: AppConfig) {
   workspace.patch('/settings', can('settings:write'), changes, vendorController.updateSettings);
   workspace.patch('/profile', can('settings:write'), changes, onboarding.updateProfile);
   workspace.get('/activity', can('activity:read'), vendorController.activity);
+  workspace.get('/notifications', can(null, 'history'), vendorNotifications.list);
+  workspace.get('/notifications/unread-count', can(null, 'history'), vendorNotifications.count);
+  workspace.patch('/notifications/read-all', can(null, 'history'), changes, vendorNotifications.readAll);
+  workspace.patch('/notifications/:id/read', can(null, 'history'), changes, vendorNotifications.read);
   router.use('/:vendorSlug', workspace);
   return router;
 }

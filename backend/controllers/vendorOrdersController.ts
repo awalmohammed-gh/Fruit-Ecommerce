@@ -48,7 +48,8 @@ export const vendorOrders = {
       await found.save({ session });
       if (status === 'Cancelled') await restoreStock(found, session);
       await VendorActivity.create([data.insert({ actor: String(req.user._id), action: 'order-updated', targetOrderId: found._id })], { session });
-      await notifyOrder(found, status, session);
+      // The seller made this change, so only the customer is told; the seller's team sees it on the order.
+      await notifyOrder(found, status, session, false, {}, { seller: false });
       return found;
     });
     res.json({ order: { _id: order._id, number: order.number, status: order.status } });

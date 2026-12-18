@@ -5,11 +5,13 @@
  *
  * Module: pages/seller. Route: App.tsx mounts it at /seller/:slug inside CustomerRoute (a signed-in customer
  * account is required) and outside the store layout. Children: SellerOverview, SellerProducts, SellerOrders,
- * SellerAnalytics, SellerBusinessProfile, through SellerPageGate, which shows a "not available" state instead of
+ * SellerAnalytics, SellerBusinessProfile, SellerNotifications and the rest, through SellerPageGate, which shows a "not available" state instead of
  * a page the member's role or the business status doesn't allow.
- * State: menuOpen (the mobile drawer). Hooks: useCustomerAuth, useResource (sellerApi.mine), useParams,
- * useLocation, useAdminTheme("light") to switch the shared palette on while the workspace is open.
- * API: GET /api/vendors/mine (the signed-in user's own memberships with their permissions).
+ * State: menuOpen (the mobile drawer). Hooks: useCustomerAuth, useResource (sellerApi.mine and the unread count),
+ * useParams, useLocation, useAdminTheme("light") to switch the shared palette on while the workspace is open.
+ * API: GET /api/vendors/mine (the signed-in user's own memberships with their permissions), and
+ * GET /api/vendors/:slug/notifications/unread-count for the Notifications badge, refreshed every minute while the
+ * tab is visible (approved and suspended businesses only, which are the ones whose feed is open).
  * Loading, error and "not your business" states fill the page area; the sidebar waits for the business.
  *
  * Security and vendor isolation: the slug only picks one of the user's own memberships from the server's answer;
@@ -27,6 +29,7 @@ import {
 import {
   ArrowUpRightIcon,
   BarChart3Icon,
+  BellIcon,
   ChevronRightIcon,
   LayoutDashboardIcon,
   MenuIcon,
@@ -70,6 +73,7 @@ import styles from "./SellerLayout.module.css";
 
 const icons: Record<SellerIcon, LucideIcon> = {
   overview: LayoutDashboardIcon,
+  notifications: BellIcon,
   products: PackageIcon,
   add: PackagePlusIcon,
   inventory: BoxesIcon,
@@ -116,6 +120,17 @@ export default function SellerLayout() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const vendors = memberships.data?.vendors ?? [];
   const seller = vendors.find((vendor) => vendor.slug === slug);
+  const feedOpen = !!seller && (seller.status === "approved" || seller.status === "suspended");
+  const unread = useResource(feedOpen ? `seller-unread:${slug}` : null, () => sellerApi.notificationCount(slug));
+  const { reload: reloadUnread, update: updateUnread } = unread;
+  const setUnread = useCallback((count: number) => updateUnread(() => ({ unreadCount: count })), [updateUnread]);
+  // New notices arrive as orders come in: check again every minute while the tab is visible.
+  useEffect(() => {
+    if (!feedOpen) return;
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") reloadUnread(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [feedOpen, reloadUnread]);
+  const unreadCount = unread.data?.unreadCount ?? null;
 
   let content;
   if (!memberships.data && (memberships.loading || !user))
@@ -151,6 +166,8 @@ export default function SellerLayout() {
         key={`${seller.slug}:${seller.status}`}
         seller={seller}
         reload={memberships.reload}
+        unread={unreadCount}
+        setUnread={setUnread}
       >
         <Suspense
           fallback={
@@ -168,6 +185,7 @@ export default function SellerLayout() {
     <div className={shell.shell}>
       <SellerSidebar
         seller={seller}
+        unread={unreadCount}
         businesses={vendors.length}
         open={menuOpen}
         onClose={closeMenu}
@@ -184,14 +202,19 @@ export default function SellerLayout() {
   );
 }
 
-/** Sidebar. Props: seller (undefined while loading), businesses (how many the user belongs to), open, onClose. */
+/**
+ * Sidebar. Props: seller (undefined while loading), unread (the Notifications badge), businesses (how many the user
+ * belongs to), open, onClose.
+ */
 function SellerSidebar({
   seller,
+  unread,
   businesses,
   open,
   onClose,
 }: {
   seller?: Seller;
+  unread: number | null;
   businesses: number;
   open: boolean;
   onClose: () => void;
@@ -285,6 +308,9 @@ function SellerSidebar({
                     >
                       <Icon aria-hidden="true" />
                       <span className={shell.linkLabel}>{item.label}</span>
+                      {item.icon === "notifications" && !!unread && (
+                        <span className={shell.linkBadge} aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>
+                      )}
                     </NavLink>
                   );
                 })}
