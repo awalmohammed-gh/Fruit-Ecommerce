@@ -1,3 +1,4 @@
+/** Composes the shared GreenFarm API and its distinct platform, customer and vendor routes. */
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -14,6 +15,7 @@ import { adminRoutes } from './routes/adminRoutes.js';
 import { orderRoutes } from './routes/orderRoutes.js';
 import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { contentRoutes } from './routes/contentRoutes.js';
+import { vendorRoutes } from './routes/vendorRoutes.js';
 import { seoController } from './controllers/seoController.js';
 import { storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
@@ -118,6 +120,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/products', productRoutes(config));
   app.use('/api/categories', categoryRoutes(config));
   app.use('/api/admin', adminRoutes(config));
+  app.use('/api/vendors', vendorRoutes(config));
   app.use('/api/orders', orderRoutes(config));
   app.use('/api/delivery', deliveryRoutes(config));
   app.use('/api/content', contentRoutes());

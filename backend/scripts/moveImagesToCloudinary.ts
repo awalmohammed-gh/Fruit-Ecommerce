@@ -1,7 +1,8 @@
 // One-off: copies product and category pictures that are hosted elsewhere (e.g. raw.githubusercontent.com) to
 // Cloudinary and points the records at the copies. Cloudinary pictures are resized and converted to WebP/AVIF for
 // each card on request (frontend sizedImage), so a 155 px product card stops downloading a 140 KB, 432 px PNG.
-// Covers a product's main picture and gallery photos, and a category's picture and sharing picture.
+// Covers GreenFarm's product pictures and the platform taxonomy's pictures. Vendor-supplied
+// URLs must stay outside this operator tool, which downloads images from a server process.
 //
 //   npx tsx scripts/moveImagesToCloudinary.ts                          lists what would move (changes nothing)
 //   npx tsx scripts/moveImagesToCloudinary.ts --apply --backup <file>  uploads and updates the records
@@ -16,6 +17,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import mongoose from 'mongoose';
 import cloudinary, { connectCloudinary } from '../config/cloudinary.js';
+import { greenFarmOwnership } from '../config/vendorOwnership.js';
 import { uploadImage } from '../services/images.js';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
@@ -60,7 +62,8 @@ async function restore(file: string) {
   let restored = 0;
   for (const change of backup.changes) {
     const result = await models[change.model].collection.updateOne(
-      { _id: new mongoose.Types.ObjectId(change.id), [change.field]: change.to }, { $set: { [change.field]: change.from } });
+      { _id: new mongoose.Types.ObjectId(change.id), [change.field]: change.to, ...(change.model === 'Product' && greenFarmOwnership) },
+      { $set: { [change.field]: change.from } });
     restored += result.modifiedCount;
     if (!result.modifiedCount) console.log(`  skipped ${change.model} ${change.id} ${change.field}: it no longer holds the moved address`);
   }
@@ -74,7 +77,7 @@ async function move() {
 
   // Every place a picture address is stored: [model, record id, field path, address].
   const [products, categories] = await Promise.all([
-    Product.find().select('name image gallery').lean(),
+    Product.find(greenFarmOwnership).select('name image gallery').lean(),
     Category.find().select('name image seoImage').lean(),
   ]);
   const places: Array<{ model: ModelName; id: string; name: string; field: string; url: string }> = [];
@@ -113,7 +116,9 @@ async function move() {
       let updated = 0;
       for (const { model, id, field } of targets) {
         // Only if the field still holds the old address, in case an admin changed the picture meanwhile.
-        const result = await models[model].collection.updateOne({ _id: new mongoose.Types.ObjectId(id), [field]: url }, { $set: { [field]: uploaded.secure_url } });
+        const result = await models[model].collection.updateOne(
+          { _id: new mongoose.Types.ObjectId(id), [field]: url, ...(model === 'Product' && greenFarmOwnership) },
+          { $set: { [field]: uploaded.secure_url } });
         updated += result.modifiedCount;
       }
       moved++;

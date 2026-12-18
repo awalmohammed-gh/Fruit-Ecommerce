@@ -1,3 +1,4 @@
+/** Integrates GreenFarm admin alerts, persisted preferences and stock events against MongoDB. */
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -6,6 +7,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import Notification from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
 import Order from '../models/Order.js';
@@ -28,6 +30,7 @@ interface Notice { _id: string; type: string; title: string; message: string; li
 const notices = async () => (await admin.get('/api/admin/notifications').expect(200)).body.notifications as Notice[];
 const ofType = async (type: string) => (await notices()).filter((notice) => notice.type === type);
 const product = async (name: string, stock: number) => String((await Product.create({
+  vendorId: GREENFARM_VENDOR_ID, // Exercises the existing GreenFarm stock-alert flow.
   name, description: `Fresh ${name}`, price: 10, originalPrice: 12, stock, image: 'https://example.com/item.png', category: 'fruit', unit: 'kg',
 }))._id);
 // Places an order and confirms it straight away, so the shopper never reaches the unconfirmed-order limit.

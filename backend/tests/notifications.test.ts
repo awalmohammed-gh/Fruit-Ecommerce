@@ -1,3 +1,4 @@
+/** Exercises notification visibility, receipt state and account isolation against MongoDB. */
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -6,6 +7,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import Notification, { NOTIFICATION_RETENTION_MS } from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
 import { createNotification } from '../services/notifications.js';
@@ -33,7 +35,8 @@ before(async () => {
   bobId = (await bob.post('/api/auth/register').set(header).send({ fullName: 'Bob Notify', email: 'bob-notify@example.com', password }).expect(201)).body.user._id;
   await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
   partnerId = await becomePartner(admin, partner, 'notify-partner@example.com', 'Notify Partner');
-  productId = String((await Product.create({ name: 'Notify mango', description: 'Fresh mango', price: 20, originalPrice: 25, stock: 100, image: 'https://example.com/mango.png', category: 'fruit', unit: 'kg' }))._id);
+  // The fixture must be purchasable through the GreenFarm checkout.
+  productId = String((await Product.create({ vendorId: GREENFARM_VENDOR_ID, name: 'Notify mango', description: 'Fresh mango', price: 20, originalPrice: 25, stock: 100, image: 'https://example.com/mango.png', category: 'fruit', unit: 'kg' }))._id);
   addressId = (await alice.post('/api/addresses').set(header).send({ label: 'Home', fullName: 'Alice Notify', phone: '0241234567', addressLine1: '12 Palm Street', city: 'Accra', region: 'Greater Accra' }).expect(201)).body.addresses[0]._id;
 });
 beforeEach(async () => { await Notification.deleteMany({}); await NotificationReceipt.deleteMany({}); });
