@@ -11,6 +11,7 @@ const QUIET = [
   /^\/checkout$/, /^\/login$/, /^\/forgot-password$/, /^\/reset-password$/, /^\/account(?:\/|$)/, /^\/my-address$/,
   /^\/admin\/products\/(new|[^/]+\/edit)$/, /^\/admin\/settings$/,
   /^\/delivery-partner\/(login|apply)$/, /^\/delivery-partner\/deliveries\/[^/]+$/,
+  /^\/sell$/, /^\/seller(?:\/|$)/, /^\/admin\/vendors$/,
 ];
 export const quietRoute = (pathname: string) => QUIET.some((pattern) => pattern.test(path(pathname)));
 
