@@ -2,7 +2,7 @@
  * Builds GreenFarm metadata from platform content and the enabled public catalogue.
  * Seller Center (Phase A): /sell is the public Seller Center welcome page; /sell/apply and /sell/sign-in are private
  * (noindex) Seller Center pages, like the seller dashboard.
- * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed.
+ * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed. Phase D: /sell/status is private.
  */
 import { countPublicProducts, publicListings, publicProduct } from './publicCatalogue.js';
 import { publicVendorProfile } from './publicVendors.js';
@@ -54,6 +54,7 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/seller(?:\/.*)?$/, 'Seller dashboard'],
   [/^\/sell\/apply$/, 'Seller application'],
   [/^\/sell\/sign-in$/, 'Seller Center sign in'],
+  [/^\/sell\/status$/, 'Seller application status'],
   [/^\/admin(\/.*)?$/, 'GreenFarm Management'],
   [/^\/delivery-partner(\/(?!apply$).*)?$/, 'Delivery partner'],
   [/^\/delivery(\/.*)?$/, 'Delivery partner'],

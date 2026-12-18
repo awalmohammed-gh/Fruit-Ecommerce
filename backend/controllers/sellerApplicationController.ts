@@ -8,6 +8,7 @@
  *   POST   /api/vendors/application/logo             uploads the business logo (public picture), returns its URL
  *   POST   /api/vendors/application/documents?kind=  uploads a verification document to private storage
  *   DELETE /api/vendors/application/documents/:kind  removes one
+ *   GET    /api/vendors/application/status           where the application stands, with its history (Phase D)
  * Submitting the application is POST /api/vendors/apply (vendorOnboardingController.apply), which takes the
  * documents from this draft.
  *
@@ -23,12 +24,14 @@
  * removed from or replaced in a draft (deleteUnreferenced); it goes only once the resubmission replaces it.
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { Types } from 'mongoose';
 import cloudinary from '../config/cloudinary.js';
 import { HttpError } from '../middleware/errors.js';
 import { documentUpload } from '../middleware/multer.js';
 import { bodyObject } from '../middleware/validate.js';
 import SellerApplicationDraft, { draftExpiry, draftFields, type DraftField } from '../models/SellerApplicationDraft.js';
 import Vendor from '../models/Vendor.js';
+import VendorActivity from '../models/VendorActivity.js';
 import { isDeclaredImage, uploadImage } from '../services/images.js';
 import {
   applicationFields, checkedDocument, deletePrivateDocument, documentKind, uploadPrivateDocument, usableSlug,
@@ -128,7 +131,58 @@ export const documentFile: RequestHandler = (req: Request, res: Response, next: 
   });
 };
 
+type HistoryEvent = 'submitted' | 'resubmitted' | 'reopened' | 'approved' | 'rejected' | 'suspended' | 'reinstated';
+
+/**
+ * The application's history from the business's activity log: when it was sent, resubmitted, approved, rejected,
+ * suspended, reinstated or reopened. Changes that left the application status as it was are skipped.
+ */
+async function applicationHistory(vendorId: Types.ObjectId) {
+  const events = await VendorActivity.find({ vendorId, action: { $in: ['created', 'resubmitted', 'status-changed'] } })
+    .select('action status createdAt').sort({ createdAt: 1, _id: 1 }).limit(100)
+    .lean<{ action: string; status?: 'pending' | 'approved' | 'rejected' | 'suspended' | null; createdAt: Date }[]>();
+  const history: { event: HistoryEvent; at: Date }[] = [];
+  let status = 'pending';
+  for (const item of events) {
+    if (item.action === 'created' || item.action === 'resubmitted') {
+      history.push({ event: item.action === 'created' ? 'submitted' : 'resubmitted', at: item.createdAt });
+      status = 'pending';
+    } else if (item.status && item.status !== status) {
+      const event: HistoryEvent = item.status === 'pending' ? 'reopened'
+        : item.status === 'approved' && status === 'suspended' ? 'reinstated' : item.status;
+      history.push({ event, at: item.createdAt });
+      status = item.status;
+    }
+  }
+  return history;
+}
+
 export const sellerApplicationController = {
+  /**
+   * Where the signed-in user's application stands (the Seller Center status page).
+   * @returns 200 { application: { slug, name, status, operationalStatus, reviewReason?, canResubmit, submittedAt,
+   *   history[] } | null, draft: { step, updatedAt, expiresAt } | null }. The history and GreenFarm's note are for
+   *   the owner only; an unfinished draft is reported only when there is no application.
+   */
+  status: async (req: Request, res: Response) => {
+    const application = await existingApplication(req.user);
+    if (!application) {
+      const draft = await SellerApplicationDraft.findOne({ userId: req.user._id }).select('step updatedAt expiresAt').lean();
+      return void res.json({ application: null, draft: draft && { step: draft.step, updatedAt: draft.updatedAt, expiresAt: draft.expiresAt } });
+    }
+    const owner = String(application.ownerId) === String(req.user._id);
+    const vendor = await Vendor.findById(application._id).select('createdAt operationalStatus').lean();
+    res.json({
+      application: {
+        ...applicationView(application, req.user),
+        operationalStatus: vendor?.operationalStatus ?? 'active',
+        submittedAt: vendor?.createdAt,
+        history: owner ? await applicationHistory(application._id) : [],
+      },
+      draft: null,
+    });
+  },
+
   /**
    * @returns 200 { draft | null, application: { slug, name, status, reviewReason?, canResubmit } | null }. For the
    *   owner of a rejected application, the draft is created from it on the first visit.

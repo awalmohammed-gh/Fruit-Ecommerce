@@ -6,6 +6,7 @@
  * needing action, in progress, completed, cancelled), gross sales, the latest orders and recent activity.
  * "Gross sales" is labelled as the product value before fees and not a payout: GreenFarm has no seller payouts yet.
  * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
+ * Phase D: a pending one links to the application status page (/sell/status).
  *
  * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
  * admin components PageHeader, StatCard, MiniStat, Panel, DataTable, OrderStatusBadge, Notice and States.
@@ -63,8 +64,9 @@ function StatusNotice({
   if (seller.status === "pending")
     return (
       <Notice tone="info">
-        GreenFarm is reviewing your application. Check back here for the
-        decision; we'll also send you a notification.
+        GreenFarm is reviewing your application. We'll send you a notification
+        and an email with the decision.{" "}
+        <Link to="/sell/status">See your application status</Link>
       </Notice>
     );
   if (seller.status === "rejected")

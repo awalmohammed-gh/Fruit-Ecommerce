@@ -137,7 +137,7 @@ test('the owner is emailed about a rejection with the note and a link to update 
   assert.match(message.text, /https:\/\/shop\.greenfarm\.test\/sell\/apply/);
   assert.ok(message.html.includes('&lt;b&gt;shop&lt;/b&gt;'), 'the note is escaped in the HTML version');
   const notice = await Notification.findOne({ recipient: ownerId, type: 'vendor-application' }).sort({ _id: -1 }).lean();
-  assert.equal(notice?.link, '/sell/apply');
+  assert.equal(notice?.link, '/sell/status');
   assert.match(notice?.message ?? '', /Please add a clearer/);
 });
 
@@ -206,4 +206,25 @@ test('approval, suspension and reinstatement each email the owner', async () => 
   await admin.patch(statusPath).set(headers).send({ status: 'approved' }).expect(200);
   await until(() => outbox.length >= 3);
   assert.deepEqual(outbox.map((message) => message.subject.match(/approved|suspended|again/)?.[0]), ['approved', 'suspended', 'again']);
+});
+
+test('the status page shows where the application stands and its whole history, to its owner only', async () => {
+  await browser(app).get('/api/vendors/application/status').expect(401);
+  const { application, draft } = (await owner.get('/api/vendors/application/status').expect(200)).body;
+  assert.equal(draft, null);
+  assert.equal(application.status, 'approved');
+  assert.equal(application.operationalStatus, 'active');
+  assert.equal(application.canResubmit, false);
+  assert.ok(application.submittedAt);
+  assert.deepEqual(application.history.map((item: { event: string }) => item.event),
+    ['submitted', 'rejected', 'resubmitted', 'approved', 'suspended', 'reinstated']);
+  assert.ok(application.history.every((item: { at: string }) => !Number.isNaN(Date.parse(item.at))));
+
+  // Someone without an application sees their unfinished draft, if any.
+  assert.deepEqual((await other.get('/api/vendors/application/status').expect(200)).body, { application: null, draft: null });
+  await other.put('/api/vendors/application/draft').set(headers).send({ step: 3, businessName: 'Esi Fruits' }).expect(200);
+  const unfinished = (await other.get('/api/vendors/application/status').expect(200)).body;
+  assert.equal(unfinished.application, null);
+  assert.equal(unfinished.draft.step, 3);
+  assert.ok(unfinished.draft.expiresAt);
 });

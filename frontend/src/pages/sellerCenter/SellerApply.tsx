@@ -14,7 +14,7 @@
  * - Shop address: suggested from the business name until edited, and checked for availability as it is typed
  *   (GET …/application/slug, debounced), and again on Continue.
  * - Submitting: all steps are checked, the terms must be accepted, the button is disabled while sending (no double
- *   submission), and success goes to the new business's Seller Center page.
+ *   submission), and success goes to the application status page (/sell/status, Phase D).
  * - An account that has already applied sees its application's status and a link instead of the form.
  * - Seller Center Phase C: the owner of a rejected application gets the form again, filled in from what they sent
  *   (the server creates the draft), with GreenFarm's note at the top; submitting resubmits the same application.
@@ -151,7 +151,7 @@ function AlreadyApplied({ application }: { application: ExistingApplication }) {
       </p>
       <p className="sc-step-text">Each GreenFarm account can apply for one business. Follow your application in Seller Center.</p>
       <div className="sc-actions">
-        <Link className="sc-button sc-button-primary" to={`/seller/${application.slug}`}>Open Seller Center <ArrowRightIcon aria-hidden="true" /></Link>
+        <Link className="sc-button sc-button-primary" to="/sell/status">View application status <ArrowRightIcon aria-hidden="true" /></Link>
         <Link className="sc-button sc-button-ghost" to="/seller">Your businesses</Link>
       </div>
     </section>
@@ -308,8 +308,8 @@ function ApplicationWizard({ user, initial, categories, rejected }: {
     setBusy("submit");
     setFormError("");
     try {
-      const { vendor } = await sellerApplicationApi.submit(data);
-      navigate(`/seller/${vendor.slug}`, { replace: true });
+      await sellerApplicationApi.submit(data);
+      navigate("/sell/status", { replace: true });
     } catch (failure) {
       const message = errorMessage(failure, "Your application could not be submitted. Please try again.");
       if (failure instanceof ApiError && failure.status === 409 && /shop address|slug/i.test(message)) {

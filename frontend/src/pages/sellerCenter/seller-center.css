@@ -244,6 +244,28 @@ label.sc-button:focus-within { outline: 2px solid var(--sc-accent); outline-offs
 .sc-form-actions-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1rem; }
 .sc-button:disabled { opacity: .65; cursor: default; }
 
+/* Application status page (Seller Center Phase D: SellerStatus.tsx) */
+.sc-status-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.sc-status-icon { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border-radius: 1rem; background: var(--sc-mint); color: var(--sc-leaf); }
+.sc-status > .sc-status-icon { margin-bottom: 1rem; }
+.sc-status-icon svg { width: 1.5rem; height: 1.5rem; }
+.sc-status-badge { padding: .3rem .75rem; border-radius: 999px; background: var(--sc-mint); color: var(--sc-leaf); font-size: .8rem; font-weight: 700; }
+.sc-status.is-pending .sc-status-icon, .sc-status.is-pending .sc-status-badge { background: #fef3c7; color: #92400e; }
+.sc-status.is-rejected .sc-status-icon, .sc-status.is-rejected .sc-status-badge { background: #fef3f2; color: #b42318; }
+.sc-status.is-suspended .sc-status-icon, .sc-status.is-suspended .sc-status-badge { background: #fff7ed; color: #c2410c; }
+.sc-status-note { margin: 0 0 1.25rem; padding: .9rem 1rem; border: 1px solid var(--sc-line); border-radius: .9rem; background: var(--sc-paper); font-size: .92rem; line-height: 1.55; overflow-wrap: anywhere; }
+.sc-status-next { display: grid; gap: .5rem; margin: 0 0 1.4rem; padding-left: 1.2rem; color: var(--sc-ink); font-size: .92rem; line-height: 1.55; }
+.sc-status-subtitle { margin-bottom: 1rem; font-size: 1.1rem; }
+.sc-timeline { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.sc-timeline li { position: relative; display: flex; gap: .9rem; padding-bottom: 1rem; }
+.sc-timeline li:not(:last-child)::before { content: ""; position: absolute; left: .4rem; top: 1.1rem; bottom: 0; width: 2px; background: var(--sc-line); }
+.sc-timeline li:last-child { padding-bottom: 0; }
+.sc-timeline-dot { flex: none; width: .9rem; height: .9rem; margin-top: .25rem; border-radius: 50%; background: var(--sc-leaf); }
+.sc-timeline-dot.is-rejected { background: #b42318; }
+.sc-timeline-dot.is-suspended { background: #c2410c; }
+.sc-timeline-dot.is-submitted, .sc-timeline-dot.is-resubmitted, .sc-timeline-dot.is-reopened { background: #64748b; }
+.sc-timeline-title { margin: 0; font-size: .92rem; font-weight: 600; }
+
 /* Seller terms page */
 .sc-terms-page { max-width: 46rem; }
 .sc-terms-section { margin-top: 1.75rem; }

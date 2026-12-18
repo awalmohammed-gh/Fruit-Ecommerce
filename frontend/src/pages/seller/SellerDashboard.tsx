@@ -2,6 +2,8 @@
  * Seller home at /seller (inside the Seller Center layout since Seller Center Phase A): the businesses the signed-in user belongs to, pending
  * invitations to join one, and a link to apply when there are none. Each business opens its workspace at
  * /seller/:slug (SellerLayout, Phase 9). With exactly one business and no invitations it goes straight there.
+ * Seller Center Phase D: a business still under review or turned down opens the application status page
+ * (/sell/status) instead of the workspace, which has nothing to do yet.
  *
  * Module: pages/seller. Route: App.tsx, inside CustomerRoute. State: accepting, invitationError.
  * Hooks: useCustomerAuth, useResource (memberships and invitations), useNavigate.
@@ -18,6 +20,9 @@ import { useResource } from "../../hooks/useResource";
 import { sellerApi, sellerStatusLabel } from "../../frontApisRoute/vendors";
 import { errorMessage } from "../../components/toast/toast";
 import { sellerButton, sellerCard } from "./SellerForms";
+
+/** Under review or turned down: the application status page has what the seller needs. */
+const inReview = (status: string) => status === "pending" || status === "rejected";
 
 export default function SellerDashboard() {
   const { user } = useCustomerAuth();
@@ -51,7 +56,7 @@ function SellerAccount({ userId }: { userId: string }) {
   const pendingInvitations = invitations.data?.invitations ?? [];
   // One business and nothing to accept: open its workspace directly, as the single-business page used to.
   if (vendors.length === 1 && invitations.data && !pendingInvitations.length && !invitationError)
-    return <Navigate to={`/seller/${encodeURIComponent(vendors[0]!.slug)}/overview`} replace />;
+    return <Navigate to={inReview(vendors[0]!.status) ? "/sell/status" : `/seller/${encodeURIComponent(vendors[0]!.slug)}/overview`} replace />;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:py-14">
@@ -78,7 +83,7 @@ function SellerAccount({ userId }: { userId: string }) {
         <ul className={`${sellerCard} space-y-3`}>
           {vendors.map(vendor => (
             <li key={vendor.slug}>
-              <Link className="underline" to={`/seller/${encodeURIComponent(vendor.slug)}/overview`}>{vendor.name}</Link>{" "}
+              <Link className="underline" to={inReview(vendor.status) ? "/sell/status" : `/seller/${encodeURIComponent(vendor.slug)}/overview`}>{vendor.name}</Link>{" "}
               · {sellerStatusLabel[vendor.status]}
             </li>
           ))}

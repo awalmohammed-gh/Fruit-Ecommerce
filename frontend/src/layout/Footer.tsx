@@ -1,4 +1,7 @@
-/** Storefront footer, including shopping, customer help and business application links. */
+/**
+ * Storefront footer, including shopping, customer help and business application links.
+ * Seller Center Phase D adds "Seller Application Status" (/sell/status), like the delivery partners' status link.
+ */
 import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Banknote, Clock, Leaf, Mail, MapPin, Phone, Truck } from "lucide-react";
@@ -40,6 +43,7 @@ const navGroups: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Sell on GreenFarm", to: "/sell" },
       { label: "Seller Dashboard", to: "/seller" },
+      { label: "Seller Application Status", to: "/sell/status" },
       { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },
       { label: "Check Application Status", to: "/delivery-partner/status" },
       { label: "Partner Sign In", to: "/delivery-partner/login" },

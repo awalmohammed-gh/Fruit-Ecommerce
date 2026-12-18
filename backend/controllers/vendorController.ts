@@ -10,7 +10,7 @@
  * - document (GET /api/admin/vendors/:vendorId/documents/:kind, vendors:manage) gives a five-minute signed link to one
  *   private document and records who opened which document in the seller's activity log.
  * - status sends the owner an email (services/sellerEmails.ts) after an approval, rejection, suspension or
- *   reinstatement commits; a rejection's notification points to /sell/apply, where the owner can resubmit.
+ *   reinstatement commits; a rejection's notification points to /sell/status (Phase D), where the owner can resubmit.
  */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
@@ -307,7 +307,8 @@ export const vendorAdminController = {
             audience: 'individual', recipientAccount: 'customer', recipient: String(found.ownerId),
             type: 'vendor-application', title: 'Seller application updated',
             message: `${found.name} is now ${found.status === 'pending' ? 'pending review' : found.status}.${reason ? ` Note: ${reason}` : ''}`.slice(0, 500),
-            link: found.status === 'rejected' ? '/sell/apply' : `/seller/${found.slug}`,
+            // Under review or turned down: the Seller Center status page (with the note and a resubmit button).
+            link: found.status === 'rejected' || found.status === 'pending' ? '/sell/status' : `/seller/${found.slug}`,
           }, session);
         }
       }
