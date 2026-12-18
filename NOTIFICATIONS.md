@@ -19,6 +19,14 @@ Every query derives its identity from the relevant authenticated cookie. Supplyi
 
 `NotificationReceipt` stores each account's independent `readAt` and `dismissedAt`, with a unique index on notification/account type/account ID. Reading or dismissing a broadcast never changes another account's state or deletes the broadcast.
 
+## Seller team notices (marketplace Phase 9)
+
+A fourth audience, `vendor`, carries notices for one seller business: new, cancelled and delivered orders, stock running low or out at the business's own level, and GreenFarm's listing review decisions. A vendor notice has a `vendorId`, never a private recipient, and optionally a `permission`. Only active members whose permissions include it see it, so catalogue staff never get order notices.
+
+These notices appear only in the seller workspace (`/seller/:slug/notifications`, with a sidebar badge), never in the customer, admin or delivery bells. They are served by `GET /api/vendors/:slug/notifications` (`?before=` for older pages), `GET /api/vendors/:slug/notifications/unread-count`, `PATCH /api/vendors/:slug/notifications/:id/read` and `PATCH /api/vendors/:slug/notifications/read-all`.
+
+The business and the permissions come from the member's verified membership. Read state is a `NotificationReceipt` for the member's own customer account, so it is per person. A seller's own order changes notify the customer but not the seller's team. See MARKETPLACE_PHASE_9_SELLER_DASHBOARD.md.
+
 ## APIs
 
 Use the account-specific base path:
