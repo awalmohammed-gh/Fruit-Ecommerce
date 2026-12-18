@@ -1,6 +1,19 @@
-/** Customer ordering. The existing checkout uses the GreenFarm seller and catalogue. */
+/**
+ * Customer ordering: pricing, quotes, placing a checkout, the customer's own orders, cancelling, and sending their
+ * own rider.
+ *
+ * Module: orders (customer API, /api/orders). Dependencies: services/checkout.ts (Phase 11 multi-seller quotes and
+ * checkout), services/orders.ts, services/notifications.ts, models/Order.ts, models/Address.ts, models/Cart.ts.
+ * Phase 11: a checkout may hold several sellers' listings (when marketplace checkout is on). It is placed in one
+ * transaction as a CustomerOrder receipt with one Order per seller; the response keeps `order` (the first seller
+ * order) for storefronts that expect one order, and adds `checkout` with all of them.
+ *
+ * Security: the customer comes from the session (customerAuth), and every order read or changed here is filtered by
+ * that customer. The request body names product IDs and quantities only: prices, totals, stock and each line's seller
+ * are read from the database (services/checkout.ts), and any price, total or vendor ID sent is ignored.
+ */
 import type { Request, Response } from "express";
-import { GREENFARM_VENDOR_ID, greenFarmOwnership } from "../config/vendorOwnership.js";
+import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import type { ClientSession, Types } from "mongoose";
 import Order, { BEFORE_RIDER, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
@@ -10,9 +23,10 @@ import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { pricing } from "../config/pricing.js";
 import { orderLimits } from "../config/orderLimits.js";
-import { notifyAdmin, notifyOrder } from "../services/notifications.js";
+import { notifyAdmin, notifyCheckout, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
-import { newDeliveryOtp, present, quoteCart, reserveStock, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
+import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
+import { checkoutNumber, checkoutsAwaitingConfirmation, placeCheckout, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 
 // Customers can cancel until someone has been sent to pack or deliver the order.
 const CUSTOMER_CANCELLABLE: OrderStatus[] = ["Order Placed", "Confirmed"];
@@ -34,9 +48,17 @@ const adminLink = (order: { number?: string | null }) => `/admin/orders?q=${enco
 /** The order as its customer sees it, with the rider's details and the code. */
 const ownOrder = (id: unknown, userId: Types.ObjectId) => withPartner(Order.findOne({ _id: id, user: userId }).select("+deliveryOtp"));
 
-// The order an earlier send of the same checkout created, if there is one.
-const placedWith = (userId: Types.ObjectId, checkoutKey: string | null) =>
-  checkoutKey ? withPartner(Order.findOne({ user: userId, checkoutKey, ...greenFarmOwnership }).select("+deliveryOtp")) : null;
+/**
+ * The answer to a placed checkout: `order` is the first seller order (what storefronts before Phase 11 read), and
+ * `checkout` the receipt with every seller order; null for an order placed before Phase 11, which has no receipt.
+ */
+function placedAnswer(placed: NonNullable<Awaited<ReturnType<typeof placedWith>>>) {
+  return {
+    message: "Order placed",
+    order: present(placed.orders[0]!, "customer"),
+    checkout: placed.parent ? presentCheckout(placed.parent, placed.orders) : null,
+  };
+}
 
 export const orderController = {
   pricing: async (_req: Request, res: Response) => {
@@ -44,9 +66,13 @@ export const orderController = {
     sharedCache(res, 3600);
     res.json({ pricing, limits: { maxPerProduct: orderLimits.maxPerProduct } });
   },
-  // Current prices and stock for a cart, before the customer commits.
+  /**
+   * Current prices and stock for a cart, before the customer commits: the flat totals the storefront always read,
+   * plus `groups`, one per seller with its own items, problems, delivery fee, tax and total (Phase 11).
+   * Public (the cart can show totals before sign-in); rate limited per address.
+   */
   quote: async (req: Request, res: Response) => {
-    res.json({ quote: await quoteCart(GREENFARM_VENDOR_ID, validate.cartItems(req.body)) });
+    res.json({ quote: publicQuote(await quoteCheckout(validate.cartItems(req.body))) });
   },
   create: async (req: Request, res: Response) => {
     const input = validate.newOrder(req.body);
@@ -54,47 +80,36 @@ export const orderController = {
     const user = req.user;
     // The same checkout sent again (a double click, a retry after a dropped connection) gets the first order back.
     const earlier = await placedWith(user._id, checkoutKey);
-    if (earlier) return void res.json({ message: "Order placed", order: present(earlier, "customer") });
-    const order = await transaction(async (session) => {
-      const waiting = await Order.countDocuments({ user: user._id, status: "Order Placed" }).session(session);
+    if (earlier) return void res.json(placedAnswer(earlier));
+    /*
+     * One transaction for the whole checkout (Phase 11): limits and address, then services/checkout.ts prices every
+     * seller's part from the database, reserves stock, and writes the receipt and one order per seller. Any problem
+     * rolls all of it back, so nothing is reserved or placed.
+     */
+    const placed = await transaction(async (session) => {
+      const waiting = await checkoutsAwaitingConfirmation(user._id, session);
       if (waiting >= orderLimits.maxAwaitingConfirmation)
-        throw new HttpError(409, `You have ${waiting} orders waiting for GreenFarm to confirm. You can place another once one of them is confirmed.`);
+        throw new HttpError(409, `You have ${waiting} orders waiting to be confirmed. You can place another once one of them is confirmed.`);
       const address = await Address.findOne({ _id: input.addressId, user: user._id }).session(session);
       if (!address) throw new HttpError(404, "Choose one of your saved delivery addresses");
-      const quote = await quoteCart(GREENFARM_VENDOR_ID, input.items, session);
-      if (quote.problems.length) {
-        const problem = quote.problems[0]!;
-        throw new HttpError(409, problem.reason === "unavailable"
-          ? "A product in your cart is no longer available. Remove it and try again."
-          : `Only ${problem.available} of ${problem.name} left. Update your cart and try again.`);
-      }
-      await reserveStock(GREENFARM_VENDOR_ID, input.items, session);
       const { user: _owner, _id: _addressId, createdAt: _c, updatedAt: _u, __v: _v, ...shippingAddress } = address.toObject();
-      const created = new Order({
-        vendorId: GREENFARM_VENDOR_ID,
-        user: user._id,
-        customer: { name: user.fullName, email: user.email, phone: user.phone },
-        items: quote.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),
-        shippingAddress,
-        paymentMethod: input.paymentMethod,
-        deliveryInstructions: input.deliveryInstructions,
-        subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, tax: quote.tax, total: quote.total,
-        deliveryOtp: newDeliveryOtp(),
-        statusHistory: [{ status: "Order Placed", note: "Order placed", timestamp: new Date() }],
-        ...(checkoutKey && { checkoutKey }),
-      });
-      await created.save({ session });
+      const { parent, orders } = await placeCheckout({
+        user, lines: input.items, shippingAddress, paymentMethod: input.paymentMethod,
+        deliveryInstructions: input.deliveryInstructions, checkoutKey,
+      }, session);
       // The purchased cart is cleared atomically with stock reservation and order creation.
       await Cart.updateOne({ user: user._id }, { $set: { items: [] }, $inc: { __v: 1 } }, { session });
-      await notifyOrder(created, "Order Placed", session, true);
-      return created;
+      await notifyCheckout({ number: checkoutNumber(parent._id), subtotal: parent.subtotal, deliveryFee: parent.deliveryFee, tax: parent.tax, total: parent.total },
+        orders, session);
+      return { parent, orders };
     }).catch(async (error: unknown) => {
-      // Both sends ran at once and the other one won: answer with its order.
-      const duplicate = (error as { code?: number; keyPattern?: Record<string, unknown> }).code === 11000 && await placedWith(user._id, checkoutKey);
-      if (duplicate) return duplicate;
+      // Both sends ran at once and the other one won: answer with its checkout. The losing send may fail on the
+      // receipt's unique key, or earlier, on stock the winner has just taken, so any failure checks for the winner.
+      const earlier = await placedWith(user._id, checkoutKey);
+      if (earlier) return earlier;
       throw error;
     });
-    res.status(201).json({ message: "Order placed", order: present(order, "customer") });
+    res.status(201).json(placedAnswer(placed));
   },
   mine: async (req: Request, res: Response) => {
     const orders = await withPartner(Order.find({ user: req.user._id }).sort({ createdAt: -1 }).select("+deliveryOtp"));
@@ -132,6 +147,10 @@ export const orderController = {
     const riderPhone = validate.phone(req.body, true, "riderPhone");
     const changed = await transaction(async (session) => {
       const order = await beforeRider(req, session);
+      // Phase 11: only GreenFarm's own orders can be collected by the customer's rider, so an independent seller's
+      // pickup location is never handed to an unknown rider. GreenFarm riders deliver sellers' orders.
+      if (order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID))
+        throw new HttpError(409, "Your own rider can collect GreenFarm orders only. A GreenFarm rider will deliver this seller's order.");
       const was = order.fulfilment === "pickup" ? order.pickup : null;
       if (was && was.riderName === riderName && was.riderPhone === riderPhone) return false;
       order.fulfilment = "pickup";
