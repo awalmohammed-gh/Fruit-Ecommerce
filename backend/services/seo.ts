@@ -2,6 +2,7 @@
  * Builds GreenFarm metadata from platform content and the enabled public catalogue.
  * Seller Center (Phase A): /sell is the public Seller Center welcome page; /sell/apply and /sell/sign-in are private
  * (noindex) Seller Center pages, like the seller dashboard.
+ * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed.
  */
 import { countPublicProducts, publicListings, publicProduct } from './publicCatalogue.js';
 import { publicVendorProfile } from './publicVendors.js';
@@ -202,6 +203,12 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     title: named('Seller Center: sell on GreenFarm'),
     description: 'Grow your food business with GreenFarm Seller Center: apply to sell, list your products and manage your orders from one seller dashboard.',
     canonical: '/sell',
+    image: socialImage!,
+  };
+  if (path === '/sell/terms') return {
+    title: named('Seller terms'),
+    description: `The terms for businesses that sell on ${siteName}: approval, listings, orders, fees, privacy and suspension.`,
+    canonical: '/sell/terms',
     image: socialImage!,
   };
 

@@ -1,14 +1,26 @@
 /**
  * Seller applications and onboarding. The authenticated customer is the owner, and the
  * registry, grant, audit event and private administrator notice commit together.
+ *
+ * Seller Center Phase B: POST /api/vendors/apply takes the guided application (services/sellerApplication.ts
+ * applicationFields "submit"): business details, the Ghana location, an optional logo and registration number, and
+ * acceptTerms: true for the current seller terms (config/sellerTerms.ts). The public profile (description, logo,
+ * "City, Region") is filled in from it and marked complete, so an approved seller can list products straight away.
+ * The private location, WhatsApp number, terms acceptance and any verification documents (taken from the
+ * applicant's own saved draft, never from the request) go in the excluded administration subdocument, and the draft
+ * is deleted in the same transaction. Selling rights still come only from the owner membership created here and
+ * the admin's approval; the user's account role is not changed.
  */
 import mongoose, { type ClientSession } from 'mongoose';
 import type { Request, Response } from 'express';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { authorizedVendor, membershipPermissions } from '../middleware/vendorAuth.js';
-import { bodyObject, id, phone, text } from '../middleware/validate.js';
-import Vendor, { publicVendorFields, vendorSlug, vendorStatuses } from '../models/Vendor.js';
+import { bodyObject, id, text } from '../middleware/validate.js';
+import { SELLER_TERMS_VERSION } from '../config/sellerTerms.js';
+import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
+import Vendor, { publicVendorFields, vendorStatuses } from '../models/Vendor.js';
+import { applicationFields } from '../services/sellerApplication.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { createNotification } from '../services/notifications.js';
@@ -25,7 +37,7 @@ export function vendorRegistrationConflict(error: unknown): never {
   if (conflict.code === 11000 && conflict.keyPattern?.registrationEmail)
     throw new HttpError(409, 'This email is already associated with a seller');
   if (conflict.code === 11000 && conflict.keyPattern?.slug)
-    throw new HttpError(409, 'That business slug is already taken');
+    throw new HttpError(409, 'That shop address is already taken. Choose another.');
   throw error;
 }
 
@@ -39,22 +51,35 @@ function imageAddress(body: Record<string, unknown>, key: string) {
 }
 
 export const vendorOnboardingController = {
-  /** The account email is bound to the signed-in identity, including existing account verification policy. */
+  /**
+   * Submits the guided application. The account email is bound to the signed-in identity; the owner, status and
+   * documents never come from the request.
+   * @returns 201 { vendor: { slug, name, status } }. Errors: 400 a field needs attention or the terms weren't
+   *   accepted, 409 already applied or the shop address is taken, 401 signed out.
+   */
   apply: async (req: Request, res: Response) => {
     bodyObject(req.body);
-    const slug = text(req.body, 'slug', { required: true, max: 60 }).toLowerCase();
-    if (slug === 'greenfarm' || !vendorSlug.test(slug)) throw new HttpError(400, 'Choose an available business slug using letters, numbers and hyphens');
-    const name = text(req.body, 'businessName', { required: true, max: 120 });
-    const location = text(req.body, 'location', { required: true, max: 120 });
-    const businessCategory = text(req.body, 'businessCategory', { required: true, max: 80 });
-    const businessPhone = phone(req.body, true, 'businessPhone');
+    const fields = applicationFields(req.body, 'submit');
+    if (req.body.acceptTerms !== true) throw new HttpError(400, 'Read and accept the GreenFarm seller terms to apply');
+    const { businessName: name, slug, businessCategory, description, logo } = fields;
     const registrationEmail = req.user.email;
     const vendor = await mongoose.connection.transaction(async session => {
       await ensureVendorEmailAvailable(registrationEmail, session);
+      const draft = await SellerApplicationDraft.findOne({ userId: req.user._id }).session(session).lean();
+      const now = new Date();
       const created = await new Vendor({
-        slug, name, location, businessCategory, ownerId: req.user._id, registrationEmail, selfService: true,
-        administration: { email: registrationEmail, phone: businessPhone }, status: 'pending',
+        slug, name, description, logo, location: `${fields.city}, ${fields.region}`, businessCategory,
+        ownerId: req.user._id, registrationEmail, selfService: true, profileCompletedAt: now, status: 'pending',
+        administration: {
+          email: registrationEmail, phone: fields.businessPhone, whatsapp: fields.whatsapp || undefined,
+          registrationNumber: fields.registrationNumber || undefined, registrationCountry: fields.registrationNumber ? 'GH' : undefined,
+          region: fields.region, city: fields.city, address: fields.address,
+          digitalAddress: fields.digitalAddress || undefined, pickupNotes: fields.pickupNotes || undefined,
+          termsAcceptedAt: now, termsVersion: SELLER_TERMS_VERSION,
+          documents: draft?.documents?.length ? draft.documents : undefined,
+        },
       }).save({ session });
+      await SellerApplicationDraft.deleteOne({ userId: req.user._id }).session(session);
       await VendorMembership.create([{ vendorId: created._id, userId: req.user._id, role: 'owner', status: 'active' }], { session });
       await VendorActivity.create([{ vendorId: created._id, actor: String(req.user._id), action: 'created', status: 'pending' }], { session });
       await createNotification({

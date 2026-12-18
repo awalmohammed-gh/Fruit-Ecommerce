@@ -1,0 +1,57 @@
+/**
+ * Seller application API client (Seller Center Phase B). Feature: seller onboarding.
+ * Used by pages/sellerCenter/SellerApply.tsx for the guided application:
+ *   - the saved draft (GET/PUT/DELETE /api/vendors/application/draft), so an applicant can leave and come back
+ *   - the shop address check (GET /api/vendors/application/slug)
+ *   - the logo upload (POST /api/vendors/application/logo) and the optional verification documents
+ *     (POST/DELETE /api/vendors/application/documents)
+ *   - submitting (POST /api/vendors/apply)
+ * Every call uses the cookie-aware client (./client.ts). The server finds the draft by the signed-in account and
+ * checks everything again; documents are stored privately and the API never returns a link to them.
+ */
+import { apiRequest } from "./client";
+import type { SellerStatus } from "./vendors";
+import type { ApplicationData, DocumentKind } from "../utils/sellerApplicationForm";
+
+/** A verification document on the draft: what it is and its file details, never where it is stored. */
+export interface ApplicationDocument {
+  kind: DocumentKind;
+  format: "jpg" | "png" | "pdf";
+  name: string;
+  bytes: number;
+  uploadedAt: string;
+}
+export interface ApplicationDraft {
+  /** The step the applicant was on (1 account … 5 review). */
+  step: number;
+  data: ApplicationData;
+  documents: ApplicationDocument[];
+  expiresAt: string;
+  updatedAt?: string;
+}
+/** The business this account already applied with, if any. */
+export interface ExistingApplication { slug: string; name: string; status: SellerStatus }
+
+export const sellerApplicationApi = {
+  draft: () => apiRequest<{ draft: ApplicationDraft | null; application: ExistingApplication | null }>("/vendors/application/draft"),
+  saveDraft: (step: number, data: ApplicationData) =>
+    apiRequest<{ draft: ApplicationDraft }>("/vendors/application/draft", { method: "PUT", body: JSON.stringify({ step, ...data }) }),
+  discardDraft: () => apiRequest<{ message: string }>("/vendors/application/draft", { method: "DELETE" }),
+  /** available false comes with a message saying why (taken, or not a usable address). */
+  checkSlug: (slug: string) =>
+    apiRequest<{ slug: string; available: boolean; message?: string }>(`/vendors/application/slug?slug=${encodeURIComponent(slug)}`),
+  uploadLogo: (file: File) => {
+    const body = new FormData();
+    body.append("image", file);
+    return apiRequest<{ url: string }>("/vendors/application/logo", { method: "POST", body });
+  },
+  uploadDocument: (kind: DocumentKind, file: File) => {
+    const body = new FormData();
+    body.append("document", file);
+    return apiRequest<{ document: ApplicationDocument }>(`/vendors/application/documents?kind=${kind}`, { method: "POST", body });
+  },
+  removeDocument: (kind: DocumentKind) =>
+    apiRequest<{ message: string }>(`/vendors/application/documents/${kind}`, { method: "DELETE" }),
+  submit: (data: ApplicationData) =>
+    apiRequest<{ vendor: ExistingApplication }>("/vendors/apply", { method: "POST", body: JSON.stringify({ ...data, acceptTerms: true }) }),
+};

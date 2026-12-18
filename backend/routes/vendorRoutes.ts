@@ -3,6 +3,9 @@
  * membership before any scoped resource handler runs.
  * Phase 9 adds the seller notification feed (/notifications), open to every active member of an approved or
  * suspended business; the controller filters notices by the member's own permissions.
+ * Seller Center Phase B adds the guided application's endpoints under /application (draft, shop address check, logo
+ * and private verification documents; sellerApplicationController). They are registered before the /:vendorSlug
+ * routes so "application" is never read as a business address, and every one uses the session's user only.
  */
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
@@ -11,6 +14,7 @@ import { ipLimit, perAccount } from '../middleware/rateLimit.js';
 import { productsFor } from '../controllers/productController.js';
 import { uploadController } from '../controllers/uploadController.js';
 import { upload } from '../middleware/multer.js';
+import { documentFile, sellerApplicationController as application } from '../controllers/sellerApplicationController.js';
 import { vendorController } from '../controllers/vendorController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { vendorStaff } from '../controllers/vendorStaffController.js';
@@ -33,6 +37,16 @@ export function vendorRoutes(config: AppConfig) {
   }, vendorController.browse);
   router.post('/apply', customerAuth(config), perAccount('vendor-apply', { max: 8, windowMs: 60 * 60_000 }), onboarding.apply);
   router.get('/mine', customerAuth(config), onboarding.mine);
+  const drafts = perAccount('seller-draft', { max: 120, windowMs: 15 * 60_000 });
+  const applicationUploads = perAccount('seller-application-upload', config.requestLimits.vendorUpload);
+  router.get('/application/draft', customerAuth(config), application.draft);
+  router.put('/application/draft', customerAuth(config), drafts, application.saveDraft);
+  router.delete('/application/draft', customerAuth(config), drafts, application.discardDraft);
+  router.get('/application/slug', customerAuth(config), perAccount('seller-slug-check', { max: 120, windowMs: 15 * 60_000 }), application.slug);
+  // Counted before the file is read; the logo is a 2 MB picture, a document up to 4 MB.
+  router.post('/application/logo', customerAuth(config), applicationUploads, upload.single('image'), application.logo);
+  router.post('/application/documents', customerAuth(config), applicationUploads, documentFile, application.uploadDocument);
+  router.delete('/application/documents/:kind', customerAuth(config), drafts, application.removeDocument);
   router.get('/invitations', customerAuth(config), vendorStaff.invitations);
   router.post('/invitations/:invitationId/accept', customerAuth(config), changes, vendorStaff.accept);
   router.get('/:vendorSlug/history', customerAuth(config), can('orders:read', 'history'), vendorController.orders);

@@ -4,6 +4,11 @@
  * in an excluded subdocument, while approval and operating state have separate meanings.
  * Phase 10: trustedSeller lets a seller's listings skip review. Only a platform operator with vendors:manage sets it,
  * with a reason (PATCH /api/admin/vendors/:vendorId/trust); sellers can see it but never change it.
+ * Seller Center Phase B: the guided application also saves the business's private location (region, city, address,
+ * GhanaPost digital address, pickup directions), when and which version of the seller terms the owner accepted, and
+ * optional verification documents (a Ghana Card or business registration certificate). All of it sits in the
+ * excluded administration subdocument: never public, never in the seller's /mine summary, only for the platform.
+ * Documents are kept in private Cloudinary storage ("authenticated" delivery); only their storage ID is stored here.
  */
 import mongoose, { type ClientSession, type Types } from "mongoose";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
@@ -13,7 +18,20 @@ export const vendorStatuses = ["pending", "approved", "rejected", "suspended"] a
 export const vendorOperatingStatuses = ["active", "paused"] as const;
 export const vendorVerificationStatuses = ["unverified", "verified", "rejected"] as const;
 
-// No document files or links are stored here. A future evidence store needs its own access policy.
+/** A verification document from the application: the private Cloudinary asset's ID, never a public link. */
+export const verificationDocumentKinds = ["ghana-card", "business-certificate"] as const;
+export const verificationDocument = new mongoose.Schema({
+  kind: { type: String, enum: verificationDocumentKinds, required: true },
+  // Private ("authenticated") Cloudinary asset. Viewing it needs a short-lived signed link made by the server.
+  publicId: { type: String, required: true, maxlength: 300 },
+  format: { type: String, enum: ["jpg", "png", "pdf"], required: true },
+  // The file name as the applicant chose it, for the admin's reference only.
+  name: { type: String, trim: true, maxlength: 120, default: "" },
+  bytes: { type: Number, min: 0 },
+  uploadedAt: { type: Date, required: true },
+}, { _id: false });
+
+// Private registry data: contact, verification, the application's location and terms acceptance.
 const administration = new mongoose.Schema({
   email: { type: String, trim: true, lowercase: true, maxlength: 254, match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
   phone: { type: String, trim: true, maxlength: 25 },
@@ -23,6 +41,16 @@ const administration = new mongoose.Schema({
   verificationStatus: { type: String, enum: vendorVerificationStatuses, default: "unverified" },
   reviewedAt: Date,
   reviewedBy: { type: String, maxlength: 254 },
+  // Seller Center Phase B: where the business is and where orders are collected.
+  region: { type: String, trim: true, maxlength: 40 },
+  city: { type: String, trim: true, maxlength: 100 },
+  address: { type: String, trim: true, maxlength: 200 },
+  digitalAddress: { type: String, trim: true, uppercase: true, maxlength: 20 },
+  pickupNotes: { type: String, trim: true, maxlength: 300 },
+  // The seller terms the owner agreed to when applying (config/sellerTerms.ts).
+  termsAcceptedAt: Date,
+  termsVersion: { type: String, maxlength: 20 },
+  documents: { type: [verificationDocument], default: undefined },
 }, { _id: false });
 
 export const publicVendorFields = "slug name description logo coverImage location businessCategory";

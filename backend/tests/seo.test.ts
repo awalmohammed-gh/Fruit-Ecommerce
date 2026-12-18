@@ -150,6 +150,10 @@ test('homepage, listing, deals, search, private areas and unknown pages', async 
   const sell = await meta('/sell');
   assert.equal(tag(sell, 'robots')!.content, 'index,follow');
   assert.match(sell.title, /Seller Center/);
+  // The seller terms (Phase B) are public too.
+  const terms = await meta('/sell/terms');
+  assert.equal(tag(terms, 'robots')!.content, 'index,follow');
+  assert.match(terms.title, /Seller terms/);
 
   for (const privatePath of ['/login', '/cart', '/checkout', '/account', '/my-orders/abc', '/my-address', '/admin', '/admin/settings', '/delivery-partner/dashboard', '/delivery-partner/login', '/delivery-partner/status', '/sell/apply', '/sell/sign-in', '/seller']) {
     const page = await meta(privatePath);

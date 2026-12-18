@@ -23,7 +23,12 @@ const admin = browser(app);
 const owner = browser(app);
 const other = browser(app);
 const visitor = browser(app);
-const application = { businessName: 'Coast Farm', slug: 'coast-farm', location: 'Accra', businessCategory: 'Produce', businessPhone: '+233 201234567' };
+// The guided Seller Center application (Phase B): business, Ghana location and the seller terms.
+const application = {
+  businessName: 'Coast Farm', slug: 'coast-farm', businessCategory: 'Produce', description: 'Fresh vegetables and fruit from the Central coast.',
+  businessPhone: '+233 201234567', region: 'Central', city: 'Cape Coast', address: '12 Harbour Road', acceptTerms: true,
+};
+const profileUpdate = { businessName: 'Coast Farm', description: 'Fresh produce from the coast', location: 'Cape Coast, Central', businessCategory: 'Produce' };
 const listing = { name: 'Avocados', description: 'Fresh fruit', price: 20, stock: 8, image: 'https://example.test/avocados.webp', category: 'fruit', unit: 'kg', publicationStatus: 'published' };
 let db: MongoMemoryReplSet | undefined;
 let ownerId: string;
@@ -95,10 +100,12 @@ test('approval, profile completion and suspension protect publishing and preserv
   await admin.patch(statusRoute).set(headers).send({ status: 'pending' }).expect(200);
   await admin.patch(statusRoute).set(headers).send({ status: 'approved' }).expect(200);
   await owner.get(`${workspace}/products`).expect(200);
-  await visitor.get(`${workspace}/profile`).expect(404);
-  await owner.post(`${workspace}/products`).set(headers).send(listing).expect(409);
-  await other.patch(`${workspace}/profile`).set(headers).send({ ...application, description: 'Fresh produce' }).expect(404);
-  await owner.patch(`${workspace}/profile`).set(headers).send({ ...application, description: 'Fresh produce' }).expect(200);
+  // The guided application completes the public profile, so an approved seller is listed and can sell at once.
+  const profile = (await visitor.get(`${workspace}/profile`).expect(200)).body.vendor;
+  assert.equal(profile.location, 'Cape Coast, Central');
+  assert.equal(profile.administration, undefined);
+  await other.patch(`${workspace}/profile`).set(headers).send(profileUpdate).expect(404);
+  await owner.patch(`${workspace}/profile`).set(headers).send(profileUpdate).expect(200);
   await visitor.get(`${workspace}/profile`).expect(200);
 
   const product = (await owner.post(`${workspace}/products`).set(headers).send(listing).expect(201)).body.product;

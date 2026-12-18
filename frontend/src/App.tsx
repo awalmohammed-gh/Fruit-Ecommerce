@@ -4,6 +4,7 @@
  * show, and the API authorizes every request.
  * GreenFarm Seller Center (Seller Center, Phase A): /sell, /sell/apply, /sell/sign-in and /seller use their own
  * layout (SellerCenterLayout) without the store navbar, search, categories or footer.
+ * Phase B: /sell/apply is the guided application (pages/sellerCenter/SellerApply), and /sell/terms the seller terms.
  */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
@@ -40,10 +41,11 @@ const MyAccount = lazyPage(() => import("./pages/MyAccount"));
 const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLayout"));
 const Products = lazyPage(() => import("./pages/Product"));
 const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
-const SellerApplication = lazyPage(() => import("./pages/SellerApplication"));
 const SellerCenterLayout = lazyPage(() => import("./layout/SellerCenterLayout"));
 const SellerWelcome = lazyPage(() => import("./pages/sellerCenter/SellerWelcome"));
 const SellerSignIn = lazyPage(() => import("./pages/sellerCenter/SellerSignIn"));
+const SellerApply = lazyPage(() => import("./pages/sellerCenter/SellerApply"));
+const SellerTerms = lazyPage(() => import("./pages/sellerCenter/SellerTerms"));
 const SellerDashboard = lazyPage(() => import("./pages/seller/SellerDashboard"));
 // Seller workspace (Phase 9): its own shell, like the admin area, reusing the admin components
 const SellerLayout = lazyPage(() => import("./pages/seller/SellerLayout"));
@@ -174,7 +176,8 @@ const App = () => {
             businesses and application status. Static paths, so they win over the one-segment admin entry above. */}
         <Route element={<SellerCenterLayout />}>
           <Route path="/sell" element={<SellerWelcome />} />
-          <Route path="/sell/apply" element={<SellerApplication />} />
+          <Route path="/sell/apply" element={<SellerApply />} />
+          <Route path="/sell/terms" element={<SellerTerms />} />
           <Route path="/sell/sign-in" element={<SellerSignIn />} />
           <Route element={<CustomerRoute signInPath="/sell/sign-in" signedOutPath="/sell" />}>
             <Route path="/seller" element={<SellerDashboard />} />
