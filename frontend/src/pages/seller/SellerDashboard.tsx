@@ -1,5 +1,5 @@
 /**
- * Seller home at /seller (inside the store layout): the businesses the signed-in user belongs to, pending
+ * Seller home at /seller (inside the Seller Center layout since Seller Center Phase A): the businesses the signed-in user belongs to, pending
  * invitations to join one, and a link to apply when there are none. Each business opens its workspace at
  * /seller/:slug (SellerLayout, Phase 9). With exactly one business and no invitations it goes straight there.
  *
@@ -86,7 +86,7 @@ function SellerAccount({ userId }: { userId: string }) {
       ) : (
         <section className={sellerCard}>
           <p className="mb-4">You have no seller applications or business memberships.</p>
-          <Link className={sellerButton} to="/sell">Apply to sell</Link>
+          <Link className={sellerButton} to="/sell/apply">Apply to sell</Link>
         </section>
       )}
     </div>

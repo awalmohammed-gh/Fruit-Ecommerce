@@ -146,8 +146,12 @@ test('homepage, listing, deals, search, private areas and unknown pages', async 
   assert.equal(tag(await meta('/products?sort=price_asc'), 'robots')!.content, 'noindex,follow');
   assert.equal(tag(await meta('/search?q=milk'), 'robots')!.content, 'noindex,follow');
   assert.equal(tag(await meta('/delivery-partner/apply'), 'robots')!.content, 'index,follow');
+  // Seller Center welcome page (Seller Center, Phase A): public, and named as Seller Center.
+  const sell = await meta('/sell');
+  assert.equal(tag(sell, 'robots')!.content, 'index,follow');
+  assert.match(sell.title, /Seller Center/);
 
-  for (const privatePath of ['/login', '/cart', '/checkout', '/account', '/my-orders/abc', '/my-address', '/admin', '/admin/settings', '/delivery-partner/dashboard', '/delivery-partner/login', '/delivery-partner/status']) {
+  for (const privatePath of ['/login', '/cart', '/checkout', '/account', '/my-orders/abc', '/my-address', '/admin', '/admin/settings', '/delivery-partner/dashboard', '/delivery-partner/login', '/delivery-partner/status', '/sell/apply', '/sell/sign-in', '/seller']) {
     const page = await meta(privatePath);
     assert.equal(tag(page, 'robots')!.content, 'noindex,nofollow', privatePath);
     assert.equal(tag(page, 'canonical'), undefined, privatePath);

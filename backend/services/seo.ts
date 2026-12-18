@@ -1,4 +1,8 @@
-/** Builds GreenFarm metadata from platform content and the enabled public catalogue. */
+/**
+ * Builds GreenFarm metadata from platform content and the enabled public catalogue.
+ * Seller Center (Phase A): /sell is the public Seller Center welcome page; /sell/apply and /sell/sign-in are private
+ * (noindex) Seller Center pages, like the seller dashboard.
+ */
 import { countPublicProducts, publicListings, publicProduct } from './publicCatalogue.js';
 import { publicVendorProfile } from './publicVendors.js';
 import Category from '../models/Category.js';
@@ -47,6 +51,8 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/my-orders(\/.*)?$/, 'My orders'],
   [/^\/my-address$/, 'Saved addresses'],
   [/^\/seller(?:\/.*)?$/, 'Seller dashboard'],
+  [/^\/sell\/apply$/, 'Seller application'],
+  [/^\/sell\/sign-in$/, 'Seller Center sign in'],
   [/^\/admin(\/.*)?$/, 'GreenFarm Management'],
   [/^\/delivery-partner(\/(?!apply$).*)?$/, 'Delivery partner'],
   [/^\/delivery(\/.*)?$/, 'Delivery partner'],
@@ -193,8 +199,8 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
 
   if (path === '/') return homePage(siteUrl, content);
   if (path === '/sell') return {
-    title: named('Sell on GreenFarm'),
-    description: 'Apply to sell your products on GreenFarm and manage your business from your seller dashboard.',
+    title: named('Seller Center: sell on GreenFarm'),
+    description: 'Grow your food business with GreenFarm Seller Center: apply to sell, list your products and manage your orders from one seller dashboard.',
     canonical: '/sell',
     image: socialImage!,
   };

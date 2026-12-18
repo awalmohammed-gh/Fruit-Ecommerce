@@ -1,4 +1,9 @@
-/** Public seller entry point. Reuses customer sign-up and submits business information for the signed-in owner. */
+/**
+ * Seller application form (/sell/apply, inside the Seller Center layout). Module: seller onboarding.
+ * Reuses customer sign-up and submits business information for the signed-in owner (POST /api/vendors/apply).
+ * Seller Center Phase A moved it from /sell (now the welcome page) and points its sign-in links at the Seller Center
+ * sign-in page; Phase B replaces this single form with the guided, step-by-step application.
+ */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
@@ -80,12 +85,12 @@ export default function SellerApplication() {
             <div className="flex flex-wrap items-center gap-4">
               <Link
                 className={sellerButton}
-                to="/login?mode=signup"
-                state={{ from: "/sell" }}
+                to="/sell/sign-in?mode=signup"
+                state={{ from: "/sell/apply" }}
               >
                 Create an account
               </Link>
-              <Link className="underline" to="/login" state={{ from: "/sell" }}>
+              <Link className="underline" to="/sell/sign-in" state={{ from: "/sell/apply" }}>
                 Sign in
               </Link>
             </div>

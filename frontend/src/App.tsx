@@ -2,6 +2,8 @@
  * Main route tree for the storefront, seller onboarding, the seller workspace (/seller/:slug, Phase 9), the platform
  * admin and the delivery workspace. Pages load lazily; route guards (CustomerRoute, AdminRoute) only decide what to
  * show, and the API authorizes every request.
+ * GreenFarm Seller Center (Seller Center, Phase A): /sell, /sell/apply, /sell/sign-in and /seller use their own
+ * layout (SellerCenterLayout) without the store navbar, search, categories or footer.
  */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
@@ -39,6 +41,9 @@ const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLay
 const Products = lazyPage(() => import("./pages/Product"));
 const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
 const SellerApplication = lazyPage(() => import("./pages/SellerApplication"));
+const SellerCenterLayout = lazyPage(() => import("./layout/SellerCenterLayout"));
+const SellerWelcome = lazyPage(() => import("./pages/sellerCenter/SellerWelcome"));
+const SellerSignIn = lazyPage(() => import("./pages/sellerCenter/SellerSignIn"));
 const SellerDashboard = lazyPage(() => import("./pages/seller/SellerDashboard"));
 // Seller workspace (Phase 9): its own shell, like the admin area, reusing the admin components
 const SellerLayout = lazyPage(() => import("./pages/seller/SellerLayout"));
@@ -143,12 +148,10 @@ const App = () => {
           <Route path="search" element={<SearchResults />} />
           <Route path="deals" element={<FlashDeals />} />
           <Route path="cart" element={<Cart />} />
-          <Route path="sell" element={<SellerApplication />} />
           <Route path="delivery-partner/apply" element={<DeliveryApply />} />
           <Route path="delivery-partner/status" element={<DeliveryStatus />} />
           <Route element={<CustomerRoute />}>
             <Route path="checkout" element={<Checkout />} />
-            <Route path="seller" element={<SellerDashboard />} />
             <Route element={<CustomerAccountLayout />}>
               <Route path="account" element={<MyAccount />} />
               {settingsSections.map((section) => <Route key={section.key} path={`account/${section.key}`} element={<MyAccount section={section} />} />)}
@@ -165,6 +168,18 @@ const App = () => {
             address that isn't a store page asks it (store pages above win over this pattern), and shows the sign-in
             form or the store's not-found page. /admin/login is no longer special. */}
         <Route path="/:entry" element={<AdminEntry />} />
+
+        {/* GreenFarm Seller Center: its own layout, no store navbar, search, categories or footer. Prospective sellers
+            read about selling, sign in with their normal GreenFarm account and apply; /seller lists the user's
+            businesses and application status. Static paths, so they win over the one-segment admin entry above. */}
+        <Route element={<SellerCenterLayout />}>
+          <Route path="/sell" element={<SellerWelcome />} />
+          <Route path="/sell/apply" element={<SellerApplication />} />
+          <Route path="/sell/sign-in" element={<SellerSignIn />} />
+          <Route element={<CustomerRoute signInPath="/sell/sign-in" signedOutPath="/sell" />}>
+            <Route path="/seller" element={<SellerDashboard />} />
+          </Route>
+        </Route>
 
         {/* Seller workspace: a signed-in customer account that the server confirms is a member of the business.
             SellerLayout also gates each page by the member's permissions; the API enforces them again. */}
