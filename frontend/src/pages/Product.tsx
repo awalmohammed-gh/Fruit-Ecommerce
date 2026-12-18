@@ -6,10 +6,12 @@
  * session before loading. Products come from the public product list, paginated by the server.
  * Children: CatalogFilters (sidebar or mobile drawer) and CatalogProductCard. Shows placeholders while
  * loading, a retry message on error, and an empty state with a link to clear the filters.
+ * An address for one of the retired categories (e.g. /category/fruits-vegetables) leads to its main category
+ * once the store no longer lists it, so saved links keep working.
  */
 import { useEffect, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Home, Search, ShoppingBasket, SlidersHorizontal, Truck, X } from "lucide-react";
 import CatalogProductCard from "../components/card/CatalogProductCard";
 import CatalogFilters from "../components/card/CatalogFilters";
@@ -20,13 +22,13 @@ import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { useSiteContent } from "../hooks/useSiteContent";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
-import { categoryPhoto } from "../utils/categoryPhotos";
-import { backgroundImage, responsiveImage } from "../utils/links";
+import { categoryPhoto, mainCategorySlugs, retiredCategory } from "../utils/categoryPhotos";
+import { backgroundImage, categoryPath, responsiveImage } from "../utils/links";
 import { useNearViewport } from "../hooks/useNearViewport";
 import { catalogFilterKeys, catalogQuery, changeCatalogFilter, invalidCatalogBudget } from "../utils/catalogFilters";
 import "./market.css";
 
-const departmentOrder = ["fruits-vegetables", "bakery", "dairy-eggs", "beverages", "pantry-staples", "frozen-foods", "personal-care", "baby-care", "snacks", "snacks-drinks", "meat-seafood"];
+const departmentOrder = mainCategorySlugs;
 const fallbackPhotos: Record<string, string> = { beverages: "/content/category-beverages.jpg" };
 const mobileFilterLayout = () => window.matchMedia("(max-width: 900px)");
 const subscribeToFilterLayout = (notify: () => void) => {
@@ -39,8 +41,24 @@ const sidebarVisible = () => !mobileFilterLayout().matches;
 // there it is about three times the banner's height. On wider screens it is the banner's width.
 const CATALOG_HERO_SIZES = "(max-width: 639px) 52rem, (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 
-/** Both search and browse use the same URL filters and server-paginated catalogue. */
+/**
+ * The route's page. Sends a retired category's address to its main category, but only once the store's list has
+ * loaded without it, so a category that is still in use is never redirected away.
+ */
 export default function Products({ search = false }: { search?: boolean }) {
+  const { slug } = useParams<{ slug: string }>();
+  const { data } = useStoreCategories();
+  const [searchParams] = useSearchParams();
+  const moved = slug ? retiredCategory(slug) : undefined;
+  if (moved !== undefined && data && !data.categories.some(item => item.slug === slug)) {
+    const query = searchParams.toString();
+    return <Navigate replace to={`${moved ? categoryPath(moved) : "/products"}${query ? `?${query}` : ""}`} />;
+  }
+  return <Catalogue search={search} />;
+}
+
+/** Both search and browse use the same URL filters and server-paginated catalogue. */
+function Catalogue({ search }: { search: boolean }) {
   const { user, loading: sessionLoading } = useCustomerAuth();
   const [searchParams] = useSearchParams();
   const { slug } = useParams<{ slug: string }>();

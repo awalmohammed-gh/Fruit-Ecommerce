@@ -1,6 +1,6 @@
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
-import { categoryPhoto, inHomeOrder } from "../../utils/categoryPhotos";
+import { storefrontCategories } from "../../utils/categoryPhotos";
 
 /** The category a page is showing (/category/:slug or /products?category=), for highlighting it in menus. */
 export function useActiveCategory() {
@@ -14,16 +14,13 @@ export function useActiveCategory() {
   return path.toLowerCase() === "/products" ? searchParams.get("category") : null;
 }
 
-/** The categories for the navbar menus: the home page's order and the same photo the home page shows. */
+/** The categories for the navbar menus: GreenFarm's main categories first, with the photo the home page shows. */
 export function useMenuCategories(needed: boolean) {
   return useMenuCategoryResource(needed).categories;
 }
 
 export function useMenuCategoryResource(needed: boolean) {
-  const { categories, data, error, loading, reload } = useStoreCategories(needed);
-  const menuCategories = inHomeOrder(categories).map((category) => {
-    const own = data?.categories.find((item) => item.slug === category.slug)?.image;
-    return { ...category, photo: categoryPhoto({ slug: category.slug, image: own }) || category.image };
-  });
-  return { categories: menuCategories, error, loading, reload };
+  const { data, error, loading, reload } = useStoreCategories(needed);
+  // Before the list loads (or if it fails) the menus show nothing rather than placeholders.
+  return { categories: data ? storefrontCategories(data.categories) : [], error, loading, reload };
 }

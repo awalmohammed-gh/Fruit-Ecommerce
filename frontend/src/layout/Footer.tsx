@@ -17,7 +17,8 @@ const navGroups: { title: string; links: FooterLink[] }[] = [
     title: "Shop",
     links: [
       { label: "All Groceries", to: "/products" },
-      { label: "Fruits & Vegetables", to: "/category/fruits-vegetables" },
+      { label: "Vegetables & Herbs", to: "/category/vegetables-herbs" },
+      { label: "Fresh Fruits", to: "/category/fresh-fruits" },
       { label: "Organic Picks", to: "/products?organic=true" },
       { label: "Deals & Offers", to: "/deals" },
       { label: "Marketplace Vendors", to: "/vendors" },
