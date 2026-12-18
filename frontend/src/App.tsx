@@ -71,6 +71,7 @@ const AdminRevenue = lazyPage(() => import("./pages/admin/AdminRevenue"));
 const AdminReports = lazyPage(() => import("./pages/admin/AdminReports"));
 const AdminSettings = lazyPage(() => import("./pages/admin/AdminSettings"));
 const AdminVendors = lazyPage(() => import("./pages/admin/AdminVendors"));
+const AdminMarketplaceProducts = lazyPage(() => import("./pages/admin/AdminMarketplaceProducts"));
 
 // Delivery partner area
 const DeliveryApply = lazyPage(() => import("./pages/delivery/DeliveryApply"));
@@ -193,6 +194,7 @@ const App = () => {
             <Route path="products" element={<AdminProducts />} />
             <Route path="products/new" element={<AdminProductForm />} />
             <Route path="products/:id/edit" element={<AdminProductForm />} />
+            <Route path="marketplace/products" element={<AdminMarketplaceProducts />} />
             <Route path="orders" element={<AdminOrders />} />
             <Route path="categories" element={<AdminCategories />} />
             <Route path="customers" element={<AdminCustomers />} />

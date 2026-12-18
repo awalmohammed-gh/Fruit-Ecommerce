@@ -1,4 +1,8 @@
-/** Platform-only administration, including vendor approval and membership grants. */
+/**
+ * Platform-only administration, including vendor approval and membership grants, and (Phase 10) the marketplace
+ * listings page and review queue: /marketplace/products is read-only with catalog:read or catalog:write, and decisions
+ * on a seller's listing go through /vendors/:vendorId/products/:id/moderation with catalog:write.
+ */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
 import { upload } from '../middleware/multer.js';
@@ -12,6 +16,7 @@ import { adminSettingsController } from '../controllers/adminSettingsController.
 import { perAccount, perIp } from '../middleware/rateLimit.js';
 import { vendorAdminController as vendors } from '../controllers/vendorController.js';
 import { moderateVendorProduct } from '../controllers/productController.js';
+import { marketplaceListingsController as listings } from '../controllers/marketplaceListingsController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -38,6 +43,11 @@ export function adminRoutes(config: AppConfig) {
   router.patch('/vendors/:vendorId/trust', manageVendors, vendorChanges, vendors.trust);
   router.put('/vendors/:vendorId/members/:userId', manageVendors, vendorChanges, vendors.membership);
   router.patch('/vendors/:vendorId/products/:id/moderation', can('catalog:write'), vendorChanges, moderateVendorProduct);
+  // Phase 10: every independent seller's listings and the review queue (read-only; decisions use the route above).
+  const readCatalog = can('catalog:read', 'catalog:write');
+  router.get('/marketplace/products', readCatalog, listings.list);
+  router.get('/marketplace/products/summary', readCatalog, listings.summary);
+  router.get('/marketplace/products/:id', readCatalog, listings.get);
   router.patch('/account/profile', settings.profile);
   router.patch('/account/password', perIp('admin-password', config.authLimit), settings.password);
   router.get('/preferences', settings.preferences);

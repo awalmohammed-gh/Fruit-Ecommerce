@@ -1,9 +1,14 @@
-/** Loads shared admin badge counts only for the operations granted to the current operator. */
+/**
+ * Loads shared admin badge counts only for the operations granted to the current operator.
+ * Phase 10: also the number of seller listings waiting for review (marketplaceListingsApi.summary), for operators with
+ * catalogue permission; the server checks that permission again on every request.
+ */
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { productsApi, type ProductStats } from "../../../frontApisRoute/products";
 import { customersApi, type CustomerStats } from "../../../frontApisRoute/customers";
 import { deliveryAdminApi } from "../../../frontApisRoute/delivery";
+import { marketplaceListingsApi } from "../../../frontApisRoute/marketplaceListings";
 import { useLowStockThreshold } from "./settings";
 import { useAdminPreferences } from "../../../context/AdminPreferencesContext";
 import { useResource } from "../../../hooks/useResource";
@@ -15,10 +20,12 @@ interface AdminStats {
   customers: CustomerStats | null;
   /** Delivery partner applications waiting for review. */
   pendingApplications: number;
+  /** Seller listings waiting for GreenFarm's review (Phase 10). */
+  listingsInReview: number;
   loading: boolean;
   error: string | null;
-  /** Call after any change that affects counts (stock, products, customer status, application reviews). */
-  refresh: (scope?: "products" | "customers" | "applications") => void;
+  /** Call after any change that affects counts (stock, products, customer status, application reviews, listing decisions). */
+  refresh: (scope?: "products" | "customers" | "applications" | "listings") => void;
 }
 const AdminStatsContext = createContext<AdminStats | null>(null);
 
@@ -35,15 +42,18 @@ export function AdminStatsProvider({ children }: { children: ReactNode }) {
   const products = useResource(!preferencesLoading && adminCan(admin, "catalog:read", "catalog:write") ? `product-stats:${admin?._id}:${threshold}` : null, () => productsApi.stats(threshold));
   const customers = useResource((needsCustomers || hasOpenedCustomers) && adminCan(admin, "customers:read", "customers:write") ? `customer-stats:${admin?._id}` : null, () => customersApi.stats());
   const applications = useResource(adminCan(admin, "delivery:read", "delivery:write") ? `pending-applications:${admin?._id}` : null, () => deliveryAdminApi.applications({ status: "Pending", limit: 1 }));
+  const listings = useResource(adminCan(admin, "catalog:read", "catalog:write") ? `listings-in-review:${admin?._id}` : null, () => marketplaceListingsApi.summary());
   const refresh: AdminStats["refresh"] = (scope) => {
     if (!scope || scope === "products") products.reload();
     if (!scope || scope === "customers") customers.reload();
     if (!scope || scope === "applications") applications.reload();
+    if (!scope || scope === "listings") listings.reload();
   };
   return (
     <AdminStatsContext.Provider value={{
       products: products.data?.stats ?? null, customers: customers.data?.stats ?? null,
       pendingApplications: applications.data?.counts.Pending ?? 0,
+      listingsInReview: listings.data?.counts.review ?? 0,
       loading: products.loading || customers.loading || applications.loading,
       error: products.error ?? customers.error ?? applications.error, refresh,
     }}>
