@@ -53,7 +53,8 @@ const DEFAULT_LOW_STOCK = 10;
 const moderatedFields = ["name", "description", "category", "unit", "image", "gallery", "storage", "isOrganic", "seoTitle", "seoDescription"];
 
 // Seller listing states for ?listing=. "live" matches what the public catalogue shows (listingAvailability).
-const listingStates = {
+// Also used by the platform's marketplace listings page (marketplaceListingsController.ts), so both agree.
+export const listingStates = {
   live: { publicationStatus: 'published', moderationStatus: 'approved' },
   draft: { publicationStatus: 'draft' },
   // Published by the seller and waiting for GreenFarm. Drafts aren't submitted yet, so they aren't in review.
