@@ -1,4 +1,9 @@
-/** Marketplace listing and inventory. Vendor ownership is stable across edits and stock changes. */
+/**
+ * Marketplace listing and inventory. Vendor ownership is stable across edits and stock changes.
+ * Moderation (Phase 10): "pending", "approved", "rejected" (the seller may fix and resubmit) and "removed" (taken
+ * down by GreenFarm as prohibited or inappropriate; the seller can't republish it, only a platform moderator can
+ * reinstate it). moderationNote is GreenFarm's reason for a rejection or removal, shown to the seller only.
+ */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorOwnerField } from '../config/vendorOwnership.js';
 
@@ -21,7 +26,7 @@ const wholeNumber = { validator: Number.isInteger, message: '{PATH} must be a wh
 // Extra photos on top of the main image (the product page shows up to five in all).
 export const MAX_GALLERY_PHOTOS = 4;
 export const publicationStatuses = ['draft', 'published', 'archived'] as const;
-export const moderationStatuses = ['pending', 'approved', 'rejected'] as const;
+export const moderationStatuses = ['pending', 'approved', 'rejected', 'removed'] as const;
 
 /** Legacy eligibility applies only to GreenFarm. Independent listings require both explicit decisions. */
 export function listingAvailability(vendorId: mongoose.Types.ObjectId) {
@@ -34,6 +39,8 @@ const schema = new mongoose.Schema({
   vendorId: vendorOwnerField(),
   publicationStatus: { type: String, enum: publicationStatuses },
   moderationStatus: { type: String, enum: moderationStatuses },
+  // GreenFarm's reason for the last rejection or removal; cleared on approval or resubmission. Never public.
+  moderationNote: { type: String, trim: true, default: undefined, maxlength: 500 },
   name: { type: String, required: true, trim: true, maxlength: 120 },
   description: { type: String, required: true, trim: true, maxlength: 1000 },
   price: { type: Number, required: true, min: 0 },

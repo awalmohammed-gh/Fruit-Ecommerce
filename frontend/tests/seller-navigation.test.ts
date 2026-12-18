@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sellerCanOpen, sellerPageFor, sellerReady, visibleSellerNavigation } from '../src/pages/seller/lib/navigation.ts';
 import { listingFromParam, listingState } from '../src/pages/seller/lib/listings.ts';
+import { activityText } from '../src/pages/seller/lib/activity.ts';
 import { progressSteps, sellerActions, stageFromParam } from '../src/pages/seller/lib/orders.ts';
 import { salesBuckets } from '../src/pages/seller/lib/analytics.ts';
 import { STAFF_ROLES, accessSummary } from '../src/pages/seller/lib/team.ts';
@@ -65,6 +66,26 @@ test('a listing\'s state combines the seller\'s publication choice with GreenFar
   assert.equal(listingFromParam('archived'), 'archived');
   assert.equal(listingFromParam('everything'), 'all');
   assert.equal(listingFromParam(null), 'all');
+});
+
+test('a listing GreenFarm removed stays removed, whatever the seller chose (Phase 10)', () => {
+  for (const publicationStatus of ['published', 'draft', 'archived'] as const) {
+    const state = listingState({ publicationStatus, moderationStatus: 'removed' });
+    assert.equal(state.state, 'removed');
+    assert.equal(state.tone, 'danger');
+  }
+  assert.equal(listingFromParam('removed'), 'removed');
+  // Trusted sellers are told their drafts go straight to the store when published.
+  assert.match(listingState({ publicationStatus: 'draft' }, true).explanation, /put it in the store/);
+  assert.match(listingState({ publicationStatus: 'draft' }).explanation, /for review/);
+});
+
+test('activity lines carry GreenFarm\'s reason and trust changes (Phase 10)', () => {
+  assert.equal(
+    activityText({ _id: 'a', action: 'product-moderated', productName: 'Kale', moderationStatus: 'removed', reason: 'Not food.', createdAt: '' }),
+    'Listing reviewed by GreenFarm: Kale (removed). Reason: Not food.');
+  assert.match(activityText({ _id: 'b', action: 'trust-changed', trusted: true, reason: 'Long record', createdAt: '' }), /now trusted.*Reason: Long record/);
+  assert.match(activityText({ _id: 'c', action: 'trust-changed', trusted: false, createdAt: '' }), /reviewed again/);
 });
 
 test('order actions and progress follow the fulfilment rules', () => {

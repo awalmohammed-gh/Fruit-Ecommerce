@@ -16,6 +16,8 @@ const ACTIVITY: Record<string, string> = {
   "product-created": "Listing added",
   "product-updated": "Listing updated",
   "product-moderated": "Listing reviewed by GreenFarm",
+  "product-archived": "Listing archived",
+  "trust-changed": "Trusted seller status changed",
   "settings-updated": "Settings updated",
   "order-updated": "Order updated",
   "platform-vendor-inspected": "GreenFarm reviewed your business details",
@@ -35,8 +37,12 @@ export function activityText(event: SellerActivity) {
       ? ` (${event.moderationStatus})`
       : event.action === "status-changed" && event.status
         ? ` (${event.status})`
-        : "";
+        : event.action === "trust-changed" && event.trusted !== undefined
+          ? event.trusted ? " (now trusted: listings go live without review)" : " (listings are reviewed again)"
+          : "";
+  // GreenFarm's stated reason (Phase 10), e.g. why a listing was removed.
+  const reason = event.reason ? `. Reason: ${event.reason}` : "";
   return event.productName
-    ? `${what}: ${event.productName}${detail}`
-    : `${what}${detail}`;
+    ? `${what}: ${event.productName}${detail}${reason}`
+    : `${what}${detail}${reason}`;
 }

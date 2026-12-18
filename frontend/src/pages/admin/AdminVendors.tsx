@@ -1,4 +1,9 @@
-/** Platform review queue for seller applications. Uses the existing admin layout, resource hook and components. */
+/**
+ * Platform review queue for seller applications. Uses the existing admin layout, resource hook and components.
+ * Phase 10 adds the trusted-seller switch to an approved seller's details: a trusted seller's new listings and
+ * content edits go live without review. The switch needs a reason; the backend enforces vendors:manage, stores the
+ * reason in the seller's activity log and never trusts GreenFarm's own store id from this page.
+ */
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../components/admin/PageHeader';
@@ -17,6 +22,49 @@ const actions: Record<SellerStatus, { status: SellerStatus; label: string }[]> =
   suspended: [{ status: 'approved', label: 'Reinstate' }],
   rejected: [{ status: 'pending', label: 'Reopen application' }],
 };
+
+/**
+ * Trusted-seller switch (Phase 10). Props: vendorId, trusted (current value), onChanged(next) to update the parent.
+ * State: reason, busy, error, message. Calls vendorReviewApi.trust. Not reusable outside the vendor review panel.
+ */
+function TrustSeller({ vendorId, trusted, onChanged }: { vendorId: string; trusted: boolean; onChanged: (trusted: boolean) => void }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  async function change() {
+    if (busy) return;
+    if (!reason.trim()) { setError('Give a reason for this change. The seller sees it in their activity.'); return; }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const { vendor } = await vendorReviewApi.trust(vendorId, !trusted, reason.trim());
+      setReason('');
+      setMessage(vendor.trustedSeller ? 'This seller is now trusted.' : 'This seller\'s listings are reviewed again.');
+      onChanged(vendor.trustedSeller);
+    } catch (failure) {
+      setError(errorMessage(failure, 'Unable to change trusted status'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="space-y-3 border-t border-current/10 pt-4" aria-labelledby="trusted-seller-heading">
+    <h3 id="trusted-seller-heading" className="font-semibold">Trusted seller: {trusted ? 'Yes' : 'No'}</h3>
+    <p>{trusted
+      ? 'New listings and content edits from this seller go live without review. GreenFarm can still remove any listing.'
+      : 'GreenFarm reviews this seller\'s new listings and content edits before they go live. Price and stock changes never need review.'}</p>
+    <label className="block space-y-1">
+      <span>Reason (required, shown to the seller)</span>
+      <textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={500} className="block w-full rounded-lg border border-current/20 bg-transparent p-2" />
+    </label>
+    {error && <p role="alert">{error}</p>}
+    {message && <p role="status">{message}</p>}
+    <button type="button" disabled={busy} className={`${ui.button} ${trusted ? ui.ghost : ui.primary}`} onClick={() => void change()}>
+      {trusted ? 'Stop trusting this seller' : 'Mark as trusted seller'}
+    </button>
+  </section>;
+}
 
 function Review({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
   const { admin } = useAdminAuth();
@@ -56,6 +104,7 @@ function Review({ id, onChanged, onClose }: { id: string; onChanged: () => void;
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="font-semibold">Business</dt><dd>{vendor.name}</dd></div>
           <div><dt className="font-semibold">Status</dt><dd>{sellerStatusLabel[vendor.status]}</dd></div>
+          <div><dt className="font-semibold">Trusted seller</dt><dd>{vendor.trustedSeller ? 'Yes, listings skip review' : 'No'}</dd></div>
           <div><dt className="font-semibold">Location</dt><dd>{vendor.location || '—'}</dd></div>
           <div><dt className="font-semibold">Category</dt><dd>{vendor.businessCategory || '—'}</dd></div>
           <div><dt className="font-semibold">Contact email</dt><dd>{contact?.email || '—'}</dd></div>
@@ -73,7 +122,9 @@ function Review({ id, onChanged, onClose }: { id: string; onChanged: () => void;
         <div className="flex flex-wrap gap-3">{actions[vendor.status].map(action => (
           <button key={action.status} type="button" disabled={busy} className={`${ui.button} ${action.status === 'approved' ? ui.primary : ui.ghost}`}
             onClick={() => void decide(action.status)}>{action.label}</button>
-        ))}</div></>}
+        ))}</div>
+        {vendor.status === 'approved' && <TrustSeller vendorId={vendor._id} trusted={vendor.trustedSeller === true}
+          onChanged={trustedSeller => detail.update(current => ({ ...current, vendor: { ...current.vendor, trustedSeller } }))} />}</>}
       </>}
     </div>
   </Panel>;

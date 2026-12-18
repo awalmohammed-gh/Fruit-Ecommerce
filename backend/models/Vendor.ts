@@ -2,6 +2,8 @@
  * The marketplace vendor registry. A vendor's stable MongoDB ID owns business records.
  * Public profile fields are selected explicitly. Platform contact and verification data live
  * in an excluded subdocument, while approval and operating state have separate meanings.
+ * Phase 10: trustedSeller lets a seller's listings skip review. Only a platform operator with vendors:manage sets it,
+ * with a reason (PATCH /api/admin/vendors/:vendorId/trust); sellers can see it but never change it.
  */
 import mongoose, { type ClientSession, type Types } from "mongoose";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
@@ -60,6 +62,9 @@ const schema = new mongoose.Schema(
     businessCategory: { type: String, trim: true, maxlength: 80, default: "" },
     administration: { type: administration, select: false },
     operationalStatus: { type: String, enum: vendorOperatingStatuses, default: "active", required: true },
+    // Phase 10: a trusted seller's new listings and content edits go live without waiting for review. Set only by a
+    // platform operator with vendors:manage, with a reason recorded in VendorActivity ("trust-changed").
+    trustedSeller: { type: Boolean, default: false },
     status: {
       type: String,
       enum: vendorStatuses,
@@ -91,7 +96,7 @@ export function lockSellingVendor(vendorId: Types.ObjectId, session: ClientSessi
     { _id: vendorId, ...availableVendorStatus },
     { $inc: { commerceRevision: 1 } },
     { session, timestamps: false },
-  ).select('name slug').lean();
+  ).select('name slug trustedSeller').lean();
 }
 
 /** Existing fulfilment and staff acceptance require approval but can continue while sales are paused. */

@@ -74,7 +74,7 @@ export const vendorOnboardingController = {
     }).select('vendorId role permissions').lean();
     const scopes = new Map(memberships.map(member => [String(member.vendorId), member]));
     const vendors = await Vendor.find({ _id: { $in: memberships.map(member => member.vendorId) } })
-      .select(`${publicVendorFields} status operationalStatus selfService profileCompletedAt +reviewReason`).sort({ name: 1, _id: 1 }).lean();
+      .select(`${publicVendorFields} status operationalStatus selfService profileCompletedAt trustedSeller +reviewReason`).sort({ name: 1, _id: 1 }).lean();
     res.json({ vendors: vendors.map(({ _id, reviewReason, ...vendor }) => {
       const member = scopes.get(String(_id))!;
       return { ...vendor, ...(member.role === 'owner' ? { reviewReason } : {}), permissions: membershipPermissions(member) };

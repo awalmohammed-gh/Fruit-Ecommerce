@@ -41,6 +41,8 @@ const fields = { name: 'Avocados', description: 'Fresh fruit', price: 20, stock:
 before(async () => {
   db = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await connectDatabase(db.getUri('greenfarm_marketplace_models'));
+  // Seller listings must use an existing global category (Phase 10).
+  await Category.create({ name: 'Fruit', slug: 'fruit' });
   await admin.post('/api/auth/admin/login').set(header).send(login).expect(200);
   async function register(agent: typeof owner, name: string) {
     const { body } = await agent.post('/api/auth/register').set(header)

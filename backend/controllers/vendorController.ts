@@ -174,6 +174,35 @@ export const vendorAdminController = {
   },
 
   /** Changes approval while retaining the vendor ID and its records. Idempotent retries emit no extra event. */
+  /**
+   * PATCH /api/admin/vendors/:vendorId/trust (vendors:manage). Marks a seller as trusted, so its new listings and
+   * content edits go live without review, or removes that trust (Phase 10).
+   * @param req.body.trusted true or false; req.body.reason why (required, up to 500 characters).
+   * Writes: Vendor.trustedSeller and a VendorActivity "trust-changed" event with the operator and reason, together.
+   * Listings already waiting for review stay in the queue. Errors: 400 bad input, 404 GreenFarm or an unknown vendor.
+   * @returns { vendor: { _id, trustedSeller } }
+   */
+  trust: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    bodyObject(req.body);
+    const trusted = req.body.trusted;
+    if (typeof trusted !== "boolean") throw new HttpError(400, "Choose whether to trust this seller");
+    const reason = text(req.body, "reason", { max: 500 });
+    if (!reason) throw new HttpError(400, "Give a reason for this change");
+    const vendor = await mongoose.connection.transaction(async (session) => {
+      const found = await Vendor.findById(vendorId).select("trustedSeller").session(session);
+      if (!found) throw new HttpError(404, "Vendor not found");
+      if (found.trustedSeller === trusted) return found;
+      found.trustedSeller = trusted;
+      await found.save({ session });
+      await VendorActivity.create([{
+        vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: "trust-changed", trusted, reason,
+      }], { session });
+      return found;
+    });
+    res.json({ vendor: { _id: vendor._id, trustedSeller: vendor.trustedSeller } });
+  },
+
   status: async (req: Request, res: Response) => {
     const vendorId = independentVendorId(req.params.vendorId);
     bodyObject(req.body);
@@ -444,13 +473,13 @@ export const vendorController = {
     res.json({ settings: { lowStockThreshold: vendor.lowStockThreshold } });
   },
 
-  /** Projects recent vendor events to their action, status and timestamp. */
+  /** Projects recent vendor events to their action, status, GreenFarm's stated reason (Phase 10) and timestamp. */
   activity: async (req: Request, res: Response) => {
     const activity = await VendorActivity.find(authorizedVendor(req).data.where({}))
       .sort({ createdAt: -1, _id: -1 })
       .limit(50)
       .select(
-        "action status operationalStatus moderationStatus targetProductId createdAt",
+        "action status operationalStatus moderationStatus reason trusted targetProductId createdAt",
       )
       .lean();
     res.json({ activity });

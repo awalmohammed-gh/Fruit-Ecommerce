@@ -14,6 +14,7 @@ import { createApp } from '../app.js';
 import { openDatabase, prepareDatabase } from '../config/database.js';
 import Order, { type OrderStatus } from '../models/Order.js';
 import Product from '../models/Product.js';
+import Category from '../models/Category.js';
 import Notification from '../models/Notification.js';
 import { notifyOrder } from '../services/notifications.js';
 import { reserveStock } from '../services/orders.js';
@@ -32,6 +33,8 @@ before(async () => {
   db = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await openDatabase(db.getUri('greenfarm_seller_notifications_test'), undefined, { autoIndex: false });
   await prepareDatabase();
+  // Seller listings must use an existing global category (Phase 10).
+  await Category.create({ name: 'Fruit', slug: 'fruit' });
 });
 after(async () => { await mongoose.disconnect(); await db?.stop(); });
 
@@ -61,13 +64,13 @@ test('seller notices reach only the right business and the members allowed to se
   // Listing review: GreenFarm approves farm-a's published listing and rejects farm-b's.
   const pears = (await alice.post('/api/vendors/farm-a/products').set(header).send({ ...fields, name: 'Pears', stock: 12, publicationStatus: 'published' }).expect(201)).body.product;
   const kale = (await bob.post('/api/vendors/farm-b/products').set(header).send({ ...fields, name: 'Kale', stock: 5, publicationStatus: 'published' }).expect(201)).body.product;
-  const review = async (vendorId: string, product: { _id: string }, moderationStatus: string) => {
+  const review = async (vendorId: string, product: { _id: string }, moderationStatus: string, reason?: string) => {
     const { updatedAt } = (await Product.findById(product._id).select('updatedAt').lean())!;
     await admin.patch(`/api/admin/vendors/${vendorId}/products/${product._id}/moderation`).set(header)
-      .send({ moderationStatus, updatedAt: updatedAt!.toISOString() }).expect(200);
+      .send({ moderationStatus, reason, updatedAt: updatedAt!.toISOString() }).expect(200);
   };
   await review(vendorA._id, pears, 'approved');
-  await review(vendorB._id, kale, 'rejected');
+  await review(vendorB._id, kale, 'rejected', 'The photo shows a different product.');
 
   // Orders: notifyOrder is what every order path calls (checkout, cancellations, deliveries).
   const order = (vendorId: string, product: string, status: OrderStatus) => Order.create({

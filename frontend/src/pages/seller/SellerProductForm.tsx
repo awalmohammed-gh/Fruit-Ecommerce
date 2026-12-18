@@ -105,7 +105,10 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const canWrite = seller.permissions.includes("catalog:write") && sellerReady(seller);
-  const state = product ? listingState(product) : null;
+  const trusted = seller.trustedSeller === true;
+  const state = product ? listingState(product, trusted) : null;
+  // Phase 10: a listing GreenFarm removed is read-only; only GreenFarm can reinstate it.
+  const locked = state?.state === "archived" || state?.state === "removed";
   const price = Number(form.price);
   const original = form.originalPrice.trim() === "" ? price : Number(form.originalPrice);
   const discount = discountPreview(price, original);
@@ -135,7 +138,7 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
     };
     try {
       const result = product ? await sellerApi.updateProduct(seller.slug, product._id, input) : await sellerApi.createProduct(seller.slug, input);
-      const next = listingState(result.product);
+      const next = listingState(result.product, trusted);
       toast.success(product ? `${result.product.name} saved · ${next.label}` : `${result.product.name} added · ${next.label}`);
       navigate(path("products"));
     } catch (failure) {
@@ -178,17 +181,25 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
   return (
     <div className={styles.page}>
       <PageHeader title={product ? "Edit listing" : "Add product"}
-        description={product?.updatedAt ? `Last updated ${date(product.updatedAt, true)}` : "List a product in the GreenFarm store. GreenFarm reviews new listings before they go live."}
+        description={product?.updatedAt ? `Last updated ${date(product.updatedAt, true)}` : trusted
+          ? "List a product in the GreenFarm store. As a trusted seller, your listings go live as soon as you publish them."
+          : "List a product in the GreenFarm store. GreenFarm reviews new listings before they go live."}
         actions={<Link to={path("products")} className={`${ui.button} ${ui.secondary}`}><ArrowLeftIcon aria-hidden="true" /> Back to products</Link>} />
 
       {!canWrite && <Notice tone="info">{seller.permissions.includes("catalog:write")
         ? "Your business can't list products right now. Complete your business profile, or check that the business isn't paused."
         : "You can view this listing. Your role doesn't include editing products."}</Notice>}
+      {state?.state === "removed" && <Notice tone="error">
+        GreenFarm removed this listing from the store{product?.moderationNote ? <>: <strong>{product.moderationNote}</strong></> : "."} It can't be edited or published again. Contact GreenFarm if you think this is a mistake.
+      </Notice>}
+      {state?.state === "rejected" && product?.moderationNote && <Notice tone="warning">
+        GreenFarm didn't approve this listing: <strong>{product.moderationNote}</strong> Fix it and save to send it for review again.
+      </Notice>}
       {state?.state === "archived" && <Notice tone="warning">This listing is archived and hidden from the store. Restore it as a draft to edit and publish it again.</Notice>}
 
       <form onSubmit={submit} noValidate className={pages.stack16}>
         {serverError && <Notice tone="error">{serverError}</Notice>}
-        <fieldset disabled={!canWrite || state?.state === "archived"} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <fieldset disabled={!canWrite || locked} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <div className={pages.formLayout}>
             <div className={pages.stack16}>
               <Panel title="Basic information" description="What shoppers see on the product card and page.">
@@ -278,7 +289,7 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                 <div className={pages.stack16}>
                   {state && <div className={pages.inlineStatus}><span className={ui.hint}>Now</span><Badge tone={state.tone}>{state.label}</Badge></div>}
                   {state && <p className={ui.hint} style={{ margin: 0 }}>{state.explanation}</p>}
-                  {product && state?.state !== "archived" && (
+                  {product && !locked && (
                     <div className={ui.field}>
                       <label className={ui.label} htmlFor="listing-visibility">After saving</label>
                       <select id="listing-visibility" className={ui.select} value={form.publicationStatus} onChange={event => set("publicationStatus", event.target.value as FormState["publicationStatus"])}>
@@ -287,8 +298,12 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                       </select>
                     </div>
                   )}
-                  {product && state?.state !== "archived" && <span className={ui.hint}>Changing the name, description, storage, category, unit, photo or organic label sends the listing back to GreenFarm for review.</span>}
-                  {!product && <span className={ui.hint}>Publish to send it to GreenFarm for review, or save a draft to finish later.</span>}
+                  {product && !locked && <span className={ui.hint}>{trusted
+                    ? "As a trusted seller, your changes go live without a new review."
+                    : "Changing the name, description, storage, category, unit, photo or organic label sends the listing back to GreenFarm for review."}</span>}
+                  {!product && <span className={ui.hint}>{trusted
+                    ? "Publish to put it in the store straight away, or save a draft to finish later."
+                    : "Publish to send it to GreenFarm for review, or save a draft to finish later."}</span>}
                 </div>
               </Panel>
             </aside>
@@ -307,7 +322,7 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                 <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => void restore()} disabled={saving}>
                   {saving && <LoaderCircleIcon className={ui.spin} aria-hidden="true" />} Restore as draft
                 </button>
-              ) : product ? (
+              ) : state?.state === "removed" ? null : product ? (
                 <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={saving || uploading}>
                   {saving ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <SaveIcon aria-hidden="true" />} {saving ? "Saving…" : "Save changes"}
                 </button>
@@ -315,7 +330,7 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                 <>
                   <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={saving || uploading} onClick={() => void save(false)}>Save as draft</button>
                   <button type="button" className={`${ui.button} ${ui.primary}`} disabled={saving || uploading} onClick={() => void save(true)}>
-                    {saving && <LoaderCircleIcon className={ui.spin} aria-hidden="true" />} Publish for review
+                    {saving && <LoaderCircleIcon className={ui.spin} aria-hidden="true" />} {trusted ? "Publish" : "Publish for review"}
                   </button>
                 </>
               )}

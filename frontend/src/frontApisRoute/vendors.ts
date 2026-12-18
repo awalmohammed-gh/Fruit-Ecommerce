@@ -43,6 +43,8 @@ export interface Seller extends SellerProfile {
   selfService?: boolean;
   profileCompletedAt?: string;
   reviewReason?: string;
+  /** A trusted seller's listings go live without GreenFarm's review (Phase 10). */
+  trustedSeller?: boolean;
   permissions: string[];
 }
 export interface SellerApplication {
@@ -73,7 +75,9 @@ export interface SellerProduct {
   discount: number;
   stock: number;
   publicationStatus?: "draft" | "published" | "archived";
-  moderationStatus?: "pending" | "approved" | "rejected";
+  moderationStatus?: "pending" | "approved" | "rejected" | "removed";
+  /** GreenFarm's reason for a rejection or removal (Phase 10). Only the seller's team sees it. */
+  moderationNote?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -93,7 +97,7 @@ export interface SellerProductInput {
   publicationStatus: "draft" | "published" | "archived";
 }
 /** Listing states for the products page; "all" leaves archived listings out. */
-export type SellerListingState = "all" | "live" | "draft" | "review" | "rejected" | "archived";
+export type SellerListingState = "all" | "live" | "draft" | "review" | "rejected" | "archived" | "removed";
 export interface SellerProductQuery {
   q?: string;
   listing?: SellerListingState;
@@ -159,6 +163,9 @@ export interface SellerActivity {
   status?: string;
   operationalStatus?: string;
   moderationStatus?: string;
+  /** GreenFarm's stated reason for a moderation decision or trust change (Phase 10). */
+  reason?: string;
+  trusted?: boolean;
   targetProductId?: string;
   targetOrderId?: string;
   /** The listing's name, when the event names one of this seller's listings. */
@@ -217,7 +224,7 @@ export interface SellerReviewRow {
   createdAt?: string;
 }
 export interface SellerReview {
-  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string };
+  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string; trustedSeller?: boolean };
   administration: {
     email?: string;
     phone?: string;
@@ -327,5 +334,14 @@ export const vendorReviewApi = {
     apiRequest<{ vendor: SellerReview["vendor"] }>(
       `/admin/vendors/${encodeURIComponent(id)}/status`,
       json("PATCH", { status, reason }),
+    ),
+  /**
+   * Phase 10: marks a seller as trusted (its new listings and content edits skip review) or not.
+   * Needs vendors:manage; the backend requires a reason and records it in the seller's activity.
+   */
+  trust: (id: string, trusted: boolean, reason: string) =>
+    apiRequest<{ vendor: { _id: string; trustedSeller: boolean } }>(
+      `/admin/vendors/${encodeURIComponent(id)}/trust`,
+      json("PATCH", { trusted, reason }),
     ),
 };
