@@ -1,4 +1,9 @@
-/** Seller onboarding and platform review contracts. Every call uses the existing cookie-aware API client. */
+/**
+ * Vendor API client: the public seller directory and profiles, seller onboarding, the seller workspace and platform
+ * review. Feature: marketplace vendors. Every call uses the existing cookie-aware API client (./client.ts).
+ * Public calls (publicVendorsApi) need no sign-in and only ever receive allowlisted public fields; the server decides
+ * which sellers are visible. Workspace and platform calls are authorized by the server on every request.
+ */
 import { apiRequest } from "./client";
 import { toQuery } from "./products";
 
@@ -19,7 +24,19 @@ export interface SellerProfile {
   logo: string;
   coverImage: string;
 }
-export type PublicVendor = { slug: string; name: string; verified: boolean } & Partial<Omit<SellerProfile, "slug" | "name">>;
+/** A small in-stock product thumbnail on a directory card. */
+export interface VendorProductPreview { _id: string; name: string; slug?: string; image: string }
+/** Public seller data, as the directory, profile and product cards receive it. */
+export type PublicVendor = { slug: string; name: string; verified: boolean } & Partial<Omit<SellerProfile, "slug" | "name">> & {
+  /** True only for GreenFarm's own store. */
+  official?: boolean;
+  /** When the seller joined GreenFarm (profile only). */
+  joinedAt?: string;
+  /** Up to three in-stock listings (directory only). */
+  products?: VendorProductPreview[];
+};
+/** A category the seller lists in, with its number of public listings. */
+export interface VendorCategoryCount { slug: string; count: number }
 export interface Seller extends SellerProfile {
   status: SellerStatus;
   operationalStatus?: "active" | "paused";
@@ -38,13 +55,27 @@ export interface SellerApplication {
 export type SellerProfileInput = Omit<SellerProfile, "slug" | "name"> & {
   businessName: string;
 };
+/** A listing as the seller workspace sees it (GET /vendors/:slug/products and /products/:id). */
 export interface SellerProduct {
   _id: string;
   name: string;
-  stock: number;
+  slug?: string;
+  description: string;
+  category: string;
+  unit: string;
+  image: string;
+  gallery?: string[];
+  storage?: string;
+  isOrganic?: boolean;
   price: number;
-  publicationStatus?: string;
-  moderationStatus?: string;
+  /** The "was" price; above price means the listing is on sale. */
+  originalPrice: number;
+  discount: number;
+  stock: number;
+  publicationStatus?: "draft" | "published" | "archived";
+  moderationStatus?: "pending" | "approved" | "rejected";
+  createdAt?: string;
+  updatedAt?: string;
 }
 export interface SellerProductInput {
   name: string;
@@ -53,17 +84,125 @@ export interface SellerProductInput {
   unit: string;
   image: string;
   price: number;
+  /** null takes the listing off sale. */
+  originalPrice?: number | null;
   stock: number;
-  publicationStatus: "draft" | "published";
+  isOrganic?: boolean;
+  storage?: string;
+  gallery?: string[];
+  publicationStatus: "draft" | "published" | "archived";
 }
+/** Listing states for the products page; "all" leaves archived listings out. */
+export type SellerListingState = "all" | "live" | "draft" | "review" | "rejected" | "archived";
+export interface SellerProductQuery {
+  q?: string;
+  listing?: SellerListingState;
+  category?: string;
+  stock?: "in" | "low" | "out" | "restock";
+  onSale?: boolean;
+  sort?: string;
+  page?: number;
+  limit?: number;
+}
+export interface SellerProductStats {
+  total: number; inStock: number; lowStock: number; outOfStock: number; onSale: number;
+  stockUnits: number; inventoryValue: number; lowStockBelow: number;
+}
+export interface Paged { page: number; limit: number; total: number; totalPages: number }
+export interface SellerOrderItem { product: string; name: string; image: string; unit: string; price: number; quantity: number }
+/** A row of the seller's order list. No customer details are ever included. */
 export interface SellerOrder {
   _id: string;
   number: string;
   status: string;
+  subtotal: number;
   total: number;
-  items: { name: string; quantity: number; unit: string }[];
+  fulfilment?: "delivery" | "pickup";
+  deliveryStatus?: string | null;
+  isPaid?: boolean;
+  createdAt: string;
+  items: SellerOrderItem[];
+}
+/** Stages for the orders page (?stage=). */
+export type SellerOrderStage = "all" | "needs-action" | "in-progress" | "completed" | "cancelled";
+/** One order in detail: the customer's first name and delivery area only (GreenFarm riders deliver). */
+export interface SellerOrderDetail {
+  _id: string;
+  number: string;
+  status: string;
+  items: SellerOrderItem[];
+  subtotal: number;
+  isPaid: boolean;
+  fulfilment: "delivery" | "pickup";
+  deliveryStatus: string | null;
+  cancelReason?: string;
+  createdAt: string;
+  timeline: { status: string; at: string }[];
+  customer: { firstName: string };
+  deliveryArea: string | null;
+  riderAssigned: boolean;
+  canUpdate: boolean;
 }
 export type SellerOrderAction = "Confirmed" | "Packed" | "Cancelled";
+/** The seller dashboard overview (GET /vendors/:slug/overview). A section is null when the member lacks its permission. */
+export interface SellerOverview {
+  products: { total: number; active: number; awaitingReview: number; drafts: number; lowStock: number; outOfStock: number; lowStockBelow: number } | null;
+  orders: { total: number; open: number; needsAction: number; completed: number; cancelled: number } | null;
+  /** Product value of orders not cancelled, before fees. Not a settled amount or a payout. */
+  sales: { grossSales: number } | null;
+  recentOrders: { _id: string; number: string; status: string; subtotal: number; itemCount: number; createdAt: string }[] | null;
+  activity: SellerActivity[] | null;
+}
+export interface SellerActivity {
+  _id: string;
+  action: string;
+  status?: string;
+  operationalStatus?: string;
+  moderationStatus?: string;
+  targetProductId?: string;
+  targetOrderId?: string;
+  /** The listing's name, when the event names one of this seller's listings. */
+  productName?: string;
+  createdAt: string;
+}
+/** Sales figures for one seller (GET /vendors/:slug/analytics?days=). Cancelled orders never count as sales. */
+export interface SellerAnalytics {
+  /** All-time counts, kept from the first seller analytics. */
+  orders: number;
+  delivered: number;
+  cancelled: number;
+  paidProductSubtotal: number;
+  /** The chosen period. orders and grossSales leave cancelled orders out; grossSales is before fees, not a payout. */
+  period: { days: SellerAnalyticsDays; orders: number; cancelled: number; grossSales: number; averageOrder: number };
+  /** One entry per day of the period, oldest first, days without orders included (UTC, which is Ghana time). */
+  daily: { date: string; orders: number; sales: number }[];
+  topProducts: { productId: string; name: string; quantity: number; sales: number }[];
+}
+export type SellerAnalyticsDays = 7 | 30 | 90;
+export type SellerStaffRole = "manager" | "catalog" | "fulfilment";
+/** Someone with access to the business. Pending invitations are not listed (that would reveal who has an account). */
+export interface SellerMember {
+  _id: string;
+  role: SellerStaffRole | "owner";
+  status: "active" | "revoked";
+  active: boolean;
+  /** Unset means the role's standard rights. */
+  permissions?: string[];
+  name: string;
+  email: string;
+}
+/** A notice for the seller's team (Phase 9): orders, stock and listing reviews. Read state is the member's own. */
+export interface SellerNotification {
+  _id: string;
+  title: string;
+  message: string;
+  type: "vendor-order" | "vendor-stock" | "vendor-listing" | string;
+  /** A page in this seller workspace, e.g. /seller/farm-a/orders/123. */
+  link: string;
+  createdAt: string;
+  sequence: number;
+  isRead: boolean;
+}
 export interface SellerInvitation {
   _id: string;
   role: string;
@@ -93,7 +232,8 @@ const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
 export const publicVendorsApi = {
   list: (query: { q?: string; page?: number; limit?: number; independent?: boolean } = {}) =>
     apiRequest<{ vendors: PublicVendor[]; hasNext: boolean }>(`/vendors${toQuery(query)}`),
-  profile: (slug: string) => apiRequest<{ vendor: PublicVendor }>(`${workspace(slug)}/profile`),
+  /** The profile page's data: the public profile plus the seller's categories. 404 for a missing or hidden seller. */
+  profile: (slug: string) => apiRequest<{ vendor: PublicVendor; categories: VendorCategoryCount[] }>(`${workspace(slug)}/profile`),
 };
 const json = (method: "POST" | "PATCH", input: unknown) => ({
   method,
@@ -107,6 +247,8 @@ export const sellerApi = {
       json("POST", input),
     ),
   mine: () => apiRequest<{ vendors: Seller[] }>("/vendors/mine"),
+  /** Dashboard figures for one business the signed-in user belongs to. */
+  overview: (slug: string) => apiRequest<SellerOverview>(`${workspace(slug)}/overview`),
   invitations: () =>
     apiRequest<{ invitations: SellerInvitation[] }>("/vendors/invitations"),
   acceptInvitation: (id: string) =>
@@ -119,31 +261,59 @@ export const sellerApi = {
       `${workspace(slug)}/profile`,
       json("PATCH", input),
     ),
-  products: (slug: string) =>
-    apiRequest<{ products: SellerProduct[] }>(
-      `${workspace(slug)}/products?limit=25`,
-    ),
+  /** This business's listings, filtered and paged by the server. Archived ones only with listing "archived". */
+  products: (slug: string, query: SellerProductQuery = {}) =>
+    apiRequest<{ products: SellerProduct[]; pagination: Paged }>(`${workspace(slug)}/products${toQuery(query)}`),
+  productStats: (slug: string) => apiRequest<{ stats: SellerProductStats }>(`${workspace(slug)}/products/stats`),
+  product: (slug: string, id: string) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`),
   createProduct: (slug: string, input: SellerProductInput) =>
-    apiRequest<{ product: SellerProduct }>(
-      `${workspace(slug)}/products`,
-      json("POST", input),
-    ),
-  history: (slug: string, before?: string) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products`, json("POST", input)),
+  /** Saves only the fields given. Editing what shoppers read (name, photos...) sends it back for review. */
+  updateProduct: (slug: string, id: string, input: Partial<SellerProductInput>) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`, json("PATCH", input)),
+  /** The seller's "delete": archives the listing. Restore it with updateProduct({ publicationStatus: "draft" }). */
+  archiveProduct: (slug: string, id: string) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Uploads a listing photo ("product") or a logo or cover ("profile") to this business's image folder. */
+  uploadImage: (slug: string, kind: "product" | "profile", file: File) => {
+    const body = new FormData();
+    body.append("image", file);
+    return apiRequest<{ url: string }>(`${workspace(slug)}/uploads/${kind}-image`, { method: "POST", body });
+  },
+  /** Orders newest first, 50 at a time (before = the cursor). Works for a suspended business too. */
+  history: (slug: string, before?: string, stage: SellerOrderStage = "all") =>
     apiRequest<{ orders: SellerOrder[]; nextCursor: string | null }>(
-      `${workspace(slug)}/history${before ? `?before=${encodeURIComponent(before)}` : ""}`,
+      `${workspace(slug)}/history${toQuery({ before, stage: stage === "all" ? undefined : stage })}`,
     ),
+  order: (slug: string, id: string) =>
+    apiRequest<{ order: SellerOrderDetail }>(`${workspace(slug)}/history/${encodeURIComponent(id)}`),
   updateOrder: (slug: string, id: string, status: SellerOrderAction) =>
     apiRequest<{ order: Pick<SellerOrder, "_id" | "number" | "status"> }>(
       `${workspace(slug)}/orders/${encodeURIComponent(id)}/status`,
       json("PATCH", { status }),
     ),
-  analytics: (slug: string) =>
-    apiRequest<{
-      orders: number;
-      delivered: number;
-      cancelled: number;
-      paidProductSubtotal: number;
-    }>(`${workspace(slug)}/analytics`),
+  analytics: (slug: string, days: SellerAnalyticsDays = 30) =>
+    apiRequest<SellerAnalytics>(`${workspace(slug)}/analytics${toQuery({ days })}`),
+  members: (slug: string) => apiRequest<{ members: SellerMember[] }>(`${workspace(slug)}/members`),
+  /** Always answers the same way, whether or not the email belongs to an account. */
+  invite: (slug: string, email: string, role: SellerStaffRole, permissions?: string[]) =>
+    apiRequest<{ message: string }>(`${workspace(slug)}/members/invitations`, json("POST", { email, role, permissions })),
+  changeMember: (slug: string, memberId: string, change: { role: SellerStaffRole; permissions?: string[] } | { status: "revoked" }) =>
+    apiRequest<{ message: string }>(`${workspace(slug)}/members/${encodeURIComponent(memberId)}`, json("PATCH", change)),
+  /** This member's notices for the business, newest first, 20 at a time (before = the cursor). */
+  notifications: (slug: string, before?: number) =>
+    apiRequest<{ notifications: SellerNotification[]; unreadCount: number; nextBefore: number | null }>(
+      `${workspace(slug)}/notifications${toQuery({ before })}`,
+    ),
+  notificationCount: (slug: string) => apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/unread-count`),
+  readNotification: (slug: string, id: string) =>
+    apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/${encodeURIComponent(id)}/read`, json("PATCH", {})),
+  readAllNotifications: (slug: string) =>
+    apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/read-all`, json("PATCH", {})),
+  settings: (slug: string) => apiRequest<{ settings: { lowStockThreshold: number } }>(`${workspace(slug)}/settings`),
+  saveSettings: (slug: string, lowStockThreshold: number) =>
+    apiRequest<{ settings: { lowStockThreshold: number } }>(`${workspace(slug)}/settings`, json("PATCH", { lowStockThreshold })),
 };
 
 export const vendorReviewApi = {

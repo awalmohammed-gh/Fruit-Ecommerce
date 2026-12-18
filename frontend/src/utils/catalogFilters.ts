@@ -2,8 +2,9 @@
  * Reads and writes catalogue filters in the URL. Feature: marketplace discovery.
  * catalogQuery() turns URL params into a safe ProductQuery: invalid pages, prices, ratings and sorts fall back to
  * defaults, and text is length-limited. changeCatalogFilter() changes one filter and returns to page 1.
- * invalidCatalogBudget() detects a minimum price above the maximum.
- * Used by pages/Product.tsx and components/card/CatalogFilters.tsx. Plain functions with no React, so they
+ * invalidCatalogBudget() detects a minimum price above the maximum. vendorListingQuery() and hasListingFilters() serve
+ * the seller profile page, where the vendor always comes from the route, never from the URL's query.
+ * Used by pages/Product.tsx, pages/MarketplaceVendors.tsx and components/card/CatalogFilters.tsx. Plain functions with no React, so they
  * are unit tested in tests/catalog-filters.test.ts.
  */
 import type { ProductQuery } from "../frontApisRoute/products";
@@ -47,4 +48,20 @@ export function changeCatalogFilter(params: URLSearchParams, key: string, value:
   if (key !== "page") next.delete("page");
   if (key === "stock") next.delete("inStock");
   return next;
+}
+
+/**
+ * The product query for one seller's profile page (/vendors/:slug). Reuses catalogQuery for the URL filters, then
+ * pins the vendor to the profile's own slug and drops the location filter, so a crafted link such as
+ * /vendors/a?vendor=b can never show another seller's products under seller A's name.
+ * @param params the profile page's URL search params.
+ * @param vendorSlug the slug from the route, i.e. the seller whose profile is open.
+ */
+export function vendorListingQuery(params: URLSearchParams, vendorSlug: string): ProductQuery {
+  return { ...catalogQuery(params), vendor: vendorSlug, location: undefined };
+}
+
+/** True when the URL narrows the listing (search text or any filter), so an empty result means "nothing matches". */
+export function hasListingFilters(params: URLSearchParams) {
+  return params.has("q") || catalogFilterKeys.some(key => key !== "vendor" && key !== "location" && params.has(key));
 }

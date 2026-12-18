@@ -8,7 +8,7 @@ import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, type OrderDocument, type Ord
 import { orderTotals, roundMoney } from "../config/pricing.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
-import { notifyOrder, notifyStockChange } from "./notifications.js";
+import { notifyOrder, notifyStockChange, notifyVendorStock } from "./notifications.js";
 import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
 
 export interface CartLine { productId: string; quantity: number }
@@ -39,6 +39,12 @@ export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLi
   return { items, problems, ...orderTotals(subtotal) };
 }
 
+/** The seller's own low-stock level (Vendor.lowStockThreshold, 10 by default). Reads one vendor. */
+async function vendorLowStock(vendorId: mongoose.Types.ObjectId, session: ClientSession) {
+  const vendor = await Vendor.findById(vendorId).select("lowStockThreshold").session(session).lean();
+  return vendor?.lowStockThreshold ?? 10;
+}
+
 // Conditional decrement: two shoppers can't both buy the last unit. Tells the admin when a product runs low or out.
 export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession) {
   // The reserved seller has no platform lifecycle mutations. Only independent sellers need the registry write lock.
@@ -49,6 +55,7 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
     throw new HttpError(409, "A seller in your cart is no longer available");
   const data = vendorData(vendorId);
   const listing = listingAvailability(vendorId);
+  let threshold: number | undefined;
   for (const line of lines) {
     const before = await Product.findOneAndUpdate(data.where({ _id: line.productId, stock: { $gte: line.quantity }, ...listing }, true), { $inc: { stock: -line.quantity } },
       { session, returnDocument: "before", projection: { name: 1, stock: 1 } });
@@ -56,8 +63,10 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
       const product = await Product.findOne(data.where({ _id: line.productId, ...listing }, true)).session(session);
       throw new HttpError(409, product ? `Only ${product.stock} of ${product.name} left. Update your cart and try again.` : "A product in your cart is no longer available");
     }
-    // The existing low-stock alert uses the GreenFarm threshold and platform recipient.
+    // The existing low-stock alert uses the GreenFarm threshold and platform recipient. An independent seller's team is
+    // told instead, at the business's own level (Phase 9).
     if (vendorId.equals(GREENFARM_VENDOR_ID)) await notifyStockChange(before, before.stock, before.stock - line.quantity, session);
+    else await notifyVendorStock(vendorId, before, before.stock, before.stock - line.quantity, threshold ??= await vendorLowStock(vendorId, session), session);
   }
 }
 

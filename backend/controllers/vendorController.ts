@@ -1,6 +1,8 @@
 /**
  * The platform manages the vendor registry and grants. Vendor members get scoped settings,
  * orders and activity. The routes authenticate first and controllers validate each write.
+ * The public directory (browse) and seller profile (profile) need no sign-in; they read through
+ * services/publicVendors.ts, which returns only public fields for visible sellers.
  */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
@@ -22,7 +24,8 @@ import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
-import { browsePublicVendors, publicVendorProfile } from "../services/publicVendors.js";
+import { browsePublicVendors, publicVendorPage } from "../services/publicVendors.js";
+import { OPEN_ORDER_STATUSES } from "./vendorOverviewController.js";
 
 // The reserved seller remains under the existing platform admin controls.
 function independentVendorId(value: unknown) {
@@ -336,12 +339,16 @@ export const vendorAdminController = {
 };
 
 export const vendorController = {
-  /** Public business profile only. Private registry fields never enter the response projection. */
+  /**
+   * GET /api/vendors/:vendorSlug/profile (public, no sign-in). Returns the seller's public business profile and the
+   * categories it lists in, for the profile page. Private registry fields never enter the response projection.
+   * 404 for an unknown slug and for a hidden seller alike, so hidden sellers can't be detected.
+   */
   profile: async (req: Request, res: Response) => {
     const slug = req.params.vendorSlug;
-    const vendor = typeof slug === 'string' ? await publicVendorProfile(slug) : undefined;
-    if (!vendor) throw new HttpError(404, "Vendor not found");
-    res.json({ vendor });
+    const page = typeof slug === 'string' ? await publicVendorPage(slug) : undefined;
+    if (!page) throw new HttpError(404, "Vendor not found");
+    res.json(page);
   },
 
   /** Serves a bounded public directory with an optional literal business-name filter. */
@@ -357,9 +364,22 @@ export const vendorController = {
     res.json(await browsePublicVendors({ page, limit, name, independent: req.query.independent === 'true' }));
   },
 
-  /** Vendor operations expose only operational order fields. Customer identity and OTP stay private. */
+  /**
+   * GET /api/vendors/:slug/orders and /history (also for a suspended business). Newest first, 50 per page, with
+   * ?before=<order id> as the cursor and an optional ?stage= (Phase 9): needs-action (placed or confirmed, waiting on
+   * the seller), in-progress (not delivered or cancelled), completed, cancelled.
+   * Only operational fields leave here: no customer identity, address or delivery code. 400 for an unknown stage.
+   */
   orders: async (req: Request, res: Response) => {
     const { data } = authorizedVendor(req);
+    const stages: Record<string, object> = {
+      "needs-action": { status: { $in: ["Order Placed", "Confirmed"] } },
+      "in-progress": { status: { $in: OPEN_ORDER_STATUSES } },
+      completed: { status: "Delivered" },
+      cancelled: { status: "Cancelled" },
+    };
+    const stage = typeof req.query.stage === "string" && req.query.stage !== "all" ? req.query.stage : "";
+    if (stage && !Object.hasOwn(stages, stage)) throw new HttpError(400, "Choose a valid order stage");
     const before =
       req.query.before === undefined
         ? {}
@@ -370,11 +390,11 @@ export const vendorController = {
               ),
             },
           };
-    const orders = await Order.find(data.where(before))
+    const orders = await Order.find(data.where({ ...(stage ? stages[stage] : {}), ...before }))
       .sort({ _id: -1 })
       .limit(50)
       .select(
-        "number items status fulfilment subtotal tax deliveryFee total isPaid createdAt",
+        "number items status fulfilment deliveryStatus subtotal tax deliveryFee total isPaid createdAt",
       )
       .lean();
     res.json({

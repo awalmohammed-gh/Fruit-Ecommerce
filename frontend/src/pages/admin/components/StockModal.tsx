@@ -1,3 +1,11 @@
+/**
+ * StockModal: sets the units in stock for one product, with +/- and quick-add buttons and a preview of the stock
+ * badge. Module: shared by the admin products, inventory and dashboard pages and the seller workspace (Phase 9).
+ * Props: product (id, name, image, unit, stock), threshold (low-stock limit), onClose, onSaved, and save (optional:
+ * the call that stores the stock; the admin catalogue update by default, the seller's own product route in the
+ * seller workspace). State: value, saving, error. Shows saving, validation and server errors inline.
+ * The server checks the permission and the owner of the product; this dialog only collects the number.
+ */
 import { useState, type FormEvent } from "react";
 import { LoaderCircleIcon, MinusIcon, PlusIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";
@@ -10,10 +18,14 @@ import { number } from "../lib/format";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "../pages.module.css";
 
-interface StockModalProps { product: AdminProduct; threshold: number; onClose: () => void; onSaved: (product: AdminProduct) => void }
+type StockItem = Pick<AdminProduct, "_id" | "name" | "image" | "unit" | "stock">;
+interface StockModalProps {
+  product: StockItem; threshold: number; onClose: () => void; onSaved: (product: StockItem) => void;
+  save?: (stock: number) => Promise<{ product: StockItem }>;
+}
 
 // Quick stock update used by the products, inventory and dashboard screens.
-export default function StockModal({ product, threshold, onClose, onSaved }: StockModalProps) {
+export default function StockModal({ product, threshold, onClose, onSaved, save: store }: StockModalProps) {
   const [value, setValue] = useState(String(product.stock));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +38,7 @@ export default function StockModal({ product, threshold, onClose, onSaved }: Sto
     setSaving(true);
     setError("");
     try {
-      const result = await productsApi.update(product._id, { stock });
+      const result = store ? await store(stock) : await productsApi.update(product._id, { stock });
       toast.success(`Stock for ${result.product.name} set to ${number(result.product.stock)}`);
       onSaved(result.product);
     } catch (error) {

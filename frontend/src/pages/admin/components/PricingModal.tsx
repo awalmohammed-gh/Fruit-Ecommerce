@@ -1,3 +1,11 @@
+/**
+ * PricingModal: puts a product on sale (or takes it off) by setting the original "was" price and the selling price;
+ * the server works out the discount. Module: shared by the admin products and deals pages and the seller workspace
+ * promotions (Phase 9). Props: product (id, name, image, unit, price, originalPrice, discount), onClose, onSaved, and
+ * save (optional: the call that stores the prices; the admin catalogue update by default, the seller's own product
+ * route in the seller workspace). State: price, original, saving, error. Validation: neither price negative, and the
+ * original price not below the selling price (the server checks again). Permissions are enforced by the server.
+ */
 import { useState, type FormEvent } from "react";
 import { LoaderCircleIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";
@@ -11,10 +19,14 @@ import { money } from "../lib/format";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "../pages.module.css";
 
-interface PricingModalProps { product: AdminProduct; onClose: () => void; onSaved: (product: AdminProduct) => void }
+type PricedItem = Pick<AdminProduct, "_id" | "name" | "image" | "unit" | "price" | "originalPrice" | "discount">;
+interface PricingModalProps {
+  product: PricedItem; onClose: () => void; onSaved: (product: PricedItem) => void;
+  save?: (prices: { price: number; originalPrice: number }) => Promise<{ product: PricedItem }>;
+}
 
 // Sets a sale: the "was" price plus the new selling price. The server calculates the discount.
-export default function PricingModal({ product, onClose, onSaved }: PricingModalProps) {
+export default function PricingModal({ product, onClose, onSaved, save: store }: PricingModalProps) {
   const onSale = product.originalPrice > product.price;
   const [price, setPrice] = useState(String(product.price));
   const [original, setOriginal] = useState(String(onSale ? product.originalPrice : product.price));
@@ -32,7 +44,8 @@ export default function PricingModal({ product, onClose, onSaved }: PricingModal
     setSaving(true);
     setError("");
     try {
-      const result = await productsApi.update(product._id, { price: priceValue, originalPrice: originalValue });
+      const prices = { price: priceValue, originalPrice: originalValue };
+      const result = store ? await store(prices) : await productsApi.update(product._id, prices);
       toast.success(result.product.discount > 0 ? `${result.product.name} is now ${result.product.discount}% off` : `${result.product.name} price updated`);
       onSaved(result.product);
     } catch (error) {

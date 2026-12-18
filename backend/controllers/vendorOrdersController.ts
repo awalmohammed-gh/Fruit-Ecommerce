@@ -1,4 +1,12 @@
-/** Seller-owned fulfilment and analytics. Dispatch, delivery proof and customer records stay with platform workflows. */
+/**
+ * Seller-owned fulfilment, order detail and analytics. Dispatch, delivery proof and customer records stay with
+ * platform workflows. Every query is built with the vendor scope from vendorAuth (data.where), so an order ID from the
+ * address can only find this business's own order.
+ *
+ * Customer data (Phase 9, decision 2a): GreenFarm riders deliver, so a seller sees only the customer's first name and
+ * delivery area (city and region). Never the full name, phone, email, street address, delivery code or rider's
+ * details. Status-history notes are left out too, because platform staff write free text there.
+ */
 import type { Request, Response } from 'express';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { bodyObject, id } from '../middleware/validate.js';
@@ -40,15 +48,83 @@ export const vendorOrders = {
       await found.save({ session });
       if (status === 'Cancelled') await restoreStock(found, session);
       await VendorActivity.create([data.insert({ actor: String(req.user._id), action: 'order-updated', targetOrderId: found._id })], { session });
-      await notifyOrder(found, status, session);
+      // The seller made this change, so only the customer is told; the seller's team sees it on the order.
+      await notifyOrder(found, status, session, false, {}, { seller: false });
       return found;
     });
     res.json({ order: { _id: order._id, number: order.number, status: order.status } });
   },
 
-  /** Puts the vendor predicate before aggregation. Results contain no buyer or unrelated business data. */
+  /**
+   * GET /api/vendors/:slug/history/:orderId (orders:read; also for a suspended business, like the history list).
+   * @returns { order } with items, totals, the status timeline (status and time only), delivery stage, the
+   *   customer's first name and delivery area, and canUpdate (no active rider assignment and a status the seller
+   *   may still change). Errors: 400 malformed ID, 404 not this business's order. Reads orders and
+   *   deliveryassignments; writes nothing.
+   */
+  detail: async (req: Request, res: Response) => {
+    const { data } = authorizedVendor(req);
+    const orderId = id(req.params.orderId, 'Order ID');
+    const order = await Order.findOne(data.where({ _id: orderId }))
+      .select('number items status statusHistory fulfilment deliveryStatus subtotal isPaid cancelReason createdAt customer.name shippingAddress.city shippingAddress.region')
+      .lean();
+    if (!order) throw new HttpError(404, 'Order not found');
+    const riderAssigned = !!await DeliveryAssignment.exists({ order: order._id, active: true });
+    const area = [order.shippingAddress?.city, order.shippingAddress?.region].filter(Boolean).join(', ');
+    res.json({ order: {
+      _id: order._id, number: order.number, status: order.status, items: order.items, subtotal: order.subtotal,
+      isPaid: order.isPaid, fulfilment: order.fulfilment, deliveryStatus: order.deliveryStatus ?? null,
+      cancelReason: order.cancelReason || undefined, createdAt: order.createdAt,
+      timeline: (order.statusHistory ?? []).map(entry => ({ status: entry.status, at: entry.timestamp })),
+      customer: { firstName: (order.customer?.name ?? '').trim().split(/\s+/)[0] ?? '' },
+      deliveryArea: order.fulfilment === 'pickup' ? null : area || null,
+      riderAssigned,
+      canUpdate: !riderAssigned && !!transitions[order.status]?.length,
+    } });
+  },
+
+  /**
+   * GET /api/vendors/:slug/analytics?days=7|30|90 (analytics:read). The vendor predicate is the first $match of
+   * every pipeline, so nothing from another business is counted.
+   * @returns all-time totals (orders, delivered, cancelled, paidProductSubtotal), and for the period (Phase 9):
+   *   orders, grossSales (product value of orders not cancelled: before fees, not a payout), averageOrder,
+   *   cancelled, a day-by-day series (days with no orders included as zeros, Ghana time) and the top 5 products
+   *   by sales. No buyer data. Errors: 400 for another ?days value. Reads orders only.
+   */
   analytics: async (req: Request, res: Response) => {
     const { data } = authorizedVendor(req);
+    const days = req.query.days === undefined ? 30 : Number(req.query.days);
+    if (![7, 30, 90].includes(days)) throw new HttpError(400, 'Choose 7, 30 or 90 days');
+    // Ghana is on UTC all year, so UTC midnight is the start of a local day.
+    const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+    const since = new Date(today.getTime() - (days - 1) * 86_400_000);
+    const inPeriod = data.where({ createdAt: { $gte: since } });
+    const [series, top, period] = await Promise.all([
+      Order.aggregate<{ _id: string; orders: number; sales: number }>([
+        { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } }, orders: { $sum: 1 }, sales: { $sum: '$subtotal' } } },
+      ]),
+      Order.aggregate<{ _id: unknown; name: string; quantity: number; sales: number }>([
+        { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
+        { $unwind: '$items' },
+        { $group: { _id: '$items.product', name: { $last: '$items.name' }, quantity: { $sum: '$items.quantity' }, sales: { $sum: { $multiply: ['$items.price', '$items.quantity'] } } } },
+        { $sort: { sales: -1, _id: 1 } },
+        { $limit: 5 },
+      ]),
+      Order.aggregate<{ orders: number; cancelled: number; grossSales: number }>([
+        { $match: inPeriod },
+        { $group: { _id: null, orders: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, 1, 0] } },
+          cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
+          grossSales: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, '$subtotal', 0] } } } },
+      ]),
+    ]);
+    const byDay = new Map(series.map(day => [day._id, day]));
+    const daily = Array.from({ length: days }, (_, index) => {
+      const date = new Date(since.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+      const day = byDay.get(date);
+      return { date, orders: day?.orders ?? 0, sales: roundMoney(day?.sales ?? 0) };
+    });
+    const summary = period[0] ?? { orders: 0, cancelled: 0, grossSales: 0 };
     const [totals] = await Order.aggregate<{ orders: number; delivered: number; cancelled: number; paidProductSubtotal: number }>([
       { $match: data.where({}) },
       { $group: {
@@ -59,6 +135,11 @@ export const vendorOrders = {
       } },
     ]);
     res.json({ orders: totals?.orders ?? 0, delivered: totals?.delivered ?? 0,
-      cancelled: totals?.cancelled ?? 0, paidProductSubtotal: roundMoney(totals?.paidProductSubtotal ?? 0) });
+      cancelled: totals?.cancelled ?? 0, paidProductSubtotal: roundMoney(totals?.paidProductSubtotal ?? 0),
+      period: { days, orders: summary.orders, cancelled: summary.cancelled, grossSales: roundMoney(summary.grossSales),
+        averageOrder: summary.orders ? roundMoney(summary.grossSales / summary.orders) : 0 },
+      daily,
+      topProducts: top.map(product => ({ productId: String(product._id), name: product.name, quantity: product.quantity, sales: roundMoney(product.sales) })),
+    });
   },
 };
