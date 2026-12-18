@@ -1,5 +1,8 @@
-﻿import { useId, useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Link } from "react-router-dom";
+import { publicVendorsApi } from "../../frontApisRoute/vendors";
+import { useResource } from "../../hooks/useResource";
 import type { ShopCategory } from "../../hooks/useStoreCategories";
 import { catalogQuery } from "../../utils/catalogFilters";
 
@@ -24,6 +27,34 @@ function PriceRange({ min, max, ceiling, onApply }: { min: number; max: number; 
   </div>;
 }
 
+/** Loads a short server-filtered list when the vendor section opens. */
+function VendorChoice({ selected, update }: { selected?: string; update: Props["updateFilter"] }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const result = useResource(open ? `filter-vendors:${name}` : null, () => publicVendorsApi.list({ q: name, limit: 12 }));
+  const options = result.loading || result.error ? [] : result.data?.vendors ?? [];
+  const profile = useResource(selected ? `public-vendor:${selected}` : null, () => publicVendorsApi.profile(selected!));
+  const current = profile.data?.vendor.slug === selected ? profile.data?.vendor : undefined;
+  return <details className="catalog-filter-group" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Vendor <ChevronDown size={18} aria-hidden="true" /></summary>
+    <form className="grid gap-2 pb-3" onSubmit={event => { event.preventDefault(); setName(String(new FormData(event.currentTarget).get("vendorName") || "").trim()); }}>
+      <input type="search" name="vendorName" aria-label="Find a vendor by name" placeholder="Vendor name" maxLength={100} className="min-w-0 rounded-lg border border-app-border px-2 py-1" />
+      <button type="submit" className="text-left text-ui-caption font-semibold text-app-green underline">Find vendors</button>
+    </form>
+    <label className="grid gap-1 text-ui-caption">Choose vendor
+      <select value={selected || ""} onChange={event => update("vendor", event.target.value)} className="w-full min-w-0 rounded-lg border border-app-border px-2 py-1">
+        <option value="">All vendors</option>
+        {selected && !options.some(vendor => vendor.slug === selected) && <option value={selected}>{current?.name || selected}</option>}
+        {options.map(vendor => <option key={vendor.slug} value={vendor.slug}>{vendor.name}</option>)}
+      </select>
+    </label>
+    {result.loading && <p role="status" className="catalog-filter-note">Loading vendors…</p>}
+    {result.error && <button type="button" onClick={result.reload}>Retry vendor search</button>}
+    {name && !result.loading && !result.error && options.length === 0 && <p className="catalog-filter-note">No vendors found.</p>}
+    <Link to="/vendors" className="mt-2 inline-block text-ui-caption text-app-green underline">Browse all vendors</Link>
+  </details>;
+}
+
 export default function CatalogFilters({ categories, params, ceiling, updateFilter, setPrice, clearFilters }: Props) {
   const id = useId();
   const query = catalogQuery(params);
@@ -40,18 +71,28 @@ export default function CatalogFilters({ categories, params, ceiling, updateFilt
       <label><input type="radio" name={`${id}-category`} checked={!query.category} onChange={() => updateFilter("category", "")} /><span>All Groceries <small>({allCount})</small></span></label>
       {categories.map(category => <label key={category.slug}><input type="radio" name={`${id}-category`} checked={query.category === category.slug} onChange={() => updateFilter("category", category.slug)} /><span>{category.name} <small>({category.productCount})</small></span></label>)}
     </fieldset></details>
+    <VendorChoice selected={query.vendor} update={updateFilter} />
     <details open className="catalog-filter-group"><summary>Price Range <ChevronDown size={18} aria-hidden="true" /></summary><PriceRange key={`${query.minPrice}:${query.maxPrice}:${ceiling}`} min={Math.min(Number(query.minPrice ?? 0), ceiling)} max={Math.min(Number(query.maxPrice ?? ceiling), ceiling)} ceiling={ceiling} onApply={setPrice} /></details>
     <details open className="catalog-filter-group"><summary>Availability <ChevronDown size={18} aria-hidden="true" /></summary><fieldset><legend className="sr-only">Availability</legend>
       <label><input type="checkbox" checked={stock === "in" || stock === "all"} onChange={event => changeStock("in", event.target.checked)} /><span>In Stock</span></label>
       <label><input type="checkbox" checked={stock === "out" || stock === "all"} onChange={event => changeStock("out", event.target.checked)} /><span>Out of Stock</span></label>
     </fieldset></details>
-    <details open className="catalog-filter-group"><summary>Dietary / Preferences <ChevronDown size={18} aria-hidden="true" /></summary><fieldset><legend className="sr-only">Dietary preferences</legend>
+    <details className="catalog-filter-group"><summary>Rating and offers <ChevronDown size={18} aria-hidden="true" /></summary>
+      <label className="grid gap-1 text-ui-caption">Minimum product rating
+        <select value={query.minRating ?? ""} onChange={event => updateFilter("minRating", event.target.value)} className="rounded-lg border border-app-border px-2 py-1">
+          <option value="">Any rating</option><option value="3">3 stars and up</option><option value="4">4 stars and up</option><option value="4.5">4.5 stars and up</option>
+        </select>
+      </label>
+      <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={Boolean(query.onSale)} onChange={event => updateFilter("onSale", event.target.checked ? "true" : "")} /> On sale</label>
+    </details>
+    <details className="catalog-filter-group"><summary>Seller location <ChevronDown size={18} aria-hidden="true" /></summary>
+      <form key={query.location ?? ""} className="grid gap-2" onSubmit={event => { event.preventDefault(); updateFilter("location", String(new FormData(event.currentTarget).get("location") || "").trim()); }}>
+        <input name="location" aria-label="Seller city or region" placeholder="City or region" defaultValue={query.location} maxLength={120} className="min-w-0 rounded-lg border border-app-border px-2 py-1" />
+        <button type="submit" className="text-left text-ui-caption font-semibold text-app-green underline">Apply location</button>
+      </form>
+    </details>
+    <details className="catalog-filter-group"><summary>Dietary preferences <ChevronDown size={18} aria-hidden="true" /></summary><fieldset><legend className="sr-only">Dietary preferences</legend>
       <label><input type="checkbox" checked={query.organic === "true"} onChange={event => updateFilter("organic", event.target.checked ? "true" : "")} /><span>Organic</span></label>
-      {["Gluten-Free", "Dairy-Free", "Vegan"].map(label => <label key={label} className="catalog-disabled" title="Verified dietary labels are not available in this catalog yet."><input type="checkbox" disabled /><span>{label}</span></label>)}
-    </fieldset><p className="catalog-filter-note">More verified dietary filters coming soon.</p></details>
-    <details open className="catalog-filter-group"><summary>Delivery Options <ChevronDown size={18} aria-hidden="true" /></summary><fieldset><legend className="sr-only">Delivery options</legend>
-      <label><input type="checkbox" checked readOnly aria-label="Standard delivery is available for all products" /><span>Standard Delivery<small className="delivery-option-detail">Across Accra</small></span></label>
-      <label className="catalog-disabled"><input type="checkbox" disabled /><span>Express Delivery<small className="delivery-option-detail">Not available yet</small></span></label>
     </fieldset></details>
   </div>;
 }

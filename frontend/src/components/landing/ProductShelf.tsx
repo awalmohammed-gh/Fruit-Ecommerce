@@ -13,7 +13,7 @@ interface ProductShelfProps {
   headingDetail?: ReactNode;
   query: ProductQuery & { limit: number };
   seeAll: { to: string; label: string };
-  kind: "popular" | "deals" | "aisle";
+  kind: "popular" | "deals" | "aisle" | "newest";
   aislePhoto?: ReactNode;
 }
 

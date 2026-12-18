@@ -1,5 +1,6 @@
 ﻿import { Link } from "react-router-dom";
-import { Leaf, Minus, Plus, ShoppingCart } from "lucide-react";
+import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
+import VendorLink from "../common/VendorLink";
 import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
 import { productPath, sizedImage } from "../../utils/links";
@@ -18,9 +19,11 @@ export default function DealProductCard({product}:{product:Product}) {
     </Link>
     <div className="deal-card-content">
       <Link to={productPath(product)} className="deal-card-name"><h3>{product.name}</h3></Link>
+      {product.seller && <VendorLink seller={product.seller} />}
+      {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
       <div className="deal-card-prices"><strong>{money(product.price)}</strong><s>{money(product.originalPrice)}</s></div>
       <p className="deal-card-saving">You save {money(Math.max(0,product.originalPrice-product.price))}</p>
-      {item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(product._id,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
         <output aria-live="polite">{item.quantity}</output>
         <button type="button" disabled={saving || item.quantity >= maxQuantity(product)} onClick={() => updateQuantity(product._id,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>

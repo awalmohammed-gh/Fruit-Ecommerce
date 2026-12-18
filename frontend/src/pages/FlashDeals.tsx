@@ -3,7 +3,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Leaf, ShieldCheck, Tag, Truck } from "lucide-react";
 import DealProductCard from "../components/card/DealProductCard";
 import ContentLink from "../components/common/ContentLink";
-import { filterDeals, paginateDeals } from "../utils/deals";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
@@ -25,22 +24,30 @@ const promises = [
 
 export default function FlashDeals() {
   const [params,setParams] = useSearchParams();
-  const offers = useResource("deals",() => productsApi.all({onSale:true,stock:"in",sort:"discount",view:"card"}));
+  const category = params.get("category") || "";
+  const sort = ["saving","price"].includes(params.get("sort") || "") ? params.get("sort")! : "";
+  const requested = Number(params.get("page"));
+  const requestedPage = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
+  // Product pages and category totals are bounded server responses.
+  const offers = useResource(`deals:${category}:${sort}:${requestedPage}`, () => productsApi.list({
+    onSale: true, stock: "in", category, sort: sort === "price" ? "price_asc" : sort || "discount", page: requestedPage, limit: 8, view: "card",
+  }));
+  const summary = useResource("deals-summary", productsApi.offerSummary);
   const {categories,nameOf} = useStoreCategories();
   // The featured cards and the closing banner have CSS background photos; they load near the screen (data-near).
   const { ref: featuredRef, near: featuredNear } = useNearViewport();
   const { ref: moreRef, near: moreNear } = useNearViewport();
-  // Only real, in-stock reductions qualify as an offer, including after an admin changes a price.
-  const deals = (offers.data ?? []).filter(product => product.stock > 0 && product.originalPrice > product.price);
-  const departments = categories.filter(department => deals.some(product => product.category === department.slug)).sort((a,b) => {
+  const counts = new Map(summary.data?.categories.map(department => [department.slug, department.count]));
+  const departments = categories.filter(department => counts.has(department.slug)).sort((a,b) => {
     const rank = (slug:string) => { const index=categoryOrder.indexOf(slug); return index<0 ? categoryOrder.length : index; };
     return rank(a.slug)-rank(b.slug);
   });
-  const category = params.get("category") || "";
-  const sort = ["saving","price"].includes(params.get("sort") || "") ? params.get("sort")! : "";
-  const filtered = filterDeals(deals,category,sort);
-  const {page,totalPages,products:visible,start,end} = paginateDeals(filtered,params.get("page"));
-  const maxDiscount = Math.max(0,...deals.map(product => product.discount));
+  const { total = 0, totalPages = 1, limit = 8 } = offers.data?.pagination ?? {};
+  const page = Math.min(requestedPage, totalPages);
+  const visible = offers.data?.products ?? [];
+  const start = total ? (page - 1) * limit + 1 : 0;
+  const end = total ? Math.min(page * limit, total) : 0;
+  const { maxDiscount = 0, total: liveOffers = 0 } = summary.data ?? {};
   const firstPage = Math.max(1,Math.min(page-2,totalPages-4));
   const pages = Array.from({length:Math.min(5,totalPages)},(_,index) => firstPage+index);
   const change = (key:string,value:string) => {
@@ -78,7 +85,7 @@ export default function FlashDeals() {
             <p className="offers-eyebrow"><Tag size={14} aria-hidden="true" />Weekly Value Edit</p>
             <h1>Good food. <em>Even better prices.</em></h1>
             <p className="offers-description">
-              Handpicked savings across fresh produce, bakery favourites, and everyday pantry staples, delivered straight to your door in Accra.
+              Find savings from GreenFarm and independent sellers across fresh produce, bakery favourites, and everyday pantry staples.
             </p>
             <div className="offers-hero-actions">
               <ContentLink to="#offers-selection" className="offers-primary">
@@ -96,7 +103,7 @@ export default function FlashDeals() {
             <span className="offers-stat-label">Save up to</span>
             <strong>{maxDiscount}%</strong>
             <span className="offers-stat-meta">
-              {deals.length} {deals.length === 1 ? "live offer" : "live offers"} in stock
+              {liveOffers} {liveOffers === 1 ? "live offer" : "live offers"} in stock
             </span>
           </div>
         )}
@@ -128,15 +135,15 @@ export default function FlashDeals() {
       <section id="offers-selection" className="offers-selection" aria-labelledby="offers-heading">
         <div className="offers-selection-heading"><p className="offers-eyebrow">Small savings, everyday joy</p><h2 id="offers-heading">Find your next good deal.</h2></div>
         <div className="offers-toolbar">
-          <div className="offers-tabs" role="group" aria-label="Offer categories"><button type="button" aria-pressed={!category} onClick={() => change("category","")}>All offers <span>({deals.length})</span></button>{departments.map(department => <button key={department.slug} type="button" aria-pressed={category===department.slug} onClick={() => change("category",department.slug)}>{department.slug==="fruits-vegetables" ? "Fresh produce" : department.name}<span>({deals.filter(product => product.category===department.slug).length})</span></button>)}</div>
+          <div className="offers-tabs" role="group" aria-label="Offer categories"><button type="button" aria-pressed={!category} onClick={() => change("category","")}>All offers {summary.data && <span>({liveOffers})</span>}</button>{departments.map(department => <button key={department.slug} type="button" aria-pressed={category===department.slug} onClick={() => change("category",department.slug)}>{department.slug==="fruits-vegetables" ? "Fresh produce" : department.name}<span>({counts.get(department.slug)})</span></button>)}</div>
           <div className="offers-sort"><label htmlFor="offers-sort">Sort by</label><select id="offers-sort" value={sort} onChange={event => change("sort",event.target.value)}><option value="">Biggest discount</option><option value="saving">Highest GHS saving</option><option value="price">Lowest price</option></select><ChevronDown size={15} aria-hidden="true" /></div>
         </div>
-        <p className="sr-only" role="status" aria-live="polite">{offers.loading ? "Loading offers" : `${filtered.length} offers${category ? ` in ${nameOf(category)}` : ""}. Showing ${start} to ${end}.`}</p>
+        <p className="sr-only" role="status" aria-live="polite">{offers.loading ? "Loading offers" : `${total} offers${category ? ` in ${nameOf(category)}` : ""}. Showing ${start} to ${end}.`}</p>
         {offers.error ? <div className="offers-empty" role="alert"><AlertCircle size={30} aria-hidden="true" /><h3>We couldn't load the offers.</h3><p>{offers.error}</p><button type="button" onClick={offers.reload}>Try again</button></div>
-        : !offers.data ? <div className="offers-grid" aria-busy="true" aria-label="Loading offers">{Array.from({length:8},(_,index) => <div key={index} className="offer-skeleton" />)}</div>
+        : offers.loading ? <div className="offers-grid" aria-busy="true" aria-label="Loading offers">{Array.from({length:8},(_,index) => <div key={index} className="offer-skeleton" />)}</div>
         : visible.length ? <div className="offers-grid">{visible.map(product => <DealProductCard key={product._id} product={product} />)}</div>
         : <div className="offers-empty"><Tag size={30} aria-hidden="true" /><h3>No offers here just yet.</h3><p>{category ? "Try another department to find more savings." : "Fresh offers will appear here as soon as they are available."}</p>{category ? <button onClick={() => change("category","")}>See all offers</button> : <Link to="/products">Explore the market</Link>}</div>}
-        {!!filtered.length && !offers.error && <div className="offers-pagination-row"><p>Showing {start}-{end} of {filtered.length} offers</p>{totalPages>1 && <nav className="offers-pagination" aria-label="Offer pages"><button aria-label="Previous offers page" disabled={page<=1} onClick={() => goToPage(page-1)}><ArrowLeft size={19} /></button>{pages.map(value => <button key={value} aria-label={`Offers page ${value}`} aria-current={value===page ? "page" : undefined} onClick={() => goToPage(value)}>{value}</button>)}<button aria-label="Next offers page" disabled={page>=totalPages} onClick={() => goToPage(page+1)}><ArrowRight size={19} /></button></nav>}</div>}
+        {!!total && !offers.loading && !offers.error && <div className="offers-pagination-row"><p>Showing {start}-{end} of {total} offers</p>{totalPages>1 && <nav className="offers-pagination" aria-label="Offer pages"><button aria-label="Previous offers page" disabled={page<=1} onClick={() => goToPage(page-1)}><ArrowLeft size={19} /></button>{pages.map(value => <button key={value} aria-label={`Offers page ${value}`} aria-current={value===page ? "page" : undefined} onClick={() => goToPage(value)}>{value}</button>)}<button aria-label="Next offers page" disabled={page>=totalPages} onClick={() => goToPage(page+1)}><ArrowRight size={19} /></button></nav>}</div>}
       </section>
       <section ref={moreRef} data-near={moreNear || undefined} className="offers-more" aria-labelledby="offers-more-heading">
         <div>

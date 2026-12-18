@@ -1,0 +1,54 @@
+# GreenFarm Phase 7 — Marketplace discovery
+
+The home page keeps the existing hero, category tiles, popular products, deals, seasonal promotion, delivery information and advertising placements. A short “newest sellers” section links to the vendor directory and seller application, and a four-item new arrivals shelf links to the full catalogue. Both shelves use the existing brand and load their data near the viewport. Featured placement and personalized recommendations would need choices or data beyond this phase.
+
+## Public routes and filters
+
+- `/vendors` is a searchable, paginated directory. `/vendors/:vendorSlug` is a profile on GreenFarm with public business information and a paginated catalogue. Products link to this profile through the seller name. Paused, suspended, pending and incomplete vendors follow the same eligibility rules as public products.
+- The verification badge is a boolean derived from the registry's verification decision. Public payloads never include the verification record, contact details, registration data or seller membership. Product cards show ratings when review data exists, and seller location describes the business location. It does not assert delivery coverage.
+- `/products`, category pages and `/search` use the same filters and server pagination. URL filters are shareable. Vendor slug resolves to a registry ID before the product query. The seller location is checked during the registry lookup. Ratings require recorded reviews. Discounts, in-stock status and the price range use the existing listing fields. Filter changes reset the page.
+- Deals fetch one product page and a compact set of offer counts. The server calculates the existing discount percentage, price and cash-savings sort orders. The directory uses an indexed approval and creation date sort and reads one extra row to find out whether it has another page.
+- Product text search retains the existing bounded, escaped substring match on names and descriptions. Results are paginated and search remains rate-limited. The match can still scan candidates for broad terms. No production catalogue size, query latency or throughput measurements were made as part of this phase.
+- Checkout remains available for GreenFarm products. Independent listings keep their public profile links and stock indicators while the existing checkout eligibility rules govern purchase controls.
+
+## File documentation
+
+Paths are relative to the repository root.
+
+| File | Responsibility and data flow | Isolation, security and performance |
+| --- | --- | --- |
+| `backend/services/publicVendors.ts` | Uses the vendor registry to resolve a public profile and return bounded directory results from a page, limit and optional name. Supplies the product join's seller projection. | Uses registry eligibility and allowlists. Only the verification boolean reaches public clients. Escaped search input remains literal and pages are bounded. |
+| `backend/models/Vendor.ts` | Adds the registry index used to order eligible directory results by creation date and ID. | The index supports reads without changing registry ownership or stored verification data. It adds the usual index maintenance cost for registry writes. |
+| `backend/controllers/vendorController.ts` | Validates the public directory and profile requests, calls the public vendor service and returns projected business data. | Public requests use current eligibility. Private workspace and platform routes keep their existing authorization. |
+| `backend/routes/vendorRoutes.ts` | Mounts the public directory and applies the search rate limit before directory name queries. | The public handler does not enter the vendor workspace router. Existing private routes still authenticate and verify membership. |
+| `backend/services/publicCatalogue.ts` | Joins product candidates to eligible sellers, accepts an optional literal public location match and returns seller attribution with verification. | Internal verification and inventory details stay out of the projection. The registry join uses the indexed vendor ID. |
+| `backend/controllers/productController.ts` | Turns catalogue filters into server queries, produces a product page and total, and aggregates offer counts for Deals. | Vendor selection applies an ownership predicate early. Ratings with no reviews are excluded from minimum-rating matches. Only eligible offers feed the summary and cash-savings sort. |
+| `backend/routes/productRoutes.ts` | Routes the summary for the public Deals page through the marketplace controller. | Results contain eligible public offer statistics. Management and reporting routes retain their separate permissions. |
+| `backend/services/seo.ts` | Returns titles, canonical URLs and breadcrumbs for the directory and seller profiles. | The same eligibility service decides whether a profile exists. Vendor search results avoid indexing parameter variations. |
+| `backend/controllers/seoController.ts` | Adds the public vendor directory to the sitemap. | Profile links remain discoverable from the directory and product pages. The sitemap entry does not query or expose private sellers. |
+| `backend/tests/marketplace-models.test.ts` | Exercises vendor profiles, offer aggregates, scoped seller filters, public verification, pagination and hidden-vendor behavior against an isolated replica set. | Asserts private verification data stays out of public responses and hidden sellers do not appear in results. |
+| `frontend/src/App.tsx` | Registers the lazy-loaded directory and profile routes in the storefront layout. | Public routes do not share the seller dashboard's private renderer or requests. |
+| `frontend/src/frontApisRoute/vendors.ts` | Defines the public vendor response and sends page, name or slug to the public endpoints using the shared client. | Public responses have their own type, separate from platform review and seller workspace payloads. |
+| `frontend/src/frontApisRoute/products.ts` | Accepts marketplace filters and reads the compact offer summary with the shared client. | Removes the storefront fetch-all export. Existing explicitly authorized platform export pagination remains. |
+| `frontend/src/utils/catalogFilters.ts` | Normalizes catalogue URL values and resets pagination when filters change. | Only valid price, rating and sort values reach the API. Typed URL input is not treated as vendor authority. |
+| `frontend/src/utils/links.ts` | Generates the encoded storefront profile path from a public vendor slug. | Provides one consistent, internal link for card and profile routing. |
+| `frontend/src/types/index.ts` | Adds the optional verification flag to public seller attribution. | No private verification fields or internal vendor identifiers are added to browser product data. |
+| `frontend/src/components/common/VendorLink.tsx` | Links public seller names to profiles and renders the accessible verified mark. | Uses data from the public projection and makes no additional requests. |
+| `frontend/src/components/common/VendorCard.tsx` | Renders public directory and home card previews and provides the profile logo component. | Uses public profile fields only. Logos use bounded image sizing and lazy loading. |
+| `frontend/src/components/landing/VendorDiscovery.tsx` | Fetches up to four recent independent sellers near the viewport and provides directory and onboarding links. | Bounded eligible seller data keeps the home payload and number of cards small. |
+| `frontend/src/components/landing/ProductShelf.tsx` | Allows the existing lazy, bounded product shelf to render new arrivals. | Continues using public catalogue eligibility and the requested item limit. |
+| `frontend/src/pages/Home.tsx` | Adds vendor discovery and new arrivals to the existing landing page. | Reuses existing components, with no change to private data or checkout behavior. |
+| `frontend/src/pages/home.css` | Gives the short new arrivals shelf a four-column desktop grid using existing styles. | Responsive styles add no asset requests or private data handling. |
+| `frontend/src/components/card/CatalogProductCard.tsx` | Displays seller attribution, verified status and review-backed ratings in catalogue and seller profile grids. | Uses existing checkout controls and the public seller projection. |
+| `frontend/src/components/card/DealProductCard.tsx` | Uses the seller link and shows review-backed ratings on deals. | Prices and badges use the current server page and existing checkout rules. |
+| `frontend/src/components/card/ProductCard.tsx` | Adds linked attribution and review-backed ratings to home and related cards. | The existing cart guard controls browse-only listings. |
+| `frontend/src/pages/ProductPage.tsx` | Links the detailed product's seller to the public marketplace profile. | Keeps verification and business attribution on the public response path. |
+| `frontend/src/components/card/CatalogFilters.tsx` | Adds vendor lookup, location, rating and discount controls to the existing price, category and availability filters. | Vendor search requests a bounded page of options. Removes disabled dietary options and the fixed delivery labels because they were not working filters. |
+| `frontend/src/pages/Product.tsx` | Shares the catalogue results, URL navigation and pagination between browse and search. | Dispatches one bounded product request per result page and keeps the current vendor and other refinements in the URL. |
+| `frontend/src/pages/SearchResults.tsx` | Connects the existing search route to the shared catalogue renderer. | Replaces a fixed 48-match window and a separate results UI with server pagination and filters. |
+| `frontend/src/pages/MarketplaceVendors.tsx` | Displays the searchable directory, business profiles, seller product pages and links to the full seller-filtered catalogue. | Profile and product requests both follow public eligibility. Renders loading, unavailable and empty states. |
+| `frontend/src/pages/FlashDeals.tsx` | Uses a server page and summary while retaining category tabs, savings sort and offer counts. | Removes the fetch-all flow and keeps products and metrics behind public listing eligibility. |
+| `frontend/src/components/navbar/navConfig.ts` | Adds an internal Vendors link to the shared desktop and mobile menus. | Navigation points to public profiles through the directory and does not connect to account routes. |
+| `frontend/src/layout/Footer.tsx` | Gives shoppers another route to the public vendor directory. | Uses the existing storefront navigation and styling. |
+| `frontend/tests/catalog-filters.test.ts` | Verifies route-state normalization for search, seller, price and rating refinements. | Checks that changing the seller resets the page while preserving the search term. |
+| `MARKETPLACE_PHASE_7_DISCOVERY.md` | Records the phase's architecture, file changes and verification. | Contains no production records, credentials or runtime behavior. |

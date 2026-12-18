@@ -1,7 +1,10 @@
+/** Shared storefront navigation for desktop and mobile menus. */
 export const navLinks = [
   { name: "Home", path: "/" },
   { name: "Products", path: "/products" },
+  { name: "Vendors", path: "/vendors" },
   { name: "Deals", path: "/deals" },
+  { name: "Sell on GreenFarm", path: "/sell" },
 ];
 
 export const phoneViewport = "(width < 768px)";

@@ -8,6 +8,8 @@ import DeliveryMeter from "../components/landing/DeliveryMeter";
 import DealsShelf from "../components/landing/DealsShelf";
 import CategoryAisles from "../components/landing/CategoryAisles";
 import PartnerCallout from "../components/landing/PartnerCallout";
+import ProductShelf from "../components/landing/ProductShelf";
+import VendorDiscovery from "../components/landing/VendorDiscovery";
 import { useNearViewport } from "../hooks/useNearViewport";
 import { responsiveImage } from "../utils/links";
 import "./home.css";
@@ -23,6 +25,9 @@ export default function Home() {
         <HomeCategories />
         <PopularProduct />
         <DealsShelf />
+        <VendorDiscovery />
+        <ProductShelf id="new-arrivals" title="New arrivals" kind="newest"
+          query={{ sort: "newest", limit: 4 }} seeAll={{ to: "/products?sort=newest", label: "See new arrivals" }} />
         <CategoryAisles />
         <section ref={seasonalRef} className="home-seasonal" aria-labelledby="seasonal-heading">
           <div className="home-seasonal-copy">

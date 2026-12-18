@@ -1,0 +1,438 @@
+/**
+ * The platform manages the vendor registry and grants. Vendor members get scoped settings,
+ * orders and activity. The routes authenticate first and controllers validate each write.
+ */
+import mongoose from "mongoose";
+import type { Request, Response } from "express";
+import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
+import Vendor, {
+  vendorSlug,
+} from "../models/Vendor.js";
+import VendorActivity from "../models/VendorActivity.js";
+import VendorMembership, {
+  isVendorRole,
+  permissionsByRole,
+  vendorPermissions,
+  type VendorPermission,
+} from "../models/VendorMembership.js";
+import Order from "../models/Order.js";
+import User from "../models/User.js";
+import { HttpError } from "../middleware/errors.js";
+import { authorizedVendor } from "../middleware/vendorAuth.js";
+import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
+import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
+import { createNotification } from "../services/notifications.js";
+import { browsePublicVendors, publicVendorProfile } from "../services/publicVendors.js";
+
+// The reserved seller remains under the existing platform admin controls.
+function independentVendorId(value: unknown) {
+  const vendorId = new mongoose.Types.ObjectId(id(value, "Vendor ID"));
+  if (vendorId.equals(GREENFARM_VENDOR_ID))
+    throw new HttpError(404, "Vendor not found");
+  return vendorId;
+}
+
+function profileImage(body: Record<string, unknown>, field: string) {
+  const value = text(body, field, { max: 2048 });
+  if (!value) return value;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new HttpError(400, "Use an HTTPS address for vendor images");
+  }
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw new HttpError(400, "Use an HTTPS address for vendor images");
+  return value;
+}
+
+// Use the same projection even when a write loaded the private review subdocument.
+function registrySummary(vendor: InstanceType<typeof Vendor>) {
+  const { administration: _private, registrationEmail: _claim, commerceRevision: _revision, ...summary } = vendor.toObject();
+  return summary;
+}
+
+const reviewTransitions: Record<string, readonly string[]> = {
+  pending: ['approved', 'rejected'],
+  approved: ['suspended'],
+  rejected: ['pending'],
+  suspended: ['approved'],
+};
+
+export const vendorAdminController = {
+  /** Platform activity permission exposes an explicitly selected vendor's audit trail. */
+  activity: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    if (!await Vendor.exists({ _id: vendorId })) throw new HttpError(404, 'Vendor not found');
+    const activity = await VendorActivity.find({ vendorId }).sort({ createdAt: -1, _id: -1 }).limit(100).lean();
+    res.json({ activity });
+  },
+
+  /** A platform operator can inspect the private information required for verification. */
+  inspect: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    const vendor = await Vendor.findById(vendorId).select(
+      "+administration +ownerId +reviewReason",
+    );
+    if (!vendor) throw new HttpError(404, "Vendor not found");
+    await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-inspected' });
+    res.json({
+      vendor: registrySummary(vendor),
+      administration: vendor.administration ?? null,
+    });
+  },
+
+  /** Creates a pending vendor and its audit event together. Approval is a separate action. */
+  create: async (req: Request, res: Response) => {
+    bodyObject(req.body);
+    const slug = text(req.body, "slug", {
+      required: true,
+      max: 60,
+    }).toLowerCase();
+    if (slug === "greenfarm" || !vendorSlug.test(slug))
+      throw new HttpError(400, "Choose an available vendor slug");
+    const name = text(
+      req.body,
+      req.body.businessName === undefined ? "name" : "businessName",
+      { required: true, max: 120 },
+    );
+    const description = text(req.body, "description", { max: 1000 });
+    const ownerId =
+      req.body.ownerId === undefined
+        ? undefined
+        : id(req.body.ownerId, "Owner ID");
+    const businessEmail =
+      req.body.businessEmail === undefined
+        ? undefined
+        : email({ email: req.body.businessEmail });
+    const businessPhone = phone(req.body, false, "businessPhone");
+    const whatsapp = phone(req.body, false, "whatsapp");
+    const registrationNumber = text(req.body, "registrationNumber", {
+      max: 100,
+    });
+    const registrationCountry = text(req.body, "registrationCountry", {
+      max: 2,
+    }).toUpperCase();
+    if (registrationCountry && !/^[A-Z]{2}$/.test(registrationCountry))
+      throw new HttpError(400, "Use a two-letter registration country code");
+    const profile = {
+      slug,
+      name,
+      description,
+      ownerId,
+      registrationEmail: businessEmail,
+      logo: profileImage(req.body, "logo"),
+      coverImage: profileImage(req.body, "coverImage"),
+      location: text(req.body, "location", { max: 120 }),
+      businessCategory: text(req.body, "businessCategory", { max: 80 }),
+      ...(businessEmail ||
+      businessPhone ||
+      whatsapp ||
+      registrationNumber ||
+      registrationCountry
+        ? {
+            administration: {
+              email: businessEmail,
+              phone: businessPhone || undefined,
+              whatsapp: whatsapp || undefined,
+              registrationNumber: registrationNumber || undefined,
+              registrationCountry: registrationCountry || undefined,
+            },
+          }
+        : {}),
+    };
+    const vendor = await mongoose.connection.transaction(async (session) => {
+      if (businessEmail) await ensureVendorEmailAvailable(businessEmail, session);
+      if (
+        ownerId &&
+        !(await User.exists({ _id: ownerId, isActive: true }).session(session))
+      )
+        throw new HttpError(404, "Active owner not found");
+      const created = await new Vendor(profile).save({ session });
+      if (ownerId)
+        await VendorMembership.create(
+          [
+            {
+              vendorId: created._id,
+              userId: ownerId,
+              role: "owner",
+              status: "active",
+            },
+          ],
+          { session },
+        );
+      await VendorActivity.create(
+        [{ vendorId: created._id, actor: req.admin.email, action: "created" }],
+        { session },
+      );
+      return created;
+    }).catch(vendorRegistrationConflict);
+    res.status(201).json({ vendor: registrySummary(vendor) });
+  },
+
+  /** Changes approval while retaining the vendor ID and its records. Idempotent retries emit no extra event. */
+  status: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    bodyObject(req.body);
+    const { status, operationalStatus, verificationStatus } = req.body;
+    if (status !== undefined && status !== "pending" && status !== "approved" && status !== "suspended" && status !== "rejected")
+      throw new HttpError(400, "Choose a valid application status");
+    const reason = text(req.body, 'reason', { required: status === 'rejected', max: 500 });
+    if (
+      operationalStatus !== undefined &&
+      operationalStatus !== "active" &&
+      operationalStatus !== "paused"
+    )
+      throw new HttpError(400, "Choose active or paused");
+    if (
+      verificationStatus !== undefined &&
+      verificationStatus !== "unverified" &&
+      verificationStatus !== "verified" &&
+      verificationStatus !== "rejected"
+    )
+      throw new HttpError(400, "Choose a valid verification status");
+    if (
+      status === undefined &&
+      operationalStatus === undefined &&
+      verificationStatus === undefined
+    )
+      throw new HttpError(400, "Choose a vendor status to update");
+    const vendor = await mongoose.connection.transaction(async (session) => {
+      const found = await Vendor.findById(vendorId)
+        .select("+administration +ownerId +reviewReason")
+        .session(session);
+      if (!found) throw new HttpError(404, "Vendor not found");
+      const statusChanged = status !== undefined && status !== found.status;
+      if (statusChanged && !reviewTransitions[found.status]?.includes(status))
+        throw new HttpError(409, 'This application cannot move to that status');
+      const changedVerification =
+        verificationStatus !== undefined &&
+        (found.administration?.verificationStatus ?? "unverified") !==
+          verificationStatus;
+      if (statusChanged) {
+        found.status = status;
+        found.reviewReason = reason;
+      }
+      if (operationalStatus) found.operationalStatus = operationalStatus;
+      if (changedVerification) {
+        found.set("administration.verificationStatus", verificationStatus);
+        found.set("administration.reviewedAt", new Date());
+        found.set("administration.reviewedBy", req.admin.email);
+      }
+      if (found.isModified()) {
+        await found.save({ session });
+        await VendorActivity.create(
+          [
+            {
+              vendorId,
+              actor: req.admin.email,
+              action: "status-changed",
+              status: found.status,
+              operationalStatus: found.operationalStatus,
+              ...(changedVerification ? { verificationStatus } : {}),
+            },
+          ],
+          { session },
+        );
+        if (statusChanged && found.selfService && found.ownerId) {
+          await createNotification({
+            audience: 'individual', recipientAccount: 'customer', recipient: String(found.ownerId),
+            type: 'vendor-application', title: 'Seller application updated',
+            message: `${found.name} is now ${found.status === 'pending' ? 'pending review' : found.status}.`,
+            link: `/seller/${found.slug}`,
+          }, session);
+        }
+      }
+      return found;
+    });
+    res.json({ vendor: registrySummary(vendor) });
+  },
+
+  /** Grants or revokes a single user's access. The unique pair prevents duplicate grants. */
+  membership: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    const userId = new mongoose.Types.ObjectId(
+      id(req.params.userId, "User ID"),
+    );
+    const active = req.body?.active;
+    if (typeof active !== "boolean")
+      throw new HttpError(400, "Choose whether access is active");
+    const { role, permissions } = req.body;
+    if (role !== undefined && (!isVendorRole(role) || role === "owner"))
+      throw new HttpError(400, "Choose a staff role");
+    if (
+      permissions !== undefined &&
+      (!Array.isArray(permissions) ||
+        permissions.length > vendorPermissions.length)
+    )
+      throw new HttpError(400, "Choose a valid list of permissions");
+    const membership = await mongoose.connection.transaction(
+      async (session) => {
+        if (!(await Vendor.exists({ _id: vendorId }).session(session)))
+          throw new HttpError(404, "Vendor not found");
+        if (
+          active &&
+          !(await User.exists({ _id: userId, isActive: true }).session(session))
+        )
+          throw new HttpError(404, "Active user not found");
+        const filter = { vendorId, userId };
+        const existing =
+          await VendorMembership.findOne(filter).session(session);
+        if (existing?.role === "owner")
+          throw new HttpError(
+            409,
+            "An owner cannot be changed through a staff grant",
+          );
+        if (!existing && !active) return null;
+        const wasActive = existing?.active === true;
+        const grant = existing ?? new VendorMembership(filter);
+        const nextRole = role ?? grant.role ?? "manager";
+        if (!isVendorRole(nextRole))
+          throw new HttpError(400, "Choose a valid staff role");
+        if (permissions !== undefined) {
+          const allowed: readonly VendorPermission[] =
+            permissionsByRole[nextRole];
+          const requested: unknown[] = permissions;
+          const selected = requested.filter(
+            (permission): permission is VendorPermission =>
+              typeof permission === "string" &&
+              allowed.includes(permission as VendorPermission),
+          );
+          if (selected.length !== requested.length)
+            throw new HttpError(
+              400,
+              "Permissions must be allowed by the staff role",
+            );
+          grant.permissions = [...new Set(selected)];
+        } else if (role && role !== grant.role)
+          grant.set("permissions", undefined);
+        grant.role = nextRole;
+        grant.status = active ? "active" : "revoked";
+        grant.active = active;
+        if (!grant.isNew && !grant.isModified()) return grant;
+        await grant.save({ session });
+        await VendorActivity.create(
+          [
+            {
+              vendorId,
+              actor: req.admin.email,
+              action: !active
+                ? "member-revoked"
+                : wasActive
+                  ? "member-updated"
+                  : "member-granted",
+              targetUserId: userId,
+            },
+          ],
+          { session },
+        );
+        return grant;
+      },
+    );
+    if (!membership) return void res.json({ membership: null });
+    const { invitation: _private, ...summary } = membership.toObject();
+    res.json({ membership: summary });
+  },
+};
+
+export const vendorController = {
+  /** Public business profile only. Private registry fields never enter the response projection. */
+  profile: async (req: Request, res: Response) => {
+    const slug = req.params.vendorSlug;
+    const vendor = typeof slug === 'string' ? await publicVendorProfile(slug) : undefined;
+    if (!vendor) throw new HttpError(404, "Vendor not found");
+    res.json({ vendor });
+  },
+
+  /** Serves a bounded public directory with an optional literal business-name filter. */
+  browse: async (req: Request, res: Response) => {
+    const value = (key: string, fallback: number, max: number) => {
+      const number = Number(req.query[key] ?? fallback);
+      if (!Number.isSafeInteger(number) || number < 1) throw new HttpError(400, 'Choose a valid page and limit');
+      return Math.min(number, max);
+    };
+    const name = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    const page = value('page', 1, 5000);
+    const limit = value('limit', 12, 24);
+    res.json(await browsePublicVendors({ page, limit, name, independent: req.query.independent === 'true' }));
+  },
+
+  /** Vendor operations expose only operational order fields. Customer identity and OTP stay private. */
+  orders: async (req: Request, res: Response) => {
+    const { data } = authorizedVendor(req);
+    const before =
+      req.query.before === undefined
+        ? {}
+        : {
+            _id: {
+              $lt: new mongoose.Types.ObjectId(
+                id(req.query.before, "Order cursor"),
+              ),
+            },
+          };
+    const orders = await Order.find(data.where(before))
+      .sort({ _id: -1 })
+      .limit(50)
+      .select(
+        "number items status fulfilment subtotal tax deliveryFee total isPaid createdAt",
+      )
+      .lean();
+    res.json({
+      orders,
+      nextCursor: orders.length === 50 ? orders.at(-1)!._id : null,
+    });
+  },
+
+  settings: async (req: Request, res: Response) => {
+    const { lowStockThreshold } = authorizedVendor(req);
+    res.json({ settings: { lowStockThreshold } });
+  },
+
+  /** Updates only the vendor's own inventory threshold, with an approval check on the write. */
+  updateSettings: async (req: Request, res: Response) => {
+    const { id: vendorId, data } = authorizedVendor(req);
+    const lowStockThreshold = req.body?.lowStockThreshold;
+    if (
+      !Number.isInteger(lowStockThreshold) ||
+      lowStockThreshold < 1 ||
+      lowStockThreshold > 100000
+    )
+      throw new HttpError(
+        400,
+        "Enter a whole stock threshold from 1 to 100000",
+      );
+    const vendor = await mongoose.connection.transaction(async (session) => {
+      const found = await Vendor.findOne({ _id: vendorId, status: "approved" })
+        .select("lowStockThreshold")
+        .session(session);
+      if (!found) throw new HttpError(404, "Vendor not found");
+      if (found.lowStockThreshold !== lowStockThreshold) {
+        found.lowStockThreshold = lowStockThreshold;
+        await found.save({ session });
+        await VendorActivity.create(
+          [
+            data.insert({
+              actor: String(req.user._id),
+              action: "settings-updated",
+            }),
+          ],
+          { session },
+        );
+      }
+      return found;
+    });
+    res.json({ settings: { lowStockThreshold: vendor.lowStockThreshold } });
+  },
+
+  /** Projects recent vendor events to their action, status and timestamp. */
+  activity: async (req: Request, res: Response) => {
+    const activity = await VendorActivity.find(authorizedVendor(req).data.where({}))
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(50)
+      .select(
+        "action status operationalStatus moderationStatus targetProductId createdAt",
+      )
+      .lean();
+    res.json({ activity });
+  },
+};

@@ -284,6 +284,7 @@
   .category-tile h3 { font-size: var(--gf-type-label); }
   .home-popular .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .home-deals .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-newest .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (width < 360px) {
   .home-deals .product-card { grid-template-columns: minmax(0, 1fr); }

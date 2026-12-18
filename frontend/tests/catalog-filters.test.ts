@@ -27,3 +27,18 @@ test('budget validation accepts zero and equal endpoints and rejects a reversed 
   assert.equal(invalidCatalogBudget(new URLSearchParams('minPrice=45&maxPrice=44.99')),true);
   assert.equal(invalidCatalogBudget(new URLSearchParams('minPrice=45')),false);
 });
+
+test('a search keeps term, seller and marketplace refinements across server pages', () => {
+  const params = new URLSearchParams('q=%20fresh%20&vendor=lake-farm&location=Accra&minRating=4.5&onSale=true&page=2');
+  const query = catalogQuery(params);
+  assert.equal(query.q, 'fresh');
+  assert.equal(query.vendor, 'lake-farm');
+  assert.equal(query.location, 'Accra');
+  assert.equal(query.minRating, 4.5);
+  assert.equal(query.onSale, true);
+  assert.equal(query.page, 2);
+  const next = changeCatalogFilter(params, 'vendor', 'hill-farm');
+  assert.equal(catalogQuery(next).page, 1);
+  assert.equal(catalogQuery(next).q, 'fresh');
+  assert.equal(catalogQuery(new URLSearchParams('minRating=6')).minRating, undefined);
+});
