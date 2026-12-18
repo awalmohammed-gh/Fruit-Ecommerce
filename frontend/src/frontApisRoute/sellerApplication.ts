@@ -5,7 +5,7 @@
  *   - the shop address check (GET /api/vendors/application/slug)
  *   - the logo upload (POST /api/vendors/application/logo) and the optional verification documents
  *     (POST/DELETE /api/vendors/application/documents)
- *   - submitting (POST /api/vendors/apply)
+ *   - submitting (POST /api/vendors/apply), which for a rejected application resubmits it (Seller Center Phase C)
  * Every call uses the cookie-aware client (./client.ts). The server finds the draft by the signed-in account and
  * checks everything again; documents are stored privately and the API never returns a link to them.
  */
@@ -29,8 +29,11 @@ export interface ApplicationDraft {
   expiresAt: string;
   updatedAt?: string;
 }
-/** The business this account already applied with, if any. */
-export interface ExistingApplication { slug: string; name: string; status: SellerStatus }
+/**
+ * The business this account already applied with, if any. reviewReason is GreenFarm's note (owner only);
+ * canResubmit is true for the owner of a rejected application, who may update it and send it back (Phase C).
+ */
+export interface ExistingApplication { slug: string; name: string; status: SellerStatus; reviewReason?: string; canResubmit?: boolean }
 
 export const sellerApplicationApi = {
   draft: () => apiRequest<{ draft: ApplicationDraft | null; application: ExistingApplication | null }>("/vendors/application/draft"),

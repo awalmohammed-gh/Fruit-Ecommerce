@@ -233,7 +233,24 @@ export interface SellerReview {
     registrationNumber?: string;
     registrationCountry?: string;
     verificationStatus?: string;
+    /** Seller Center Phase B/C: the guided application's private location and terms acceptance. */
+    region?: string;
+    city?: string;
+    address?: string;
+    digitalAddress?: string;
+    pickupNotes?: string;
+    termsAcceptedAt?: string;
+    termsVersion?: string;
+    /** Verification documents, by kind and file details only; open one with vendorReviewApi.documentLink. */
+    documents?: SellerReviewDocument[];
   } | null;
+}
+export interface SellerReviewDocument {
+  kind: "ghana-card" | "business-certificate";
+  format: "jpg" | "png" | "pdf";
+  name: string;
+  bytes: number;
+  uploadedAt: string;
 }
 
 const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
@@ -340,6 +357,14 @@ export const vendorReviewApi = {
     apiRequest<{ vendor: SellerReview["vendor"] }>(
       `/admin/vendors/${encodeURIComponent(id)}/status`,
       json("PATCH", { status, reason }),
+    ),
+  /**
+   * Seller Center Phase C: a link to one private verification document that works for five minutes. Needs
+   * vendors:manage; the server records each opening in the seller's activity log.
+   */
+  documentLink: (id: string, kind: SellerReviewDocument["kind"]) =>
+    apiRequest<{ url: string; expiresAt: string }>(
+      `/admin/vendors/${encodeURIComponent(id)}/documents/${kind}`,
     ),
   /**
    * Phase 10: marks a seller as trusted (its new listings and content edits skip review) or not.

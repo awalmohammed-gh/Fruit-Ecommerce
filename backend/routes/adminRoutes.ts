@@ -42,6 +42,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/vendors', readVendors, onboarding.queue);
   router.get('/vendors/:vendorId', readVendors, vendors.inspect);
   router.get('/vendors/:vendorId/activity', can('activity:read'), vendors.activity);
+  // Seller Center Phase C: a five-minute link to a private verification document; each opening is recorded.
+  router.get('/vendors/:vendorId/documents/:kind', manageVendors, vendors.document);
   router.patch('/vendors/:vendorId/status', manageVendors, vendorChanges, vendors.status);
   // Phase 10: trusted sellers publish without review; the reason is recorded in the seller's activity.
   router.patch('/vendors/:vendorId/trust', manageVendors, vendorChanges, vendors.trust);

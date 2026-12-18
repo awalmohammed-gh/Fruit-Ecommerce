@@ -200,7 +200,7 @@ test('submitting runs every check, records the terms and documents privately, an
   assert.equal(mine.status, 'pending');
   assert.equal(mine.administration, undefined);
   const after = (await applicant.get('/api/vendors/application/draft').expect(200)).body;
-  assert.deepEqual(after, { draft: null, application: { slug: 'volta-greens', name: 'Volta Greens', status: 'pending' } });
+  assert.deepEqual(after, { draft: null, application: { slug: 'volta-greens', name: 'Volta Greens', status: 'pending', canResubmit: false } });
 
   // Once applied, nothing more can be saved or uploaded, and a second application is refused.
   fakeCloudinary(t);

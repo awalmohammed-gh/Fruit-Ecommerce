@@ -22,6 +22,7 @@ import { requestLimits } from './config/rateLimits.js';
 import { emailFromEnv } from './services/email.js';
 import { useSecurityLogKey } from './services/securityLog.js';
 import { useOrderEmails } from './services/orderEmails.js';
+import { useSellerEmails } from './services/sellerEmails.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
 
@@ -86,6 +87,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useSecurityLogKey(config.jwtSecret);
   // Order receipts and updates are sent from transactions (services/orderEmails.ts), which have no request to hand.
   useOrderEmails(config);
+  // Seller decision emails (Seller Center Phase C) are sent after the admin's status change commits.
+  useSellerEmails(config);
   const app = express(); app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.use(securityHeaders(config));

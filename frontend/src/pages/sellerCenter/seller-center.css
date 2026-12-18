@@ -206,6 +206,8 @@ label.sc-button:focus-within { outline: 2px solid var(--sc-accent); outline-offs
 .sc-notice > svg { flex: none; width: 1.25rem; height: 1.25rem; margin-top: .1rem; color: var(--sc-leaf); }
 .sc-notice p { margin: 0; }
 .sc-notice p + p { margin-top: .4rem; }
+.sc-notice-warning { border: 1px solid #f5c08a; background: #fff7ed; }
+.sc-notice-warning > svg { color: #c2410c; }
 .sc-notice-quiet { align-items: center; flex-wrap: wrap; border: 1px solid var(--sc-line); background: white; }
 .sc-notice-quiet p { flex: 1 1 16rem; }
 .sc-doc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 1rem; padding: 1.1rem; border: 1px solid var(--sc-line); border-radius: 1rem; }

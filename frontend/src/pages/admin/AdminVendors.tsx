@@ -3,13 +3,20 @@
  * Phase 10 adds the trusted-seller switch to an approved seller's details: a trusted seller's new listings and
  * content edits go live without review. The switch needs a reason; the backend enforces vendors:manage, stores the
  * reason in the seller's activity log and never trusts GreenFarm's own store id from this page.
+ *
+ * Seller Center Phase C: the details panel shows the whole guided application (description and logo, contact and
+ * WhatsApp, the Ghana location and pickup directions, registration number, terms acceptance) and its optional
+ * verification documents. ApplicationDocuments asks the server for a five-minute link to one document at a time
+ * (GET /api/admin/vendors/:id/documents/:kind); only operators with vendors:manage see that button, the server checks
+ * it again and records every opening in the seller's activity log. Decisions email the seller (server side).
  */
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../components/admin/PageHeader';
 import Panel from '../../components/admin/Panel';
 import { errorMessage } from '../../components/toast/toast';
-import { sellerStatusLabel, vendorReviewApi, type SellerStatus } from '../../frontApisRoute/vendors';
+import { sellerStatusLabel, vendorReviewApi, type SellerReviewDocument, type SellerStatus } from '../../frontApisRoute/vendors';
+import { fileSize } from '../../utils/sellerApplicationForm';
 import { useResource } from '../../hooks/useResource';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { adminCan } from '../../frontApisRoute/auth';
@@ -66,6 +73,54 @@ function TrustSeller({ vendorId, trusted, onChanged }: { vendorId: string; trust
   </section>;
 }
 
+const documentLabels: Record<SellerReviewDocument['kind'], string> = {
+  'ghana-card': 'Ghana Card',
+  'business-certificate': 'Business registration certificate',
+};
+const dateTime = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/**
+ * The application's verification documents (Seller Center Phase C). Props: vendorId, documents (kind and file
+ * details), canOpen (vendors:manage). State: per-kind links with their expiry, the kind being fetched, an error.
+ * "Get viewing link" calls vendorReviewApi.documentLink; the link then opens in a new tab and stops working after
+ * five minutes. Empty state: documents are optional. Not reusable outside the review panel.
+ */
+function ApplicationDocuments({ vendorId, documents, canOpen }: { vendorId: string; documents: SellerReviewDocument[]; canOpen: boolean }) {
+  const [links, setLinks] = useState<Partial<Record<SellerReviewDocument['kind'], { url: string; expiresAt: string }>>>({});
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  async function getLink(kind: SellerReviewDocument['kind']) {
+    if (busy) return;
+    setBusy(kind);
+    setError('');
+    try {
+      const link = await vendorReviewApi.documentLink(vendorId, kind);
+      setLinks(current => ({ ...current, [kind]: link }));
+    } catch (failure) {
+      setError(errorMessage(failure, 'Unable to open this document'));
+    } finally {
+      setBusy('');
+    }
+  }
+  return <section className="space-y-2 border-t border-current/10 pt-4" aria-labelledby="application-documents-heading">
+    <h3 id="application-documents-heading" className="font-semibold">Verification documents</h3>
+    {documents.length ? <ul className="space-y-2">{documents.map(document => {
+      const link = links[document.kind];
+      return <li key={document.kind} className="flex flex-wrap items-center justify-between gap-2">
+        <span><strong>{documentLabels[document.kind]}</strong>: {document.name || 'Unnamed file'} ({document.format.toUpperCase()}, {fileSize(document.bytes)}), uploaded {dateTime(document.uploadedAt)}</span>
+        {canOpen && (link
+          ? <span><a className="underline" href={link.url} target="_blank" rel="noopener noreferrer">Open {documentLabels[document.kind]}</a> <span className="opacity-75">(link works until {new Date(link.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })})</span></span>
+          : <button type="button" className={`${ui.button} ${ui.ghost}`} disabled={Boolean(busy)} onClick={() => void getLink(document.kind)}>
+            {busy === document.kind ? 'Getting link…' : 'Get viewing link'}
+          </button>)}
+      </li>;
+    })}</ul> : <p>No documents were added. They are optional.</p>}
+    {canOpen && documents.length > 0 && <p className="text-sm opacity-75">Documents are private. Each link works for five minutes, and every opening is recorded in the seller's activity.</p>}
+    {!canOpen && documents.length > 0 && <p className="text-sm opacity-75">Only operators who manage sellers can open documents.</p>}
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
 function Review({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
   const { admin } = useAdminAuth();
   const canManage = adminCan(admin, 'vendors:manage');
@@ -102,19 +157,28 @@ function Review({ id, onChanged, onClose }: { id: string; onChanged: () => void;
         <><p role="alert">{detail.error}</p><button type="button" onClick={detail.reload} className="underline">Try again</button></>
       ) : vendor && <>
         <dl className="grid gap-3 sm:grid-cols-2">
-          <div><dt className="font-semibold">Business</dt><dd>{vendor.name}</dd></div>
+          <div><dt className="font-semibold">Business</dt><dd className="flex items-center gap-2">
+            {vendor.logo && <img src={vendor.logo} alt="" className="h-10 w-10 rounded-lg object-cover" />}{vendor.name}</dd></div>
           <div><dt className="font-semibold">Status</dt><dd>{sellerStatusLabel[vendor.status]}</dd></div>
+          <div><dt className="font-semibold">Shop address</dt><dd>/vendors/{vendor.slug}</dd></div>
           <div><dt className="font-semibold">Trusted seller</dt><dd>{vendor.trustedSeller ? 'Yes, listings skip review' : 'No'}</dd></div>
-          <div><dt className="font-semibold">Location</dt><dd>{vendor.location || '—'}</dd></div>
           <div><dt className="font-semibold">Category</dt><dd>{vendor.businessCategory || '—'}</dd></div>
+          <div><dt className="font-semibold">Public location</dt><dd>{vendor.location || '—'}</dd></div>
+          {vendor.description && <div className="sm:col-span-2"><dt className="font-semibold">About the business</dt><dd className="whitespace-pre-line">{vendor.description}</dd></div>}
           <div><dt className="font-semibold">Contact email</dt><dd>{contact?.email || '—'}</dd></div>
-          <div><dt className="font-semibold">Contact phone</dt><dd>{contact?.phone || '—'}</dd></div>
-          {contact?.registrationNumber && <div><dt className="font-semibold">Registration</dt><dd>{contact.registrationNumber} {contact.registrationCountry}</dd></div>}
+          <div><dt className="font-semibold">Business phone</dt><dd>{contact?.phone || '—'}</dd></div>
+          <div><dt className="font-semibold">WhatsApp</dt><dd>{contact?.whatsapp || '—'}</dd></div>
+          <div><dt className="font-semibold">Registration number</dt><dd>{contact?.registrationNumber ? `${contact.registrationNumber} ${contact.registrationCountry ?? ''}` : '—'}</dd></div>
+          <div><dt className="font-semibold">Region and city</dt><dd>{contact?.region ? `${contact.city || '—'}, ${contact.region}` : '—'}</dd></div>
+          <div><dt className="font-semibold">Business address (private)</dt><dd>{contact?.address || '—'}{contact?.digitalAddress ? ` · ${contact.digitalAddress}` : ''}</dd></div>
+          {contact?.pickupNotes && <div className="sm:col-span-2"><dt className="font-semibold">Pickup directions</dt><dd>{contact.pickupNotes}</dd></div>}
+          <div><dt className="font-semibold">Seller terms</dt><dd>{contact?.termsAcceptedAt ? `Accepted ${dateTime(contact.termsAcceptedAt)} (version ${contact.termsVersion ?? '—'})` : 'Not recorded (applied before the terms page)'}</dd></div>
           {vendor.reviewReason && <div><dt className="font-semibold">Previous review note</dt><dd>{vendor.reviewReason}</dd></div>}
         </dl>
+        <ApplicationDocuments vendorId={vendor._id} documents={contact?.documents ?? []} canOpen={canManage} />
         {canManage && <>{vendor.status === 'approved' && <p>Suspension stops new orders and listing changes. Use Orders and Delivery Assignments to handle work already in progress.</p>}
         <label className="block space-y-1">
-          <span>Note for the seller {vendor.status === 'pending' ? '(required for rejection)' : '(optional)'}</span>
+          <span>Note for the seller {vendor.status === 'pending' ? '(required for rejection)' : '(optional)'}. It is included in the email and notification they receive.</span>
           <textarea value={reason} onChange={event => setReason(event.target.value)} rows={3} maxLength={500} className="block w-full rounded-lg border border-current/20 bg-transparent p-2" />
         </label>
         {error && <p role="alert">{error}</p>}

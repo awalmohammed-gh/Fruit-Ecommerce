@@ -5,6 +5,7 @@
  * business, its listing figures (total, live, awaiting review, drafts, low and out of stock), order figures (total,
  * needing action, in progress, completed, cancelled), gross sales, the latest orders and recent activity.
  * "Gross sales" is labelled as the product value before fees and not a payout: GreenFarm has no seller payouts yet.
+ * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
  *
  * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
  * admin components PageHeader, StatCard, MiniStat, Panel, DataTable, OrderStatusBadge, Notice and States.
@@ -70,7 +71,8 @@ function StatusNotice({
     return (
       <Notice tone="error">
         {seller.reviewReason ||
-          "Your application was not approved. Contact GreenFarm if you have questions about the decision."}
+          "Your application was not approved. Contact GreenFarm if you have questions about the decision."}{" "}
+        {seller.selfService && <Link to="/sell/apply">Update and resubmit your application</Link>}
       </Notice>
     );
   if (seller.status === "suspended")

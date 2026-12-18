@@ -315,3 +315,77 @@ export function signUpCodeEmail({ to, name, code, minutes }: SignUpCodeEmail): E
   });
   return { to, subject, text, html };
 }
+
+/** What GreenFarm decided about a seller application or business (Seller Center Phase C). */
+export type SellerDecision = 'approved' | 'rejected' | 'suspended' | 'reinstated';
+
+interface SellerDecisionEmail {
+  to: string;
+  /** The owner's first name, for the greeting. */
+  name: string;
+  business: string;
+  decision: SellerDecision;
+  /** GreenFarm's note to the seller (required for a rejection, optional otherwise). */
+  reason?: string | undefined;
+  /** Seller Center page to open; null when the site address isn't usable (the email then has no button). */
+  link: string | null;
+}
+
+function sellerWording(decision: SellerDecision, business: string) {
+  switch (decision) {
+    case 'approved': return {
+      subject: `${business} is approved to sell on GreenFarm`, heading: 'Your application is approved',
+      lines: [`Good news: ${business} is now a GreenFarm seller.`, 'Open Seller Center to add your first products. Shoppers can find your shop as soon as your listings are live.'],
+      button: 'Open Seller Center',
+    };
+    case 'rejected': return {
+      subject: `Your GreenFarm seller application for ${business}`, heading: "Your application wasn't approved",
+      lines: [`We've reviewed the application for ${business} and couldn't approve it this time.`, 'You can update your application and send it back for review.'],
+      button: 'Update your application',
+    };
+    case 'suspended': return {
+      subject: `${business} is suspended on GreenFarm`, heading: 'Your business is suspended',
+      lines: [`GreenFarm has suspended ${business}. Your listings are hidden and new orders are paused. GreenFarm will handle orders already in progress.`, 'You can still see your order history in Seller Center.'],
+      button: 'Open Seller Center',
+    };
+    case 'reinstated': return {
+      subject: `${business} is selling on GreenFarm again`, heading: 'Your business is reinstated',
+      lines: [`${business} is no longer suspended. Your listings can appear to shoppers again.`],
+      button: 'Open Seller Center',
+    };
+  }
+}
+
+/** The email to a seller's owner when GreenFarm approves, rejects, suspends or reinstates the business. */
+export function sellerDecisionEmail({ to, name, business, decision, reason, link }: SellerDecisionEmail): EmailMessage {
+  const greeting = name ? `Hi ${name},` : 'Hello,';
+  const wording = sellerWording(decision, business);
+  const note = reason?.trim();
+  const text = [
+    greeting, '',
+    wording.lines[0]!, '',
+    ...(note ? [`Note from GreenFarm: ${note}`, ''] : []),
+    ...wording.lines.slice(1).flatMap((line) => [line, '']),
+    ...(link ? [`${wording.button}: ${link}`, ''] : []),
+    'GreenFarm Seller Center',
+  ].join('\n');
+  const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">
+              <tr>
+                <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
+                  <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">${wording.button}</a>
+                </td>
+              </tr>
+            </table>` : '';
+  const html = layout({
+    subject: wording.subject,
+    preview: escapeHtml(wording.lines[0]!),
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(wording.heading)}</h1>
+            <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
+            <p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(wording.lines[0]!)}</p>
+            ${note ? `<p style="margin:0 0 20px;padding:14px 16px;background:${CREAM};border:1px solid #ece2d3;border-radius:12px;font-size:15px;line-height:1.6;"><strong>Note from GreenFarm:</strong> ${escapeHtml(note)}</p>` : ''}
+            ${wording.lines.slice(1).map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
+            ${button}`,
+    footer: `You received this email because ${escapeHtml(to)} owns a business on GreenFarm Seller Center.`,
+  });
+  return { to, subject: wording.subject, text, html };
+}

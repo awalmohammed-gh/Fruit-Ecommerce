@@ -1,6 +1,9 @@
 /**
  * Vendor-owned audit events for registry, membership, listing and settings changes. Only controlled
  * application paths write these records. Event details carry identifiers and status, without credentials.
+ * Seller Center Phase C: "resubmitted" (the owner sent a rejected application back for review) and
+ * "platform-document-viewed" (a platform operator opened one of the application's private verification documents;
+ * documentKind says which, never where it is stored).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
@@ -19,7 +22,7 @@ const schema = new mongoose.Schema({
     type: String, required: true,
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
-      'platform-vendor-inspected', 'trust-changed', ...platformOrderActions],
+      'platform-vendor-inspected', 'trust-changed', 'resubmitted', 'platform-document-viewed', ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   targetProductId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
@@ -31,6 +34,7 @@ const schema = new mongoose.Schema({
   // Phase 10: the platform's stated reason for a moderation decision or trust change, and the new trust value.
   reason: { type: String, trim: true, maxlength: 500 },
   trusted: { type: Boolean },
+  documentKind: { type: String, enum: ['ghana-card', 'business-certificate'] },
 }, { timestamps: { updatedAt: false }, versionKey: false });
 
 schema.index({ vendorId: 1, createdAt: -1, _id: -1 });
