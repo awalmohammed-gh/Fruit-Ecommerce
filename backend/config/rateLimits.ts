@@ -32,6 +32,8 @@ export const requestLimits = {
   signUpResend: { max: 10, windowMs: 15 * MINUTE },
   // Per admin.
   adminUpload: { max: 100, windowMs: 60 * MINUTE },
+  // Per signed-in seller account, across every business they work for: product photos, logo and cover.
+  vendorUpload: { max: 40, windowMs: 60 * MINUTE },
   broadcast: { max: 20, windowMs: 60 * MINUTE },
 } satisfies Record<string, RequestLimit>;
 

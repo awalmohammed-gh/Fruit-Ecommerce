@@ -1,8 +1,10 @@
 /**
- * Image upload field for admin forms: choose, preview, replace or remove an image, or paste a URL.
- * Feature: admin settings and content. Reusable across admin settings, banner, SEO and category forms.
+ * Image upload field: choose, preview, replace or remove an image, or paste a URL.
+ * Feature: admin settings and content, and the seller workspace (Phase 9). Reusable across admin settings, banner, SEO
+ * and category forms, and the seller product and business profile forms.
  * Props: label, value (the image URL), onChange, recommended size, and optional fit, formats, size limit, upload
- * folder and onBusy (tells the parent form when an upload is in progress).
+ * folder, upload (a different upload call, e.g. the seller workspace's own route) and onBusy (tells the parent form
+ * when an upload is in progress).
  * Checks the file type and size in the browser before uploading through uploadsApi; the server checks again.
  * Shows an uploading state and reports problems with a toast or an inline error.
  */
@@ -52,6 +54,8 @@ interface ImageFieldProps {
   /** At most the server's limit for the folder. */
   maxBytes?: number;
   folder?: UploadFolder;
+  /** Replaces the admin upload call. The seller workspace passes its own, vendor-scoped upload route. */
+  upload?: (file: File) => Promise<{ url: string }>;
 }
 
 async function imageSize(file: File) {
@@ -80,6 +84,7 @@ export default function ImageField({
   formats = PHOTOS,
   maxBytes = MAX_BYTES,
   folder = "content",
+  upload: uploadFile,
 }: ImageFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -123,7 +128,7 @@ export default function ImageField({
     setUploading(true);
     onBusy?.(true);
     try {
-      onChange((await uploadsApi.image(file, folder)).url);
+      onChange((await (uploadFile ? uploadFile(file) : uploadsApi.image(file, folder))).url);
       toast.success("Image uploaded", { description: uploadedHint });
     } catch (failure) {
       toast.error(errorMessage(failure, "The image could not be uploaded"));

@@ -1,4 +1,15 @@
-/** Shared product handlers. Each mount supplies a trusted owner for catalogue and inventory queries. */
+/**
+ * Shared product handlers. Each mount supplies a trusted owner for catalogue and inventory queries: the platform
+ * catalogue routes use GreenFarm, the seller workspace routes (/api/vendors/:slug/products) use the vendor that
+ * vendorAuth resolved from the signed-in member. The owner never comes from the request.
+ *
+ * Seller-only behaviour (Phase 9), active when req.vendorAccess is set:
+ * - ?listing=live|draft|review|rejected|archived filters by listing state; without it, archived listings are left
+ *   out of lists and stock figures, because archiving is how a seller deletes a listing.
+ * - archive (DELETE /api/vendors/:slug/products/:id) sets publicationStatus "archived" instead of deleting, so the
+ *   listing leaves the store while past orders keep their link to it. Restoring is a PATCH back to "draft".
+ * Also: marketplace browsing (marketplaceProducts) and platform moderation of seller listings.
+ */
 import mongoose, { type ClientSession, type QueryFilter, type Types } from "mongoose";
 import type { Request, Response } from "express";
 import Product, { moderationStatuses, publicationStatuses, type ProductDocument } from "../models/Product.js";
@@ -29,6 +40,28 @@ const sorts: Record<string, Record<string, 1 | -1>> = {
 
 const DEFAULT_LOW_STOCK = 10;
 const moderatedFields = ["name", "description", "category", "unit", "image", "gallery", "storage", "isOrganic", "seoTitle", "seoDescription"];
+
+// Seller listing states for ?listing=. "live" matches what the public catalogue shows (listingAvailability).
+const listingStates = {
+  live: { publicationStatus: 'published', moderationStatus: 'approved' },
+  draft: { publicationStatus: 'draft' },
+  // Published by the seller and waiting for GreenFarm. Drafts aren't submitted yet, so they aren't in review.
+  review: { publicationStatus: 'published', moderationStatus: 'pending' },
+  rejected: { publicationStatus: { $ne: 'archived' }, moderationStatus: 'rejected' },
+  archived: { publicationStatus: 'archived' },
+} as const;
+
+/**
+ * The seller workspace's listing-state filter, or nothing on the platform routes (their behaviour is unchanged).
+ * @throws 400 for an unknown ?listing value.
+ */
+function vendorListingFilter(req: Request): QueryFilter<ProductDocument> {
+  if (!req.vendorAccess) return {};
+  const listing = param(req, "listing");
+  if (!listing || listing === "all") return { publicationStatus: { $ne: "archived" } };
+  if (!Object.hasOwn(listingStates, listing)) throw new HttpError(400, "Choose a valid listing state");
+  return listingStates[listing as keyof typeof listingStates];
+}
 
 /** Vendor drafts can be staged or archived. Moderation remains a platform decision. */
 function requestedPublication(req: Request) {
@@ -138,7 +171,7 @@ function originalPriceFor(
 async function writeProduct<T extends { _id: Types.ObjectId }>(
   req: Request,
   vendorId: Types.ObjectId,
-  action: 'product-created' | 'product-updated',
+  action: 'product-created' | 'product-updated' | 'product-archived',
   write: (session?: ClientSession) => Promise<T>,
 ) {
   if (vendorId.equals(GREENFARM_VENDOR_ID)) return write();
@@ -159,7 +192,7 @@ async function writeProduct<T extends { _id: Types.ObjectId }>(
  */
 export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; data: ReturnType<typeof vendorData> }) {
   const list = (report = false) => async (req: Request, res: Response) => {
-    const filter = scopeFor(req).data.where(catalogueFilter(req), true);
+    const filter = scopeFor(req).data.where({ ...catalogueFilter(req), ...vendorListingFilter(req) }, true);
     const page = pageNumber(req, "page", 1);
     const limit = pageNumber(req, "limit", PAGE_SIZE, MAX_PAGE_SIZE);
     const fields = report ? `${CARD_FIELDS} createdAt updatedAt` : param(req, "view") === "card" ? CARD_FIELDS : "-__v";
@@ -178,7 +211,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
     stats: async (req: Request, res: Response) => {
       const threshold = lowStockThreshold(req);
       const [totals] = await Product.aggregate([
-        { $match: scopeFor(req).data.where({}, true) },
+        { $match: scopeFor(req).data.where(vendorListingFilter(req), true) },
         {
           $group: {
             _id: null,
@@ -234,6 +267,24 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         return current.save({ session: session ?? null });
       });
       res.json({ message: "Product updated", product });
+    },
+    /**
+     * Seller "delete": archives the listing (catalog:write, selling mode). It leaves the store, carts and search,
+     * while orders that already include it keep their link. Records a product-archived activity event.
+     * @returns { product }. Errors: 400 bad ID, 404 not this seller's listing, 409 the business can't sell now.
+     */
+    archive: async (req: Request, res: Response) => {
+      validId(req);
+      const { id: vendorId, data } = scopeFor(req);
+      if (vendorId.equals(GREENFARM_VENDOR_ID)) throw new HttpError(404, "Product not found");
+      const product = await writeProduct(req, vendorId, 'product-archived', async session => {
+        const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
+        if (!current) throw new HttpError(404, "Product not found");
+        current.publicationStatus = 'archived';
+        current.$where = data.where({}, true);
+        return current.save({ session: session ?? null });
+      });
+      res.json({ message: "Product archived", product });
     },
     // Products are only removed on purpose; running out of stock just leaves stock at 0.
     remove: async (req: Request, res: Response) => {

@@ -11,10 +11,10 @@
  */
 import type { Seller, SellerStatus } from "../../../frontApisRoute/vendors";
 
-export type SellerIcon = "overview" | "products" | "orders" | "analytics" | "profile";
+export type SellerIcon = "overview" | "products" | "add" | "inventory" | "orders" | "analytics" | "profile";
 
 export interface SellerNavItem {
-  /** Path under /seller/:slug/. */
+  /** Path under /seller/:slug/; deeper addresses (products/123) belong to the longest matching item. */
   path: string;
   label: string;
   icon: SellerIcon;
@@ -28,7 +28,14 @@ export interface SellerNavSection { title: string; items: SellerNavItem[] }
 
 export const sellerNavigation: SellerNavSection[] = [
   { title: "Overview", items: [{ path: "overview", label: "Overview", icon: "overview" }] },
-  { title: "Catalogue", items: [{ path: "products", label: "Products", icon: "products", permission: "catalog:read" }] },
+  {
+    title: "Catalogue",
+    items: [
+      { path: "products", label: "Products", icon: "products", permission: "catalog:read" },
+      { path: "products/new", label: "Add product", icon: "add", permission: "catalog:write" },
+      { path: "inventory", label: "Inventory", icon: "inventory", permission: "catalog:read" },
+    ],
+  },
   {
     title: "Sales",
     items: [
@@ -63,12 +70,17 @@ export function visibleSellerNavigation(seller: Member) {
     .filter(section => section.items.length);
 }
 
-/** The navigation item for a workspace address such as /seller/farm-a/orders/123, or undefined. */
+/**
+ * The navigation item for a workspace address, or undefined. The longest matching path wins, so
+ * /seller/farm-a/products/new is "Add product" and /seller/farm-a/products/665f1 is "Products".
+ */
 export function sellerPageFor(pathname: string, slug: string) {
   const prefix = `/seller/${slug}/`;
   if (!pathname.startsWith(prefix)) return undefined;
-  const page = pathname.slice(prefix.length).split("/")[0];
-  return sellerNavigation.flatMap(section => section.items).find(item => item.path === page);
+  const rest = pathname.slice(prefix.length).replace(/\/+$/, "");
+  return sellerNavigation.flatMap(section => section.items)
+    .filter(item => rest === item.path || rest.startsWith(`${item.path}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0];
 }
 
 /**

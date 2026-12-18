@@ -55,13 +55,27 @@ export interface SellerApplication {
 export type SellerProfileInput = Omit<SellerProfile, "slug" | "name"> & {
   businessName: string;
 };
+/** A listing as the seller workspace sees it (GET /vendors/:slug/products and /products/:id). */
 export interface SellerProduct {
   _id: string;
   name: string;
-  stock: number;
+  slug?: string;
+  description: string;
+  category: string;
+  unit: string;
+  image: string;
+  gallery?: string[];
+  storage?: string;
+  isOrganic?: boolean;
   price: number;
-  publicationStatus?: string;
-  moderationStatus?: string;
+  /** The "was" price; above price means the listing is on sale. */
+  originalPrice: number;
+  discount: number;
+  stock: number;
+  publicationStatus?: "draft" | "published" | "archived";
+  moderationStatus?: "pending" | "approved" | "rejected";
+  createdAt?: string;
+  updatedAt?: string;
 }
 export interface SellerProductInput {
   name: string;
@@ -70,9 +84,31 @@ export interface SellerProductInput {
   unit: string;
   image: string;
   price: number;
+  /** null takes the listing off sale. */
+  originalPrice?: number | null;
   stock: number;
-  publicationStatus: "draft" | "published";
+  isOrganic?: boolean;
+  storage?: string;
+  gallery?: string[];
+  publicationStatus: "draft" | "published" | "archived";
 }
+/** Listing states for the products page; "all" leaves archived listings out. */
+export type SellerListingState = "all" | "live" | "draft" | "review" | "rejected" | "archived";
+export interface SellerProductQuery {
+  q?: string;
+  listing?: SellerListingState;
+  category?: string;
+  stock?: "in" | "low" | "out" | "restock";
+  onSale?: boolean;
+  sort?: string;
+  page?: number;
+  limit?: number;
+}
+export interface SellerProductStats {
+  total: number; inStock: number; lowStock: number; outOfStock: number; onSale: number;
+  stockUnits: number; inventoryValue: number; lowStockBelow: number;
+}
+export interface Paged { page: number; limit: number; total: number; totalPages: number }
 export interface SellerOrder {
   _id: string;
   number: string;
@@ -160,15 +196,26 @@ export const sellerApi = {
       `${workspace(slug)}/profile`,
       json("PATCH", input),
     ),
-  products: (slug: string) =>
-    apiRequest<{ products: SellerProduct[] }>(
-      `${workspace(slug)}/products?limit=25`,
-    ),
+  /** This business's listings, filtered and paged by the server. Archived ones only with listing "archived". */
+  products: (slug: string, query: SellerProductQuery = {}) =>
+    apiRequest<{ products: SellerProduct[]; pagination: Paged }>(`${workspace(slug)}/products${toQuery(query)}`),
+  productStats: (slug: string) => apiRequest<{ stats: SellerProductStats }>(`${workspace(slug)}/products/stats`),
+  product: (slug: string, id: string) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`),
   createProduct: (slug: string, input: SellerProductInput) =>
-    apiRequest<{ product: SellerProduct }>(
-      `${workspace(slug)}/products`,
-      json("POST", input),
-    ),
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products`, json("POST", input)),
+  /** Saves only the fields given. Editing what shoppers read (name, photos...) sends it back for review. */
+  updateProduct: (slug: string, id: string, input: Partial<SellerProductInput>) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`, json("PATCH", input)),
+  /** The seller's "delete": archives the listing. Restore it with updateProduct({ publicationStatus: "draft" }). */
+  archiveProduct: (slug: string, id: string) =>
+    apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Uploads a listing photo ("product") or a logo or cover ("profile") to this business's image folder. */
+  uploadImage: (slug: string, kind: "product" | "profile", file: File) => {
+    const body = new FormData();
+    body.append("image", file);
+    return apiRequest<{ url: string }>(`${workspace(slug)}/uploads/${kind}-image`, { method: "POST", body });
+  },
   history: (slug: string, before?: string) =>
     apiRequest<{ orders: SellerOrder[]; nextCursor: string | null }>(
       `${workspace(slug)}/history${before ? `?before=${encodeURIComponent(before)}` : ""}`,

@@ -60,7 +60,8 @@ async function productSummary(vendorId: Types.ObjectId, data: Scope, threshold: 
         oneOf('publicationStatus', legacy ? ['published', null] : ['published']),
         oneOf('moderationStatus', legacy ? ['approved', null] : ['approved']),
       ] }, 1, 0] } },
-      awaitingReview: { $sum: { $cond: [{ $eq: ['$moderationStatus', 'pending'] }, 1, 0] } },
+      // Published and waiting for GreenFarm; a draft isn't submitted yet (same rule as ?listing=review).
+      awaitingReview: { $sum: { $cond: [{ $and: [{ $eq: ['$publicationStatus', 'published'] }, { $eq: ['$moderationStatus', 'pending'] }] }, 1, 0] } },
       drafts: { $sum: { $cond: [{ $eq: ['$publicationStatus', 'draft'] }, 1, 0] } },
       lowStock: { $sum: { $cond: [{ $and: [{ $gt: ['$stock', 0] }, { $lt: ['$stock', threshold] }] }, 1, 0] } },
       outOfStock: { $sum: { $cond: [{ $lte: ['$stock', 0] }, 1, 0] } },

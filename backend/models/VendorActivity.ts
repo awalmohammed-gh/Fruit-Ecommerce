@@ -18,7 +18,7 @@ const schema = new mongoose.Schema({
   action: {
     type: String, required: true,
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
-      'product-created', 'product-updated', 'product-moderated', 'settings-updated', 'order-updated',
+      'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
       'platform-vendor-inspected', ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

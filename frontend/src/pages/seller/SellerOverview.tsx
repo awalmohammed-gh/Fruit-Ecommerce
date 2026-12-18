@@ -158,7 +158,7 @@ export default function SellerOverview() {
         actions={
           canAdd ? (
             <Link
-              to={`${path("products")}#add-listing`}
+              to={path("products/new")}
               className={`${ui.button} ${ui.primary}`}
             >
               <PlusIcon aria-hidden="true" /> Add product
@@ -267,6 +267,7 @@ export default function SellerOverview() {
                         : "–"
                     }
                     note="GreenFarm checks new and edited listings"
+                    to={`${path("products")}?listing=review`}
                   />
                   <MiniStat
                     dot="warning"
@@ -275,6 +276,7 @@ export default function SellerOverview() {
                       data?.products ? number(data.products.lowStock) : "–"
                     }
                     note="Restock soon"
+                    to={`${path("inventory")}?stock=low`}
                   />
                   <MiniStat
                     dot="danger"
@@ -283,6 +285,7 @@ export default function SellerOverview() {
                       data?.products ? number(data.products.outOfStock) : "–"
                     }
                     note="Can't be ordered"
+                    to={`${path("inventory")}?stock=out`}
                   />
                 </MiniStatRow>
               </Panel>

@@ -7,6 +7,8 @@ import { customerAuth } from '../middleware/auth.js';
 import { authorizedVendor, vendorAuth as can } from '../middleware/vendorAuth.js';
 import { ipLimit, perAccount } from '../middleware/rateLimit.js';
 import { productsFor } from '../controllers/productController.js';
+import { uploadController } from '../controllers/uploadController.js';
+import { upload } from '../middleware/multer.js';
 import { vendorController } from '../controllers/vendorController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { vendorStaff } from '../controllers/vendorStaffController.js';
@@ -35,6 +37,12 @@ export function vendorRoutes(config: AppConfig) {
   workspace.get('/products/:id', can('catalog:read'), products.get);
   workspace.post('/products', can('catalog:write', 'selling'), changes, products.create);
   workspace.patch('/products/:id', can('catalog:write', 'selling'), changes, products.update);
+  // "Delete" archives: the listing leaves the store, past orders keep their link to it.
+  workspace.delete('/products/:id', can('catalog:write', 'selling'), changes, products.archive);
+  // Photos go to a Cloudinary folder named after the resolved vendor; counted before the file is read.
+  const uploads = perAccount('vendor-upload', config.requestLimits.vendorUpload);
+  workspace.post('/uploads/product-image', can('catalog:write', 'selling'), uploads, upload.single('image'), uploadController.vendorImage('products'));
+  workspace.post('/uploads/profile-image', can('settings:write'), uploads, upload.single('image'), uploadController.vendorImage('profile'));
   workspace.get('/orders', can('orders:read'), vendorController.orders);
   workspace.patch('/orders/:orderId/status', can('orders:write'), changes, vendorOrders.status);
   workspace.get('/analytics', can('analytics:read'), vendorOrders.analytics);

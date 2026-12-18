@@ -72,7 +72,7 @@ test('the seller overview counts only the member\'s own business and follows the
   await order(vendorB._id, other._id, 'Delivered', 999);
 
   const overview = (await alice.get('/api/vendors/farm-a/overview').expect(200)).body;
-  assert.deepEqual(overview.products, { total: 2, active: 1, awaitingReview: 1, drafts: 1, lowStock: 1, outOfStock: 0, lowStockBelow: 10 });
+  assert.deepEqual(overview.products, { total: 2, active: 1, awaitingReview: 0, drafts: 1, lowStock: 1, outOfStock: 0, lowStockBelow: 10 });
   assert.deepEqual(overview.orders, { total: 3, open: 1, needsAction: 1, completed: 1, cancelled: 1 });
   // Delivered 30 + placed 20; the cancelled order and farm-b's order are not part of it.
   assert.deepEqual(overview.sales, { grossSales: 50 });
@@ -104,4 +104,73 @@ test('the seller overview counts only the member\'s own business and follows the
     .then(response => assert.equal(response.body.orders.total, 3));
   await admin.patch(`/api/admin/vendors/${vendorA._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
   await alice.get('/api/vendors/farm-a/overview').expect(404);
+});
+
+test('sellers filter listings by state and archive instead of deleting, only within their own business', async () => {
+  const seller = browser(app);
+  const rival = browser(app);
+  const helper = browser(app);
+  const register = async (agent: typeof seller, name: string) => (await agent.post('/api/auth/register').set(header)
+    .send({ fullName: `${name} Seller`, email: `${name}@example.test`, password: 'Vendor-user-123' }).expect(201)).body.user._id as string;
+  const [sellerId, rivalId, helperId] = [await register(seller, 'esi'), await register(rival, 'yaw'), await register(helper, 'abena')];
+  const provision = async (slug: string) => {
+    const vendor = (await admin.post('/api/admin/vendors').set(header).send({ name: slug, slug }).expect(201)).body.vendor;
+    await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'approved' }).expect(200);
+    return vendor as { _id: string };
+  };
+  const shop = await provision('esi-greens');
+  const other = await provision('yaw-greens');
+  const grant = (vendorId: string, userId: string, body: object) =>
+    admin.put(`/api/admin/vendors/${vendorId}/members/${userId}`).set(header).send({ active: true, ...body }).expect(200);
+  await grant(shop._id, sellerId, {});
+  await grant(other._id, rivalId, {});
+  await grant(shop._id, helperId, { role: 'fulfilment' });
+
+  const create = async (name: string, publicationStatus: string) => (await seller.post('/api/vendors/esi-greens/products').set(header)
+    .send({ ...fields, name, stock: 5, publicationStatus }).expect(201)).body.product as { _id: string };
+  const live = await create('Live yams', 'published');
+  const draft = await create('Draft yams', 'draft');
+  const review = await create('Review yams', 'published');
+  const rivalItem = (await rival.post('/api/vendors/yaw-greens/products').set(header).send({ ...fields, name: 'Rival yams', stock: 5 }).expect(201)).body.product;
+  await Product.updateOne({ _id: live._id }, { moderationStatus: 'approved' });
+
+  const names = async (query = '') => ((await seller.get(`/api/vendors/esi-greens/products${query}`).expect(200)).body.products as { name: string }[])
+    .map(product => product.name).sort();
+  assert.deepEqual(await names(), ['Draft yams', 'Live yams', 'Review yams']);
+  assert.deepEqual(await names('?listing=live'), ['Live yams']);
+  assert.deepEqual(await names('?listing=draft'), ['Draft yams']);
+  assert.deepEqual(await names('?listing=review'), ['Review yams']);
+  await seller.get('/api/vendors/esi-greens/products?listing=everything').expect(400);
+  // The platform catalogue route is unchanged by the seller-only filter.
+  await admin.get('/api/products?listing=nonsense').expect(200);
+
+  // Another seller's listing can't be archived, even by guessing its ID; a fulfilment member can't archive at all.
+  await seller.delete(`/api/vendors/esi-greens/products/${rivalItem._id}`).set(header).expect(404);
+  await rival.delete(`/api/vendors/esi-greens/products/${live._id}`).set(header).expect(404);
+  await helper.delete(`/api/vendors/esi-greens/products/${live._id}`).set(header).expect(403);
+  assert.equal((await Product.findById(rivalItem._id))!.publicationStatus, 'draft');
+
+  const archived = (await seller.delete(`/api/vendors/esi-greens/products/${live._id}`).set(header).expect(200)).body.product;
+  assert.equal(archived.publicationStatus, 'archived');
+  assert.ok(await Product.exists({ _id: live._id }), 'archiving keeps the record for past orders');
+  assert.deepEqual(await names(), ['Draft yams', 'Review yams']);
+  assert.deepEqual(await names('?listing=archived'), ['Live yams']);
+  assert.equal((await seller.get('/api/vendors/esi-greens/products/stats').expect(200)).body.stats.total, 2);
+  await anonymous.get(`/api/products/${live._id}`).expect(404);
+  const activity = (await seller.get('/api/vendors/esi-greens/activity').expect(200)).body.activity;
+  assert.ok(activity.some((event: { action: string; targetProductId?: string }) => event.action === 'product-archived' && event.targetProductId === live._id));
+  // Restoring is an edit back to draft.
+  await seller.patch(`/api/vendors/esi-greens/products/${live._id}`).set(header).send({ publicationStatus: 'draft' }).expect(200);
+  assert.deepEqual(await names('?listing=archived'), []);
+  void draft; void review;
+
+  // Uploads: signed in, a member with the right permission, and a real image file.
+  await anonymous.post('/api/vendors/esi-greens/uploads/product-image').set(header).expect(401);
+  await helper.post('/api/vendors/esi-greens/uploads/product-image').set(header).attach('image', Buffer.from('x'), 'a.png').expect(403);
+  await helper.post('/api/vendors/esi-greens/uploads/profile-image').set(header).attach('image', Buffer.from('x'), 'a.png').expect(403);
+  await rival.post('/api/vendors/esi-greens/uploads/product-image').set(header).attach('image', Buffer.from('x'), 'a.png').expect(404);
+  const fake = await seller.post('/api/vendors/esi-greens/uploads/product-image').set(header)
+    .attach('image', Buffer.from('not really a picture'), { filename: 'photo.png', contentType: 'image/png' }).expect(400);
+  assert.match(fake.body.message, /valid JPG, PNG or WebP/);
+  await seller.post('/api/vendors/esi-greens/uploads/product-image').set(header).expect(400);
 });

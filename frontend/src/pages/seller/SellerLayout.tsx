@@ -32,6 +32,8 @@ import {
   MenuIcon,
   PackageIcon,
   ShoppingBagIcon,
+  BoxesIcon,
+  PackagePlusIcon,
   StoreIcon as BusinessIcon,
   XIcon,
   type LucideIcon,
@@ -67,6 +69,8 @@ import styles from "./SellerLayout.module.css";
 const icons: Record<SellerIcon, LucideIcon> = {
   overview: LayoutDashboardIcon,
   products: PackageIcon,
+  add: PackagePlusIcon,
+  inventory: BoxesIcon,
   orders: ShoppingBagIcon,
   analytics: BarChart3Icon,
   profile: BusinessIcon,
@@ -196,6 +200,8 @@ function SellerSidebar({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+  const { pathname } = useLocation();
+  const current = seller ? sellerPageFor(pathname, encodeURIComponent(seller.slug)) : undefined;
   const status = seller && statusBadge(seller);
   const base = seller
     ? `/seller/${encodeURIComponent(seller.slug)}`
@@ -269,9 +275,9 @@ function SellerSidebar({
                       to={`${base}/${item.path}`}
                       title={item.label}
                       onClick={onClose}
-                      className={({ isActive }) =>
-                        `${shell.link} ${isActive ? shell.active : ""}`
-                      }
+                      // The page the address belongs to (longest match), so Add product doesn't also light up Products.
+                      aria-current={item === current ? "page" : undefined}
+                      className={`${shell.link} ${item === current ? shell.active : ""}`}
                     >
                       <Icon aria-hidden="true" />
                       <span className={shell.linkLabel}>{item.label}</span>

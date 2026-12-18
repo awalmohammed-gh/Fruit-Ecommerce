@@ -45,6 +45,8 @@ const SellerDashboard = lazyPage(() => import("./pages/seller/SellerDashboard"))
 const SellerLayout = lazyPage(() => import("./pages/seller/SellerLayout"));
 const SellerOverview = lazyPage(() => import("./pages/seller/SellerOverview"));
 const SellerProducts = lazyPage(() => import("./pages/seller/SellerProducts"));
+const SellerProductForm = lazyPage(() => import("./pages/seller/SellerProductForm"));
+const SellerInventory = lazyPage(() => import("./pages/seller/SellerInventory"));
 const SellerOrders = lazyPage(() => import("./pages/seller/SellerOrders"));
 const SellerAnalytics = lazyPage(() => import("./pages/seller/SellerAnalytics"));
 const SellerBusinessProfile = lazyPage(() => import("./pages/seller/SellerBusinessProfile"));
@@ -168,6 +170,9 @@ const App = () => {
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<SellerOverview />} />
             <Route path="products" element={<SellerProducts />} />
+            <Route path="products/new" element={<SellerProductForm />} />
+            <Route path="products/:id" element={<SellerProductForm />} />
+            <Route path="inventory" element={<SellerInventory />} />
             <Route path="orders" element={<SellerOrders />} />
             <Route path="analytics" element={<SellerAnalytics />} />
             <Route path="profile" element={<SellerBusinessProfile />} />
