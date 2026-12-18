@@ -25,7 +25,12 @@ export function vendorRoutes(config: AppConfig) {
   const products = productsFor(authorizedVendor);
   const changes = perAccount('vendor-write', { max: 120, windowMs: 60_000 });
   const directorySearch = ipLimit('vendor-search', config.requestLimits.search);
-  router.get('/', (req, res, next) => typeof req.query.q === 'string' && req.query.q.trim() ? directorySearch(req, res, next) : next(), vendorController.browse);
+  router.get('/', (req, res, next) => {
+    const { q, view, category, minRating, sort } = req.query;
+    const filtered = (typeof q === 'string' && q.trim()) ||
+      (view === 'directory' && (category || minRating || sort === 'rating'));
+    return filtered ? directorySearch(req, res, next) : next();
+  }, vendorController.browse);
   router.post('/apply', customerAuth(config), perAccount('vendor-apply', { max: 8, windowMs: 60 * 60_000 }), onboarding.apply);
   router.get('/mine', customerAuth(config), onboarding.mine);
   router.get('/invitations', customerAuth(config), vendorStaff.invitations);

@@ -9,22 +9,38 @@
  * data, review notes, ownership and the vendor's database ID never leave this module. Product previews and
  * category counts use the same listing rules as the public catalogue (published and approved; for GreenFarm, also
  * older products saved before ownership existed).
+ * The directory view adds filters (category, location, minimum rating) and sorts; the home view returns at most four
+ * sellers. Both add catalogueStats (public listing count, product reviews and their average rating) per seller.
+ * Every filter value is validated by the controller before it reaches a query.
  */
-import type { QueryFilter, Types } from 'mongoose';
-import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
-import Product, { listingAvailability, type ProductDocument } from '../models/Product.js';
-import { GREENFARM_VENDOR_ID, ownedByVendor } from '../config/vendorOwnership.js';
+import type { PipelineStage, QueryFilter, Types } from "mongoose";
+import Vendor, { availableVendorStatus, vendorSlug } from "../models/Vendor.js";
+import Product, {
+  listingAvailability,
+  type ProductDocument,
+} from "../models/Product.js";
+import {
+  GREENFARM_VENDOR_ID,
+  ownedByVendor,
+} from "../config/vendorOwnership.js";
 
 export const sellerCardProjection = {
-  _id: 0, slug: 1, name: 1,
-  verified: { $eq: [{ $ifNull: ['$administration.verificationStatus', ''] }, 'verified'] },
+  _id: 0,
+  slug: 1,
+  name: 1,
+  verified: {
+    $eq: [{ $ifNull: ["$administration.verificationStatus", ""] }, "verified"],
+  },
 } as const;
 
 const directoryProjection = {
   ...sellerCardProjection,
-  description: 1, logo: 1, location: 1, businessCategory: 1,
+  description: 1,
+  logo: 1,
+  location: 1,
+  businessCategory: 1,
   // GreenFarm is the marketplace's own store; the profile describes it differently from independent sellers.
-  official: { $eq: ['$_id', GREENFARM_VENDOR_ID] },
+  official: { $eq: ["$_id", GREENFARM_VENDOR_ID] },
 } as const;
 
 /** How many product photos a directory card shows. Small and fixed, so a directory page stays cheap. */
@@ -53,11 +69,17 @@ export interface PublicVendor {
   joinedAt?: Date;
   /** Directory only: a few in-stock listings to preview the seller's range. */
   products?: ProductPreview[];
+  /** Totals across the seller's public product listings. */
+  catalogueStats?: {
+    productCount: number;
+    reviewCount: number;
+    rating: number;
+  };
 }
 
 /** Turns bounded visitor text into a literal match for public business names and locations. */
 export const publicVendorText = (value: string) =>
-  new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 
 /**
  * Public listings owned by one seller, for previews and category counts.
@@ -66,8 +88,16 @@ export const publicVendorText = (value: string) =>
  * The vendor itself must already be known to be available; callers only pass IDs read with availableVendorStatus.
  * @param vendorId a vendor ID from a trusted registry read, never from the request.
  */
-function publicListingsOf(vendorId: Types.ObjectId): QueryFilter<ProductDocument> {
-  return { $and: [ownedByVendor(vendorId), { vendorId: { $not: { $type: 'array' as const } } }], ...listingAvailability(vendorId) };
+function publicListingsOf(
+  vendorId: Types.ObjectId,
+): QueryFilter<ProductDocument> {
+  return {
+    $and: [
+      ownedByVendor(vendorId),
+      { vendorId: { $not: { $type: "array" as const } } },
+    ],
+    ...listingAvailability(vendorId),
+  };
 }
 
 /**
@@ -80,12 +110,132 @@ function publicListingsOf(vendorId: Types.ObjectId): QueryFilter<ProductDocument
  * @returns a map from vendor ID (string) to its previews; vendors with no in-stock listings get an empty list.
  */
 async function productPreviews(vendorIds: Types.ObjectId[]) {
-  const rows = await Promise.all(vendorIds.map(vendorId => Product.find({ ...publicListingsOf(vendorId), stock: { $gt: 0 } })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(PREVIEWS_PER_VENDOR)
-    .select('name slug image')
-    .lean<ProductPreview[]>()));
-  return new Map(vendorIds.map((vendorId, index) => [String(vendorId), rows[index]!]));
+  const rows = await Promise.all(
+    vendorIds.map((vendorId) =>
+      Product.find({ ...publicListingsOf(vendorId), stock: { $gt: 0 } })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(PREVIEWS_PER_VENDOR)
+        .select("name slug image")
+        .lean<ProductPreview[]>(),
+    ),
+  );
+  return new Map(
+    vendorIds.map((vendorId, index) => [String(vendorId), rows[index]!]),
+  );
+}
+
+const catalogueTotals = {
+  productCount: { $sum: 1 },
+  reviewCount: { $sum: { $ifNull: ["$reviewCount", 0] } },
+  ratingPoints: {
+    $sum: {
+      $multiply: [
+        { $ifNull: ["$rating", 0] },
+        { $ifNull: ["$reviewCount", 0] },
+      ],
+    },
+  },
+};
+
+async function catalogueStats(vendorId: Types.ObjectId) {
+  const [totals] = await Product.aggregate<{
+    productCount: number;
+    reviewCount: number;
+    ratingPoints: number;
+  }>([
+    { $match: publicListingsOf(vendorId) },
+    { $group: { _id: null, ...catalogueTotals } },
+  ]);
+  return {
+    productCount: totals?.productCount ?? 0,
+    reviewCount: totals?.reviewCount ?? 0,
+    rating: totals?.reviewCount ? totals.ratingPoints / totals.reviewCount : 0,
+  };
+}
+
+export interface VendorDirectoryFilters {
+  category: string;
+  location: string;
+  minRating: number;
+  sort: "recommended" | "rating" | "name" | "newest";
+}
+
+/** Apply listing filters before pagination, using the same public ownership and publication rules as the profile. */
+function directoryListingStages({
+  category,
+  minRating,
+}: VendorDirectoryFilters): PipelineStage[] {
+  return [
+    {
+      $lookup: {
+        from: Product.collection.name,
+        let: { owner: "$_id" },
+        as: "totals",
+        pipeline: [
+          {
+            $match: {
+              $or: [
+                {
+                  ...publicListingsOf(GREENFARM_VENDOR_ID),
+                  $expr: { $eq: ["$$owner", GREENFARM_VENDOR_ID] },
+                },
+                // Independent sellers: listingAvailability's rule. $expr $eq is a strict comparison, so (unlike a
+                // plain vendorId match) an array vendorId never matches: the same guard as publicListingsOf.
+                {
+                  publicationStatus: "published",
+                  moderationStatus: "approved",
+                  $expr: { $eq: ["$vendorId", "$$owner"] },
+                },
+              ],
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              ...catalogueTotals,
+              ...(category && {
+                categoryCount: {
+                  $sum: { $cond: [{ $eq: ["$category", category] }, 1, 0] },
+                },
+              }),
+            },
+          },
+          {
+            $project: {
+              _id: 0,
+              productCount: 1,
+              reviewCount: 1,
+              categoryCount: 1,
+              rating: {
+                $cond: [
+                  { $gt: ["$reviewCount", 0] },
+                  { $divide: ["$ratingPoints", "$reviewCount"] },
+                  0,
+                ],
+              },
+            },
+          },
+        ],
+      },
+    },
+    {
+      $set: {
+        catalogueStats: {
+          $ifNull: [
+            { $first: "$totals" },
+            { productCount: 0, reviewCount: 0, rating: 0 },
+          ],
+        },
+      },
+    },
+    {
+      $match: {
+        ...(category && { "catalogueStats.categoryCount": { $gt: 0 } }),
+        ...(minRating > 0 && { "catalogueStats.rating": { $gte: minRating } }),
+      },
+    },
+    { $unset: ["totals", "catalogueStats.categoryCount"] },
+  ];
 }
 
 /**
@@ -95,9 +245,18 @@ async function productPreviews(vendorIds: Types.ObjectId[]) {
  */
 async function findPublicVendor(slug: string) {
   if (slug.length > 60 || !vendorSlug.test(slug)) return undefined;
-  const [row] = await Vendor.aggregate<PublicVendor & { vendorId: Types.ObjectId }>([
+  const [row] = await Vendor.aggregate<
+    PublicVendor & { vendorId: Types.ObjectId }
+  >([
     { $match: { slug, ...availableVendorStatus } },
-    { $project: { ...directoryProjection, coverImage: 1, joinedAt: '$createdAt', vendorId: '$_id' } },
+    {
+      $project: {
+        ...directoryProjection,
+        coverImage: 1,
+        joinedAt: "$createdAt",
+        vendorId: "$_id",
+      },
+    },
   ]);
   if (!row) return undefined;
   const { vendorId, ...vendor } = row;
@@ -119,13 +278,30 @@ export async function publicVendorProfile(slug: string) {
 export async function publicVendorPage(slug: string) {
   const found = await findPublicVendor(slug);
   if (!found) return undefined;
-  const groups = await Product.aggregate<{ _id: string; count: number }>([
+  const [summary] = await Product.aggregate<{
+    categories: { _id: string; count: number }[];
+    totals: { count: number }[];
+  }>([
     { $match: publicListingsOf(found.vendorId) },
-    { $group: { _id: '$category', count: { $sum: 1 } } },
-    { $sort: { count: -1, _id: 1 } },
-    { $limit: MAX_VENDOR_CATEGORIES },
+    { $group: { _id: "$category", count: { $sum: 1 } } },
+    {
+      $facet: {
+        categories: [
+          { $sort: { count: -1, _id: 1 } },
+          { $limit: MAX_VENDOR_CATEGORIES },
+        ],
+        totals: [{ $group: { _id: null, count: { $sum: "$count" } } }],
+      },
+    },
   ]);
-  return { vendor: found.vendor, categories: groups.map(group => ({ slug: group._id, count: group.count })) };
+  return {
+    vendor: found.vendor,
+    categories: (summary?.categories ?? []).map((group) => ({
+      slug: group._id,
+      count: group.count,
+    })),
+    productCount: summary?.totals[0]?.count ?? 0,
+  };
 }
 
 /**
@@ -133,23 +309,113 @@ export async function publicVendorPage(slug: string) {
  * Reads one extra vendor to tell whether another page exists, then fetches previews for the vendors on this page
  * only. The vendor ID is used internally to fetch previews and removed before the response.
  * @param name optional literal business-name filter (already trimmed and length-limited by the controller).
- * @param independent true to leave out GreenFarm's own store (the home page's "newest sellers").
+ * @param independent true to leave out GreenFarm's own store.
+ * @param home the home page's vendor section: cover photos and catalogue totals, no product previews.
+ * @param directory the directory's validated filters and sort; also returns the list of seller locations.
+ * @returns the page of public sellers (never their database IDs) and whether there is a next page.
  */
-export async function browsePublicVendors({ name, independent, page, limit }: {
-  name?: string; independent?: boolean; page: number; limit: number;
+export async function browsePublicVendors({
+  name,
+  independent,
+  page,
+  limit,
+  home,
+  directory,
+}: {
+  name?: string;
+  independent?: boolean;
+  page: number;
+  limit: number;
+  home?: boolean;
+  directory?: VendorDirectoryFilters;
 }) {
-  const rows = await Vendor.aggregate<PublicVendor & { vendorId: Types.ObjectId }>([
-    { $match: {
-      ...availableVendorStatus,
-      ...(name && { name: publicVendorText(name) }),
-      ...(independent && { _id: { $ne: GREENFARM_VENDOR_ID } }),
-    } },
-    { $sort: { createdAt: -1, _id: -1 } },
-    { $skip: (page - 1) * limit }, { $limit: limit + 1 },
-    { $project: { ...directoryProjection, vendorId: '$_id' } },
+  const needsListingStages =
+    directory &&
+    (directory.category || directory.minRating || directory.sort === "rating");
+  const newest = { createdAt: -1, _id: -1 } as const;
+  const sort =
+    directory?.sort === "name"
+      ? ({ name: 1, _id: 1 } as const)
+      : directory?.sort === "rating"
+        ? ({
+            "catalogueStats.rating": -1,
+            "catalogueStats.reviewCount": -1,
+            ...newest,
+          } as const)
+        : directory?.sort === "recommended"
+          ? ({ verified: -1, official: -1, ...newest } as const)
+          : newest;
+  const [rows, locations] = await Promise.all([
+    Vendor.aggregate<PublicVendor & { vendorId: Types.ObjectId }>([
+      {
+        $match: {
+          ...availableVendorStatus,
+          ...(name && { name: publicVendorText(name) }),
+          ...(independent && { _id: { $ne: GREENFARM_VENDOR_ID } }),
+          ...(directory?.location && { location: directory.location }),
+        },
+      },
+      ...(needsListingStages ? directoryListingStages(directory) : []),
+      ...(directory?.sort === "recommended"
+        ? [
+            {
+              $set: {
+                verified: directoryProjection.verified,
+                official: directoryProjection.official,
+              },
+            },
+          ]
+        : []),
+      { $sort: sort },
+      { $skip: (page - 1) * limit },
+      { $limit: limit + 1 },
+      {
+        $project: {
+          ...directoryProjection,
+          ...((home || directory) && { coverImage: 1 }),
+          ...(needsListingStages && { catalogueStats: 1 }),
+          vendorId: "$_id",
+        },
+      },
+    ]),
+    directory
+      ? Vendor.distinct("location", {
+          ...availableVendorStatus,
+          location: { $type: "string", $ne: "" },
+        })
+      : undefined,
   ]);
   const onPage = rows.slice(0, limit);
-  const previews = await productPreviews(onPage.map(row => row.vendorId));
-  const vendors = onPage.map(({ vendorId, ...vendor }) => ({ ...vendor, products: previews.get(String(vendorId)) ?? [] }));
-  return { vendors, hasNext: rows.length > limit };
+  if (home) {
+    const vendors = await Promise.all(
+      onPage.map(async ({ vendorId, ...vendor }) => ({
+        ...vendor,
+        catalogueStats: await catalogueStats(vendorId),
+      })),
+    );
+    return { vendors, hasNext: rows.length > limit };
+  }
+  const [previews, summaries] = await Promise.all([
+    productPreviews(onPage.map((row) => row.vendorId)),
+    Promise.all(
+      onPage.map(async ({ vendorId, ...vendor }) => ({
+        ...vendor,
+        ...(directory && {
+          catalogueStats:
+            vendor.catalogueStats ?? (await catalogueStats(vendorId)),
+        }),
+      })),
+    ),
+  ]);
+  const vendors = summaries.map((vendor, index) => ({
+    ...vendor,
+    products: previews.get(String(onPage[index]!.vendorId)) ?? [],
+  }));
+  return {
+    vendors,
+    hasNext: rows.length > limit,
+    ...(locations && {
+      locations: locations.sort((a, b) => a.localeCompare(b, "en-GH")),
+    }),
+  };
 }

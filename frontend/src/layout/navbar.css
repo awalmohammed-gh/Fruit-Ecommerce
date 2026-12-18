@@ -1,5 +1,5 @@
 /* The storefront navbar: the same on every page. Page stylesheets must not restyle it. */
-.store-navbar{--nav-green:#1d3a24;--nav-text:#2b3a2e;--nav-muted:#5d6a5f;--nav-line:#ece2d3;--nav-orange:#e96500;--nav-cream:#fcf8f2;
+.store-navbar{--nav-green:#1d3a24;--nav-text:#111827;--nav-muted:#5d6a5f;--nav-line:#e5e9e1;--nav-orange:#e96500;--nav-cream:#fbfbf9;
   position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--nav-cream) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--nav-line);transition:box-shadow .25s,border-color .25s}
 /* Lifts off the page once it scrolls. */
 .store-navbar.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
@@ -42,21 +42,22 @@
 .nav-icon-btn{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--nav-green);transition:background .2s}
 .nav-mobile-account{display:none}
 .nav-icon-btn:hover{background:#f1ece2}
-.nav-icon-btn:focus-visible,.nav-cart:focus-visible,.nav-signin:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
+.nav-icon-btn:focus-visible,.nav-cart:focus-visible,.nav-signin:focus-visible,.nav-seller:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
 .nav-icon-btn svg{width:22px;height:22px;stroke-width:1.8}
 .nav-burger{display:none;margin-left:-8px}
-/* Basket: the icon with a count, plus the running total on wide screens. */
+/* Basket: the icon with the item count (the total is announced to screen readers only). */
 .nav-cart{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 9px;border-radius:24px;color:var(--nav-green);transition:background .2s}
 .nav-cart:hover{background:#f1ece2}
 .nav-cart-icon{position:relative;display:grid;place-items:center}
 .nav-cart-icon svg{width:22px;height:22px;stroke-width:1.8}
 .nav-badge{position:absolute;top:-7px;right:-9px;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:20px;border:2px solid var(--nav-cream);background:#c85323;color:#fff;font-size:var(--gf-type-caption);font-weight:700;line-height:1}
-.nav-cart-total{font-size:var(--gf-type-body);font-weight:600;color:var(--nav-text);padding-left:4px}
 .nav-cart.has-items{background:#f1ece2;padding-right:14px}
 .nav-cart.has-items:hover{background:#e9e2d4}
 .nav-signin{display:inline-flex;align-items:center;gap:8px;height:40px;margin-left:4px;padding:0 16px 0 12px;border-radius:24px;background:var(--nav-green);color:#fff;font-size:var(--gf-type-button);font-weight:600;transition:background .2s}
 .nav-signin:hover{background:#2a4d31}
 .nav-signin svg{width:18px;height:18px}
+.nav-seller{display:inline-flex;align-items:center;min-height:40px;padding:0 13px;border:1px solid #24784b;border-radius:24px;background:#f4faf3;color:var(--nav-green);font-size:var(--gf-type-button);font-weight:600;white-space:nowrap;transition:background .2s}
+.nav-seller:hover,.nav-seller[aria-current=page]{background:#e4f3e5}
 .nav-account-loading{width:40px;height:40px;border-radius:50%;background:#efe9de;animation:nav-pulse 1.6s ease-in-out infinite}
 @keyframes nav-pulse{50%{opacity:.45}}
 
@@ -111,7 +112,6 @@
   .nav-links{display:none}
   .nav-burger{display:grid}
   .nav-bar{gap:16px}
-  .nav-cart-total{display:none}
   .nav-cart.has-items{background:transparent;padding-right:9px}
 }
 @media(min-width:1024px){.nav-menu{display:none}}
@@ -133,6 +133,7 @@
   .nav-account-toggle{width:44px;height:44px}
   .nav-signin{width:40px;padding:0;justify-content:center;margin-left:2px}
   .nav-signin span{display:none}
+  .nav-seller{display:none}
   /* The search strip sticks under the 64px bar and slides behind it while scrolling down. Sliding (not
      collapsing) keeps the page the same height, so the browser never re-adjusts the scroll position. */
   .store-navbar{border-bottom-color:transparent;top:env(safe-area-inset-top, 0px)}
@@ -157,3 +158,39 @@
   [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand>span:first-child{max-width:32px;max-height:32px}
 }
 @media(prefers-reduced-motion:reduce){.store-navbar,.nav-mega,.nav-menu,.nav-search-row,.nav-link svg{transition:none}}
+
+.store-shell > .store-announcement { background: #093c21; }
+.nav-search-submit svg { display: none; }
+
+@media (min-width: 1024px) {
+  .nav-bar { height: auto; min-height: 62px; padding-block: .5rem; gap: clamp(.65rem, 2vw, 2rem); }
+  .nav-links { width: var(--gf-store-width); margin-inline: auto; padding-bottom: .3rem; gap: .45rem; }
+  .nav-links .nav-link { height: 34px; color: var(--nav-text); font-size: var(--gf-type-label); }
+  .nav-links .nav-categories > button {
+    border-radius: .65rem;
+    background: #094923;
+    color: #fff;
+  }
+  .nav-links .nav-categories > button svg:first-child { transform: none; }
+  .nav-mega { left: 0; transform: translateY(-6px); }
+  .nav-mega.is-open { transform: none; }
+  .nav-bar > .nav-search { max-width: 34rem; margin-inline: auto; }
+  .nav-bar > .nav-search input { height: 38px; padding: 0 76px 0 14px; border-color: #d9ded8; border-radius: .75rem; }
+  .nav-bar > .nav-search > svg,
+  .nav-bar > .nav-search kbd { display: none; }
+  .nav-bar > .nav-search .nav-search-submit {
+    inset: 0 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: auto;
+    border-radius: 0 .75rem .75rem 0;
+    background: #087331;
+    color: white;
+  }
+  .nav-search-submit:hover { background: #0b562a; }
+  .nav-bar > .nav-search .nav-search-submit svg { display: block; width: 17px; height: 17px; }
+  .nav-bar > .nav-search .nav-search-clear { right: 44px; }
+  .nav-cart.has-items { background: transparent; }
+  .nav-badge { background: #087331; }
+}

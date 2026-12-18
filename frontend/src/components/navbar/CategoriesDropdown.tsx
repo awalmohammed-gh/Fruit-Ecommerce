@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ChevronDownIcon, ShoppingBasketIcon, TagIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, MenuIcon, ShoppingBasketIcon, TagIcon } from "lucide-react";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { useClickOutside } from "../../hooks/useClickOutside";
@@ -25,7 +25,7 @@ const CategoriesDropdown = () => {
     <div ref={ref} className="nav-categories" onKeyDown={onKeyDown}>
       <button ref={button} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="nav-categories-panel"
         className={`nav-link${activeSlug ? " is-active" : ""}`}>
-        Categories <ChevronDownIcon aria-hidden="true" />
+        <MenuIcon aria-hidden="true" /> All Categories <ChevronDownIcon aria-hidden="true" />
       </button>
 
       <div id="nav-categories-panel" className={`nav-mega${open ? " is-open" : ""}`} inert={!open}>

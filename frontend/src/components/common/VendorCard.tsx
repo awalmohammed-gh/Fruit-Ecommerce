@@ -1,19 +1,19 @@
 /**
- * Seller card for the vendor directory (/vendors) and the home page's sellers section. Feature: marketplace vendor
- * discovery (Phase 8). Reusable wherever a list of PublicVendor records is shown.
- * Props: vendor (public seller data from GET /api/vendors, optionally with up to three product previews) and
- * headingLevel (h2 on the directory page, where the cards are the main content; h3 inside a titled section).
- * Shows the logo, business name with the verified badge, business category, location, a two-line description,
- * product photo previews and a "View vendor" action. Stateless: no hooks or API calls; the parent loads the
- * vendors and handles loading, error and empty states.
- * The card is an <article>, not one large link, because it holds several links (the profile and each previewed
+ * Seller card for the vendor directory (/vendors). Feature: marketplace vendor discovery. Reusable wherever a list
+ * of PublicVendor records is the page's main content (its heading is an h2).
+ * Props: vendor (public seller data from GET /api/vendors?view=directory, with catalogueStats and up to three
+ * product previews). Shows the cover photo (GreenFarm's own store falls back to the market photo), the logo,
+ * name with the verified badge, rating from product reviews, location, a short description, the product count,
+ * product previews and a "Visit shop" link. Stateless: no hooks or API calls; the parent (pages/VendorDirectory)
+ * loads the vendors and handles loading, error and empty states.
+ * The card is an <article>, not one large link, because it holds several links (the shop and each previewed
  * product) and links can't be nested. Only public fields are rendered; the server never sends anything else.
- * Also exports VendorLogo, used by the profile header.
+ * Also exports VendorLogo, used by the shop header (pages/VendorStore).
  */
-import { ArrowRight, MapPin, Store } from "lucide-react";
+import { ArrowRight, MapPin, Package, Star, Store } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { PublicVendor } from "../../frontApisRoute/vendors";
-import { productPath, sizedImage, vendorPath } from "../../utils/links";
+import { productPath, responsiveImage, sizedImage, vendorPath } from "../../utils/links";
 import { VerifiedVendor } from "./VendorLink";
 
 /** The seller's logo in a rounded square, or a shop icon when the seller has no logo. Decorative (empty alt). */
@@ -25,31 +25,51 @@ export function VendorLogo({ vendor, size = "md" }: { vendor: PublicVendor; size
   </span>;
 }
 
-export default function VendorCard({ vendor, headingLevel = "h3" }: { vendor: PublicVendor; headingLevel?: "h2" | "h3" }) {
-  const Heading = headingLevel;
+const count = new Intl.NumberFormat("en-GH");
+
+export default function VendorCard({ vendor }: { vendor: PublicVendor }) {
   const profile = vendorPath(vendor.slug);
-  return <article className="flex h-full flex-col rounded-2xl border border-app-border bg-white p-4 transition-colors hover:border-app-green/40">
-    <div className="flex items-start gap-3">
-      <VendorLogo vendor={vendor} />
-      <div className="min-w-0">
-        <Heading className="flex items-center gap-1.5 text-ui-body font-semibold text-app-green">
-          <Link to={profile} className="wrap-anywhere underline-offset-2 hover:underline">{vendor.name}</Link>
-          {vendor.verified && <VerifiedVendor />}
-        </Heading>
-        {vendor.businessCategory && <p className="mt-1 text-ui-caption text-app-text-light">{vendor.businessCategory}</p>}
-        {vendor.location && <p className="mt-1 flex items-start gap-1 text-ui-caption text-app-text-light"><MapPin className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{vendor.location}</p>}
-      </div>
-    </div>
-    {vendor.description && <p className="mt-3 line-clamp-2 text-ui-caption text-app-text-light">{vendor.description}</p>}
-    {!!vendor.products?.length && <ul aria-label={`Products from ${vendor.name}`} className="mt-3 grid grid-cols-3 gap-2">
-      {vendor.products.map(product => <li key={product._id}>
-        <Link to={productPath(product)} title={product.name} className="block overflow-hidden rounded-xl bg-app-cream">
-          <img src={sizedImage(product.image, 200)} alt={product.name} width="96" height="96" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
+  const stats = vendor.catalogueStats;
+  const cover = vendor.coverImage || (vendor.official ? "/content/market-hero.jpg" : "");
+  return (
+    <article className="vendor-card">
+      <Link to={profile} className="vendor-card-cover" aria-label={`Visit ${vendor.name}`}>
+        {cover
+          ? <img {...responsiveImage(cover, 800, "(max-width: 639px) 94vw, (max-width: 1023px) 46vw, 30vw")} alt="" loading="lazy" decoding="async" width={800} height={340} />
+          : <Store aria-hidden="true" />}
+        {vendor.official && <span className="vendor-card-featured"><Star aria-hidden="true" /> Official store</span>}
+      </Link>
+      <div className="vendor-card-content">
+        <div className="vendor-card-identity">
+          <div className="vendor-card-logo"><VendorLogo vendor={vendor} /></div>
+          <div className="vendor-card-details">
+            <h2><Link to={profile}>{vendor.name}</Link>{vendor.verified && <VerifiedVendor />}</h2>
+            {stats && stats.reviewCount > 0 && (
+              <p className="vendor-card-rating">
+                <Star aria-hidden="true" /><strong>{stats.rating.toFixed(1)}</strong>
+                <span>({count.format(stats.reviewCount)} product {stats.reviewCount === 1 ? "review" : "reviews"})</span>
+              </p>
+            )}
+            {vendor.location && <p><MapPin aria-hidden="true" /> {vendor.location}</p>}
+          </div>
+        </div>
+        {vendor.description && <p className="vendor-card-description">{vendor.description}</p>}
+        {stats && <p className="vendor-card-count"><Package aria-hidden="true" /> {count.format(stats.productCount)} {stats.productCount === 1 ? "product" : "products"}</p>}
+        {!!vendor.products?.length && (
+          <ul className="vendor-card-previews" aria-label={`Products from ${vendor.name}`}>
+            {vendor.products.map(product => (
+              <li key={product._id}>
+                <Link to={productPath(product)} title={product.name}>
+                  <img src={sizedImage(product.image, 240)} alt={product.name} width={150} height={86} loading="lazy" decoding="async" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to={profile} aria-label={`Visit shop for ${vendor.name}`} className="vendor-card-action">
+          Visit shop <ArrowRight aria-hidden="true" />
         </Link>
-      </li>)}
-    </ul>}
-    <Link to={profile} aria-label={`View ${vendor.name}`} className="mt-auto inline-flex items-center gap-1.5 pt-4 text-ui-button font-semibold text-app-green underline-offset-4 hover:underline">
-      View vendor <ArrowRight className="size-4" aria-hidden="true" />
-    </Link>
-  </article>;
+      </div>
+    </article>
+  );
 }

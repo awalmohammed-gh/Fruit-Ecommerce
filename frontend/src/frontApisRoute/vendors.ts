@@ -34,9 +34,15 @@ export type PublicVendor = { slug: string; name: string; verified: boolean } & P
   joinedAt?: string;
   /** Up to three in-stock listings (directory only). */
   products?: VendorProductPreview[];
+  catalogueStats?: { productCount: number; reviewCount: number; rating: number };
 };
 /** A category the seller lists in, with its number of public listings. */
 export interface VendorCategoryCount { slug: string; count: number }
+export interface PublicVendorProfile {
+  vendor: PublicVendor;
+  categories: VendorCategoryCount[];
+  productCount?: number;
+}
 export interface Seller extends SellerProfile {
   status: SellerStatus;
   operationalStatus?: "active" | "paused";
@@ -236,11 +242,21 @@ export interface SellerReview {
 }
 
 const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
+export interface VendorDirectoryQuery {
+  q?: string;
+  page?: number;
+  category?: string;
+  location?: string;
+  minRating?: string;
+  sort?: string;
+}
 export const publicVendorsApi = {
-  list: (query: { q?: string; page?: number; limit?: number; independent?: boolean } = {}) =>
+  list: (query: { q?: string; page?: number; limit?: number; independent?: boolean; view?: "home" } = {}) =>
     apiRequest<{ vendors: PublicVendor[]; hasNext: boolean }>(`/vendors${toQuery(query)}`),
+  directory: (query: VendorDirectoryQuery) =>
+    apiRequest<{ vendors: PublicVendor[]; hasNext: boolean; locations?: string[] }>(`/vendors${toQuery({ ...query, view: "directory" })}`),
   /** The profile page's data: the public profile plus the seller's categories. 404 for a missing or hidden seller. */
-  profile: (slug: string) => apiRequest<{ vendor: PublicVendor; categories: VendorCategoryCount[] }>(`${workspace(slug)}/profile`),
+  profile: (slug: string) => apiRequest<PublicVendorProfile>(`${workspace(slug)}/profile`),
 };
 const json = (method: "POST" | "PATCH", input: unknown) => ({
   method,

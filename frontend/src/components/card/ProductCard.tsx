@@ -1,8 +1,7 @@
 /**
  * Compact product card for the home page shelves (through landing/ProductShelf.tsx) and related products on
  * the product page (common/RelatedProduct.tsx). Feature: storefront. Reusable.
- * Props: product (a public listing with its seller and checkoutAvailable) and an optional variant ("home" or
- * "home-deal") that adjusts the layout for each shelf.
+ * Props: product (a public listing with its seller and checkoutAvailable) and an optional homepage shelf variant.
  * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. Listings whose seller
  * can't take online orders yet show a note instead of cart controls. No loading state of its own: the shelf
  * shows placeholders until data arrives.
@@ -18,7 +17,7 @@ import { maxQuantity } from "../../utils/orderLimits";
 const formatPrice = (price: number) =>
   price.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-const ProductCard = ({ product, variant }: { product: Product; variant?: "home" | "home-deal" }) => {
+const ProductCard = ({ product, variant }: { product: Product; variant?: "home" | "home-deal" | "home-new" }) => {
   const { items, addToCart, updateQuantity } = useCart();
   const available = product.stock > 0;
   const cartItem = items.find((item) => item.product._id === product._id);
@@ -52,6 +51,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
             </span>
           )}
         </div>}
+        {variant === "home-new" && <span className="home-product-new">New</span>}
         {!available && (
           <span className="absolute bottom-2 left-2 rounded-full bg-white px-2.5 py-1 text-ui-caption font-semibold text-gray-600">
             Out of stock
@@ -79,12 +79,12 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
         {product.seller && <VendorLink seller={product.seller} />}
 
         <div className="mt-auto pt-3 flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-ui-card font-semibold text-app-green leading-none wrap-anywhere">
+          <div className="product-card-prices min-w-0">
+            <p className="product-card-price text-ui-card font-semibold text-app-green leading-none wrap-anywhere">
               {formatPrice(product.price)}
             </p>
             {product.originalPrice > product.price && (
-              <p className="text-ui-caption text-app-text-light line-through mt-1">
+              <p className="product-card-original text-ui-caption text-app-text-light line-through mt-1">
                 {formatPrice(product.originalPrice)}
               </p>
             )}

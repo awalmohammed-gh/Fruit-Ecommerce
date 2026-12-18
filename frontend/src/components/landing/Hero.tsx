@@ -16,20 +16,20 @@ interface HeroViewProps {
 const DEFAULT_AUTOPLAY_SECONDS = 5;
 // How wide the slide photo is drawn. It covers the banner, so on phones (a tall, narrow banner) the photo is
 // wider than the screen: about 1.9 × the banner's 15–17.5rem height. On wider screens it is the banner's width.
-const HERO_SIZES = "(max-width: 559px) 33rem, (max-width: 767px) calc(100vw - 2rem), (min-width: 1786px) 96rem, calc(100vw - 4rem)";
+const HERO_SIZES = "(max-width: 767px) 38rem, (min-width: 1660px) 96rem, calc(100vw - 4rem)";
 const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
 
 const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
-    image: PREVIOUS_HERO_IMAGE,
-    label: "",
-    heading: "Fresh groceries",
-    highlight: "delivered in Accra",
-    description: "GreenFarm is your online grocery store for fresh produce and everyday essentials. Build your basket, track your order and pay on delivery.",
-    primaryText: "Shop groceries",
+    image: "/content/delivery-banner.jpg",
+    label: "Fresh & Healthy",
+    heading: "Fresh groceries, delivered to your",
+    highlight: "doorstep.",
+    description: "Quality produce. Great prices.",
+    primaryText: "Shop now",
     primaryLink: "/products",
-    secondaryText: "Browse categories",
-    secondaryLink: "#categories",
+    secondaryText: "",
+    secondaryLink: "",
     active: true,
   },
   {
@@ -40,7 +40,7 @@ const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     description:
       "Golden mangoes, juicy sliced oranges, sweet pineapples, green grapes, crisp red apples and ripe bananas at peak ripeness.",
     primaryText: "Shop Fresh Fruits",
-    primaryLink: "/category/fruits-vegetables",
+    primaryLink: "/category/fresh-fruits",
     secondaryText: "Today's Deals",
     secondaryLink: "/deals",
     active: true,
@@ -53,7 +53,7 @@ const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     description:
       "Curly lettuce, broccoli florets, vine-ripened tomatoes, sweet bell peppers, crunchy carrots and cucumbers fresh from the field.",
     primaryText: "Shop Vegetables",
-    primaryLink: "/category/fruits-vegetables",
+    primaryLink: "/category/vegetables-herbs",
     secondaryText: "All Produce",
     secondaryLink: "/products",
     active: true,
@@ -364,14 +364,11 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
 const Hero = () => {
   const { data } = useSiteContent();
-  if (!data) {
-    return <HeroView slides={DEFAULT_HERO_SLIDES} autoplaySeconds={DEFAULT_AUTOPLAY_SECONDS} />;
-  }
-  if (data.hero.slides.length === 0) {
+  if (data?.hero.slides.length === 0) {
     return <h1 className="sr-only">{data.seo?.defaultTitle || "GreenFarm"}</h1>;
   }
-  const slides = isFactorySingleHero(data.hero.slides) ? DEFAULT_HERO_SLIDES : data.hero.slides;
-  return <HeroView slides={slides} autoplaySeconds={data.hero.autoplaySeconds || DEFAULT_AUTOPLAY_SECONDS} />;
+  const slides = !data || isFactorySingleHero(data.hero.slides) ? DEFAULT_HERO_SLIDES : data.hero.slides;
+  return <HeroView key={JSON.stringify(slides)} slides={slides} autoplaySeconds={data?.hero.autoplaySeconds || DEFAULT_AUTOPLAY_SECONDS} />;
 };
 
 export default Hero;

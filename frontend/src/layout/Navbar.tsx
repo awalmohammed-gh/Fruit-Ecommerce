@@ -8,7 +8,7 @@ import { useClickOutside } from "../hooks/useClickOutside";
 import CategoriesDropdown from "../components/navbar/CategoriesDropdown";
 import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
-import { navLinks, phoneViewport } from "../components/navbar/navConfig";
+import { phoneViewport } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
 import StoreIcon from "../components/brand/StoreIcon";
 import "./navbar.css";
@@ -36,7 +36,7 @@ function NavSearch({ onSearched, query, setQuery, showSubmit = false }: {
       <input type="search" enterKeyHint="search" placeholder="Search fresh produce, dairy, pantry…" aria-label="Search products" aria-keyshortcuts="/"
         value={query} onChange={(event) => setQuery(event.target.value)} />
       <SearchIcon aria-hidden="true" />
-      {showSubmit && <button type="submit" className="nav-search-submit" aria-label="Submit search" />}
+      {showSubmit && <button type="submit" className="nav-search-submit" aria-label="Submit search"><SearchIcon aria-hidden="true" /></button>}
       {query ? <button type="button" className="nav-search-clear" onClick={() => setQuery("")} aria-label="Clear search"><XIcon aria-hidden="true" /></button>
         : <kbd aria-hidden="true">/</kbd>}
     </form>
@@ -61,7 +61,6 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
   const { search, pathname, key } = useLocation();
   if (searchLocation !== null && searchLocation !== key) setSearchLocation(null);
   const searchPopup = mobileNavigation && searchPassed && searchLocation === key;
-  const hasCategory = new URLSearchParams(search).has("category");
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
@@ -184,15 +183,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
           <StoreIcon size={36} /><span aria-hidden="true">GreenFarm</span>
         </Link>
 
-        <div className="nav-links">
-          {navLinks.slice(0, 2).map((link) => (
-            <NavLink key={link.path} to={link.path} end className={({ isActive }) => linkClass({ isActive: isActive && !hasCategory })}>{link.name}</NavLink>
-          ))}
-          <CategoriesDropdown />
-          {navLinks.slice(2).map((link) => <NavLink key={link.path} to={link.path} className={linkClass}>{link.name}</NavLink>)}
-        </div>
-
-        <NavSearch query={desktopQuery} setQuery={setDesktopQuery} onSearched={closeMobileMenu} />
+        <NavSearch query={desktopQuery} setQuery={setDesktopQuery} onSearched={closeMobileMenu} showSubmit />
 
         <div className="nav-actions">
           {mobileNavigation && searchPassed && (
@@ -208,18 +199,18 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
           )}
           {user && !authLoading && <NotificationBell key={`${user._id}:${JSON.stringify(user.preferences?.notifications)}`} account="customer" ownerId={user._id} />}
           <div className="nav-desktop-account">
+          <NavLink to="/sell" className="nav-seller" onClick={closeMobileMenu}>Become a Seller</NavLink>
+          {authLoading ? <span role="status" aria-label="Loading account" className="nav-account-loading" />
+            : authError ? <button type="button" onClick={retrySession} className="nav-link" title={authError}>Retry account</button>
+            : user ? <UserMenu key={user._id} user={user} />
+            : <Link to="/login" state={{ from: pathname + search }} className="nav-signin"><LogInIcon aria-hidden="true" /><span>Sign in</span></Link>}
           <Link to="/cart" onClick={closeMobileMenu} className={`nav-cart${cartCount > 0 ? " has-items" : ""}`}
             aria-label={cartCount > 0 ? `Basket, ${cartCount} item${cartCount === 1 ? "" : "s"}, ${money(subtotal)}` : "Basket, empty"}>
             <span className="nav-cart-icon">
               <ShoppingCartIcon aria-hidden="true" />
               {cartCount > 0 && <span className="nav-badge" aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span>}
             </span>
-            {cartCount > 0 && <span className="nav-cart-total" aria-hidden="true">{money(subtotal)}</span>}
           </Link>
-          {authLoading ? <span role="status" aria-label="Loading account" className="nav-account-loading" />
-            : authError ? <button type="button" onClick={retrySession} className="nav-link" title={authError}>Retry account</button>
-            : user ? <UserMenu key={user._id} user={user} />
-            : <Link to="/login" state={{ from: pathname + search }} className="nav-signin"><LogInIcon aria-hidden="true" /><span>Sign in</span></Link>}
           </div>
           {authLoading ? <span role="status" aria-label="Loading account" className="nav-mobile-account nav-account-loading" />
             : authError ? <button type="button" onClick={retrySession} className="nav-mobile-account nav-icon-btn" aria-label="Retry account" title={authError}>
@@ -230,6 +221,14 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
               <UserIcon aria-hidden="true" />
             </NavLink>}
         </div>
+      </div>
+
+      <div className="nav-links">
+        <CategoriesDropdown />
+        <NavLink to="/category/vegetables-herbs" className={linkClass}>Fresh Produce</NavLink>
+        <NavLink to="/products" className={linkClass}>Groceries</NavLink>
+        <NavLink to="/vendors" className={linkClass}>Vendors</NavLink>
+        <NavLink to="/deals" className={linkClass}>Deals</NavLink>
       </div>
 
       <MobileMenu open={mobileMenuOpen} onClose={closeMobileMenu} isAuthenticated={isAuthenticated || authLoading || !!authError} />

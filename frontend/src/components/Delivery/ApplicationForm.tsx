@@ -5,7 +5,6 @@ import { ghanaRegions } from "../../frontApisRoute/addresses";
 import { deliveryApi, type ApplicationInput, type Availability, type IdType, type PartnerApplication } from "../../frontApisRoute/delivery";
 import type { TransportType } from "../../types";
 import { AVAILABILITY_LABEL, ID_LABEL, TRANSPORT_LABEL, isMotorised } from "../../utils/delivery";
-import { stopPartnerInvite } from "../../utils/partnerInvite";
 import styles from "./ApplicationForm.module.css";
 import { errorMessage } from "../toast/toast";
 
@@ -79,7 +78,6 @@ export default function ApplicationForm({ previous, onSubmitted }: Props) {
       // A bicycle or "other" doesn't need vehicle papers, so don't send stale values from an earlier choice.
       const payload = motorised ? form : { ...form, vehicleRegistration: "", licenseNumber: "" };
       const result = await deliveryApi.apply(payload);
-      stopPartnerInvite(); // they've applied: no more invitations to become a partner on this device
       onSubmitted(result.application, result.reference);
     } catch (failure) {
       setError(errorMessage(failure, "Unable to submit your application"));

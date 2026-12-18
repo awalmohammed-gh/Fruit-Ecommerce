@@ -24,7 +24,8 @@ import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
-import { browsePublicVendors, publicVendorPage } from "../services/publicVendors.js";
+import { browsePublicVendors, publicVendorPage, type VendorDirectoryFilters } from "../services/publicVendors.js";
+import { categorySlug } from "../models/Product.js";
 import { OPEN_ORDER_STATUSES } from "./vendorOverviewController.js";
 
 // The reserved seller remains under the existing platform admin controls.
@@ -380,7 +381,7 @@ export const vendorController = {
     res.json(page);
   },
 
-  /** Serves a bounded public directory with an optional literal business-name filter. */
+  /** Serves public vendor cards, with optional filters for the marketplace directory. */
   browse: async (req: Request, res: Response) => {
     const value = (key: string, fallback: number, max: number) => {
       const number = Number(req.query[key] ?? fallback);
@@ -389,8 +390,21 @@ export const vendorController = {
     };
     const name = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     const page = value('page', 1, 5000);
-    const limit = value('limit', 12, 24);
-    res.json(await browsePublicVendors({ page, limit, name, independent: req.query.independent === 'true' }));
+    const home = req.query.view === 'home';
+    const directory = req.query.view === 'directory';
+    const limit = home ? value('limit', 4, 4) : value('limit', directory ? 6 : 12, 24);
+    const { category, location, minRating, sort } = req.query;
+    const rating = typeof minRating === 'string' ? Number(minRating) : 0;
+    const filters: VendorDirectoryFilters = {
+      category: typeof category === 'string' && category.length <= 60 && categorySlug.test(category) ? category : '',
+      location: typeof location === 'string' ? location.trim().slice(0, 120) : '',
+      minRating: Number.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : 0,
+      sort: sort === 'rating' || sort === 'name' || sort === 'newest' ? sort : 'recommended',
+    };
+    res.json(await browsePublicVendors({
+      page, limit, name, independent: req.query.independent === 'true', home,
+      ...(directory && { directory: filters }),
+    }));
   },
 
   /**
