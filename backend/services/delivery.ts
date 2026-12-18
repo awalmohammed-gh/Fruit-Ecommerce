@@ -1,5 +1,12 @@
-/** Reuses dispatch transitions and projects customer contact only for a partner's current work. */
-import type { ClientSession } from "mongoose";
+/**
+ * Reuses dispatch transitions and projects customer contact only for a partner's current work.
+ * Phase 11: an independent seller's order is collected from that seller, so a partner's current delivery (and the
+ * admin's order view) carries the seller's private pickup location (pickupPoints). It comes from the seller's
+ * registry record, is read only for the orders being shown, and is never sent for finished or reassigned work.
+ */
+import type { ClientSession, Types } from "mongoose";
+import Vendor from "../models/Vendor.js";
+import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import DeliveryAssignment, { OPEN_DELIVERY_STATUSES, type AssignmentDocument, type DeliveryStatus } from "../models/DeliveryAssignment.js";
 import DeliveryPartner, { type DeliveryPartnerDocument } from "../models/DeliveryPartner.js";
 import Order, { FINAL_STATUSES, READY_FOR_DELIVERY, type OrderDocument, type OrderStatus } from "../models/Order.js";
@@ -118,9 +125,34 @@ export function applicationRow(partner: DeliveryPartnerDocument) {
   };
 }
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "items" | "status" | "assignment" | "deliveryPartner">;
-/** Only what the partner needs to complete the delivery: no email, account or pricing breakdown. */
-export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null) {
+/** Where a rider collects an independent seller's order: the business and its private pickup location. */
+export interface PickupPoint { name: string; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
+
+/**
+ * The pickup locations of the independent sellers behind these orders, keyed by vendor ID. GreenFarm's own orders
+ * leave the GreenFarm store as before and have none.
+ * Reads: Vendor (name and the location fields of its private registry record) for the orders' sellers only.
+ */
+export async function pickupPoints(orders: ({ vendorId?: Types.ObjectId | null } | null | undefined)[]) {
+  const ids = [...new Set(orders.flatMap((order) => order?.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) ? [String(order.vendorId)] : []))];
+  const vendors = ids.length ? await Vendor.find({ _id: { $in: ids } })
+    .select("name administration.phone administration.address administration.city administration.region administration.digitalAddress administration.pickupNotes").lean() : [];
+  return new Map(vendors.map((vendor): [string, PickupPoint] => [String(vendor._id), {
+    name: vendor.name, phone: vendor.administration?.phone ?? "", address: vendor.administration?.address ?? "",
+    city: vendor.administration?.city ?? "", region: vendor.administration?.region ?? "",
+    digitalAddress: vendor.administration?.digitalAddress ?? "", directions: vendor.administration?.pickupNotes ?? "",
+  }]));
+}
+/** The pickup location for one order from pickupPoints, or null for GreenFarm's own orders. */
+export const pickupFor = (points: Map<string, PickupPoint>, order: { vendorId?: Types.ObjectId | null } | null | undefined) =>
+  (order?.vendorId && points.get(String(order.vendorId))) || null;
+
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId">;
+/**
+ * Only what the partner needs to complete the delivery: no email, account or pricing breakdown. `pickup` (Phase 11)
+ * is where to collect an independent seller's order, sent only while the delivery is the partner's current work.
+ */
+export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null) {
   const current = assignment.active && order?.assignment?.equals(assignment._id) && order.deliveryPartner?.equals(assignment.deliveryPartner);
   const address = current ? order?.shippingAddress : undefined;
   return {
@@ -135,6 +167,7 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
         line1: address?.addressLine1 ?? "", line2: address?.addressLine2 ?? "", city: address?.city ?? "", region: address?.region ?? "",
         digitalAddress: address?.digitalAddress ?? "", landmark: address?.landmark ?? "",
       },
+      pickup: current ? pickup : null,
     } : null,
   };
 }

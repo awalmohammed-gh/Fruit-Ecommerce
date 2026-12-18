@@ -240,12 +240,14 @@ interface OrderUpdateEmail {
   link: string | null;
   confirmWithinHours: number;
   details?: OrderUpdateDetails;
+  /** Whether the customer may send their own rider (GreenFarm's own orders only, Phase 11). Defaults to true. */
+  ownRider?: boolean;
 }
 
 const NOT_CHARGED = 'You have not been charged anything: GreenFarm orders are paid in cash on delivery.';
 
 /** What each update says: the subject (after "Your GreenFarm order #N"), the heading, the paragraphs and the button. */
-function updateWording(update: OrderUpdate, number: string, total: string, hours: number, details: OrderUpdateDetails = {}) {
+function updateWording(update: OrderUpdate, number: string, total: string, hours: number, details: OrderUpdateDetails = {}, ownRider = true) {
   switch (update) {
     case 'confirmed': return { subject: `Your GreenFarm order #${number} is confirmed`, heading: 'Your order is confirmed', button: 'Track your order',
       lines: [`Good news: we have confirmed your order #${number} and are getting your groceries ready.`, "We will email you again when it's on its way."] };
@@ -255,7 +257,8 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
     case 'no-rider': return { subject: `Your GreenFarm order #${number} is waiting for a rider`, heading: 'Your order is waiting for a rider', button: 'Choose what to do',
       lines: [`We're sorry: no GreenFarm rider is free to deliver your order #${number} right now.`,
         ...(details.note ? [`A note from GreenFarm: ${details.note}`] : []),
-        'We will assign a rider as soon as one is free. If you would rather not wait, you can send your own rider to collect the order: choose this on your order page.'] };
+        ownRider ? 'We will assign a rider as soon as one is free. If you would rather not wait, you can send your own rider to collect the order: choose this on your order page.'
+          : 'We will assign a rider as soon as one is free, and they will collect your order from the seller and bring it to you.'] };
     case 'on-the-way': return { subject: `Your GreenFarm order #${number} is on its way`, heading: 'Your order is on its way', button: 'See your delivery code',
       lines: [`A GreenFarm rider has picked up your order #${number} and is on the way to you.`,
         `Please have ${total} ready, as you pay in cash when it arrives. The rider will ask for your delivery code, which you can find on your order page.`] };
@@ -278,9 +281,9 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
 }
 
 /** A short email about a change to an order: confirmed, a rider assigned (or none free yet), on its way, delivered or collected, a failed delivery, or cancelled. */
-export function orderUpdateEmail({ to, name, number, update, total, link, confirmWithinHours, details }: OrderUpdateEmail): EmailMessage {
+export function orderUpdateEmail({ to, name, number, update, total, link, confirmWithinHours, details, ownRider = true }: OrderUpdateEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
-  const wording = updateWording(update, number, money(total), confirmWithinHours, details);
+  const wording = updateWording(update, number, money(total), confirmWithinHours, details, ownRider);
   const text = [greeting, '', ...wording.lines.flatMap((line) => [line, '']), ...(link ? [`${wording.button}: ${link}`, ''] : []),
     'GreenFarm', 'Fresh groceries delivered in Accra'].join('\n');
   const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">

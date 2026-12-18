@@ -1,3 +1,8 @@
+/**
+ * The admin's order window: status, payment, delivery attempts, assigning a rider and handing over to the
+ * customer's own rider. Phase 11: an order sold by an independent seller shows the seller and "Collect from" (the
+ * seller's pickup location, from the admin order API), so the rider can be told where to go.
+ */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import toast, { errorMessage } from "../../../components/toast/toast";
@@ -128,6 +133,13 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
             <p className={ui.cellSecondary}>{[address.addressLine1, address.addressLine2, address.city, address.region].filter(Boolean).join(", ")}</p>
             <p className={ui.cellSecondary}>{address.phone}{address.digitalAddress ? ` · ${address.digitalAddress}` : ""}{address.landmark ? ` · Near ${address.landmark}` : ""}</p>
           </div>
+          {order.pickupFrom && <div className={styles.detailBlock}>
+            <h3>Collect from</h3>
+            <p className={ui.cellPrimary}>{order.pickupFrom.name}</p>
+            <p className={ui.cellSecondary}>{[order.pickupFrom.address, order.pickupFrom.city, order.pickupFrom.region].filter(Boolean).join(", ") || "No pickup address on file"}</p>
+            <p className={ui.cellSecondary}>{[order.pickupFrom.phone, order.pickupFrom.digitalAddress].filter(Boolean).join(" · ")}</p>
+            {order.pickupFrom.directions && <p className={ui.cellSecondary}>{order.pickupFrom.directions}</p>}
+          </div>}
         </div>
 
         <div className={ui.panel}>

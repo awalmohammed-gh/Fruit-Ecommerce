@@ -1,0 +1,137 @@
+/**
+ * A customer's whole checkout (/my-orders/checkout/:id). Feature: customer orders (Phase 11).
+ *
+ * One checkout can hold several sellers' products; each seller got its own order, packed, delivered and paid in
+ * cash separately. This page shows the checkout's number, date and totals, and one card per seller order with its
+ * status, items, what its rider collects and a link to track it (/my-orders/:orderId). "Cancel the rest" cancels
+ * every part that can still be cancelled (Order Placed or Confirmed); parts already packed or on the way stay.
+ * Placing a checkout from several sellers opens this page.
+ *
+ * Props: none (the checkout ID comes from the address). State: whether a cancel is running. Hooks: useParams,
+ * useResource (the checkout, polled while any part is still on its way), useVisiblePolling.
+ * API calls: GET /api/orders/checkouts/:id; POST /api/orders/checkouts/:id/cancel.
+ * Loading: the shared Loading screen. Error: a message with Try again (another customer's checkout is "not found").
+ * Not reusable: one page. Every amount shown is the server's.
+ */
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeftIcon, CalendarIcon, ChevronRightIcon, Store, TruckIcon } from "lucide-react";
+import toast, { errorMessage } from "../components/toast/toast";
+import Loading from "../components/card/Loading";
+import { ordersApi } from "../frontApisRoute/orders";
+import { useResource } from "../hooks/useResource";
+import { useVisiblePolling } from "../hooks/useVisiblePolling";
+import { statusColors } from "../assets/assets";
+import { orderStatusLabel } from "../utils/delivery";
+import { sizedImage, vendorPath } from "../utils/links";
+import { sellerName } from "../utils/sellerGroups";
+
+const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
+const CANCELLABLE = ["Order Placed", "Confirmed"];
+const units = (order: { items: { quantity: number }[] }) => order.items.reduce((sum, item) => sum + item.quantity, 0);
+
+export default function CheckoutOrder() {
+  const { id = "" } = useParams();
+  const result = useResource(`checkout:${id}`, () => ordersApi.checkout(id));
+  const checkout = result.data?.checkout ?? null;
+  const [cancelling, setCancelling] = useState(false);
+  const active = !!checkout && checkout.orders.some((order) => order.status !== "Delivered" && order.status !== "Cancelled");
+  useVisiblePolling(result.reload, 30_000, active);
+
+  if (!checkout && !result.error) return <Loading />;
+  if (!checkout) return (
+    <div role="alert" className="max-w-lg mx-auto px-6 py-24 text-center">
+      <h1 className="text-ui-page text-gray-800 mb-2">We couldn't load this order</h1>
+      <p className="text-ui-body text-app-text-light mb-6">{result.error}</p>
+      <div className="flex justify-center gap-3">
+        <button type="button" onClick={result.reload} className="px-6 py-2.5 bg-app-green text-white text-ui-button font-medium rounded-xl">Try again</button>
+        <Link to="/my-orders" className="px-6 py-2.5 border border-app-border text-ui-button font-medium rounded-xl">My orders</Link>
+      </div>
+    </div>
+  );
+
+  const open = checkout.orders.filter((order) => CANCELLABLE.includes(order.status));
+  const due = checkout.orders.filter((order) => order.status !== "Cancelled" && !order.isPaid).reduce((sum, order) => sum + order.total, 0);
+  const cancelRest = async () => {
+    const message = open.length === checkout.orders.length
+      ? "Cancel this whole order? Items go back on the shelf for other shoppers."
+      : `Cancel the ${open.length === 1 ? "order that hasn't" : `${open.length} orders that haven't`} been packed yet? Orders already on their way aren't affected.`;
+    if (!window.confirm(message)) return;
+    setCancelling(true);
+    try {
+      const answer = await ordersApi.cancelCheckout(checkout._id);
+      result.update(() => ({ checkout: answer.checkout }));
+      toast.success(answer.message);
+    } catch (failure) {
+      toast.error(errorMessage(failure, "Unable to cancel these orders"));
+      result.reload();
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  return (
+    <div className="bg-app-cream">
+      <Link to="/my-orders" className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-app-green mb-6"><ArrowLeftIcon className="size-4" aria-hidden="true" />Back to Orders</Link>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-ui-page text-gray-800">Order #{checkout.number}</h1>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-ui-body text-app-text-light">
+            <span className="inline-flex items-center gap-1.5"><CalendarIcon className="size-4" aria-hidden="true" />{new Date(checkout.createdAt).toLocaleDateString("en-GH", { month: "long", day: "numeric", year: "numeric" })}</span>
+            <span className="inline-flex items-center gap-1.5"><Store className="size-4" aria-hidden="true" />{checkout.orders.length} {checkout.orders.length === 1 ? "seller" : "sellers"}</span>
+          </p>
+        </div>
+        {open.length > 0 && <button type="button" onClick={cancelRest} disabled={cancelling} className="self-start sm:self-auto px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">
+          {cancelling ? "Cancelling…" : open.length === checkout.orders.length ? "Cancel order" : "Cancel the rest"}
+        </button>}
+      </div>
+
+      {checkout.orders.length > 1 && <p className="flex gap-2 items-start rounded-xl bg-white border border-app-border/50 p-4 mb-6 text-ui-body text-app-text-light">
+        <TruckIcon className="size-5 shrink-0 text-app-green" aria-hidden="true" />
+        Each seller packs and sends its own order, so this order arrives in {checkout.orders.length} deliveries. Pay each rider the amount shown for their delivery in cash.
+      </p>}
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <ol className="xl:col-span-2 space-y-4" aria-label="Orders from each seller">
+          {checkout.orders.map((order) => (
+            <li key={order._id} className="bg-white rounded-2xl p-5 border border-app-border/50">
+              <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div className="min-w-0">
+                  <h2 className="text-ui-card font-semibold text-gray-800 wrap-anywhere">
+                    {order.vendorSnapshot ? <Link to={vendorPath(order.vendorSnapshot.slug)} className="hover:text-app-orange-dark">{sellerName(order)}</Link> : sellerName(order)}
+                  </h2>
+                  <p className="text-ui-caption text-app-text-light mt-0.5">Order #{order.number}</p>
+                </div>
+                <span className={`px-3 py-1 text-ui-caption font-semibold rounded-full ${statusColors[order.status] || "bg-gray-100 text-gray-700"}`}>{orderStatusLabel(order)}</span>
+              </div>
+              <div className="flex items-center gap-2 mb-4">
+                {order.items.slice(0, 5).map((item) => <img key={item.product} src={sizedImage(item.image, 128)} alt={item.name} width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-xl object-cover border border-app-border/50" />)}
+                {order.items.length > 5 && <span className="size-14 rounded-xl bg-app-cream border border-app-border/50 flex-center text-ui-caption font-semibold text-app-text-light">+{order.items.length - 5}</span>}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-app-border/50">
+                <p className="text-ui-caption text-app-text-light">
+                  {units(order)} {units(order) === 1 ? "unit" : "units"} · delivery {order.deliveryFee === 0 ? "free" : money(order.deliveryFee)}
+                  {order.status !== "Cancelled" && <> · <strong className="text-gray-800">{order.isPaid ? `Paid ${money(order.total)}` : `Pay this rider ${money(order.total)}`}</strong></>}
+                </p>
+                <Link to={`/my-orders/${order._id}`} className="inline-flex items-center gap-1 text-ui-button font-semibold text-app-green hover:text-app-orange">
+                  {order.status === "Cancelled" ? "View order" : "Track this delivery"}<ChevronRightIcon className="size-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <aside aria-labelledby="checkout-order-summary" className="bg-white rounded-2xl p-5 border border-app-border/50 h-fit">
+          <h2 id="checkout-order-summary" className="text-ui-card font-semibold text-gray-800 mb-4">Order summary</h2>
+          <dl className="space-y-2 text-ui-body">
+            <div className="flex justify-between gap-3"><dt className="text-app-text-light">Subtotal</dt><dd>{money(checkout.subtotal)}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-app-text-light">Delivery</dt><dd>{checkout.deliveryFee === 0 ? "Free" : money(checkout.deliveryFee)}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-app-text-light">Tax</dt><dd>{money(checkout.tax)}</dd></div>
+            <div className="flex justify-between gap-3 pt-3 border-t border-app-border/50 font-semibold"><dt>Total when placed</dt><dd className="text-app-orange">{money(checkout.total)}</dd></div>
+            {Math.round(due * 100) !== Math.round(checkout.total * 100) && <div className="flex justify-between gap-3"><dt className="text-app-text-light">Still to pay</dt><dd className="font-semibold">{money(due)}</dd></div>}
+          </dl>
+          <p className="text-ui-caption text-app-text-light mt-4">Cash on delivery. Cancelled orders aren't charged.</p>
+        </aside>
+      </div>
+    </div>
+  );
+}

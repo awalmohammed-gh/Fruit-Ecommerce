@@ -38,7 +38,7 @@ export default function CatalogProductCard({ product, showSeller = true }: { pro
       {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(product._id, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>
         <output aria-live="polite">{item.quantity}</output>
-        <button type="button" disabled={saving || item.quantity >= maxQuantity(product)} onClick={() => updateQuantity(product._id, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>
+        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(product._id, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>
       </div> : <button type="button" className="catalog-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}><ShoppingCart size={18} aria-hidden="true" />{available ? "Add to cart" : "Out of stock"}</button>}
     </div>
   </article>;

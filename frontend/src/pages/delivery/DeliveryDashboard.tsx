@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import {
   ArrowRight, Banknote, ChevronRight, CircleCheck, Clock, Hourglass, Landmark, MapPin, MessageSquareText,
-  Navigation, Package, Phone, ShoppingBag, Sun, TriangleAlert, Trophy, Truck,
+  Navigation, Package, Phone, ShoppingBag, Store, Sun, TriangleAlert, Trophy, Truck,
 } from "lucide-react";
 import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
@@ -81,6 +81,11 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
       </div>}
 
       {order && <dl className={styles.facts}>
+        {/* Phase 11: an independent seller's order is collected from the seller (the details page has directions). */}
+        {order.pickup && <div>
+          <dt><Store aria-hidden="true" />Collect from</dt>
+          <dd>{order.pickup.name}<span className={styles.itemNames}>{[order.pickup.address, order.pickup.city].filter(Boolean).join(", ") || "See the delivery details"}</span></dd>
+        </div>}
         <div>
           <dt><Banknote aria-hidden="true" />Payment</dt>
           <dd data-paid={order.isPaid}>{order.isPaid ? "Paid" : <>Collect <strong>{cedis(order.total)}</strong> cash</>}</dd>

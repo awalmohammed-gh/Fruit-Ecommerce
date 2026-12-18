@@ -6,6 +6,9 @@
  * (ReviewsSection) and related products. The quantity picker and Add to Cart appear only when the seller can
  * take online orders (checkoutAvailable); otherwise a note explains that online checkout is unavailable.
  * Phase 10: a "Report this listing" link (ReportListing) under the information panels for independent sellers' listings.
+ * Phase 11: independent sellers' listings can be bought once marketplace checkout is on. Their public stock only says
+ * in stock or not, so stock counts and "Only N left" show for GreenFarm's own listings; the quantity limit comes from
+ * the cart line when the product is in the cart (utils/orderLimits.ts maxQuantity).
  */
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
@@ -27,7 +30,7 @@ import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
 import VendorLink from "../components/common/VendorLink";
 import ReportListing from "../components/product/ReportListing";
-import { MAX_PER_PRODUCT, maxQuantity } from "../utils/orderLimits";
+import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../utils/orderLimits";
 
 const MotionLink = m.create(Link);
 
@@ -70,7 +73,10 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
   // The public catalogue can show a listing before order placement is available for its seller.
   const checkoutAvailable = product.checkoutAvailable !== false;
   const available = product.stock > 0;
-  const lowStock = checkoutAvailable && available && product.stock < 10;
+  // An independent seller's public stock only says in stock or not (Phase 11), so counts are shown for GreenFarm's own.
+  const exact = exactStock(product);
+  const lowStock = checkoutAvailable && exact && available && product.stock < 10;
+  const limit = maxQuantity(product, cartItem);
   const { categories, nameOf } = useStoreCategories();
   const category = categories.find((item) => item.slug === product.category);
   const categoryName = category?.name || nameOf(product.category);
@@ -81,8 +87,8 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
   const changeQuantity = (value: number) => {
     if (cartItem) {
       if (value <= 0) removeFromCart(product._id);
-      else updateQuantity(product._id, Math.min(maxQuantity(product), value));
-    } else setQuantity(Math.max(1, Math.min(maxQuantity(product), value)));
+      else updateQuantity(product._id, Math.min(limit, value));
+    } else setQuantity(Math.max(1, Math.min(limit, value)));
   };
   const primaryAction = () => (cartItem ? setIsCartOpen(true) : addToCart(product, quantity));
   const primaryLabel = !available ? "Out of stock" : cartItem ? "View your cart" : "Add to cart";
@@ -139,7 +145,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
               <div role="group" aria-labelledby="quantity-label" className="pd-stepper">
                 <button type="button" aria-label={cartItem && displayQuantity === 1 ? "Remove from cart" : "Decrease quantity"} onClick={() => changeQuantity(displayQuantity - 1)} disabled={!available || (!cartItem && displayQuantity <= 1)}><Minus aria-hidden="true" /></button>
                 <output aria-live="polite">{displayQuantity}</output>
-                <button type="button" aria-label="Increase quantity" onClick={() => changeQuantity(displayQuantity + 1)} disabled={!available || displayQuantity >= maxQuantity(product)}><Plus aria-hidden="true" /></button>
+                <button type="button" aria-label="Increase quantity" onClick={() => changeQuantity(displayQuantity + 1)} disabled={!available || displayQuantity >= limit}><Plus aria-hidden="true" /></button>
               </div>
               <button type="button" onClick={primaryAction} disabled={!available} className="pd-add">
                 {cartItem ? <Check aria-hidden="true" /> : <ShoppingCart aria-hidden="true" />}
@@ -150,7 +156,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
                 </span>
               </button>
             </div>
-            {displayQuantity >= maxQuantity(product) && available && <p role="status" className="pd-limit">{product.stock > MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${product.stock} available.`}</p>}
+            {displayQuantity >= limit && available && <p role="status" className="pd-limit">{limit >= MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${limit} available.`}</p>}
             <div className="pd-rule" />
           </m.div> : <p>Online checkout is currently unavailable for this seller.</p>}
 
@@ -173,7 +179,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
                 <dt>Category</dt><dd>{categoryName}</dd>
                 <dt>Unit</dt><dd>{product.unit}</dd>
                 <dt>Organic</dt><dd>{product.isOrganic ? "Yes" : "No"}</dd>
-                <dt>Availability</dt><dd>{available ? checkoutAvailable ? `${product.stock} in stock` : "In stock" : "Out of stock"}</dd>
+                <dt>Availability</dt><dd>{available ? checkoutAvailable && exact ? `${product.stock} in stock` : "In stock" : "Out of stock"}</dd>
               </dl>
             </InfoPanel>
             {product.storage && <InfoPanel icon={Snowflake} title="Storage instructions"><p className="whitespace-pre-line">{product.storage}</p></InfoPanel>}

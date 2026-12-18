@@ -7,12 +7,16 @@
  * pressed while signed out is kept as a pending add and completed after sign-in. The cart is reloaded when the
  * connection comes back, so prices and stock are current before checkout.
  * addToCart ignores listings with checkoutAvailable === false; the server applies the same rule.
+ * Phase 11: a cart may hold several sellers' listings. sellerGroups arranges the lines under their sellers with the
+ * server's per-seller totals (utils/sellerGroups.ts), and cartTotals is the server's total for the whole cart
+ * (null until the server has sent one). Both come from the server's answer, never from prices computed here.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import toast, { errorMessage } from "../components/toast/toast";
 import { cartApi, type CartResponse } from "../frontApisRoute/cart";
 import type { CartItem, Product } from "../types";
 import { MAX_PER_PRODUCT } from "../utils/orderLimits";
+import { groupCartItems, type CartGroup, type SellerTotals } from "../utils/sellerGroups";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { useCustomerAuth } from "./CustomerAuthContext";
 
@@ -27,6 +31,10 @@ interface CartContextType {
   reloadCart: () => Promise<void>;
   cartCount: number;
   cartTotal: number;
+  /** The lines under their sellers, with the server's totals for each seller. */
+  sellerGroups: ReturnType<typeof groupCartItems<CartItem>>;
+  /** The server's subtotal, delivery, tax and total for the whole cart; null before it has answered. */
+  cartTotals: SellerTotals | null;
   loading: boolean;
   saving: boolean;
   error: string | null;
@@ -38,13 +46,13 @@ interface CartContextType {
   completePendingAdd: () => void;
   cancelPendingAdd: () => void;
 }
-interface Snapshot { owner: string | null; items: CartItem[]; loaded: boolean; error: string | null }
+interface Snapshot { owner: string | null; items: CartItem[]; groups: CartGroup[]; totals: SellerTotals | null; loaded: boolean; error: string | null }
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useCustomerAuth();
   const owner = user?._id ?? null;
-  const [snapshot, setSnapshot] = useState<Snapshot>({ owner: null, items: [], loaded: false, error: null });
+  const [snapshot, setSnapshot] = useState<Snapshot>({ owner: null, items: [], groups: [], totals: null, loaded: false, error: null });
   const [busy, setBusy] = useState({ owner, count: 0 });
   const [attempt, setAttempt] = useState(0);
   const [modal, setModal] = useState({ owner, open: false });
@@ -71,12 +79,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       try {
         const result = await request(owner);
         if (!current() || result.ownerId !== owner) return;
-        setSnapshot({ owner, items: result.items, loaded: true, error: null });
+        setSnapshot({ owner, items: result.items, groups: result.groups ?? [], totals: result.totals ?? null, loaded: true, error: null });
         success?.();
       } catch (failure) {
         if (!current()) return;
         const message = errorMessage(failure, "Unable to update your cart");
-        setSnapshot((previous) => ({ owner, items: previous.owner === owner ? previous.items : [], loaded: true, error: message }));
+        setSnapshot((previous) => previous.owner === owner
+          ? { ...previous, loaded: true, error: message }
+          : { owner, items: [], groups: [], totals: null, loaded: true, error: message });
         throw failure;
       }
     }).finally(() => {
@@ -148,6 +158,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // Never render another account's snapshot, including the first render immediately after sign-out.
   const items = owner && snapshot.owner === owner ? snapshot.items : [];
+  const current = !!owner && snapshot.owner === owner;
   const loading = authLoading || (!!owner && (snapshot.owner !== owner || !snapshot.loaded));
   const saving = busy.owner === owner && busy.count > 0;
   const error = owner && snapshot.owner === owner ? snapshot.error : null;
@@ -155,6 +166,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     items, addToCart, removeFromCart, updateQuantity, clearCart, reloadCart,
     cartCount: items.reduce((sum, item) => sum + item.quantity, 0),
     cartTotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
+    sellerGroups: groupCartItems(items, current ? snapshot.groups : []),
+    cartTotals: current ? snapshot.totals : null,
     loading, saving, error, refresh: () => setAttempt((value) => value + 1),
     isCartOpen: !!owner && modal.owner === owner && modal.open, setIsCartOpen, applyQuote,
     pendingAdd, completePendingAdd, cancelPendingAdd,

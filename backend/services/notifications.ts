@@ -181,7 +181,9 @@ function customerNotice(order: OrderDocument, status: string, details: OrderUpda
   if (status === 'No Rider') return {
     title: 'No rider free yet',
     message: [`No GreenFarm rider is free to deliver your order ${number} right now.`, details.note ? `GreenFarm says: ${details.note}` : '',
-      'You can wait for one, or send your own rider to collect it from your order page.'].filter(Boolean).join(' '),
+      // Only GreenFarm's own orders can be collected by the customer's rider (Phase 11).
+      !order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID) ? 'You can wait for one, or send your own rider to collect it from your order page.'
+        : 'We will assign one as soon as one is free.'].filter(Boolean).join(' '),
   };
   if (status === 'Delivered' && order.fulfilment === 'pickup') return { title: 'Order collected', message: `${details.collector || 'Your rider'} collected your order ${number}.` };
   return { title: `Order ${status.toLowerCase()}`, message: `Your order ${number} is now ${status.toLowerCase()}.` };
