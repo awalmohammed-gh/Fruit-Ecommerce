@@ -5,14 +5,18 @@
  * by the server (GET /api/vendors?view=directory), which also supplies the location list.
  * State: the "Load more" pages already shown (VendorResults). Children: VendorCard for each seller.
  * Shows "Loading vendors…", a retry message on error, and an empty message with a link back to all vendors.
+ * Phase 10 step 4: FeaturedVendors shows the admin's featured sellers (GET /api/content/featured/sellers) above the
+ * results on the plain first page (no search or filters). It shows nothing while loading, on error, or when nothing
+ * is featured, so the directory itself is never held up by it.
  * Security: the page shows public seller data only; nothing here decides what a visitor may see.
  */
-import { Apple, ArrowRight, ChevronDown, Drumstick, Filter, Grid2X2, Leaf, MapPin, Milk, RefreshCw, Search, Star, Store, Wheat } from "lucide-react";
+import { Apple, ArrowRight, ChevronDown, Drumstick, Filter, Grid2X2, Leaf, MapPin, Milk, RefreshCw, Search, Sparkles, Star, Store, Wheat } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import VendorCard from "../components/common/VendorCard";
 import { toQuery } from "../frontApisRoute/products";
 import { publicVendorsApi, type PublicVendor, type VendorDirectoryQuery } from "../frontApisRoute/vendors";
+import { featuredApi } from "../frontApisRoute/featured";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { inHomeOrder } from "../utils/categoryPhotos";
@@ -48,6 +52,20 @@ function VendorSelect({ label, value, onChange, icon, children }: {
       <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>{children}</select>
       <ChevronDown aria-hidden="true" />
     </label>
+  );
+}
+
+/** The admin's featured sellers, in their order. Renders nothing until they load, or if none are featured. */
+function FeaturedVendors() {
+  const { data } = useResource("vendor-directory-featured", featuredApi.sellers);
+  if (!data?.vendors.length) return null;
+  return (
+    <section className="vendor-featured" aria-labelledby="vendor-featured-heading">
+      <h2 id="vendor-featured-heading"><Sparkles aria-hidden="true" /> Featured vendors</h2>
+      <ul className="vendor-grid" aria-label="Featured vendors">
+        {data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
+      </ul>
+    </section>
   );
 }
 
@@ -160,6 +178,8 @@ export default function VendorDirectory() {
             </button>
           ))}
         </div>
+
+        {!filtered && page === 1 && <FeaturedVendors />}
 
         {result.error ? <p className="vendor-directory-status" role="alert">Couldn’t load the vendors. <button type="button" className="vendor-text-link" onClick={result.reload}>Try again</button></p>
           : result.loading ? <p className="vendor-directory-status" role="status">Loading vendors…</p>

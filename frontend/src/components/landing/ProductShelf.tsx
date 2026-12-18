@@ -1,14 +1,15 @@
 /**
  * A titled row of product cards on the home page, with a "see all" link. Feature: storefront landing page.
- * Used by the home page's new arrivals, popular products and deals.
- * Props: id (cache key), title and optional headingDetail, query (sent to the public product list), seeAll link,
- * kind ("popular", "deals" or "newest", which sets the layout and ordering).
+ * Used by the home page's featured products, new arrivals, popular products and deals.
+ * Props: id (cache key), title and optional headingDetail, query (sent to the public product list) or, instead,
+ * load (another public source, such as the featured products: Phase 10 step 4) with limit, the seeAll link, and
+ * kind ("popular", "deals", "newest" or "featured", which sets the layout and ordering).
  * Loads its products only when it comes near the viewport (useNearViewport), to keep the first page load light.
  * Shows placeholder cards while loading, a retry message on error, and an empty message when nothing matches;
- * a deals shelf with no deals is hidden entirely.
+ * a deals or featured shelf with nothing to show is hidden entirely.
  */
 import type { ReactNode } from "react";
-import { ArrowRight, Flame } from "lucide-react";
+import { ArrowRight, Flame, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import ProductCard from "../card/ProductCard";
 import { productsApi, type ProductQuery } from "../../frontApisRoute/products";
@@ -20,9 +21,14 @@ interface ProductShelfProps {
   id: string;
   title: string;
   headingDetail?: ReactNode;
-  query: ProductQuery & { limit: number };
+  /** Asks the public product list. Leave out when load is given. */
+  query?: ProductQuery & { limit: number };
+  /** Another public source of product cards, used instead of query and shown in the order it returns. */
+  load?: () => Promise<{ products: Product[] }>;
+  /** How many cards to show (and placeholders while loading) when load is used. */
+  limit?: number;
   seeAll: { to: string; label: string };
-  kind: "popular" | "deals" | "newest";
+  kind: "popular" | "deals" | "newest" | "featured";
 }
 
 const POPULAR_LIMIT = 12;
@@ -47,12 +53,13 @@ function popularSelection(products: Product[]) {
   return picks;
 }
 
-export default function ProductShelf({ id, title, headingDetail, query, seeAll, kind }: ProductShelfProps) {
+export default function ProductShelf({ id, title, headingDetail, query, load, limit, seeAll, kind }: ProductShelfProps) {
   const { ref, near } = useNearViewport(true, { margin: "600px 0px" });
-  const { data, error, reload } = useResource(near ? `home-products:${id}` : null, () => productsApi.list({ ...query, view: "card" }));
-  const maxProducts = kind === "popular" ? POPULAR_LIMIT : query.limit;
+  const { data, error, reload } = useResource(near ? `home-products:${id}` : null,
+    () => (load ? load() : productsApi.list({ ...query, view: "card" })));
+  const maxProducts = kind === "popular" ? POPULAR_LIMIT : query?.limit ?? limit ?? 8;
   const products = data && (kind === "popular" ? popularSelection(data.products) : data.products.slice(0, maxProducts));
-  if (kind === "deals" && products?.length === 0) return null;
+  if ((kind === "deals" || kind === "featured") && products?.length === 0) return null;
 
   const headingId = `${id}-heading`;
   const gridId = `${id}-products`;
@@ -60,7 +67,7 @@ export default function ProductShelf({ id, title, headingDetail, query, seeAll, 
     <section ref={ref} id={id} className={`home-${kind}`} aria-labelledby={headingId}>
       <div className="home-section-heading">
         <div>
-          <h2 id={headingId}>{title}{kind === "deals" && <Flame className="home-deal-flame" aria-hidden="true" />}</h2>
+          <h2 id={headingId}>{title}{kind === "deals" && <Flame className="home-deal-flame" aria-hidden="true" />}{kind === "featured" && <Sparkles className="home-featured-icon" aria-hidden="true" />}</h2>
           {headingDetail && <p className="home-section-detail">{headingDetail}</p>}
         </div>
         <Link to={seeAll.to} className="home-section-link">

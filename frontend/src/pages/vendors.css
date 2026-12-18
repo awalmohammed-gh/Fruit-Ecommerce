@@ -1,5 +1,6 @@
-/* The marketplace vendor directory (/vendors): page layout, search and filters, category chips, vendor cards and
-   the "become a seller" strip. Used by pages/VendorDirectory and components/common/VendorCard. */
+/* The marketplace vendor directory (/vendors): page layout, search and filters, category chips, vendor cards, the
+   featured vendors row (Phase 10 step 4) and the "become a seller" strip. Used by pages/VendorDirectory and
+   components/common/VendorCard. */
 .vendor-directory {
   --vendor-green: #085332;
   --vendor-deep-green: #103d2c;
@@ -129,6 +130,9 @@
 .vendor-quick-categories button[aria-pressed="true"] svg { color: white; }
 .vendor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.7rem, 1.25vw, 1.15rem); }
 .vendor-grid > li { min-width: 0; }
+.vendor-featured { margin-bottom: clamp(1.1rem, 2vw, 1.75rem); padding: clamp(.7rem, 1.25vw, 1.15rem); border: 1px solid #d8e8dc; border-radius: 1rem; background: #f0f6ee; }
+.vendor-featured h2 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .8rem; color: var(--vendor-deep-green); font-size: 1.15rem; font-weight: 700; }
+.vendor-featured h2 svg { width: 1.1rem; height: 1.1rem; color: var(--vendor-green); }
 .vendor-card {
   display: flex;
   flex-direction: column;

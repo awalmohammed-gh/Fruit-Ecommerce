@@ -11,6 +11,8 @@
  * older products saved before ownership existed).
  * The directory view adds filters (category, location, minimum rating) and sorts; the home view returns at most four
  * sellers. Both add catalogueStats (public listing count, product reviews and their average rating) per seller.
+ * Phase 10 step 4: publicVendorsInOrder returns the featured sellers (services/featured.ts) as directory cards, in the
+ * admin's order, starting from the same availableVendorStatus rule, so a hidden seller drops out on its own.
  * Every filter value is validated by the controller before it reaches a query.
  */
 import type { PipelineStage, QueryFilter, Types } from "mongoose";
@@ -302,6 +304,29 @@ export async function publicVendorPage(slug: string) {
     })),
     productCount: summary?.totals[0]?.count ?? 0,
   };
+}
+
+/**
+ * Directory cards for a short list of sellers, in the order given (the featured sellers, Phase 10 step 4).
+ * Starts from availableVendorStatus like every public read here, so sellers that are not public are left out
+ * silently. Each card has the cover photo, catalogue totals and product previews, so it suits both the home page's
+ * vendor cards and the directory's VendorCard. The vendor ID is used internally and removed before returning.
+ * @param vendorIds trusted IDs from the saved featured list (at most six), never from the request.
+ */
+export async function publicVendorsInOrder(vendorIds: Types.ObjectId[]): Promise<PublicVendor[]> {
+  if (!vendorIds.length) return [];
+  const rows = await Vendor.aggregate<PublicVendor & { vendorId: Types.ObjectId }>([
+    { $match: { _id: { $in: vendorIds }, ...availableVendorStatus } },
+    { $project: { ...directoryProjection, coverImage: 1, vendorId: "$_id" } },
+  ]);
+  const position = new Map(vendorIds.map((vendorId, index) => [String(vendorId), index]));
+  rows.sort((a, b) => position.get(String(a.vendorId))! - position.get(String(b.vendorId))!);
+  const previews = await productPreviews(rows.map((row) => row.vendorId));
+  return Promise.all(rows.map(async ({ vendorId, ...vendor }) => ({
+    ...vendor,
+    catalogueStats: await catalogueStats(vendorId),
+    products: previews.get(String(vendorId)) ?? [],
+  })));
 }
 
 /**

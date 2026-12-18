@@ -3,23 +3,40 @@
  * rating, location, product count and a link to each shop. Feature: storefront landing page. Not reusable.
  * Props: none. Hooks: useNearViewport (loads only when the section is near the screen) and useResource
  * (GET /api/vendors?view=home, which returns at most four sellers with their catalogue totals).
+ * Phase 10 step 4: the featured sellers (GET /api/content/featured/sellers, loaded alongside) come first, in the
+ * admin's order and marked "Featured"; the newest sellers fill any places left. If only the featured list fails to
+ * load, the section still shows the usual sellers.
  * States: "Loading vendors…", a retry message on error, and a "no vendors yet" message with a link to the shop.
  * Only public seller fields are shown; the server sends nothing else.
  */
-import { ArrowRight, MapPin, Package, ShieldCheck, Star, Store } from "lucide-react";
+import { ArrowRight, MapPin, Package, ShieldCheck, Sparkles, Star, Store } from "lucide-react";
 import { Link } from "react-router-dom";
-import { publicVendorsApi } from "../../frontApisRoute/vendors";
+import { publicVendorsApi, type PublicVendor } from "../../frontApisRoute/vendors";
+import { featuredApi } from "../../frontApisRoute/featured";
 import { useNearViewport } from "../../hooks/useNearViewport";
 import { useResource } from "../../hooks/useResource";
 import { sizedImage, vendorPath } from "../../utils/links";
 import { VerifiedVendor } from "../common/VendorLink";
 
 const count = new Intl.NumberFormat("en-GH");
+const HOME_VENDORS = 4;
+
+/** Featured sellers first (marked), then the newest ones, without repeats, up to four. */
+async function homeVendors() {
+  const [featured, newest] = await Promise.all([
+    featuredApi.sellers().then(result => result.vendors, () => [] as PublicVendor[]),
+    publicVendorsApi.list({ limit: HOME_VENDORS, view: "home" }),
+  ]);
+  const picked = new Set(featured.map(vendor => vendor.slug));
+  return [
+    ...featured.map(vendor => ({ ...vendor, featured: true })),
+    ...newest.vendors.filter(vendor => !picked.has(vendor.slug)).map(vendor => ({ ...vendor, featured: false })),
+  ].slice(0, HOME_VENDORS);
+}
 
 export default function VendorDiscovery() {
   const { ref, near } = useNearViewport(true, { margin: "480px" });
-  const { data, error, reload } = useResource(near ? "home-vendors" : null,
-    () => publicVendorsApi.list({ limit: 4, view: "home" }));
+  const { data: vendors, error, reload } = useResource(near ? "home-vendors" : null, homeVendors);
 
   return (
     <section ref={ref} aria-labelledby="home-sellers-heading" className="home-vendors">
@@ -37,9 +54,9 @@ export default function VendorDiscovery() {
         <p className="home-catalog-status" role="alert">
           We couldn't load the vendors. <button type="button" onClick={reload}>Try again</button>
         </p>
-      ) : data?.vendors.length ? (
+      ) : vendors?.length ? (
         <ul className="home-vendor-grid">
-          {data.vendors.map((vendor) => {
+          {vendors.map((vendor) => {
             const profile = vendorPath(vendor.slug);
             const photo = vendor.coverImage || vendor.logo;
             const location = [vendor.location, vendor.businessCategory].filter(Boolean).join(" · ");
@@ -53,6 +70,7 @@ export default function VendorDiscovery() {
                       : <Store aria-hidden="true" />}
                   </Link>
                   <div className="home-vendor-info">
+                    {vendor.featured && <span className="home-vendor-featured"><Sparkles aria-hidden="true" /> Featured</span>}
                     <h3><Link to={profile}>{vendor.name}</Link>{vendor.verified && <VerifiedVendor />}</h3>
                     {stats && stats.reviewCount > 0 && (
                       <p className="home-vendor-rating">
@@ -71,7 +89,7 @@ export default function VendorDiscovery() {
             );
           })}
         </ul>
-      ) : data ? (
+      ) : vendors ? (
         <p className="home-catalog-status">No vendors are listed yet. <Link to="/products">Browse all products</Link></p>
       ) : (
         <p className="home-catalog-status" role="status">Loading vendors…</p>

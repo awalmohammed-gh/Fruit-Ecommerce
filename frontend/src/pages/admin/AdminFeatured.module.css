@@ -1,0 +1,32 @@
+/*
+ * Styles for the admin "Featured" page (Phase 10 step 4): the ordered lists of featured products and sellers, the
+ * search pickers under each, and the save bar. Module: AdminFeatured.tsx only.
+ * Uses the admin theme variables (adminTheme.css), so light, dark and compact modes follow the rest of the admin.
+ */
+.page { display: flex; flex-direction: column; gap: 16px; }
+
+.list, .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--gf-border-soft); border-radius: 10px; background: var(--gf-surface); }
+.results .row { padding: 6px 10px; background: var(--gf-surface-2); }
+.position { display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; background: var(--gf-surface-2); color: var(--gf-muted); font-size: var(--gf-type-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--gf-ink); }
+.meta { color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.4; }
+.controls { display: flex; gap: 2px; flex-shrink: 0; }
+.controls .small, .controls a, .controls button { padding: 0 8px; }
+
+.picker { display: grid; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--gf-border); }
+.status { margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.retry { padding: 0; border: 0; background: none; color: var(--gf-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.retry:hover { text-decoration: underline; }
+
+.footer { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border: 1px solid var(--gf-border-soft); border-radius: 12px; background: var(--gf-surface); box-shadow: 0 -4px 16px rgba(0, 0, 0, .04); }
+.saved { flex: 1 1 280px; margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.45; }
+
+@media (max-width: 640px) {
+  .row { flex-wrap: wrap; }
+  .controls { width: 100%; justify-content: flex-end; }
+  /* On phones the save bar sits after the lists instead of covering them. */
+  .footer { position: static; }
+}

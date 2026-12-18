@@ -1,8 +1,13 @@
+/**
+ * Everything the admin edits about the storefront except promotional banners (see Banner.ts). Module: storefront
+ * content. There is exactly one document, found by key "site" (services/content.ts creates it on first read).
+ * The blocks in CONTENT_BLOCKS are saved one at a time from Admin → Settings (controllers/contentController.ts).
+ * Phase 10 step 4 adds `featured`: the marketplace's featured products and sellers, as ordered ID lists. It is not
+ * a Settings block: only services/featured.ts writes it, behind marketplace:manage, with who saved it and when.
+ * Featuring stores IDs only and never changes a product, a price or a seller's business record.
+ */
 import mongoose, { type InferSchemaType } from 'mongoose';
 import { SEO_DEFAULTS } from '../config/siteDefaults.js';
-
-// Everything the admin edits about the storefront except promotional banners (see Banner.ts).
-// There is exactly one document, found by key "site". Each block is saved on its own from Admin → Settings.
 
 const text = (maxlength: number) => ({ type: String, trim: true, default: '', maxlength });
 
@@ -72,6 +77,15 @@ const schema = new mongoose.Schema({
     socialImage: { type: String, trim: true, default: SEO_DEFAULTS.socialImage, maxlength: 2048 },
     // The browser tab icon. Empty: the storefront's built-in /favicon.png.
     favicon: { type: String, trim: true, default: '', maxlength: 2048 },
+  },
+  // Featured products and sellers, in the order shoppers see them (Admin → Featured). Items that stop being public
+  // stay listed here but are left out of what shoppers get. updatedAt guards against two admins saving at once.
+  featured: {
+    products: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }], default: [] },
+    sellers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' }], default: [] },
+    updatedBy: { type: String, default: '' },
+    updatedById: { type: String, default: '' },
+    updatedAt: { type: Date, default: null },
   },
 }, { timestamps: true, toJSON: { versionKey: false } });
 
