@@ -7,7 +7,8 @@
  * vendor, category, q (search), page, and review (the listing open in the review panel).
  * Hooks: useResource (listings, counts, categories, one listing's detail), useAdminAuth (to show decision buttons only
  * to catalog:write), useAdminPreferences (page size), useAdminStats (refreshes the sidebar's review-queue badge).
- * API calls: marketplaceListingsApi.list / summary / detail / moderate and categoriesApi.list (public names, so an
+ * API calls: marketplaceListingsApi.list / summary / detail / moderate, listingReportsApi.forListing / dismiss, and
+ * categoriesApi.list (public names, so an
  * operator without categories:manage still sees category names).
  * Children: PageHeader, Panel, Tabs, Toolbar, SearchInput, Select, DataTable, Pagination, Modal, Badge, Thumb.
  * Loading, error and empty states: the table's skeleton, error with retry, and an empty message per tab; the review
@@ -16,11 +17,14 @@
  * Security: display only. The server enforces catalog:read to look and catalog:write to decide, keeps GreenFarm's
  * own products out, and requires a reason to reject or remove. This page has no way to edit a seller's price, text,
  * photos or business details: if something is wrong, the admin rejects with a reason and the seller fixes it.
- * Not reusable elsewhere; ListingReview is internal to this page.
+ * Phase 10 step 3: a "Reported" tab (listings with open shopper reports, most-reported first), a report count on each
+ * row, and a reports section in the review panel (ListingReports) where catalog:write can dismiss open reports.
+ * Reports never show who sent them. Rejecting or removing a listing closes its open reports on the server.
+ * Not reusable elsewhere; ListingReview and ListingReports are internal to this page.
  */
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowUpRightIcon, CheckIcon, LoaderCircleIcon, RotateCcwIcon, SearchCheckIcon, ShieldCheckIcon, StoreIcon, Undo2Icon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, FlagIcon, LoaderCircleIcon, RotateCcwIcon, SearchCheckIcon, ShieldCheckIcon, StoreIcon, Undo2Icon, XIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
@@ -37,6 +41,7 @@ import {
   marketplaceListingsApi, type ListingEvent, type ListingSeller, type ListingState, type MarketplaceListing,
   type MarketplaceListingDetail, type ModerationStatus,
 } from "../../frontApisRoute/marketplaceListings";
+import { listingReportsApi, reportReasonLabel } from "../../frontApisRoute/listingReports";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useResource } from "../../hooks/useResource";
@@ -48,6 +53,7 @@ import styles from "./AdminMarketplaceProducts.module.css";
 
 const TABS: { value: ListingState; label: string }[] = [
   { value: "review", label: "In review" },
+  { value: "reported", label: "Reported" },
   { value: "live", label: "Live" },
   { value: "draft", label: "Drafts" },
   { value: "rejected", label: "Rejected" },
@@ -58,6 +64,7 @@ const TABS: { value: ListingState; label: string }[] = [
 
 const EMPTY: Record<ListingState, string> = {
   review: "Nothing is waiting for review.",
+  reported: "No shopper has reported a listing.",
   live: "No seller listings are live.",
   draft: "No seller has a draft listing.",
   rejected: "No listings are waiting for a seller's fix.",
@@ -126,6 +133,8 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
   const [decided, setDecided] = useState(false);
+  // Bumped after a decision, so the reports section reloads (rejecting or removing closes open reports).
+  const [revision, setRevision] = useState(0);
   const product: MarketplaceListingDetail | undefined = detail.data?.product;
   const seller = detail.data?.seller ?? null;
 
@@ -143,6 +152,7 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
       toast.success(`${product.name} ${done}`);
       setReason("");
       setDecided(true);
+      setRevision(value => value + 1);
       detail.reload();
       onChanged();
     } catch (failure) {
@@ -199,6 +209,8 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
 
           {product.moderationNote && <div className={ui.notice} style={{ marginTop: 18 }}><span><strong>GreenFarm's note to the seller:</strong> {product.moderationNote}</span></div>}
 
+          <ListingReports key={revision} productId={product._id} canDecide={canDecide} onChanged={onChanged} />
+
           <h3 className={styles.subheading}>History</h3>
           {detail.data?.history.length ? (
             <ol className={styles.history}>{detail.data.history.map(event => (
@@ -211,7 +223,7 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
               <p className={ui.hint} style={{ margin: 0 }}>
                 {product.moderationStatus === "removed"
                   ? "Reinstating lets the seller edit and publish this listing again. If it's published, it goes live straight away."
-                  : "Approving puts a published listing in the store. Rejecting asks the seller to fix it. Removing takes it down for good: the seller can't republish it. You can't change the seller's price, text or photos here."}
+                  : "Approving puts a published listing in the store. Rejecting asks the seller to fix it. Removing takes it down for good: the seller can't republish it. Rejecting or removing also closes any open shopper reports. You can't change the seller's price, text or photos here."}
               </p>
               {product.moderationStatus !== "removed" && (
                 <div className={ui.field}>
@@ -243,6 +255,81 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
         </>
       )}
     </Modal>
+  );
+}
+
+/**
+ * Shopper reports on one listing (Phase 10 step 3), inside the review panel. Props: productId, canDecide (catalog:write
+ * may dismiss), onChanged (refreshes the list, counts and sidebar badge). State: note, busy, error.
+ * Calls listingReportsApi.forListing and .dismiss. Renders nothing when the listing was never reported; closed reports
+ * are folded away under a summary. Reports show the reason, the shopper's note and the date, never who sent them.
+ */
+function ListingReports({ productId, canDecide, onChanged }: { productId: string; canDecide: boolean; onChanged: () => void }) {
+  const reports = useResource(`listing-reports:${productId}`, () => listingReportsApi.forListing(productId));
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (reports.loading && !reports.data) return <p role="status" className={ui.cellSecondary} style={{ marginTop: 18 }}>Loading reports…</p>;
+  if (reports.error && !reports.data) return (
+    <div role="alert" style={{ marginTop: 18 }}><p>{reports.error}</p><button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={reports.reload}>Try again</button></div>
+  );
+  const all = reports.data?.reports ?? [];
+  if (!all.length) return null;
+  const open = all.filter(report => report.status === "open");
+  const closed = all.filter(report => report.status !== "open");
+
+  async function dismiss() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { dismissed } = await listingReportsApi.dismiss(productId, note.trim());
+      toast.success(`${dismissed} ${dismissed === 1 ? "report" : "reports"} dismissed`);
+      setNote("");
+      reports.reload();
+      onChanged();
+    } catch (failure) {
+      setError(errorMessage(failure, "Unable to dismiss these reports"));
+      reports.reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const line = (report: (typeof all)[number]) => (
+    <li key={report._id}>
+      <strong>{reportReasonLabel(report.reason)}</strong>{report.note && <>: {report.note}</>}
+      {" · "}<time dateTime={report.createdAt} title={date(report.createdAt, true)}>{relativeDate(report.createdAt)}</time>
+      {report.status !== "open" && <><br />{report.status === "dismissed" ? "Dismissed" : "Acted on"}{report.resolvedBy && ` by ${report.resolvedBy}`}{report.resolution && `: ${report.resolution}`}</>}
+    </li>
+  );
+
+  return (
+    <section aria-label="Shopper reports">
+      <h3 className={styles.subheading}>Shopper reports {open.length > 0 && <Badge tone="danger" dot={false}>{open.length} open</Badge>}</h3>
+      {open.length > 0 ? <ol className={styles.history}>{open.map(line)}</ol> : <p className={ui.cellSecondary}>No open reports.</p>}
+      {open.length > 0 && canDecide && (
+        <div className={styles.decision} style={{ marginTop: 12, paddingTop: 12 }}>
+          <div className={ui.field}>
+            <label className={ui.label} htmlFor="dismiss-note">Note for other admins <span className={ui.optional}>optional, never shown to the seller or shopper</span></label>
+            <input id="dismiss-note" className={ui.input} maxLength={500} value={note} onChange={event => setNote(event.target.value)} disabled={busy} />
+          </div>
+          {error && <div className={`${ui.notice} ${ui.noticeError}`} role="alert"><span>{error}</span></div>}
+          <div className={styles.buttons}>
+            <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={() => void dismiss()}>
+              {busy ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
+              Nothing wrong: dismiss {open.length === 1 ? "the report" : `${open.length} reports`}
+            </button>
+          </div>
+        </div>
+      )}
+      {closed.length > 0 && (
+        <details style={{ marginTop: 10 }}>
+          <summary className={ui.cellSecondary} style={{ cursor: "pointer" }}>Closed reports ({closed.length})</summary>
+          <ol className={styles.history} style={{ marginTop: 8 }}>{closed.map(line)}</ol>
+        </details>
+      )}
+    </section>
   );
 }
 
@@ -306,14 +393,20 @@ export default function AdminMarketplaceProducts() {
         <span className={ui.num}><strong>{money(listing.price)}</strong>{listing.discount > 0 && listing.originalPrice !== undefined && <span className={ui.strike}>{money(listing.originalPrice)}</span>}</span>
       ),
     },
-    { key: "state", header: "Status", render: listing => { const shown = listingState(listing); return <Badge tone={shown.tone}>{shown.label}</Badge>; } },
+    {
+      key: "state", header: "Status", render: listing => {
+        const shown = listingState(listing);
+        return <div className={styles.seller}><Badge tone={shown.tone}>{shown.label}</Badge>
+          {listing.openReports > 0 && <Badge tone="danger" dot={false}>{listing.openReports} {listing.openReports === 1 ? "report" : "reports"}</Badge>}</div>;
+      },
+    },
     {
       key: "updated", header: state === "review" ? "Waiting since" : "Last changed",
       render: listing => <span className={ui.cellSecondary} title={date(listing.updatedAt, true)}>{relativeDate(listing.updatedAt)}</span>,
     },
     {
       key: "actions", header: "", align: "right", render: listing => (
-        <button type="button" className={`${ui.button} ${state === "review" ? ui.primary : ui.secondary} ${ui.small}`} onClick={() => setParam("review", listing._id)}>
+        <button type="button" className={`${ui.button} ${state === "review" || state === "reported" ? ui.primary : ui.secondary} ${ui.small}`} onClick={() => setParam("review", listing._id)}>
           <SearchCheckIcon aria-hidden="true" /> Review<span className="sr-only"> {listing.name}</span>
         </button>
       ),
@@ -328,7 +421,7 @@ export default function AdminMarketplaceProducts() {
       <PageHeader
         title="Vendors Products"
         description="Every seller's listings. Review new listings and content changes before they go live. GreenFarm's own products are on the Products page."
-        count={counts ? `${number(counts.review)} waiting for review` : undefined}
+        count={counts ? `${number(counts.review)} waiting for review${counts.reported ? ` · ${number(counts.reported)} reported` : ""}` : undefined}
       />
 
       <Panel flush>
@@ -354,7 +447,7 @@ export default function AdminMarketplaceProducts() {
           rowTone={listing => listing.moderationStatus === "removed" ? "danger" : undefined}
           empty={hasFilters
             ? { icon: StoreIcon, title: "No listings match these filters", text: "Try another seller, category or search, or clear the filters." }
-            : { icon: state === "review" ? ShieldCheckIcon : StoreIcon, title: EMPTY[state], text: state === "review" ? "New listings and content changes from sellers who aren't trusted appear here." : undefined }}
+            : { icon: state === "review" ? ShieldCheckIcon : state === "reported" ? FlagIcon : StoreIcon, title: EMPTY[state], text: state === "review" ? "New listings and content changes from sellers who aren't trusted appear here." : state === "reported" ? "Listings shoppers report appear here, most-reported first." : undefined }}
         />
         {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={pageSize} noun="listings" onChange={next => setParam("page", String(next))} />}
       </Panel>

@@ -17,6 +17,8 @@
  *   that set; it can't widen it.
  * - Seller staff identities are not exposed: history shows "Seller" for the seller's own actions and the operator's
  *   email for platform decisions.
+ * - Step 3 adds shopper reports: each row carries its number of open reports and the "reported" state lists listings
+ *   with open reports, most-reported first. Reporters are never included (listingReportController.ts).
  */
 import mongoose, { type QueryFilter, type Types } from 'mongoose';
 import type { Request, Response } from 'express';
@@ -27,10 +29,11 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import * as validate from '../middleware/validate.js';
 import { listingStates } from './productController.js';
+import { openReportCounts, reportedListings } from './listingReportController.js';
 
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
-const states = ['review', 'live', 'draft', 'rejected', 'removed', 'archived', 'all'] as const;
+const states = ['review', 'reported', 'live', 'draft', 'rejected', 'removed', 'archived', 'all'] as const;
 type State = typeof states[number];
 
 // Independent sellers only. $nin with null also leaves out older records that have no owner (all GreenFarm's).
@@ -88,18 +91,20 @@ const sellerOf = (vendors: Awaited<ReturnType<typeof sellersById>>, id: unknown)
 export const marketplaceListingsController = {
   /**
    * GET /api/admin/marketplace/products (catalog:read or catalog:write).
-   * @param req.query.state review (default; published and waiting for GreenFarm), live, draft, rejected, removed,
-   *   archived or all.
+   * @param req.query.state review (default; published and waiting for GreenFarm), reported (open shopper reports, any
+   *   state, most-reported first), live, draft, rejected, removed, archived or all.
    * @param req.query.vendor optional seller ID; req.query.category a category slug; req.query.q part of the name.
    * @param req.query.page, req.query.limit (up to 100).
-   * @returns { products: listing rows with their seller, pagination }. The review queue lists the longest-waiting
+   * @returns { products: listing rows with their seller and openReports, pagination }. The review queue lists the longest-waiting
    *   listing first; every other state lists the most recently changed first.
    * Reads Product and Vendor. Errors: 400 for an unknown state, bad seller ID, GreenFarm's own ID or bad page.
    */
   list: async (req: Request, res: Response) => {
     const state = (text(req, 'state') || 'review') as State;
     if (!states.includes(state)) throw new HttpError(400, 'Choose a valid listing state');
-    const filter: QueryFilter<ProductDocument> = { ...(state === 'all' ? {} : listingStates[state]) };
+    const filter: QueryFilter<ProductDocument> = { ...(state === 'all' || state === 'reported' ? {} : listingStates[state]) };
+    const reported = state === 'reported' ? await reportedListings() : [];
+    if (state === 'reported') filter._id = { $in: reported.map(group => group._id) };
     const category = text(req, 'category').toLowerCase();
     if (category) filter.category = category.slice(0, 60);
     const search = text(req, 'q').slice(0, 100);
@@ -109,13 +114,24 @@ export const marketplaceListingsController = {
     const page = whole(req, 'page', 1, 10_000);
     const limit = whole(req, 'limit', PAGE_SIZE, MAX_PAGE_SIZE);
     const sort = state === 'review' ? { updatedAt: 1 as const, _id: 1 as const } : { updatedAt: -1 as const, _id: -1 as const };
-    const [rows, total] = await Promise.all([
-      Product.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).select(ROW_FIELDS).lean(),
-      Product.countDocuments(filter),
-    ]);
+    let rows, total;
+    if (state === 'reported') {
+      // Reports set the order (most-reported first). Open reports are few, so the matches are paged here.
+      const rank = new Map(reported.map((group, index) => [String(group._id), index]));
+      const matches = (await Product.find(filter).select(ROW_FIELDS).lean())
+        .sort((a, b) => rank.get(String(a._id))! - rank.get(String(b._id))!);
+      total = matches.length;
+      rows = matches.slice((page - 1) * limit, page * limit);
+    } else {
+      [rows, total] = await Promise.all([
+        Product.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).select(ROW_FIELDS).lean(),
+        Product.countDocuments(filter),
+      ]);
+    }
+    const reports = await openReportCounts(rows.map(row => row._id));
     const vendors = await sellersById([...new Set(rows.map(row => String(row.vendorId)))].map(id => new mongoose.Types.ObjectId(id)));
     res.json({
-      products: rows.map(row => ({ ...row, seller: sellerOf(vendors, row.vendorId) })),
+      products: rows.map(row => ({ ...row, seller: sellerOf(vendors, row.vendorId), openReports: reports.get(String(row._id)) ?? 0 })),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
   },
@@ -123,13 +139,13 @@ export const marketplaceListingsController = {
   /**
    * GET /api/admin/marketplace/products/summary (catalog:read or catalog:write).
    * @param req.query.vendor optional seller ID, to count one seller's listings.
-   * @returns { counts: listings per state (the tab badges), sellers: every independent seller with listings, by
+   * @returns { counts: listings per state, and "reported" (listings with open shopper reports) (the tab badges), sellers: every independent seller with listings, by
    *   name, for the seller filter }. Reads Product and Vendor. Errors: 400 bad seller ID or GreenFarm's own ID.
    */
   summary: async (req: Request, res: Response) => {
     const when = (condition: object) => ({ $sum: { $cond: [condition, 1, 0] } });
     const is = (field: string, value: string) => ({ $eq: [`$${field}`, value] });
-    const [[totals], sellerIds] = await Promise.all([
+    const [[totals], sellerIds, reported] = await Promise.all([
       Product.aggregate([
         { $match: sellerScope(req) },
         { $group: {
@@ -145,10 +161,12 @@ export const marketplaceListingsController = {
         { $project: { _id: 0 } },
       ]),
       Product.distinct('vendorId', independentSellers),
+      reportedListings(),
     ]);
+    const reportedCount = reported.length ? await Product.countDocuments({ _id: { $in: reported.map(group => group._id) }, ...sellerScope(req) }) : 0;
     const sellers = await Vendor.find({ _id: { $in: sellerIds } }).select('name slug').sort({ name: 1 }).lean();
     const empty = { all: 0, review: 0, live: 0, draft: 0, rejected: 0, removed: 0, archived: 0 };
-    res.json({ counts: { ...empty, ...totals }, sellers: sellers.map(({ _id, name, slug }) => ({ _id, name, slug })) });
+    res.json({ counts: { ...empty, ...totals, reported: reportedCount }, sellers: sellers.map(({ _id, name, slug }) => ({ _id, name, slug })) });
   },
 
   /**

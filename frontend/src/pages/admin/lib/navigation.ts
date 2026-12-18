@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { adminCan, type AdminAccount } from "../../../frontApisRoute/auth";
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: "lowStock" | "pendingApplications" | "listingsInReview" }
+export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: "lowStock" | "pendingApplications" | "listingsToCheck" }
 export interface NavSection { title: string; items: NavItem[] }
 
 // Single source for the sidebar, the header breadcrumb and page titles.
@@ -32,7 +32,7 @@ export const adminNavigation: NavSection[] = [
     title: "Commerce",
     items: [
       { to: "/admin/products", label: "Products", icon: PackageIcon },
-      { to: "/admin/marketplace/products", label: "Vendors Products", icon: ShieldCheckIcon, badge: "listingsInReview" },
+      { to: "/admin/marketplace/products", label: "Vendors Products", icon: ShieldCheckIcon, badge: "listingsToCheck" },
       { to: "/admin/categories", label: "Categories", icon: FolderTreeIcon },
       { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
       { to: "/admin/customers", label: "Customers", icon: UsersIcon },

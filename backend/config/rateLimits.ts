@@ -15,6 +15,8 @@ export const requestLimits = {
   orderPickup: { max: 20, windowMs: 60 * MINUTE },
   avatar: { max: 10, windowMs: 60 * MINUTE },
   review: { max: 20, windowMs: 60 * MINUTE },
+  // Reporting a seller's listing (Phase 10). Each report can alert the admin, so fewer than reviews.
+  listingReport: { max: 10, windowMs: 60 * MINUTE },
   cart: { max: 300, windowMs: 15 * MINUTE },
   // Per delivery partner. The partner app sends one every 15 seconds for each order carried (4 a minute each),
   // so this leaves room for several orders at once.

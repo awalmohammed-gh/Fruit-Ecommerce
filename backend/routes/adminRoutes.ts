@@ -1,7 +1,8 @@
 /**
  * Platform-only administration, including vendor approval and membership grants, and (Phase 10) the marketplace
  * listings page and review queue: /marketplace/products is read-only with catalog:read or catalog:write, and decisions
- * on a seller's listing go through /vendors/:vendorId/products/:id/moderation with catalog:write.
+ * on a seller's listing go through /vendors/:vendorId/products/:id/moderation with catalog:write. Shopper reports on a
+ * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3).
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
@@ -17,6 +18,7 @@ import { perAccount, perIp } from '../middleware/rateLimit.js';
 import { vendorAdminController as vendors } from '../controllers/vendorController.js';
 import { moderateVendorProduct } from '../controllers/productController.js';
 import { marketplaceListingsController as listings } from '../controllers/marketplaceListingsController.js';
+import { listingReportController as reports } from '../controllers/listingReportController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -48,6 +50,9 @@ export function adminRoutes(config: AppConfig) {
   router.get('/marketplace/products', readCatalog, listings.list);
   router.get('/marketplace/products/summary', readCatalog, listings.summary);
   router.get('/marketplace/products/:id', readCatalog, listings.get);
+  // Shopper reports on a listing (never naming the reporter), and closing them when nothing is wrong.
+  router.get('/marketplace/products/:id/reports', readCatalog, reports.forListing);
+  router.post('/marketplace/products/:id/reports/dismiss', can('catalog:write'), vendorChanges, reports.dismiss);
   router.patch('/account/profile', settings.profile);
   router.patch('/account/password', perIp('admin-password', config.authLimit), settings.password);
   router.get('/preferences', settings.preferences);
