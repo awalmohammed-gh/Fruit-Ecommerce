@@ -1,11 +1,12 @@
 ﻿/**
  * Unit tests for utils/catalogFilters.ts, run with node:test (no browser needed).
  * They check that invalid URL values are rejected, that changing a filter keeps the others and resets the page,
- * that older stock links still work, and that a search keeps its vendor, location and rating filters across pages.
+ * that older stock links still work, that a search keeps its vendor, location and rating filters across pages, and that a
+seller profile's product query can't be pointed at another seller through the URL.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { catalogQuery, changeCatalogFilter, invalidCatalogBudget } from '../src/utils/catalogFilters.ts';
+import { catalogQuery, changeCatalogFilter, hasListingFilters, invalidCatalogBudget, vendorListingQuery } from '../src/utils/catalogFilters.ts';
 
 test('catalog links reject invalid pages, unsupported sorts and non-finite or negative prices', () => {
   for (const page of ['-1','1.5','Infinity','NaN','0']) {
@@ -46,4 +47,14 @@ test('a search keeps term, seller and marketplace refinements across server page
   assert.equal(catalogQuery(next).page, 1);
   assert.equal(catalogQuery(next).q, 'fresh');
   assert.equal(catalogQuery(new URLSearchParams('minRating=6')).minRating, undefined);
+});
+test('a seller profile always lists its own products, whatever vendor the URL names', () => {
+  const query = vendorListingQuery(new URLSearchParams('vendor=other-shop&location=Kumasi&q=tomato&category=vegetables&stock=in&sort=price_asc&page=2'), 'own-shop');
+  assert.equal(query.vendor, 'own-shop'); assert.equal(query.location, undefined);
+  assert.equal(query.q, 'tomato'); assert.equal(query.category, 'vegetables'); assert.equal(query.stock, 'in');
+  assert.equal(query.sort, 'price_asc'); assert.equal(query.page, 2); assert.equal(query.view, 'card');
+  assert.equal(hasListingFilters(new URLSearchParams('page=3&sort=price_asc')), false);
+  assert.equal(hasListingFilters(new URLSearchParams('vendor=x')), false);
+  assert.equal(hasListingFilters(new URLSearchParams('category=bakery')), true);
+  assert.equal(hasListingFilters(new URLSearchParams('q=bread')), true);
 });

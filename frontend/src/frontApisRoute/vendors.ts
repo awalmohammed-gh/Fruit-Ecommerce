@@ -1,4 +1,9 @@
-/** Seller onboarding and platform review contracts. Every call uses the existing cookie-aware API client. */
+/**
+ * Vendor API client: the public seller directory and profiles, seller onboarding, the seller workspace and platform
+ * review. Feature: marketplace vendors. Every call uses the existing cookie-aware API client (./client.ts).
+ * Public calls (publicVendorsApi) need no sign-in and only ever receive allowlisted public fields; the server decides
+ * which sellers are visible. Workspace and platform calls are authorized by the server on every request.
+ */
 import { apiRequest } from "./client";
 import { toQuery } from "./products";
 
@@ -19,7 +24,19 @@ export interface SellerProfile {
   logo: string;
   coverImage: string;
 }
-export type PublicVendor = { slug: string; name: string; verified: boolean } & Partial<Omit<SellerProfile, "slug" | "name">>;
+/** A small in-stock product thumbnail on a directory card. */
+export interface VendorProductPreview { _id: string; name: string; slug?: string; image: string }
+/** Public seller data, as the directory, profile and product cards receive it. */
+export type PublicVendor = { slug: string; name: string; verified: boolean } & Partial<Omit<SellerProfile, "slug" | "name">> & {
+  /** True only for GreenFarm's own store. */
+  official?: boolean;
+  /** When the seller joined GreenFarm (profile only). */
+  joinedAt?: string;
+  /** Up to three in-stock listings (directory only). */
+  products?: VendorProductPreview[];
+};
+/** A category the seller lists in, with its number of public listings. */
+export interface VendorCategoryCount { slug: string; count: number }
 export interface Seller extends SellerProfile {
   status: SellerStatus;
   operationalStatus?: "active" | "paused";
@@ -93,7 +110,8 @@ const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
 export const publicVendorsApi = {
   list: (query: { q?: string; page?: number; limit?: number; independent?: boolean } = {}) =>
     apiRequest<{ vendors: PublicVendor[]; hasNext: boolean }>(`/vendors${toQuery(query)}`),
-  profile: (slug: string) => apiRequest<{ vendor: PublicVendor }>(`${workspace(slug)}/profile`),
+  /** The profile page's data: the public profile plus the seller's categories. 404 for a missing or hidden seller. */
+  profile: (slug: string) => apiRequest<{ vendor: PublicVendor; categories: VendorCategoryCount[] }>(`${workspace(slug)}/profile`),
 };
 const json = (method: "POST" | "PATCH", input: unknown) => ({
   method,

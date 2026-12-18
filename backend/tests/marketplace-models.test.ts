@@ -1,6 +1,8 @@
 /**
- * Exercises Phase 3 model contracts through HTTP and transaction-backed writes in a temporary replica set.
- * The fixtures cover separate seller, staff and customer relationships.
+ * Exercises the marketplace model contracts (Phase 3) and public discovery (Phases 7 and 8) through HTTP and
+ * transaction-backed writes in a temporary in-memory replica set. The fixtures cover separate seller, staff and
+ * customer relationships. Discovery tests assert that public responses carry only allowlisted fields, that hidden
+ * sellers and unpublished or unmoderated listings never appear, and that one seller's data never shows on another's.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -66,10 +68,14 @@ test('public profiles exclude private verification and ownership data', async ()
   await admin.patch(`/api/admin/vendors/${sellerId}/status`).set(header)
     .send({ status: 'approved', verificationStatus: 'verified' }).expect(200);
   const { body } = await visitor.get(`${workspace}/profile`).expect(200);
-  assert.deepEqual(body.vendor, {
-    slug: 'lake-farm', name: 'Lake Farm Produce', verified: true, description: 'Fresh seasonal produce', logo: 'https://example.test/logo.webp',
+  // The exact allowlist: anything added to the public profile must be added here deliberately.
+  const { joinedAt, ...profile } = body.vendor;
+  assert.ok(!Number.isNaN(Date.parse(joinedAt)));
+  assert.deepEqual(profile, {
+    slug: 'lake-farm', name: 'Lake Farm Produce', verified: true, official: false, description: 'Fresh seasonal produce', logo: 'https://example.test/logo.webp',
     coverImage: 'https://example.test/cover.webp', location: 'Accra, Greater Accra', businessCategory: 'Groceries',
   });
+  assert.deepEqual(Object.keys(body).sort(), ['categories', 'vendor']);
   const registry = await admin.get(`/api/admin/vendors/${sellerId}`).expect(200);
   assert.equal(registry.body.vendor.ownerId, ownerId);
   assert.equal(registry.body.administration.email, 'vendor-private@example.test');
@@ -262,4 +268,53 @@ test('storefront discovery pages vendor profiles, combined product filters and d
   assert.equal((await visitor.get('/api/products').query({ vendor: 'closed-basket' }).expect(200)).body.pagination.total, 0);
   const summary = await visitor.get('/api/products/offers/summary').expect(200);
   assert.equal(summary.body.categories.find((item: { slug: string }) => item.slug === 'market-test').count, 4);
+});
+
+test('vendor directory cards preview in-stock public listings and profiles list the seller categories', async () => {
+  const [shop] = await Vendor.create([
+    { slug: 'preview-basket', name: 'Preview Basket', status: 'approved', location: 'Tema', description: 'Fresh herbs' },
+    { slug: 'quiet-basket', name: 'Preview Quiet', status: 'approved' },
+  ]);
+  const listing = { ...fields, publicationStatus: 'published', moderationStatus: 'approved', vendorId: shop!._id } as const;
+  // Created one at a time so "newest first" is well defined.
+  for (const product of [
+    { name: 'Preview One', category: 'herbs' },
+    { name: 'Preview Two', category: 'herbs' },
+    { name: 'Preview Three', category: 'greens' },
+    { name: 'Preview Four', category: 'greens' },
+    { name: 'Preview Sold Out', category: 'herbs', stock: 0 },
+    { name: 'Preview Draft', category: 'roots', publicationStatus: 'draft' },
+    { name: 'Preview Pending', category: 'roots', moderationStatus: 'pending' },
+  ] as const) await Product.create({ ...listing, ...product });
+  // A GreenFarm product saved before listings had an owner still belongs to GreenFarm's profile.
+  await Product.collection.insertOne({ ...fields, name: 'Preview Legacy', category: 'legacy-shelf', slug: 'preview-legacy',
+    discount: 0, originalPrice: fields.price, rating: 0, reviewCount: 0, createdAt: new Date(), updatedAt: new Date() });
+
+  const { body } = await visitor.get('/api/vendors').query({ q: 'Preview' }).expect(200);
+  const card = body.vendors.find((vendor: { slug: string }) => vendor.slug === 'preview-basket');
+  // Newest three in-stock, published and approved listings; sold-out, draft and pending listings are left out.
+  assert.deepEqual(card.products.map((product: { name: string }) => product.name), ['Preview Four', 'Preview Three', 'Preview Two']);
+  assert.deepEqual(Object.keys(card.products[0]).sort(), ['_id', 'image', 'name', 'slug']);
+  assert.equal(card.description, 'Fresh herbs');
+  assert.equal(card.official, false);
+  assert.equal(card._id, undefined);
+  assert.equal(card.vendorId, undefined);
+  assert.deepEqual(body.vendors.find((vendor: { slug: string }) => vendor.slug === 'quiet-basket').products, []);
+
+  const page = (await visitor.get('/api/vendors/preview-basket/profile').expect(200)).body;
+  // Out-of-stock listings are still public, so they count; unpublished and unmoderated ones don't.
+  assert.deepEqual(page.categories, [{ slug: 'herbs', count: 3 }, { slug: 'greens', count: 2 }]);
+  assert.equal(typeof page.vendor.joinedAt, 'string');
+  assert.equal(page.vendor.official, false);
+  assert.equal(page.vendor.vendorId, undefined);
+  assert.equal(page.vendor.administration, undefined);
+  assert.deepEqual((await visitor.get('/api/vendors/quiet-basket/profile').expect(200)).body.categories, []);
+  await visitor.get('/api/vendors/closed-basket/profile').expect(404);
+
+  const greenFarm = (await visitor.get('/api/vendors/greenfarm/profile').expect(200)).body;
+  assert.equal(greenFarm.vendor.official, true);
+  assert.ok(greenFarm.categories.some((category: { slug: string }) => category.slug === 'legacy-shelf'));
+  assert.ok(!greenFarm.categories.some((category: { slug: string }) => ['herbs', 'greens'].includes(category.slug)));
+  const official = (await visitor.get('/api/vendors').query({ q: 'GreenFarm' }).expect(200)).body.vendors[0];
+  assert.ok(official.products.some((product: { name: string }) => product.name === 'Preview Legacy'));
 });

@@ -1,6 +1,8 @@
 /**
  * The platform manages the vendor registry and grants. Vendor members get scoped settings,
  * orders and activity. The routes authenticate first and controllers validate each write.
+ * The public directory (browse) and seller profile (profile) need no sign-in; they read through
+ * services/publicVendors.ts, which returns only public fields for visible sellers.
  */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
@@ -22,7 +24,7 @@ import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
-import { browsePublicVendors, publicVendorProfile } from "../services/publicVendors.js";
+import { browsePublicVendors, publicVendorPage } from "../services/publicVendors.js";
 
 // The reserved seller remains under the existing platform admin controls.
 function independentVendorId(value: unknown) {
@@ -336,12 +338,16 @@ export const vendorAdminController = {
 };
 
 export const vendorController = {
-  /** Public business profile only. Private registry fields never enter the response projection. */
+  /**
+   * GET /api/vendors/:vendorSlug/profile (public, no sign-in). Returns the seller's public business profile and the
+   * categories it lists in, for the profile page. Private registry fields never enter the response projection.
+   * 404 for an unknown slug and for a hidden seller alike, so hidden sellers can't be detected.
+   */
   profile: async (req: Request, res: Response) => {
     const slug = req.params.vendorSlug;
-    const vendor = typeof slug === 'string' ? await publicVendorProfile(slug) : undefined;
-    if (!vendor) throw new HttpError(404, "Vendor not found");
-    res.json({ vendor });
+    const page = typeof slug === 'string' ? await publicVendorPage(slug) : undefined;
+    if (!page) throw new HttpError(404, "Vendor not found");
+    res.json(page);
   },
 
   /** Serves a bounded public directory with an optional literal business-name filter. */
