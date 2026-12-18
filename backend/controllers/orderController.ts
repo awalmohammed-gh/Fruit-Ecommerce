@@ -1,4 +1,6 @@
+/** Customer ordering. The existing checkout uses the GreenFarm seller and catalogue. */
 import type { Request, Response } from "express";
+import { GREENFARM_VENDOR_ID, greenFarmOwnership } from "../config/vendorOwnership.js";
 import type { ClientSession, Types } from "mongoose";
 import Order, { BEFORE_RIDER, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
@@ -34,7 +36,7 @@ const ownOrder = (id: unknown, userId: Types.ObjectId) => withPartner(Order.find
 
 // The order an earlier send of the same checkout created, if there is one.
 const placedWith = (userId: Types.ObjectId, checkoutKey: string | null) =>
-  checkoutKey ? withPartner(Order.findOne({ user: userId, checkoutKey }).select("+deliveryOtp")) : null;
+  checkoutKey ? withPartner(Order.findOne({ user: userId, checkoutKey, ...greenFarmOwnership }).select("+deliveryOtp")) : null;
 
 export const orderController = {
   pricing: async (_req: Request, res: Response) => {
@@ -44,7 +46,7 @@ export const orderController = {
   },
   // Current prices and stock for a cart, before the customer commits.
   quote: async (req: Request, res: Response) => {
-    res.json({ quote: await quoteCart(validate.cartItems(req.body)) });
+    res.json({ quote: await quoteCart(GREENFARM_VENDOR_ID, validate.cartItems(req.body)) });
   },
   create: async (req: Request, res: Response) => {
     const input = validate.newOrder(req.body);
@@ -59,16 +61,17 @@ export const orderController = {
         throw new HttpError(409, `You have ${waiting} orders waiting for GreenFarm to confirm. You can place another once one of them is confirmed.`);
       const address = await Address.findOne({ _id: input.addressId, user: user._id }).session(session);
       if (!address) throw new HttpError(404, "Choose one of your saved delivery addresses");
-      const quote = await quoteCart(input.items, session);
+      const quote = await quoteCart(GREENFARM_VENDOR_ID, input.items, session);
       if (quote.problems.length) {
         const problem = quote.problems[0]!;
         throw new HttpError(409, problem.reason === "unavailable"
           ? "A product in your cart is no longer available. Remove it and try again."
           : `Only ${problem.available} of ${problem.name} left. Update your cart and try again.`);
       }
-      await reserveStock(input.items, session);
+      await reserveStock(GREENFARM_VENDOR_ID, input.items, session);
       const { user: _owner, _id: _addressId, createdAt: _c, updatedAt: _u, __v: _v, ...shippingAddress } = address.toObject();
       const created = new Order({
+        vendorId: GREENFARM_VENDOR_ID,
         user: user._id,
         customer: { name: user.fullName, email: user.email, phone: user.phone },
         items: quote.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),

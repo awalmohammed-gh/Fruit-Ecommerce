@@ -1,3 +1,10 @@
+/**
+ * Structured security logging shared by the whole backend. Module: security and monitoring.
+ * Middleware and controllers call securityLog() for refused or suspicious requests and errorLog() for
+ * unexpected errors. createApp (app.ts) sets the fingerprint key from the JWT secret at start-up so every
+ * server instance produces the same fingerprints. Output is written to the server log (Vercel runtime logs
+ * in production). The event list and what is never logged are described below.
+ */
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 
@@ -15,6 +22,7 @@ export type SecurityEvent =
   | 'sign-in-failed'        // wrong email or password at a sign-in form
   | 'delivery-code-failed'  // a delivery partner entered a wrong customer code
   | 'pickup-code-failed'    // GreenFarm entered a wrong pickup code from a customer's own rider
+  | 'platform-records-read' // a platform operator opened a page of cross-vendor order or dispatch records
   | 'unauthenticated'       // a signed-in area was called without a valid sign-in
   | 'forbidden'             // refused: wrong origin, missing CSRF header, inactive or suspended account, etc.
   | 'rate-limited';         // a rate limit or sign-in lockout answered 429

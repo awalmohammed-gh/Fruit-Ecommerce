@@ -1,5 +1,6 @@
+/** Platform metadata routes and sitemap. The sitemap includes products from the enabled catalogue. */
 import type { Request, Response } from 'express';
-import Product from '../models/Product.js';
+import { publicListings } from '../services/publicCatalogue.js';
 import Category from '../models/Category.js';
 import { siteContent } from '../services/content.js';
 import { SEO_DEFAULTS } from '../config/siteDefaults.js';
@@ -38,7 +39,7 @@ export function seoController(config: AppConfig) {
       if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600) throw new HttpError(400, 'The page must be an address on this site, such as /products');
       const url = new URL(raw, 'http://storefront');
       const meta = await pageMeta(decodeURIComponent(url.pathname), Object.fromEntries(url.searchParams), config.siteUrl);
-      sharedCache(res, 300);
+      // Product metadata can change with vendor eligibility and uses the default no-store policy.
       res.json(meta);
     },
 
@@ -47,7 +48,9 @@ export function seoController(config: AppConfig) {
       const [content, categories, products] = await Promise.all([
         siteContent(),
         Category.find({ isActive: { $ne: false } }).select('slug updatedAt image seoImage').sort({ name: 1 }).lean(),
-        Product.find({ slug: { $type: 'string' } }).select('slug updatedAt image name').sort({ createdAt: -1 }).lean(),
+        publicListings({ slug: { $type: 'string' } }, [
+          { $sort: { createdAt: -1, _id: -1 } }, { $project: { slug: 1, updatedAt: 1, image: 1 } },
+        ]),
       ]);
       const entry = (path: string, lastmod?: string, image?: string) => [
         '  <url>',
@@ -62,12 +65,14 @@ export function seoController(config: AppConfig) {
         entry('/', day(content.updatedAt)),
         entry('/products', day(products[0]?.updatedAt)),
         entry('/deals'),
+        entry('/vendors'),
+        entry('/sell'),
         entry('/delivery-partner/apply'),
         ...categories.map((category) => entry(`/category/${category.slug}`, day(category.updatedAt), category.seoImage || category.image || undefined)),
         ...products.map((product) => entry(`/products/${product.slug}`, day(product.updatedAt), product.image)),
         '</urlset>',
       ].join('\n');
-      res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(xml);
+      res.type('application/xml').send(xml);
     },
 
     // GET /manifest.webmanifest: what devices need to install the storefront as an app. The name comes from Admin,
@@ -100,6 +105,7 @@ export function seoController(config: AppConfig) {
         'Disallow: /login',
         'Disallow: /my-orders',
         'Disallow: /my-address',
+        'Disallow: /seller',
         'Disallow: /delivery-partner/',
         'Allow: /delivery-partner/apply',
         'Disallow: /delivery/',

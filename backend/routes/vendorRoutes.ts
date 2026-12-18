@@ -1,0 +1,47 @@
+/**
+ * Vendor workspace routes. Authentication identifies the user, then vendorAuth checks
+ * membership before any scoped resource handler runs.
+ */
+import { Router } from 'express';
+import { customerAuth } from '../middleware/auth.js';
+import { authorizedVendor, vendorAuth as can } from '../middleware/vendorAuth.js';
+import { ipLimit, perAccount } from '../middleware/rateLimit.js';
+import { productsFor } from '../controllers/productController.js';
+import { vendorController } from '../controllers/vendorController.js';
+import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
+import { vendorStaff } from '../controllers/vendorStaffController.js';
+import { vendorOrders } from '../controllers/vendorOrdersController.js';
+import type { AppConfig } from '../types.js';
+
+export function vendorRoutes(config: AppConfig) {
+  const router = Router();
+  const workspace = Router({ mergeParams: true });
+  const products = productsFor(authorizedVendor);
+  const changes = perAccount('vendor-write', { max: 120, windowMs: 60_000 });
+  const directorySearch = ipLimit('vendor-search', config.requestLimits.search);
+  router.get('/', (req, res, next) => typeof req.query.q === 'string' && req.query.q.trim() ? directorySearch(req, res, next) : next(), vendorController.browse);
+  router.post('/apply', customerAuth(config), perAccount('vendor-apply', { max: 8, windowMs: 60 * 60_000 }), onboarding.apply);
+  router.get('/mine', customerAuth(config), onboarding.mine);
+  router.get('/invitations', customerAuth(config), vendorStaff.invitations);
+  router.post('/invitations/:invitationId/accept', customerAuth(config), changes, vendorStaff.accept);
+  router.get('/:vendorSlug/history', customerAuth(config), can('orders:read', 'history'), vendorController.orders);
+  workspace.use(customerAuth(config));
+  router.get('/:vendorSlug/profile', vendorController.profile);
+  workspace.get('/products', can('catalog:read'), products.list);
+  workspace.get('/products/stats', can('catalog:read'), products.stats);
+  workspace.get('/products/:id', can('catalog:read'), products.get);
+  workspace.post('/products', can('catalog:write', 'selling'), changes, products.create);
+  workspace.patch('/products/:id', can('catalog:write', 'selling'), changes, products.update);
+  workspace.get('/orders', can('orders:read'), vendorController.orders);
+  workspace.patch('/orders/:orderId/status', can('orders:write'), changes, vendorOrders.status);
+  workspace.get('/analytics', can('analytics:read'), vendorOrders.analytics);
+  workspace.get('/members', can('members:invite'), vendorStaff.members);
+  workspace.post('/members/invitations', can('members:invite'), perAccount('vendor-invitations', { max: 20, windowMs: 60 * 60_000 }), vendorStaff.invite);
+  workspace.patch('/members/:memberId', can('members:invite'), changes, vendorStaff.change);
+  workspace.get('/settings', can('settings:read'), vendorController.settings);
+  workspace.patch('/settings', can('settings:write'), changes, vendorController.updateSettings);
+  workspace.patch('/profile', can('settings:write'), changes, onboarding.updateProfile);
+  workspace.get('/activity', can('activity:read'), vendorController.activity);
+  router.use('/:vendorSlug', workspace);
+  return router;
+}

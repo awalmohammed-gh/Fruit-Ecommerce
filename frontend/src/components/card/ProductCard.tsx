@@ -1,4 +1,14 @@
+/**
+ * Compact product card for the home page shelves (through landing/ProductShelf.tsx) and related products on
+ * the product page (common/RelatedProduct.tsx). Feature: storefront. Reusable.
+ * Props: product (a public listing with its seller and checkoutAvailable) and an optional variant ("home" or
+ * "home-deal") that adjusts the layout for each shelf.
+ * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. Listings whose seller
+ * can't take online orders yet show a note instead of cart controls. No loading state of its own: the shelf
+ * shows placeholders until data arrives.
+ */
 import { Link } from "react-router-dom";
+import VendorLink from "../common/VendorLink";
 import type { Product } from "../../types";
 import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import { useCart } from "../../context/CartContext";
@@ -52,7 +62,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
       <div className="flex flex-col flex-1 px-1.5 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2 text-ui-caption text-app-text-light">
           <span>Per {product.unit}</span>
-          {!variant && product.rating > 0 && (
+          {product.reviewCount > 0 && (
             <span className="inline-flex items-center gap-1">
               <Star className="size-3.5 text-amber-600 fill-amber-500" aria-hidden="true" />
               <span className="font-medium text-gray-700">{product.rating}</span>
@@ -66,6 +76,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
         >
           <h3 className="line-clamp-2 min-h-10">{product.name}</h3>
         </Link>
+        {product.seller && <VendorLink seller={product.seller} />}
 
         <div className="mt-auto pt-3 flex items-end justify-between gap-2">
           <div className="min-w-0">
@@ -79,7 +90,9 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
             )}
           </div>
 
-          {cartItem ? (
+          {product.checkoutAvailable === false ? (
+            <span className="text-ui-caption text-app-text-light">Online checkout unavailable</span>
+          ) : cartItem ? (
             <div
               role="group"
               aria-label={`${product.name} quantity in cart`}

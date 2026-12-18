@@ -1,16 +1,19 @@
+/** Admin navigation reflects the current operator profile. The API owns enforcement. */
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { ArrowUpRightIcon, XIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import StoreIcon from "../../components/brand/StoreIcon";
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import toast, { errorMessage } from "../../components/toast/toast";
-import { adminNavigation } from "./lib/navigation";
+import { adminLanding, visibleAdminNavigation } from "./lib/navigation";
+import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useAdminStats } from "./lib/AdminStats";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminLayout.module.css";
 
 export default function AdminSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { preferences, save } = useAdminPreferences();
+  const { admin } = useAdminAuth();
   const [saving, setSaving] = useState(false);
   const toggleSidebar = async () => {
     setSaving(true);
@@ -34,7 +37,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
       {open && <button type="button" className={styles.scrim} aria-label="Close menu" onClick={onClose} />}
       <aside id="admin-sidebar" className={`${styles.sidebar} ${open ? styles.sidebarOpen : ""}`} aria-label="Admin">
         <div className={styles.brandRow}>
-          <Link to="/admin/dashboard" className={styles.brand} onClick={onClose} aria-label="GreenFarm management dashboard">
+          <Link to={admin ? adminLanding(admin) : "/admin"} className={styles.brand} onClick={onClose} aria-label="GreenFarm management dashboard">
             <StoreIcon size={34} />
             <span>Green<strong>Farm</strong><span className={styles.brandLabel}>MANAGEMENT</span></span>
           </Link>
@@ -44,7 +47,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
         </div>
 
         <nav className={styles.nav} aria-label="Admin sections">
-          {adminNavigation.map((section) => (
+          {visibleAdminNavigation(admin).map((section) => (
             <div key={section.title} className={styles.section}>
               <p className={styles.sectionTitle}>{section.title}</p>
               {section.items.map((item) => (

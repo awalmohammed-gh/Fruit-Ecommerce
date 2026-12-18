@@ -1,3 +1,11 @@
+/**
+ * The storefront home page. Feature: storefront landing page.
+ * Puts together the hero, categories, popular products, deals, the seasonal promotion, delivery information
+ * and adverts, plus two marketplace sections: VendorDiscovery (newest sellers, with links to the seller
+ * directory and the seller application) and a New arrivals shelf.
+ * Sections lower on the page load their data only when they come near the viewport, so the first view
+ * stays fast. Each section handles its own loading, error and empty states.
+ */
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import Hero from "../components/landing/Hero";
@@ -8,6 +16,8 @@ import DeliveryMeter from "../components/landing/DeliveryMeter";
 import DealsShelf from "../components/landing/DealsShelf";
 import CategoryAisles from "../components/landing/CategoryAisles";
 import PartnerCallout from "../components/landing/PartnerCallout";
+import ProductShelf from "../components/landing/ProductShelf";
+import VendorDiscovery from "../components/landing/VendorDiscovery";
 import { useNearViewport } from "../hooks/useNearViewport";
 import { responsiveImage } from "../utils/links";
 import "./home.css";
@@ -23,6 +33,9 @@ export default function Home() {
         <HomeCategories />
         <PopularProduct />
         <DealsShelf />
+        <VendorDiscovery />
+        <ProductShelf id="new-arrivals" title="New arrivals" kind="newest"
+          query={{ sort: "newest", limit: 4 }} seeAll={{ to: "/products?sort=newest", label: "See new arrivals" }} />
         <CategoryAisles />
         <section ref={seasonalRef} className="home-seasonal" aria-labelledby="seasonal-heading">
           <div className="home-seasonal-copy">

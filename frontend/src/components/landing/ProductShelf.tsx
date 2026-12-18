@@ -1,3 +1,13 @@
+/**
+ * A titled row of product cards on the home page, with a "see all" link. Feature: storefront landing page.
+ * Parents: pages/Home.tsx (new arrivals), landing/PopularProduct.tsx, landing/DealsShelf.tsx and
+ * landing/CategoryAisles.tsx. Reusable for any product query.
+ * Props: id (cache key), title and optional headingDetail, query (sent to the public product list), seeAll link,
+ * kind ("popular", "deals", "aisle" or "newest", which sets the layout and ordering) and an optional aislePhoto.
+ * Loads its products only when it comes near the viewport (useNearViewport), to keep the first page load light.
+ * Shows placeholder cards while loading, a retry message on error, and an empty message when nothing matches;
+ * a deals shelf with no deals is hidden entirely.
+ */
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -13,7 +23,7 @@ interface ProductShelfProps {
   headingDetail?: ReactNode;
   query: ProductQuery & { limit: number };
   seeAll: { to: string; label: string };
-  kind: "popular" | "deals" | "aisle";
+  kind: "popular" | "deals" | "aisle" | "newest";
   aislePhoto?: ReactNode;
 }
 

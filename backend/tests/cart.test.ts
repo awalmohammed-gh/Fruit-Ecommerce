@@ -1,3 +1,4 @@
+/** Checks customer cart ownership, concurrent updates and GreenFarm checkout against MongoDB. */
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -6,6 +7,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import Cart from '../models/Cart.js';
 import Product from '../models/Product.js';
 import { browser, cookie, cookieFrom } from './agent.js';
@@ -29,7 +31,8 @@ before(async () => {
   assert.match((registered.headers['set-cookie'] as unknown as string[]).join(';'), /HttpOnly/);
   assert.equal(registered.body.token, undefined);
   bobId = (await bob.post('/api/auth/register').set(header).send({ fullName: 'Bob Cart', email: 'bob-cart@example.com', password }).expect(201)).body.user._id;
-  productId = String((await Product.create({ name: 'Cart mango', description: 'Fresh mango', price: 20, originalPrice: 25, stock: 100, image: 'https://example.com/mango.png', category: 'fruit', unit: 'kg' }))._id);
+  // Cart fixtures belong to the seller enabled by the legacy storefront.
+  productId = String((await Product.create({ vendorId: GREENFARM_VENDOR_ID, name: 'Cart mango', description: 'Fresh mango', price: 20, originalPrice: 25, stock: 100, image: 'https://example.com/mango.png', category: 'fruit', unit: 'kg' }))._id);
   addressId = (await alice.post('/api/addresses').set(header).send({ label: 'Home', fullName: 'Alice Cart', phone: '0241234567', addressLine1: '12 Palm Street', city: 'Accra', region: 'Greater Accra' }).expect(201)).body.addresses[0]._id;
   await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
   await becomePartner(admin, partner, 'cart-rider@example.com', 'Cart Rider');
@@ -118,7 +121,7 @@ test('cart reloads current database prices and hides deleted products', async ()
   await alice.post('/api/cart').set(header).send({ productId, quantity: 1 }).expect(200);
   await Product.updateOne({ _id: productId }, { price: 22 });
   assert.equal((await alice.get('/api/cart').expect(200)).body.items[0].product.price, 22);
-  const temporary = await Product.create({ name: 'Temporary fruit', description: 'Fruit', price: 5, stock: 5, image: 'https://example.com/fruit.png', category: 'fruit', unit: 'kg' });
+  const temporary = await Product.create({ vendorId: GREENFARM_VENDOR_ID, name: 'Temporary fruit', description: 'Fruit', price: 5, stock: 5, image: 'https://example.com/fruit.png', category: 'fruit', unit: 'kg' });
   await alice.post('/api/cart').set(header).send({ productId: String(temporary._id), quantity: 1 }).expect(200);
   await temporary.deleteOne();
   assert.equal((await alice.get('/api/cart').expect(200)).body.items.length, 1);

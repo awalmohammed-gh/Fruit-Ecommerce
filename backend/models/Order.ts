@@ -1,4 +1,9 @@
+/** One seller's order, with customer and fulfilment snapshots for authorized workflows. */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
+import CustomerOrder from './CustomerOrder.js';
+import Product, { listingAvailability } from './Product.js';
+import { lockSellingVendor } from './Vendor.js';
 import { DELIVERY_STATUSES } from './DeliveryAssignment.js';
 
 // Packed means ready for delivery; Assigned onwards follows the delivery partner's progress.
@@ -28,6 +33,13 @@ const item = new mongoose.Schema({
 }, { _id: false });
 
 const schema = new mongoose.Schema({
+  vendorId: vendorOwnerField(),
+  // Existing single-seller checkout continues without a parent until grouped checkout is enabled.
+  parentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerOrder', immutable: true },
+  vendorSnapshot: { type: new mongoose.Schema({
+    name: { type: String, required: true, maxlength: 120 },
+    slug: { type: String, required: true, maxlength: 60 },
+  }, { _id: false }), immutable: true },
   // Short reference shown to people ("#D67DAC12") and searchable by admins.
   number: { type: String, index: true },
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -74,14 +86,43 @@ const schema = new mongoose.Schema({
   stockRestored: { type: Boolean, default: false, select: false },
 }, { timestamps: true });
 
-schema.pre('validate', function () {
+schema.pre('validate', async function () {
   if (!this.number) this.number = String(this._id).slice(-8).toUpperCase();
+  if (!this.isNew || !this.parentOrderId || !this.vendorId || !this.user) return;
+  const session = this.$session();
+  if (!session?.inTransaction()) {
+    this.invalidate('parentOrderId', 'Grouped orders must be created in a checkout transaction');
+    return;
+  }
+  // Grouped checkout owns the replay key on the parent, and only groups this customer's orders.
+  if (this.checkoutKey || !await CustomerOrder.exists({
+    _id: this.parentOrderId, user: this.user, paymentMethod: this.paymentMethod,
+  }).session(session)) {
+    this.invalidate('parentOrderId', 'Choose a checkout for this customer and payment method without a separate child checkout key');
+    return;
+  }
+  const vendor = await lockSellingVendor(this.vendorId, session);
+  if (!vendor) {
+    this.invalidate('vendorId', 'Choose an approved vendor that is accepting orders');
+    return;
+  }
+  const productIds = [...new Set(this.items.map(line => String(line.product)))];
+  const ownedProducts = await Product.countDocuments({
+    _id: { $in: productIds }, ...ownedByVendor(this.vendorId), ...listingAvailability(this.vendorId),
+  }).session(session);
+  if (ownedProducts !== productIds.length) {
+    this.invalidate('items', 'Every line must be a published, approved listing owned by the order vendor');
+    return;
+  }
+  this.vendorSnapshot = { name: vendor.name, slug: vendor.slug };
 });
 
 schema.index({ createdAt: -1 });
 schema.index({ user: 1, checkoutKey: 1 }, { unique: true, partialFilterExpression: { checkoutKey: { $type: 'string' } } });
 schema.index({ status: 1, createdAt: 1 });
 schema.index({ 'customer.email': 1 });
+schema.index({ vendorId: 1, _id: -1 }); // bounded vendor order history by cursor
+schema.index({ parentOrderId: 1, vendorId: 1 }, { unique: true, partialFilterExpression: { parentOrderId: { $type: 'objectId' } } });
 
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('Order', schema);

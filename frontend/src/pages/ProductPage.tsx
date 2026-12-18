@@ -1,3 +1,11 @@
+/**
+ * The product detail page (/products/:id). Feature: storefront.
+ * Loads one public listing by ID or slug. Shows a loading screen, then "Product not found" for a missing
+ * or unavailable listing.
+ * Shows the photos, price, stock, "Sold by" with a link to the seller's profile, delivery information, reviews
+ * (ReviewsSection) and related products. The quantity picker and Add to Cart appear only when the seller can
+ * take online orders (checkoutAvailable); otherwise a note explains that online checkout is unavailable.
+ */
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -16,6 +24,7 @@ import * as m from "motion/react-m";
 import { ease, fadeUp, revealOnScroll, stagger } from "../components/common/motion";
 import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
+import VendorLink from "../components/common/VendorLink";
 import { MAX_PER_PRODUCT, maxQuantity } from "../utils/orderLimits";
 
 const MotionLink = m.create(Link);
@@ -56,8 +65,10 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
   const [quantity, setQuantity] = useState(1);
   const cartItem = items.find((item) => item.product._id === product._id);
   const displayQuantity = cartItem?.quantity ?? quantity;
+  // The public catalogue can show a listing before order placement is available for its seller.
+  const checkoutAvailable = product.checkoutAvailable !== false;
   const available = product.stock > 0;
-  const lowStock = available && product.stock < 10;
+  const lowStock = checkoutAvailable && available && product.stock < 10;
   const { categories, nameOf } = useStoreCategories();
   const category = categories.find((item) => item.slug === product.category);
   const categoryName = category?.name || nameOf(product.category);
@@ -96,6 +107,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
         <m.div className="pd-info" initial="hidden" animate="show" variants={stagger(0.06, 0.1)}>
           <MotionLink variants={fadeUp} to={categoryLink} className="pd-chip"><Leaf aria-hidden="true" />{categoryName}</MotionLink>
           <m.h1 variants={fadeUp} className="pd-title">{product.name}</m.h1>
+          {product.seller && <m.p variants={fadeUp} className="flex items-center gap-1 text-ui-caption">Sold by <VendorLink seller={product.seller} /></m.p>}
           {product.rating > 0 && (
             <m.a variants={fadeUp} href="#product-reviews" className="pd-rating">
               <span className="flex gap-0.5" aria-hidden="true">
@@ -115,11 +127,11 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
             </div>
             {!available ? <p className="pd-stock out"><CircleX aria-hidden="true" />Currently out of stock</p>
               : lowStock ? <p className="pd-stock low"><CircleAlert aria-hidden="true" />Only {product.stock} left. Order soon</p>
-              : <p className="pd-stock in"><CircleCheck aria-hidden="true" />In stock and ready for delivery</p>}
+              : <p className="pd-stock in"><CircleCheck aria-hidden="true" />{checkoutAvailable ? "In stock and ready for delivery" : "In stock"}</p>}
             <div className="pd-rule" />
           </m.div>
 
-          <m.div variants={fadeUp}>
+          {checkoutAvailable ? <m.div variants={fadeUp}>
             <div className="pd-buy">
               <span className="pd-buy-label" id="quantity-label">Quantity<span className="sr-only">{cartItem ? " in your cart" : ""}</span></span>
               <div role="group" aria-labelledby="quantity-label" className="pd-stepper">
@@ -138,15 +150,15 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
             </div>
             {displayQuantity >= maxQuantity(product) && available && <p role="status" className="pd-limit">{product.stock > MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${product.stock} available.`}</p>}
             <div className="pd-rule" />
-          </m.div>
+          </m.div> : <p>Online checkout is currently unavailable for this seller.</p>}
 
-          <m.div variants={fadeUp} className="pd-perks">
+          {checkoutAvailable && <m.div variants={fadeUp} className="pd-perks">
             <div className="pd-perk"><Truck aria-hidden="true" /><div><p>Delivered to your doorstep</p><p>Delivery fees shown at checkout.</p></div></div>
             <div className="pd-perk"><ShieldCheck aria-hidden="true" /><div><p>Fresh &amp; quality assured</p><p>Sourced from trusted farms.</p></div></div>
             {product.isOrganic
               ? <div className="pd-perk"><Leaf aria-hidden="true" /><div><p>Certified organic</p><p>Grown the natural way.</p></div></div>
               : <div className="pd-perk"><Lock aria-hidden="true" /><div><p>Secure payment</p><p>Pay safely &amp; conveniently.</p></div></div>}
-          </m.div>
+          </m.div>}
 
           <m.div variants={fadeUp} className="pd-panels">
             <InfoPanel icon={Leaf} title="About this product">
@@ -159,11 +171,11 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
                 <dt>Category</dt><dd>{categoryName}</dd>
                 <dt>Unit</dt><dd>{product.unit}</dd>
                 <dt>Organic</dt><dd>{product.isOrganic ? "Yes" : "No"}</dd>
-                <dt>Availability</dt><dd>{available ? `${product.stock} in stock` : "Out of stock"}</dd>
+                <dt>Availability</dt><dd>{available ? checkoutAvailable ? `${product.stock} in stock` : "In stock" : "Out of stock"}</dd>
               </dl>
             </InfoPanel>
             {product.storage && <InfoPanel icon={Snowflake} title="Storage instructions"><p className="whitespace-pre-line">{product.storage}</p></InfoPanel>}
-            <InfoPanel icon={Truck} title="Delivery information" onOpen={() => setDeliveryOpened(true)}>
+            {checkoutAvailable && <InfoPanel icon={Truck} title="Delivery information" onOpen={() => setDeliveryOpened(true)}>
               {pricing ? (
                 <ul>
                   <li><Check aria-hidden="true" />Free delivery on orders over {currency(pricing.freeDeliveryOver)}.</li>
@@ -171,7 +183,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
                   <li><Check aria-hidden="true" />We deliver across Accra, and the exact total is confirmed at checkout.</li>
                 </ul>
               ) : <p>Delivery fees are shown at checkout.</p>}
-            </InfoPanel>
+            </InfoPanel>}
           </m.div>
         </m.div>
 
@@ -183,7 +195,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
       <RelatedProduct category={product.category} excludeId={product._id} />
 
       {/* Mobile sticky purchase bar */}
-      <div className="store-purchase-bar lg:hidden fixed inset-x-0 z-35 border-t border-app-border bg-white/95 backdrop-blur px-4 py-3">
+      {checkoutAvailable && <div className="store-purchase-bar lg:hidden fixed inset-x-0 z-35 border-t border-app-border bg-white/95 backdrop-blur px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center gap-3">
           <div className="min-w-0">
             <p className="text-ui-card font-semibold text-app-green leading-none">{total}</p>
@@ -193,7 +205,7 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
             <ShoppingBag className="size-4" aria-hidden="true" />{primaryLabel}
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

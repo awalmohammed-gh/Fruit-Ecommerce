@@ -1,15 +1,39 @@
+/**
+ * Image upload field for admin forms: choose, preview, replace or remove an image, or paste a URL.
+ * Feature: admin settings and content. Reusable across admin settings, banner, SEO and category forms.
+ * Props: label, value (the image URL), onChange, recommended size, and optional fit, formats, size limit, upload
+ * folder and onBusy (tells the parent form when an upload is in progress).
+ * Checks the file type and size in the browser before uploading through uploadsApi; the server checks again.
+ * Shows an uploading state and reports problems with a toast or an inline error.
+ */
 import { useId, useRef, useState, type ChangeEvent } from "react";
-import { ImageIcon, LoaderCircleIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import {
+  ImageIcon,
+  LoaderCircleIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";
-import { uploadsApi, type UploadFolder } from "../../../frontApisRoute/customers";
+import {
+  uploadsApi,
+  type UploadFolder,
+} from "../../../frontApisRoute/customers";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
 /** What a field accepts: MIME types, plus extensions for files the browser may not type (e.g. .ico). */
-export interface ImageFormats { types: string[]; extensions?: string[]; label: string }
-const PHOTOS: ImageFormats = { types: ["image/jpeg", "image/png", "image/webp"], label: "JPG, PNG or WebP" };
+export interface ImageFormats {
+  types: string[];
+  extensions?: string[];
+  label: string;
+}
+const PHOTOS: ImageFormats = {
+  types: ["image/jpeg", "image/png", "image/webp"],
+  label: "JPG, PNG or WebP",
+};
 const MAX_BYTES = 2 * 1024 * 1024; // the server's upload limit
-const megabytes = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
+const megabytes = (bytes: number) =>
+  `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
 
 interface ImageFieldProps {
   label: string;
@@ -36,11 +60,27 @@ async function imageSize(file: File) {
     const size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
     return size;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // Upload, preview, replace or remove a content image. Uses the same upload endpoint as product photos.
-export default function ImageField({ label, value, onChange, recommended, note, fit = "cover", optional, error, onBusy, uploadedHint = "Save to publish it on the store.", formats = PHOTOS, maxBytes = MAX_BYTES, folder = "content" }: ImageFieldProps) {
+export default function ImageField({
+  label,
+  value,
+  onChange,
+  recommended,
+  note,
+  fit = "cover",
+  optional,
+  error,
+  onBusy,
+  uploadedHint = "Save to publish it on the store.",
+  formats = PHOTOS,
+  maxBytes = MAX_BYTES,
+  folder = "content",
+}: ImageFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -52,13 +92,33 @@ export default function ImageField({ label, value, onChange, recommended, note, 
     event.target.value = "";
     if (!file) return;
     const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-    if (!formats.types.includes(file.type) && !formats.extensions?.includes(extension)) return void toast.error(`Choose a ${formats.label} image`);
-    if (file.size > maxBytes) return void toast.error(`This image is larger than ${megabytes(maxBytes)}`, { description: "Resize or compress it, then try again." });
+    if (
+      !formats.types.includes(file.type) &&
+      !formats.extensions?.includes(extension)
+    )
+      return void toast.error(`Choose a ${formats.label} image`);
+    if (file.size > maxBytes)
+      return void toast.error(
+        `This image is larger than ${megabytes(maxBytes)}`,
+        { description: "Resize or compress it, then try again." },
+      );
     const size = await imageSize(file);
-    if (size && (size.width < recommended.width * 0.75 || size.height < recommended.height * 0.75)) {
-      toast.warning("This image is smaller than recommended", { description: `It is ${size.width} × ${size.height} px. ${recommended.width} × ${recommended.height} px or larger stays sharp.` });
-    } else if (size && recommended.width === recommended.height && size.width !== size.height) {
-      toast.warning("This image isn't square", { description: `It is ${size.width} × ${size.height} px, so browsers will squeeze it. A square image looks best.` });
+    if (
+      size &&
+      (size.width < recommended.width * 0.75 ||
+        size.height < recommended.height * 0.75)
+    ) {
+      toast.warning("This image is smaller than recommended", {
+        description: `It is ${size.width} × ${size.height} px. ${recommended.width} × ${recommended.height} px or larger stays sharp.`,
+      });
+    } else if (
+      size &&
+      recommended.width === recommended.height &&
+      size.width !== size.height
+    ) {
+      toast.warning("This image isn't square", {
+        description: `It is ${size.width} × ${size.height} px, so browsers will squeeze it. A square image looks best.`,
+      });
     }
     setUploading(true);
     onBusy?.(true);
@@ -75,7 +135,10 @@ export default function ImageField({ label, value, onChange, recommended, note, 
 
   const applyUrl = () => {
     const next = url.trim();
-    if (!/^https:\/\/\S+$/i.test(next)) return void toast.error("Paste an image address that starts with https://");
+    if (!/^https:\/\/\S+$/i.test(next))
+      return void toast.error(
+        "Paste an image address that starts with https://",
+      );
     onChange(next);
     setUrl("");
   };
@@ -83,25 +146,75 @@ export default function ImageField({ label, value, onChange, recommended, note, 
   const showImage = value && broken !== value;
   return (
     <div className={ui.field} role="group" aria-labelledby={`${id}-label`}>
-      <span id={`${id}-label`} className={ui.label}>{label}{optional && <span className={ui.optional}> (optional)</span>}</span>
+      <span id={`${id}-label`} className={ui.label}>
+        {label}
+        {optional && <span className={ui.optional}> (optional)</span>}
+      </span>
       <div className={s.image}>
-        <div className={s.imageFrame} style={{ aspectRatio: `${recommended.width} / ${recommended.height}` }}>
-          {showImage
-            ? <img src={value} alt={`${label} preview`} style={{ objectFit: fit }} onError={() => setBroken(value)} />
-            : <span className={s.imageEmpty}><ImageIcon aria-hidden="true" />{value ? "Image can't be loaded" : "No image yet"}</span>}
+        <div
+          className={s.imageFrame}
+          style={{
+            aspectRatio: `${recommended.width} / ${recommended.height}`,
+          }}
+        >
+          {showImage ? (
+            <img
+              src={value}
+              alt={`${label} preview`}
+              style={{ objectFit: fit }}
+              onError={() => setBroken(value)}
+            />
+          ) : (
+            <span className={s.imageEmpty}>
+              <ImageIcon aria-hidden="true" />
+              {value ? "Image can't be loaded" : "No image yet"}
+            </span>
+          )}
         </div>
         <div className={s.imageSide}>
           <span className={ui.hint}>
-            <strong>Recommended: {recommended.width} × {recommended.height} px.</strong> {formats.label}, up to {megabytes(maxBytes)}.{note ? ` ${note}` : ""}
+            <strong>
+              Recommended: {recommended.width} × {recommended.height} px.
+            </strong>{" "}
+            {formats.label}, up to {megabytes(maxBytes)}.
+            {note ? ` ${note}` : ""}
           </span>
           <div className={s.imageButtons}>
-            <input ref={input} type="file" accept={[...formats.types, ...(formats.extensions ?? [])].join(",")} className={s.fileInput} onChange={upload} tabIndex={-1} aria-hidden="true" />
-            <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => input.current?.click()} disabled={uploading}>
-              {uploading ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <UploadIcon aria-hidden="true" />}
-              {uploading ? "Uploading…" : value ? "Replace image" : "Upload image"}
+            <input
+              ref={input}
+              type="file"
+              accept={[...formats.types, ...(formats.extensions ?? [])].join(
+                ",",
+              )}
+              className={s.fileInput}
+              onChange={upload}
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              className={`${ui.button} ${ui.secondary} ${ui.small}`}
+              onClick={() => input.current?.click()}
+              disabled={uploading}
+            >
+              {uploading ? (
+                <LoaderCircleIcon className={ui.spin} aria-hidden="true" />
+              ) : (
+                <UploadIcon aria-hidden="true" />
+              )}
+              {uploading
+                ? "Uploading…"
+                : value
+                  ? "Replace image"
+                  : "Upload image"}
             </button>
             {value && (
-              <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => onChange("")} disabled={uploading}>
+              <button
+                type="button"
+                className={`${ui.button} ${ui.ghost} ${ui.small}`}
+                onClick={() => onChange("")}
+                disabled={uploading}
+              >
                 <Trash2Icon aria-hidden="true" /> Remove
               </button>
             )}
@@ -109,12 +222,35 @@ export default function ImageField({ label, value, onChange, recommended, note, 
           <details className={s.details}>
             <summary>Use an image address instead</summary>
             <div className={s.urlRow}>
-              <input className={`${ui.input} ${s.urlInput}`} type="url" inputMode="url" placeholder="https://…" value={url} aria-label={`${label} address`}
-                onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyUrl(); } }} />
-              <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={applyUrl}>Use</button>
+              <input
+                className={`${ui.input} ${s.urlInput}`}
+                type="url"
+                inputMode="url"
+                placeholder="https://…"
+                value={url}
+                aria-label={`${label} address`}
+                onChange={(event) => setUrl(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    applyUrl();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className={`${ui.button} ${ui.secondary}`}
+                onClick={applyUrl}
+              >
+                Use
+              </button>
             </div>
           </details>
-          {error && <span className={s.error} role="alert">{error}</span>}
+          {error && (
+            <span className={s.error} role="alert">
+              {error}
+            </span>
+          )}
         </div>
       </div>
     </div>

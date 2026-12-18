@@ -1,3 +1,4 @@
+/** Main route tree for storefront, seller onboarding, platform admin and delivery workspaces. */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -33,6 +34,9 @@ const Addresses = lazyPage(() => import("./pages/Addresses"));
 const MyAccount = lazyPage(() => import("./pages/MyAccount"));
 const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLayout"));
 const Products = lazyPage(() => import("./pages/Product"));
+const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
+const SellerApplication = lazyPage(() => import("./pages/SellerApplication"));
+const SellerDashboard = lazyPage(() => import("./pages/seller/SellerDashboard"));
 
 // Admin area
 const AdminLayout = lazyPage(() => import("./pages/admin/AdminLayout"));
@@ -50,6 +54,7 @@ const AdminDeals = lazyPage(() => import("./pages/admin/AdminDeals"));
 const AdminRevenue = lazyPage(() => import("./pages/admin/AdminRevenue"));
 const AdminReports = lazyPage(() => import("./pages/admin/AdminReports"));
 const AdminSettings = lazyPage(() => import("./pages/admin/AdminSettings"));
+const AdminVendors = lazyPage(() => import("./pages/admin/AdminVendors"));
 
 // Delivery partner area
 const DeliveryApply = lazyPage(() => import("./pages/delivery/DeliveryApply"));
@@ -117,13 +122,18 @@ const App = () => {
           <Route path="products" element={<Products />} />
           <Route path="category/:slug" element={<Products />} />
           <Route path="products/:id" element={<ProductPage />} />
+          <Route path="vendors" element={<MarketplaceVendors />} />
+          <Route path="vendors/:vendorSlug" element={<MarketplaceVendors />} />
           <Route path="search" element={<SearchResults />} />
           <Route path="deals" element={<FlashDeals />} />
           <Route path="cart" element={<Cart />} />
+          <Route path="sell" element={<SellerApplication />} />
           <Route path="delivery-partner/apply" element={<DeliveryApply />} />
           <Route path="delivery-partner/status" element={<DeliveryStatus />} />
           <Route element={<CustomerRoute />}>
             <Route path="checkout" element={<Checkout />} />
+            <Route path="seller" element={<SellerDashboard />} />
+            <Route path="seller/:slug" element={<SellerDashboard />} />
             <Route element={<CustomerAccountLayout />}>
               <Route path="account" element={<MyAccount />} />
               {settingsSections.map((section) => <Route key={section.key} path={`account/${section.key}`} element={<MyAccount section={section} />} />)}
@@ -152,6 +162,7 @@ const App = () => {
             <Route path="orders" element={<AdminOrders />} />
             <Route path="categories" element={<AdminCategories />} />
             <Route path="customers" element={<AdminCustomers />} />
+            <Route path="vendors" element={<AdminVendors />} />
             <Route path="delivery/applications" element={<AdminDeliveryApplications />} />
             <Route path="delivery/partners" element={<AdminDeliveryPartners />} />
             <Route path="delivery/assignments" element={<AdminDeliveryAssignments />} />

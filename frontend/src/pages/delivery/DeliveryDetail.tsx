@@ -1,3 +1,4 @@
+/** Shows customer contact and address only when supplied for active delivery work. */
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageSquareTextIcon, NavigationIcon, PackageIcon, PhoneIcon, WalletIcon } from "lucide-react";
@@ -57,17 +58,17 @@ export default function DeliveryDetail() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
       <div className="space-y-4 min-w-0">
-      <Section icon={PhoneIcon} title="Customer">
+      {open && recipient.name && <Section icon={PhoneIcon} title="Customer">
         <p className="font-semibold text-zinc-900 text-ui-card">{recipient.name}</p>
         {recipient.phone && (
           <a href={`tel:${recipient.phone}`} className="mt-2 flex items-center justify-center gap-2 h-12 rounded-xl bg-app-cream text-app-green font-semibold tabular-nums hover:bg-app-cream-dark">
             <PhoneIcon className="size-4" aria-hidden="true" /> Call {recipient.phone}
           </a>
         )}
-      </Section>
+      </Section>}
 
       {order.deliveryInstructions && <Section icon={MessageSquareTextIcon} title="Delivery instructions"><p className="text-zinc-800 whitespace-pre-wrap">{order.deliveryInstructions}</p></Section>}
-      <Section icon={MapPinIcon} title="Delivery address">
+      {open && (address.line1 || address.digitalAddress) && <Section icon={MapPinIcon} title="Delivery address">
         <p className="text-ui-body text-zinc-900 font-medium">{[address.line1, address.line2].filter(Boolean).join(", ")}</p>
         <p className="text-zinc-700">{[address.city, address.region].filter(Boolean).join(", ")}</p>
         <dl className="mt-3 space-y-1 text-ui-body">
@@ -77,7 +78,7 @@ export default function DeliveryDetail() {
         <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
           <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps
         </a>
-      </Section>
+      </Section>}
 
       {delivery.notes && (
         <Section icon={MessageSquareTextIcon} title="Delivery notes">

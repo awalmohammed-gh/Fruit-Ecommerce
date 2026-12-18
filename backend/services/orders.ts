@@ -1,6 +1,9 @@
+/** Orders, checkout pricing and stock operations within a verified seller's scope. */
 import { randomInt } from "node:crypto";
 import mongoose, { type ClientSession } from "mongoose";
-import Product from "../models/Product.js";
+import { GREENFARM_VENDOR_ID, vendorData } from "../config/vendorOwnership.js";
+import Product, { listingAvailability } from "../models/Product.js";
+import Vendor, { availableVendorStatus, lockSellingVendor } from "../models/Vendor.js";
 import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import { orderTotals, roundMoney } from "../config/pricing.js";
 import { HttpError } from "../middleware/errors.js";
@@ -10,12 +13,18 @@ import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
 
 export interface CartLine { productId: string; quantity: number }
 
+async function sellingVendor(vendorId: mongoose.Types.ObjectId, session: ClientSession | null) {
+  return !!await Vendor.exists({ _id: vendorId, ...availableVendorStatus }).session(session);
+}
+
 /**
  * Prices a cart from the database. `problems` lists lines that can't be fulfilled
  * (removed product, not enough stock) instead of failing, so the storefront can explain them.
  */
-export async function quoteCart(lines: CartLine[], session: ClientSession | null = null) {
-  const products = await Product.find({ _id: { $in: lines.map((line) => line.productId) } }).session(session);
+export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null) {
+  const products = await sellingVendor(vendorId, session) ? await Product.find(vendorData(vendorId).where({
+    _id: { $in: lines.map((line) => line.productId) }, ...listingAvailability(vendorId),
+  }, true)).session(session) : [];
   const byId = new Map(products.map((product) => [String(product._id), product]));
   const items = [];
   const problems: { productId: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }[] = [];
@@ -31,23 +40,37 @@ export async function quoteCart(lines: CartLine[], session: ClientSession | null
 }
 
 // Conditional decrement: two shoppers can't both buy the last unit. Tells the admin when a product runs low or out.
-export async function reserveStock(lines: CartLine[], session: ClientSession) {
+export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession) {
+  // The reserved seller has no platform lifecycle mutations. Only independent sellers need the registry write lock.
+  const selling = vendorId.equals(GREENFARM_VENDOR_ID)
+    ? await sellingVendor(vendorId, session)
+    : await lockSellingVendor(vendorId, session);
+  if (!selling)
+    throw new HttpError(409, "A seller in your cart is no longer available");
+  const data = vendorData(vendorId);
+  const listing = listingAvailability(vendorId);
   for (const line of lines) {
-    const before = await Product.findOneAndUpdate({ _id: line.productId, stock: { $gte: line.quantity } }, { $inc: { stock: -line.quantity } },
+    const before = await Product.findOneAndUpdate(data.where({ _id: line.productId, stock: { $gte: line.quantity }, ...listing }, true), { $inc: { stock: -line.quantity } },
       { session, returnDocument: "before", projection: { name: 1, stock: 1 } });
-    if (before) await notifyStockChange(before, before.stock, before.stock - line.quantity, session);
-    else {
-      const product = await Product.findById(line.productId).session(session);
+    if (!before) {
+      const product = await Product.findOne(data.where({ _id: line.productId, ...listing }, true)).session(session);
       throw new HttpError(409, product ? `Only ${product.stock} of ${product.name} left. Update your cart and try again.` : "A product in your cart is no longer available");
     }
+    // The existing low-stock alert uses the GreenFarm threshold and platform recipient.
+    if (vendorId.equals(GREENFARM_VENDOR_ID)) await notifyStockChange(before, before.stock, before.stock - line.quantity, session);
   }
 }
 
 export async function restoreStock(order: OrderDocument, session: ClientSession) {
-  const fresh = await Order.findById(order._id).select("+stockRestored").session(session);
+  const data = vendorData(order.vendorId ?? GREENFARM_VENDOR_ID);
+  const target = data.where({ _id: order._id }, true);
+  const fresh = await Order.findOne(target).select("+stockRestored").session(session);
   if (!fresh || fresh.stockRestored) return;
-  for (const item of order.items) await Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } }, { session });
-  await Order.updateOne({ _id: order._id }, { stockRestored: true }, { session });
+  // Scope every referenced product in the bulk. A removed product or a bad historical reference is skipped.
+  if (fresh.items.length) await Product.bulkWrite(fresh.items.map(item => ({ updateOne: {
+    filter: data.where({ _id: item.product }, true), update: { $inc: { stock: item.quantity } },
+  } })), { session });
+  await Order.updateOne(target, { stockRestored: true }, { session });
 }
 
 export const newDeliveryOtp = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -96,21 +119,25 @@ export function present(order: Pick<OrderDocument, "toObject" | "status" | "tota
 }
 
 /**
- * Cancels orders GreenFarm hasn't confirmed within orderLimits.confirmWithinHours and puts their stock back
+ * Cancels orders a vendor hasn't confirmed within orderLimits.confirmWithinHours and puts their stock back
  * on sale, so unconfirmed orders can't hold stock indefinitely. Returns how many were cancelled.
  */
 export async function cancelUnconfirmedOrders(now = new Date()) {
   const cutoff = new Date(now.getTime() - orderLimits.confirmWithinHours * 3_600_000);
   const note = `Cancelled automatically: not confirmed within ${orderLimits.confirmWithinHours} hours`;
   let cancelled = 0;
-  for (const { _id } of await Order.find({ status: "Order Placed", createdAt: { $lt: cutoff } }).select("_id").limit(200).lean()) {
+  // Platform maintenance enumerates only expired orders and pins each mutation to the recorded owner.
+  const expired = await Order.find({ status: "Order Placed", createdAt: { $lt: cutoff } }).select("_id vendorId").limit(200).lean();
+  for (const { _id, vendorId } of expired) {
+    const data = vendorData(vendorId ?? GREENFARM_VENDOR_ID);
     const done = await transaction(async (session) => {
       // Re-read inside the transaction: the admin may have confirmed it in the meantime.
-      const order = await Order.findOne({ _id, status: "Order Placed" }).session(session);
+      const order = await Order.findOne(data.where({ _id, status: "Order Placed" }, true)).session(session);
       if (!order) return false;
       setStatus(order, "Cancelled", note);
       await notifyOrder(order, "Cancelled", session, "automatic");
       order.cancelReason = note;
+      order.$where = data.where({}, true);
       await order.save({ session });
       await restoreStock(order, session);
       return true;

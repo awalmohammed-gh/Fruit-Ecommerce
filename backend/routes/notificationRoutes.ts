@@ -1,3 +1,4 @@
+/** Account-scoped notification inboxes. Marketplace-wide broadcasts require a separate platform permission. */
 import { Router } from 'express';
 import { adminAuth, customerAuth, deliveryPartnerAuth } from '../middleware/auth.js';
 import { notificationController, notificationIdentity } from '../controllers/notificationController.js';
@@ -5,10 +6,12 @@ import { HttpError } from '../middleware/errors.js';
 import { perAccount } from '../middleware/rateLimit.js';
 import type { AccountType } from '../models/Session.js';
 import type { AppConfig } from '../types.js';
+import { requirePlatformPermission as can, requirePlatformPasswordRotation } from '../middleware/platformAuth.js';
 
 export function notificationRoutes(config: AppConfig, account: AccountType) {
   const router = Router();
   router.use((account === 'customer' ? customerAuth : account === 'admin' ? adminAuth : deliveryPartnerAuth)(config));
+  if (account === 'admin') router.use(requirePlatformPasswordRotation);
   router.use((req, _res, next) => {
     const expected = req.get('X-Notification-Owner');
     if (expected && expected !== notificationIdentity(req, account).accountId) throw new HttpError(409, 'Your account changed. Please sign in again.');
@@ -22,7 +25,7 @@ export function notificationRoutes(config: AppConfig, account: AccountType) {
   router.patch('/:id/read', notifications.read);
   router.delete('/:id', notifications.dismiss);
   // Only admins may broadcast (the controller refuses everyone else), and each one reaches every customer.
-  if (account === 'admin') router.post('/broadcast', perAccount('broadcast', config.requestLimits.broadcast), notifications.broadcast);
+  if (account === 'admin') router.post('/broadcast', can('notifications:broadcast'), perAccount('broadcast', config.requestLimits.broadcast), notifications.broadcast);
   else router.post('/broadcast', notifications.broadcast);
   return router;
 }

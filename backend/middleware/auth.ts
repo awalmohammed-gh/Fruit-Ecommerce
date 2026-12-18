@@ -1,3 +1,13 @@
+/**
+ * Authentication for all three account types: session creation, cookie handling and the customerAuth,
+ * adminAuth and deliveryPartnerAuth guards that the routes use. Module: authentication.
+ * Depends on the Session, User, DeliveryPartner and AdminSettings models.
+ * Admin sign-in covers two kinds of platform operator: the super admin configured in the environment, and
+ * platform admins the super admin creates (AdminSettings records with a `managed` section). Their
+ * permissions are attached to req.admin here and enforced by middleware/platformAuth.ts.
+ * Vendor access is not decided here: customerAuth identifies the user, then middleware/vendorAuth.ts checks
+ * their vendor membership. Full design notes follow the imports.
+ */
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -6,7 +16,8 @@ import User, { type UserDocument } from '../models/User.js';
 import DeliveryPartner, { type DeliveryPartnerDocument } from '../models/DeliveryPartner.js';
 import Session, { type AccountType } from '../models/Session.js';
 import bcrypt from 'bcryptjs';
-import AdminSettings, { type AdminSettingsData } from '../models/AdminSettings.js';
+import AdminSettings, { type AdminSettingsData, type AdminSettingsDocument } from '../models/AdminSettings.js';
+import { isPlatformPermission, platformPermissions } from '../config/platformPermissions.js';
 import { HttpError, NOT_FOUND_MESSAGE } from './errors.js';
 import type { AppConfig } from '../types.js';
 
@@ -34,6 +45,7 @@ const LIFETIME_SECONDS: Record<AccountType, number> = { customer: 7 * 86_400, ad
 const ADMIN_IDLE_MS = 30 * 60_000;
 const ISSUER = 'greenfarm-api';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+export const UNKNOWN_ACCOUNT_HASH = bcrypt.hashSync('greenfarm-unregistered-identity', 12);
 
 // JWT_CUSTOMER_SECRET / JWT_ADMIN_SECRET / JWT_PARTNER_SECRET when set; otherwise a separate key per account
 // type derived from JWT_SECRET_KEY. Either way a token signed for one type fails verification for another.
@@ -139,6 +151,9 @@ export function adminVersion(config: AppConfig, passwordHash = '') {
   return createHmac('sha256', config.jwtSecret).update(`${config.admin!.email}\n${config.admin!.password}${passwordHash ? `\n${passwordHash}` : ''}`).digest('base64url');
 }
 export const storedAdmin = (config: AppConfig) => AdminSettings.findOne({ email: config.admin!.email }).select('+passwordHash');
+export const managedAdmin = (accountId: string) => AdminSettings.findOne({
+  _id: accountId, managed: { $type: 'object' },
+});
 const ensureAdminSettings = async (config: AppConfig) => (await storedAdmin(config)) ?? AdminSettings.findOneAndUpdate(
   { email: config.admin!.email }, { $setOnInsert: { bootstrapVersion: adminVersion(config) } },
   { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
@@ -173,34 +188,47 @@ export const requireAdminEntry = (config: AppConfig): RequestHandler => (req, _r
   if (config.adminLoginPath && !isAdminEntry(config, req.get('X-Admin-Entry'))) throw new HttpError(404, NOT_FOUND_MESSAGE);
   next();
 };
-export async function isAdminLogin(config: AppConfig, email: string, password: string) {
-  // Compare both values so a wrong email and a wrong password take the same time.
-  const emailMatches = isAdminEmail(config, email);
-  if (!config.admin) return false;
-  const account = emailMatches ? await storedAdmin(config) : null;
-  const passwordHash = savedPassword(config, account);
-  const passwordMatches = passwordHash ? await bcrypt.compare(password, passwordHash) : sameText(password, config.admin.password);
-  return emailMatches && passwordMatches && account?.isActive !== false;
+/** Authenticates either the configured super admin or a provisioned platform account. */
+export async function authenticateAdmin(config: AppConfig, email: string, password: string) {
+  if (config.admin && isAdminEmail(config, email)) {
+    const account = await storedAdmin(config);
+    const passwordHash = savedPassword(config, account);
+    const validHash = await bcrypt.compare(password, passwordHash || UNKNOWN_ACCOUNT_HASH);
+    return (passwordHash ? validHash : sameText(password, config.admin.password)) && account?.isActive !== false
+      ? { kind: 'super-admin' as const, version: adminVersion(config, passwordHash) } : null;
+  }
+  const account = await AdminSettings.findOne({ email, managed: { $type: 'object' } }).select('+passwordHash');
+  const valid = await bcrypt.compare(password, account?.passwordHash || UNKNOWN_ACCOUNT_HASH);
+  return valid && account?.passwordHash && account.isActive && account.managed
+    ? { kind: 'platform-admin' as const, account, version: account.managed.tokenVersion } : null;
 }
-export async function startAdminSession(res: Response, config: AppConfig) {
+export async function startAdminSession(res: Response, config: AppConfig, managed?: AdminSettingsDocument) {
+  if (managed?.managed) return startSession(res, config, 'admin', managed._id, managed.managed.tokenVersion);
   const account = await ensureAdminSettings(config);
   return startSession(res, config, 'admin', ADMIN_ID, adminVersion(config, savedPassword(config, account)));
 }
 export type AdminProfile = ReturnType<typeof adminProfile>;
-export function adminProfile(config: AppConfig, account?: AdminSettingsData | null) {
+export function adminProfile(config: AppConfig, account?: AdminSettingsDocument | null, platformRole: 'super-admin' | 'platform-admin' = 'super-admin') {
+  const delegated = platformRole === 'platform-admin';
   return {
-    _id: ADMIN_ID, fullName: account?.fullName ?? 'GreenFarm Admin', email: config.admin!.email,
+    _id: delegated ? String(account!._id) : ADMIN_ID, fullName: account?.fullName ?? 'GreenFarm Admin',
+    email: delegated ? account!.email : config.admin!.email,
     phone: account?.phone ?? '', avatar: account?.avatar ?? '', isActive: account?.isActive !== false,
     lastLoginAt: account?.lastLoginAt?.toISOString() ?? null,
     role: 'admin' as const, createdAt: account?.createdAt?.toISOString() ?? adminCreatedAt,
+    platformRole, permissions: delegated ? (account?.managed?.permissions ?? []).filter(isPlatformPermission) : [...platformPermissions],
+    mustChangePassword: delegated && account?.managed?.mustChangePassword === true,
   };
 }
 async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   const session = await readSession(req, res, config, 'admin');
   if (!session) return null;
-  if (!config.admin || session.accountId !== ADMIN_ID) stale(res, config, 'admin');
-  const account = await ensureAdminSettings(config);
-  if (account?.isActive === false || session.version !== adminVersion(config, savedPassword(config, account))) stale(res, config, 'admin');
+  const delegated = session.accountId !== ADMIN_ID;
+  if (delegated ? !mongoose.isObjectIdOrHexString(session.accountId) : !config.admin) stale(res, config, 'admin');
+  const account = delegated ? await managedAdmin(session.accountId) : await ensureAdminSettings(config);
+  if (!account?.isActive || (delegated && (!account.managed || isAdminEmail(config, account.email)))) stale(res, config, 'admin');
+  const version = delegated ? String(account.managed!.tokenVersion) : adminVersion(config, savedPassword(config, account));
+  if (session.version !== version) stale(res, config, 'admin');
   const idleFor = Date.now() - (session.lastSeenAt?.getTime() ?? 0);
   if (idleFor > ADMIN_IDLE_MS) {
     await session.deleteOne();
@@ -208,7 +236,7 @@ async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   }
   // Recorded at most once a minute, so ordinary use doesn't write on every request.
   if (idleFor > 60_000) await Session.updateOne({ _id: session._id }, { lastSeenAt: new Date() });
-  return adminProfile(config, account);
+  return adminProfile(config, account, delegated ? 'platform-admin' : 'super-admin');
 }
 // Every admin endpoint. Reads only adminToken; a customer or delivery partner sign-in (or role "admin" on a
 // user record) is never enough.

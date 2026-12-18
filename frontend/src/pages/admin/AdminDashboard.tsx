@@ -1,3 +1,11 @@
+/**
+ * Admin home page (/admin): the order summary, revenue chart, recent orders and products that need
+ * restocking. Feature: platform administration.
+ * Data comes from the admin order endpoints and the GreenFarm catalogue management list. Each panel loads on
+ * its own and has its own loading, error and empty states.
+ * The restocking panel appears only for admins with catalogue access, and the Restock button only with
+ * catalog:write. These checks only hide controls; the server enforces the same permissions.
+ */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon, BanknoteIcon, EyeIcon, FileTextIcon, PackageCheckIcon, PackageIcon, PlusIcon, ShoppingBagIcon, UsersIcon } from "lucide-react";
@@ -18,6 +26,8 @@ import OrderDetailsModal from "./components/OrderDetailsModal";
 import { useAdminStats } from "./lib/AdminStats";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
 import { labelBuckets, type Granularity } from "./lib/orders";
 import { change, date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
@@ -30,6 +40,9 @@ const PERIOD: Record<Granularity, { current: string; previous: string; chart: st
 };
 
 export default function AdminDashboard() {
+  const { admin } = useAdminAuth();
+  const canReadCatalog = adminCan(admin, "catalog:read", "catalog:write");
+  const canRestock = adminCan(admin, "catalog:write");
   const threshold = useLowStockThreshold();
   const stats = useAdminStats();
   const [granularity, setGranularity] = useState<Granularity>("daily");
@@ -37,7 +50,7 @@ export default function AdminDashboard() {
   const summary = useResource(`order-summary:${version}`, () => adminOrdersApi.summary());
   const revenue = useResource(`revenue:${granularity}:${version}`, () => adminOrdersApi.revenue(granularity));
   const recent = useResource(`recent-orders:${version}`, () => adminOrdersApi.list({ limit: 6 }));
-  const restock = useResource(`dashboard-restock:${threshold}`, () => productsApi.list({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }));
+  const restock = useResource(canReadCatalog ? `dashboard-restock:${admin?._id}:${threshold}` : null, () => productsApi.listManaged({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }));
   const [viewing, setViewing] = useState<Order | null>(null);
   const [restocking, setRestocking] = useState<AdminProduct | null>(null);
 
@@ -128,7 +141,7 @@ export default function AdminDashboard() {
           )}
         </Panel>
 
-        <Panel flush id="restock" title="Needs restocking" description="Lowest stock first"
+        {canReadCatalog && <Panel flush id="restock" title="Needs restocking" description="Lowest stock first"
           actions={products && products.lowStock + products.outOfStock > 0 ? <span className={ui.countChip}>{number(products.lowStock + products.outOfStock)}</span> : undefined}>
           {restock.error ? <ErrorState message={restock.error} onRetry={restock.reload} />
             : !restock.data ? <div style={{ padding: 20 }}><span className={ui.skeletonCell} /></div>
@@ -143,13 +156,13 @@ export default function AdminDashboard() {
                       <span className={styles.meta}>{number(product.stock)} left · {product.unit}</span>
                     </div>
                     <StockBadge stock={product.stock} threshold={threshold} />
-                    <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setRestocking(product)}>Restock</button>
+                    {canRestock && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setRestocking(product)}>Restock</button>}
                   </li>
                 ))}
               </ul>
             )}
           <Link to="/admin/inventory/low-stock" className={styles.panelFooterLink}>View all low stock <ArrowRightIcon aria-hidden="true" /></Link>
-        </Panel>
+        </Panel>}
       </div>
 
       <Panel flush id="recent-orders" title="Recent orders" description="The latest orders placed in your store"

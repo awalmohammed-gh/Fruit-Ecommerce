@@ -16,6 +16,9 @@ export interface Product {
     category: string;
     unit: string;
     stock: number;
+    /** Browsing-only sellers expose stock availability as zero or one. */
+    checkoutAvailable?: boolean;
+    seller?: { name: string; slug: string; verified?: boolean };
     isOrganic: boolean;
     rating: number;
     reviewCount: number;

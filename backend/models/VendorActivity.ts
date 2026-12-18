@@ -1,0 +1,50 @@
+/**
+ * Vendor-owned audit events for registry, membership, listing and settings changes. Only controlled
+ * application paths write these records. Event details carry identifiers and status, without credentials.
+ */
+import mongoose, { type ClientSession, type Types } from 'mongoose';
+import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
+
+const platformOrderActions = [
+  'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
+  'platform-delivery-assigned', 'platform-delivery-inspected',
+] as const;
+
+const schema = new mongoose.Schema({
+  vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true, immutable: true },
+  actor: { type: String, required: true },
+  // A managed operator's account ID stays stable across email changes.
+  platformActorId: { type: String, maxlength: 40 },
+  action: {
+    type: String, required: true,
+    enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
+      'product-created', 'product-updated', 'product-moderated', 'settings-updated', 'order-updated',
+      'platform-vendor-inspected', ...platformOrderActions],
+  },
+  targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  targetProductId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+  targetOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+  status: { type: String, enum: ['pending', 'approved', 'rejected', 'suspended'] },
+  operationalStatus: { type: String, enum: ['active', 'paused'] },
+  verificationStatus: { type: String, enum: ['unverified', 'verified', 'rejected'], select: false },
+  moderationStatus: { type: String, enum: ['pending', 'approved', 'rejected'] },
+}, { timestamps: { updatedAt: false }, versionKey: false });
+
+schema.index({ vendorId: 1, createdAt: -1, _id: -1 });
+
+const VendorActivity = mongoose.model('VendorActivity', schema);
+
+/** Records authenticated platform access to an independent seller's order. Mutations share the caller's transaction. */
+export async function auditPlatformOrder(
+  order: { _id: Types.ObjectId; vendorId?: Types.ObjectId | null },
+  actor: { _id: string; email: string },
+  action: typeof platformOrderActions[number],
+  session?: ClientSession,
+) {
+  if (!order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID)) return;
+  await VendorActivity.create([vendorData(order.vendorId).insert({
+    actor: actor.email, platformActorId: actor._id, action, targetOrderId: order._id,
+  })], { session: session ?? null });
+}
+
+export default VendorActivity;

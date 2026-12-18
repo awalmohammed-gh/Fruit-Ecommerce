@@ -1,14 +1,28 @@
-﻿import type { ProductQuery } from "../frontApisRoute/products";
+﻿/**
+ * Reads and writes catalogue filters in the URL. Feature: marketplace discovery.
+ * catalogQuery() turns URL params into a safe ProductQuery: invalid pages, prices, ratings and sorts fall back to
+ * defaults, and text is length-limited. changeCatalogFilter() changes one filter and returns to page 1.
+ * invalidCatalogBudget() detects a minimum price above the maximum.
+ * Used by pages/Product.tsx and components/card/CatalogFilters.tsx. Plain functions with no React, so they
+ * are unit tested in tests/catalog-filters.test.ts.
+ */
+import type { ProductQuery } from "../frontApisRoute/products";
 
 export const CATALOG_PAGE_SIZE = 15;
-export const catalogFilterKeys = ["category", "minPrice", "maxPrice", "organic", "stock", "inStock"] as const;
-const sorts = new Set(["newest", "rating", "price_asc", "price_desc", "name"]);
+export const catalogFilterKeys = ["category", "minPrice", "maxPrice", "organic", "stock", "inStock", "vendor", "location", "minRating", "onSale"] as const;
+const sorts = new Set(["newest", "rating", "price_asc", "price_desc", "name", "discount"]);
 const price = (value: string | null) => value !== null && value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : undefined;
 
 export function catalogQuery(params: URLSearchParams): ProductQuery {
   const stock = params.get("stock");
   const page = Number(params.get("page"));
+  const rating = Number(params.get("minRating"));
   return {
+    q: params.get("q")?.trim().slice(0, 100) || undefined,
+    vendor: params.get("vendor") || undefined,
+    location: params.get("location")?.trim().slice(0, 120) || undefined,
+    minRating: rating > 0 && rating <= 5 ? rating : undefined,
+    onSale: params.get("onSale") === "true" || undefined,
     category: params.get("category") || undefined,
     minPrice: price(params.get("minPrice")),
     maxPrice: price(params.get("maxPrice")),

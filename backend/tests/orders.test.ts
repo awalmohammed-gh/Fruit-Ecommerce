@@ -1,3 +1,4 @@
+/** Covers customer orders, fulfilment and the privacy boundary for finished delivery attempts. */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -159,11 +160,12 @@ test('delivery needs the customer code, marks cash paid and unlocks reviews', as
   assert.deepEqual(summary.cash, { collected: delivered.order.total, expected: delivered.order.total });
   const completedSearch = (agent: typeof rider, q: string) =>
     agent.get('/api/delivery/deliveries').query({ view: 'history', status: 'Delivered', q }).expect(200);
-  for (const term of [`#${delivered.order.number.toLowerCase()}`, 'ama owusu']) {
-    const { deliveries, pagination } = (await completedSearch(rider, term)).body;
-    assert.equal(pagination.total, 1);
-    assert.equal(deliveries[0]._id, deliveryId);
-  }
+  const { deliveries, pagination } = (await completedSearch(rider, `#${delivered.order.number.toLowerCase()}`)).body;
+  assert.equal(pagination.total, 1);
+  assert.equal(deliveries[0]._id, deliveryId);
+  assert.deepEqual(deliveries[0].order.recipient, { name: '', phone: '' });
+  assert.equal(deliveries[0].order.address.line1, '');
+  assert.equal((await completedSearch(rider, 'ama owusu')).body.pagination.total, 0, 'history cannot be searched by customer name');
   assert.equal((await completedSearch(rider, '.*')).body.pagination.total, 0, 'search treats punctuation literally');
   assert.equal((await completedSearch(otherRider, delivered.order.number)).body.pagination.total, 0, 'search is scoped to the signed-in driver');
   const order = (await ama.get(`/api/orders/${orderId}`).expect(200)).body.order;

@@ -1,30 +1,42 @@
+/** Buyer reviews inherit their public visibility from the referenced product. */
 import mongoose from "mongoose";
+import { vendorData } from "../config/vendorOwnership.js";
 import type { Request, Response } from "express";
 import Review from "../models/Review.js";
 import Product from "../models/Product.js";
+import Vendor, { availableVendorStatus } from "../models/Vendor.js";
 import Order from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
+import { publicProduct } from "../services/publicCatalogue.js";
 
 const PAGE_SIZE = 10;
 
 // The product's rating and reviewCount are always recalculated from the stored reviews.
-async function refreshRating(productId: mongoose.Types.ObjectId) {
+async function refreshRating(productId: mongoose.Types.ObjectId, data: ReturnType<typeof vendorData>) {
   const [stats] = await Review.aggregate<{ average: number; count: number }>([
     { $match: { product: productId } },
     { $group: { _id: null, average: { $avg: "$rating" }, count: { $sum: 1 } } },
   ]);
-  await Product.updateOne({ _id: productId }, { rating: stats ? Math.round(stats.average * 10) / 10 : 0, reviewCount: stats?.count ?? 0 });
+  await Product.updateOne(data.where({ _id: productId }, true), { rating: stats ? Math.round(stats.average * 10) / 10 : 0, reviewCount: stats?.count ?? 0 });
 }
 
 async function findProduct(req: Request) {
-  const product = await Product.findById(validate.id(req.params.id, "Product ID")).select("_id name");
+  const product = await publicProduct(validate.id(req.params.id, "Product ID"));
   if (!product) throw new HttpError(404, "Product not found");
   return product;
 }
 
-// Only customers who received the product can review it.
-const hasReceived = (userId: mongoose.Types.ObjectId, productId: mongoose.Types.ObjectId) => Order.exists({ user: userId, status: "Delivered", "items.product": productId });
+/** Resolve purchase ownership from the seller selected by the public eligibility join. */
+async function reviewScope(product: Awaited<ReturnType<typeof findProduct>>) {
+  const vendor = await Vendor.findOne({ slug: product.seller.slug, ...availableVendorStatus }).select('_id').lean();
+  if (!vendor) throw new HttpError(404, 'Product not found');
+  return vendorData(vendor._id);
+}
+
+// Only customers who received the product from its seller can review it.
+const hasReceived = (userId: mongoose.Types.ObjectId, productId: mongoose.Types.ObjectId, data: ReturnType<typeof vendorData>) =>
+  Order.exists(data.where({ user: userId, status: "Delivered", "items.product": productId }, true));
 
 export const reviewController = {
   list: async (req: Request, res: Response) => {
@@ -42,19 +54,21 @@ export const reviewController = {
   // Whether the signed-in customer may review, and their existing review if any.
   mine: async (req: Request, res: Response) => {
     const product = await findProduct(req);
-    const [review, received] = await Promise.all([Review.findOne({ product: product._id, user: req.user._id }).select("-user -__v"), hasReceived(req.user._id, product._id)]);
+    const data = await reviewScope(product);
+    const [review, received] = await Promise.all([Review.findOne({ product: product._id, user: req.user._id }).select("-user -__v"), hasReceived(req.user._id, product._id, data)]);
     res.json({ canReview: !!received, review });
   },
   save: async (req: Request, res: Response) => {
     const product = await findProduct(req);
+    const data = await reviewScope(product);
     const fields = validate.review(req.body);
-    if (!(await hasReceived(req.user._id, product._id))) throw new HttpError(403, "You can review this product after it has been delivered to you");
+    if (!(await hasReceived(req.user._id, product._id, data))) throw new HttpError(403, "You can review this product after it has been delivered to you");
     const review = await Review.findOneAndUpdate(
       { product: product._id, user: req.user._id },
       { ...fields, authorName: req.user.fullName },
       { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true },
     ).select("-user -__v");
-    await refreshRating(product._id);
+    await refreshRating(product._id, data);
     res.json({ message: "Thanks for your review", review });
   },
 };

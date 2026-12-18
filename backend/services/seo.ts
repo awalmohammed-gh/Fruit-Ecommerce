@@ -1,5 +1,6 @@
-import mongoose from 'mongoose';
-import Product from '../models/Product.js';
+/** Builds GreenFarm metadata from platform content and the enabled public catalogue. */
+import { countPublicProducts, publicListings, publicProduct } from './publicCatalogue.js';
+import { publicVendorProfile } from './publicVendors.js';
 import Category from '../models/Category.js';
 import { siteContent } from './content.js';
 
@@ -45,6 +46,7 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/account(?:\/(?:profile|account|security|preferences|notifications|help))?$/, 'My account'],
   [/^\/my-orders(\/.*)?$/, 'My orders'],
   [/^\/my-address$/, 'Saved addresses'],
+  [/^\/seller(?:\/.*)?$/, 'Seller dashboard'],
   [/^\/admin(\/.*)?$/, 'GreenFarm Management'],
   [/^\/delivery-partner(\/(?!apply$).*)?$/, 'Delivery partner'],
   [/^\/delivery(\/.*)?$/, 'Delivery partner'],
@@ -75,7 +77,7 @@ function breadcrumbs(siteUrl: string, items: [string, string][]) {
 }
 
 async function productPage(key: string, siteUrl: string, siteName: string): Promise<Page | null> {
-  const product = mongoose.isObjectIdOrHexString(key) ? await Product.findById(key).lean() : await Product.findOne({ slug: key.toLowerCase() }).lean();
+  const product = await publicProduct(key);
   if (!product) return null;
   // Only a public category gets a breadcrumb link; otherwise the trail goes through the shop.
   const category = await Category.findOne({ slug: product.category, isActive: { $ne: false } }).select('name').lean();
@@ -101,15 +103,15 @@ async function productPage(key: string, siteUrl: string, siteName: string): Prom
         sku: String(product._id),
         category: categoryName,
         url: `${siteUrl}${path}`,
-        offers: {
+        ...(product.checkoutAvailable && { offers: {
           '@type': 'Offer',
           url: `${siteUrl}${path}`,
           priceCurrency: 'GHS',
           price: product.price.toFixed(2),
           availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
-          seller: { '@type': 'Organization', name: siteName },
-        },
+          seller: { '@type': 'Organization', name: product.seller.name },
+        } }),
         // Only real reviews: a product nobody has reviewed gets no rating at all.
         ...(product.reviewCount > 0 && {
           aggregateRating: { '@type': 'AggregateRating', ratingValue: product.rating, reviewCount: product.reviewCount, bestRating: 5, worstRating: 1 },
@@ -127,7 +129,9 @@ async function categoryPage(slug: string, query: Query, siteUrl: string, content
   const page = pageNumber(query);
   const filtered = Object.keys(query).some((key) => key !== 'page');
   const path = `/category/${category.slug}`;
-  const products = await Product.find({ category: category.slug }).sort({ createdAt: -1, _id: -1 }).limit(12).select('name slug').lean();
+  const products = await publicListings({ category: category.slug }, [
+    { $sort: { createdAt: -1, _id: -1 } }, { $limit: 12 }, { $project: { name: 1, slug: 1 } },
+  ]);
   const title = category.seoTitle || `${category.name} | ${siteName}`;
   return {
     title: page > 1 ? `${title} – page ${page}` : title,
@@ -188,6 +192,39 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
   if (privatePage) return { title: named(privatePage[1]), description: defaultDescription!, canonical: null, robots: 'noindex,nofollow' };
 
   if (path === '/') return homePage(siteUrl, content);
+  if (path === '/sell') return {
+    title: named('Sell on GreenFarm'),
+    description: 'Apply to sell your products on GreenFarm and manage your business from your seller dashboard.',
+    canonical: '/sell',
+    image: socialImage!,
+  };
+
+  if (path === '/vendors') {
+    const page = pageNumber(query);
+    const search = one(query, 'q');
+    return {
+      title: named('Marketplace vendors'),
+      description: `Discover local businesses selling on ${siteName}.`,
+      canonical: !search && page > 1 ? `/vendors?page=${page}` : '/vendors',
+      robots: search ? 'noindex,follow' : 'index,follow',
+      image: socialImage!,
+    };
+  }
+
+  const seller = /^\/vendors\/([^/]+)$/.exec(path);
+  if (seller) {
+    const vendor = await publicVendorProfile(seller[1]!);
+    if (!vendor) return notFound(named, defaultDescription!);
+    const profilePath = `/vendors/${vendor.slug}`;
+    const page = pageNumber(query);
+    return {
+      title: named(vendor.name),
+      description: summary(vendor.description || `Browse products from ${vendor.name} on ${siteName}.`),
+      canonical: page > 1 ? `${profilePath}?page=${page}` : profilePath,
+      image: vendor.coverImage || vendor.logo || socialImage!,
+      jsonLd: [breadcrumbs(siteUrl, [['Home', '/'], ['Vendors', '/vendors'], [vendor.name, profilePath]])],
+    };
+  }
 
   if (path === '/products') {
     // The old category filter address is a duplicate of /category/:slug.
@@ -196,7 +233,7 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     const page = pageNumber(query);
     const filtered = Object.keys(query).some((key) => key !== 'page');
     const [total, categories] = await Promise.all([
-      Product.countDocuments(),
+      countPublicProducts(),
       Category.find({ isActive: { $ne: false } }).sort({ name: 1 }).select('name').lean(),
     ]);
     const names = categories.map((item) => item.name);
@@ -220,7 +257,7 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
   if (category) return (await categoryPage(decodeURIComponent(category[1]!), query, siteUrl, content)) ?? notFound(named, defaultDescription!);
 
   if (path === '/deals') {
-    const onSale = await Product.countDocuments({ discount: { $gt: 0 } });
+    const onSale = await countPublicProducts({ discount: { $gt: 0 } });
     return {
       title: named('Deals and discounts'),
       description: summary(`${onSale ? `${onSale} groceries on offer right now` : 'This week’s offers'} at ${siteName}. ${defaultDescription}`),

@@ -1,3 +1,4 @@
+/** Reuses dispatch transitions and projects customer contact only for a partner's current work. */
 import type { ClientSession } from "mongoose";
 import DeliveryAssignment, { OPEN_DELIVERY_STATUSES, type AssignmentDocument, type DeliveryStatus } from "../models/DeliveryAssignment.js";
 import DeliveryPartner, { type DeliveryPartnerDocument } from "../models/DeliveryPartner.js";
@@ -117,21 +118,22 @@ export function applicationRow(partner: DeliveryPartnerDocument) {
   };
 }
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "items" | "status">;
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "items" | "status" | "assignment" | "deliveryPartner">;
 /** Only what the partner needs to complete the delivery: no email, account or pricing breakdown. */
 export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null) {
-  const address = order?.shippingAddress;
+  const current = assignment.active && order?.assignment?.equals(assignment._id) && order.deliveryPartner?.equals(assignment.deliveryPartner);
+  const address = current ? order?.shippingAddress : undefined;
   return {
     _id: assignment._id, status: assignment.status, assignedAt: assignment.assignedAt, completedAt: assignment.completedAt,
     notes: assignment.notes, failureReason: assignment.failureReason, history: assignment.history, updatedAt: assignment.updatedAt,
-    order: order && address ? {
+    order: order ? {
       _id: order._id, number: order.number, total: order.total, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
       items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
-      deliveryInstructions: order.deliveryInstructions ?? "",
-      recipient: { name: address.fullName ?? "", phone: address.phone ?? "" },
+      deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
+      recipient: { name: address?.fullName ?? "", phone: address?.phone ?? "" },
       address: {
-        line1: address.addressLine1 ?? "", line2: address.addressLine2 ?? "", city: address.city ?? "", region: address.region ?? "",
-        digitalAddress: address.digitalAddress ?? "", landmark: address.landmark ?? "",
+        line1: address?.addressLine1 ?? "", line2: address?.addressLine2 ?? "", city: address?.city ?? "", region: address?.region ?? "",
+        digitalAddress: address?.digitalAddress ?? "", landmark: address?.landmark ?? "",
       },
     } : null,
   };

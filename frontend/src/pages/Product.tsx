@@ -1,3 +1,12 @@
+/**
+ * The catalogue page, used for browsing (/products and /category/:slug) and, with search=true, for search
+ * results. Feature: marketplace discovery.
+ * Filters, sort and page live in the URL (utils/catalogFilters.ts), so results can be shared and survive a
+ * reload. A signed-in customer's saved sort is applied when the URL has none, so the page waits for the
+ * session before loading. Products come from the public product list, paginated by the server.
+ * Children: CatalogFilters (sidebar or mobile drawer) and CatalogProductCard. Shows placeholders while
+ * loading, a retry message on error, and an empty state with a link to clear the filters.
+ */
 import { useEffect, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -30,14 +39,18 @@ const sidebarVisible = () => !mobileFilterLayout().matches;
 // there it is about three times the banner's height. On wider screens it is the banner's width.
 const CATALOG_HERO_SIZES = "(max-width: 639px) 52rem, (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 
-export default function Products() {
+/** Both search and browse use the same URL filters and server-paginated catalogue. */
+export default function Products({ search = false }: { search?: boolean }) {
   const { user, loading: sessionLoading } = useCustomerAuth();
   const [searchParams] = useSearchParams();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const params = new URLSearchParams(searchParams);
   if (slug) params.set("category", slug);
-  if (!params.has("sort") && user?.preferences?.productSort) params.set("sort", user.preferences.productSort);
+  if (!params.has("sort")) {
+    if (search) params.set("sort", "rating");
+    else if (user?.preferences?.productSort) params.set("sort", user.preferences.productSort);
+  }
   const query = catalogQuery(params);
   const category = query.category || "";
   const categoryResource = useStoreCategories();
@@ -49,7 +62,7 @@ export default function Products() {
   const selectedCategory = categoryResource.data?.categories.find(item => item.slug === category);
   const categoryPending = !!category && categoryResource.loading;
   const badBudget = invalidCatalogBudget(params);
-  const ready = (!sessionLoading || searchParams.has("sort")) && !badBudget && (!category || !!selectedCategory);
+  const ready = (search || !sessionLoading || searchParams.has("sort")) && !badBudget && (!category || !!selectedCategory);
   const results = useResource(ready ? `catalog:${JSON.stringify(query)}` : null, () => productsApi.list(query));
   const productsLoading = results.loading || (!ready && !badBudget && (sessionLoading || categoryPending));
   const [filterOpen, setFilterOpen] = useState(false);
@@ -80,11 +93,11 @@ export default function Products() {
   const applyParams = (next: URLSearchParams, replace = false) => {
     const updated = new URLSearchParams(next);
     const selected = updated.get("category");
-    updated.delete("category");
-    const path = selected ? `/category/${encodeURIComponent(selected)}` : "/products";
+    if (!search) updated.delete("category");
+    const path = search ? "/search" : selected ? `/category/${encodeURIComponent(selected)}` : "/products";
     navigate(updated.size ? `${path}?${updated}` : path, { replace });
   };
-  const legacyCategory = !slug && searchParams.get("category");
+  const legacyCategory = !search && !slug && searchParams.get("category");
   useEffect(() => {
     if (!legacyCategory) return;
     const next = new URLSearchParams(searchParams);
@@ -118,10 +131,25 @@ export default function Products() {
   const goToPage = (value: number) => { updateFilter("page", String(value)); document.getElementById("catalog-results")?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); };
   const photo = heroImage && failedHero !== heroImage;
   const unavailableCategory = category && !categoryPending && (categoryResource.error || !selectedCategory);
-  const labelFor = (key: string) => key === "category" ? nameOf(category) : key === "organic" ? "Organic" : key === "stock" ? params.get("stock") === "all" ? "All availability" : query.stock === "out" ? "Out of stock" : "In stock" : key === "inStock" ? "In stock" : `${key === "minPrice" ? "From" : "Up to"} GHS ${params.get(key)}`;
+  const labels: Record<string, string> = {
+    category: nameOf(category), organic: "Organic", inStock: "In stock",
+    stock: params.get("stock") === "all" ? "All availability" : query.stock === "out" ? "Out of stock" : "In stock",
+    vendor: visible[0]?.seller?.slug === query.vendor ? visible[0]?.seller?.name ?? "Selected vendor" : "Selected vendor",
+    location: query.location ?? "Seller location",
+    minRating: `${query.minRating} stars and up`, onSale: "On sale",
+    minPrice: `From GHS ${query.minPrice}`, maxPrice: `Up to GHS ${query.maxPrice}`,
+  };
+  const labelFor = (key: string) => labels[key];
 
   return <div className="market-page">
-    <header className={`catalog-hero catalog-container${category ? " catalog-category-hero" : ""}`}>
+    {search ? <header className="catalog-container py-8">
+      <Link to="/products" className="text-ui-caption text-app-green underline">Browse all products</Link>
+      <h1 className="mt-3 text-ui-page text-app-green">{query.q ? `Results for “${query.q}”` : "Search the market"}</h1>
+      <form key={query.q} className="mt-4 flex max-w-xl gap-2" onSubmit={event => { event.preventDefault(); updateFilter("q", String(new FormData(event.currentTarget).get("q") || "").trim()); }}>
+        <input type="search" name="q" aria-label="Search products" defaultValue={query.q} placeholder="Search products" maxLength={100} className="min-w-0 flex-1 rounded-lg border border-app-border bg-white px-3 py-2" />
+        <button type="submit" className="rounded-lg bg-app-green px-4 py-2 text-white">Search</button>
+      </form>
+    </header> : <header className={`catalog-hero catalog-container${category ? " catalog-category-hero" : ""}`}>
       <img
         className="catalog-hero-bg"
         {...responsiveImage(!category && photo ? heroImage : "/content/market-hero.jpg", 1920, CATALOG_HERO_SIZES)}
@@ -179,9 +207,9 @@ export default function Products() {
           </div>
         )}
       </div>
-    </header>
+    </header>}
     <div className="catalog-container">
-      <PromoBanners placement={category ? "category" : "products"} category={category} className="market-promos" />
+      {!search && <PromoBanners placement={category ? "category" : "products"} category={category} className="market-promos" />}
       <nav className="catalog-category-rail" aria-label="Shop by department">
         {rail.map(item => <button key={item.slug} type="button" className={`catalog-category${category === item.slug ? " selected" : ""}`} aria-pressed={category === item.slug} onClick={() => updateFilter("category", item.slug)}><span>{item.image ? <img {...responsiveImage(item.image, 240, "4rem")} alt="" width="120" height="100" loading="lazy" decoding="async" /> : <ShoppingBasket aria-hidden="true" />}</span><strong>{item.name}</strong></button>)}
       </nav>
@@ -199,8 +227,8 @@ export default function Products() {
           {!results.loading && !results.error && !unavailableCategory && totalPages > 1 && <nav className="market-pagination" aria-label="Product pages"><button aria-label="Previous page" disabled={page <= 1} onClick={() => goToPage(page-1)}><ArrowLeft size={18} /></button>{pageNumbers.map(value => <button key={value} aria-label={`Page ${value}`} aria-current={value === page ? "page" : undefined} onClick={() => goToPage(value)}>{value}</button>)}<button aria-label="Next page" disabled={page >= totalPages} onClick={() => goToPage(page+1)}><ArrowRight size={18} /></button></nav>}
         </section>
       </div>
-      {(!content || delivery) && <section ref={deliveryRef} data-near={deliveryNear || undefined} className="catalog-delivery" aria-labelledby="catalog-delivery-title" style={deliveryNear && delivery?.image && !["/content/delivery-van.png", "/content/delivery-van.webp"].includes(delivery.image) ? {backgroundImage:backgroundImage(delivery.image, 1920)} : undefined}><div><p><Truck size={19} aria-hidden="true" /> From our farm to your doorstep</p><h2 id="catalog-delivery-title">{delivery?.title || "Your weekly shop."}<br /><span>{delivery?.highlight || "Without the trip."}</span></h2><p>Fresh groceries, pantry staples, and more - delivered<br className="catalog-desktop-break" /> reliably across Accra.</p><ContentLink to={delivery?.buttonLink || "/products"} className="catalog-delivery-cta">{delivery?.buttonText || "Start shopping"} <ArrowRight size={18} /></ContentLink></div></section>}
-      <PromoBanners placement="home-bottom" className="catalog-extra-promos" />
+      {!search && (!content || delivery) && <section ref={deliveryRef} data-near={deliveryNear || undefined} className="catalog-delivery" aria-labelledby="catalog-delivery-title" style={deliveryNear && delivery?.image && !["/content/delivery-van.png", "/content/delivery-van.webp"].includes(delivery.image) ? {backgroundImage:backgroundImage(delivery.image, 1920)} : undefined}><div><p><Truck size={19} aria-hidden="true" /> From our farm to your doorstep</p><h2 id="catalog-delivery-title">{delivery?.title || "Your weekly shop."}<br /><span>{delivery?.highlight || "Without the trip."}</span></h2><p>Fresh groceries, pantry staples, and more - delivered<br className="catalog-desktop-break" /> reliably across Accra.</p><ContentLink to={delivery?.buttonLink || "/products"} className="catalog-delivery-cta">{delivery?.buttonText || "Start shopping"} <ArrowRight size={18} /></ContentLink></div></section>}
+      {!search && <PromoBanners placement="home-bottom" className="catalog-extra-promos" />}
     </div>
     <dialog ref={dialogRef} className="catalog-filter-dialog" aria-labelledby="catalog-mobile-filter-title" onClose={() => setFilterOpen(false)} onClick={event => { if(event.target === event.currentTarget) { const rect=event.currentTarget.getBoundingClientRect(); if(event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) setFilterOpen(false); } }}>
       <div className="catalog-dialog-heading"><h2 id="catalog-mobile-filter-title">Filter products</h2><button onClick={() => setFilterOpen(false)} aria-label="Close filters"><X size={24} /></button></div>

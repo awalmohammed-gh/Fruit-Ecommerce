@@ -1,3 +1,4 @@
+/** Storefront footer, including shopping, customer help and business application links. */
 import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Banknote, Clock, Leaf, Mail, MapPin, Phone, Truck } from "lucide-react";
@@ -19,6 +20,7 @@ const navGroups: { title: string; links: FooterLink[] }[] = [
       { label: "Fruits & Vegetables", to: "/category/fruits-vegetables" },
       { label: "Organic Picks", to: "/products?organic=true" },
       { label: "Deals & Offers", to: "/deals" },
+      { label: "Marketplace Vendors", to: "/vendors" },
       { label: "Shop by Category", to: "/#categories" },
     ],
   },
@@ -35,6 +37,8 @@ const navGroups: { title: string; links: FooterLink[] }[] = [
   {
     title: "Partner With Us",
     links: [
+      { label: "Sell on GreenFarm", to: "/sell" },
+      { label: "Seller Dashboard", to: "/seller" },
       { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },
       { label: "Check Application Status", to: "/delivery-partner/status" },
       { label: "Partner Sign In", to: "/delivery-partner/login" },

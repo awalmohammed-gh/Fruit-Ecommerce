@@ -1,0 +1,161 @@
+/** Seller onboarding and platform review contracts. Every call uses the existing cookie-aware API client. */
+import { apiRequest } from "./client";
+import { toQuery } from "./products";
+
+export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
+export const sellerStatusLabel: Record<SellerStatus, string> = {
+  pending: "Pending approval",
+  approved: "Approved",
+  rejected: "Rejected",
+  suspended: "Suspended",
+};
+
+export interface SellerProfile {
+  slug: string;
+  name: string;
+  description: string;
+  location: string;
+  businessCategory: string;
+  logo: string;
+  coverImage: string;
+}
+export type PublicVendor = { slug: string; name: string; verified: boolean } & Partial<Omit<SellerProfile, "slug" | "name">>;
+export interface Seller extends SellerProfile {
+  status: SellerStatus;
+  operationalStatus?: "active" | "paused";
+  selfService?: boolean;
+  profileCompletedAt?: string;
+  reviewReason?: string;
+  permissions: string[];
+}
+export interface SellerApplication {
+  businessName: string;
+  slug: string;
+  location: string;
+  businessCategory: string;
+  businessPhone: string;
+}
+export type SellerProfileInput = Omit<SellerProfile, "slug" | "name"> & {
+  businessName: string;
+};
+export interface SellerProduct {
+  _id: string;
+  name: string;
+  stock: number;
+  price: number;
+  publicationStatus?: string;
+  moderationStatus?: string;
+}
+export interface SellerProductInput {
+  name: string;
+  description: string;
+  category: string;
+  unit: string;
+  image: string;
+  price: number;
+  stock: number;
+  publicationStatus: "draft" | "published";
+}
+export interface SellerOrder {
+  _id: string;
+  number: string;
+  status: string;
+  total: number;
+  items: { name: string; quantity: number; unit: string }[];
+}
+export type SellerOrderAction = "Confirmed" | "Packed" | "Cancelled";
+export interface SellerInvitation {
+  _id: string;
+  role: string;
+  vendor: { name: string; slug: string };
+}
+export interface SellerReviewRow {
+  _id: string;
+  name: string;
+  slug: string;
+  location: string;
+  status: SellerStatus;
+  createdAt?: string;
+}
+export interface SellerReview {
+  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string };
+  administration: {
+    email?: string;
+    phone?: string;
+    whatsapp?: string;
+    registrationNumber?: string;
+    registrationCountry?: string;
+    verificationStatus?: string;
+  } | null;
+}
+
+const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
+export const publicVendorsApi = {
+  list: (query: { q?: string; page?: number; limit?: number; independent?: boolean } = {}) =>
+    apiRequest<{ vendors: PublicVendor[]; hasNext: boolean }>(`/vendors${toQuery(query)}`),
+  profile: (slug: string) => apiRequest<{ vendor: PublicVendor }>(`${workspace(slug)}/profile`),
+};
+const json = (method: "POST" | "PATCH", input: unknown) => ({
+  method,
+  body: JSON.stringify(input),
+});
+
+export const sellerApi = {
+  apply: (input: SellerApplication) =>
+    apiRequest<{ vendor: Pick<Seller, "slug" | "name" | "status"> }>(
+      "/vendors/apply",
+      json("POST", input),
+    ),
+  mine: () => apiRequest<{ vendors: Seller[] }>("/vendors/mine"),
+  invitations: () =>
+    apiRequest<{ invitations: SellerInvitation[] }>("/vendors/invitations"),
+  acceptInvitation: (id: string) =>
+    apiRequest<{ slug: string }>(
+      `/vendors/invitations/${encodeURIComponent(id)}/accept`,
+      json("POST", {}),
+    ),
+  saveProfile: (slug: string, input: SellerProfileInput) =>
+    apiRequest<{ message: string }>(
+      `${workspace(slug)}/profile`,
+      json("PATCH", input),
+    ),
+  products: (slug: string) =>
+    apiRequest<{ products: SellerProduct[] }>(
+      `${workspace(slug)}/products?limit=25`,
+    ),
+  createProduct: (slug: string, input: SellerProductInput) =>
+    apiRequest<{ product: SellerProduct }>(
+      `${workspace(slug)}/products`,
+      json("POST", input),
+    ),
+  history: (slug: string, before?: string) =>
+    apiRequest<{ orders: SellerOrder[]; nextCursor: string | null }>(
+      `${workspace(slug)}/history${before ? `?before=${encodeURIComponent(before)}` : ""}`,
+    ),
+  updateOrder: (slug: string, id: string, status: SellerOrderAction) =>
+    apiRequest<{ order: Pick<SellerOrder, "_id" | "number" | "status"> }>(
+      `${workspace(slug)}/orders/${encodeURIComponent(id)}/status`,
+      json("PATCH", { status }),
+    ),
+  analytics: (slug: string) =>
+    apiRequest<{
+      orders: number;
+      delivered: number;
+      cancelled: number;
+      paidProductSubtotal: number;
+    }>(`${workspace(slug)}/analytics`),
+};
+
+export const vendorReviewApi = {
+  list: (status: SellerStatus | "all", before?: string) =>
+    apiRequest<{ vendors: SellerReviewRow[]; nextCursor: string | null }>(
+      `/admin/vendors?status=${status}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+    ),
+  detail: (id: string) =>
+    apiRequest<SellerReview>(`/admin/vendors/${encodeURIComponent(id)}`),
+  review: (id: string, status: SellerStatus, reason: string) =>
+    apiRequest<{ vendor: SellerReview["vendor"] }>(
+      `/admin/vendors/${encodeURIComponent(id)}/status`,
+      json("PATCH", { status, reason }),
+    ),
+};

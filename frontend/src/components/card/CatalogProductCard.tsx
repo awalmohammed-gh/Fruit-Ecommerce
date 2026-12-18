@@ -1,5 +1,15 @@
-﻿import { Link } from "react-router-dom";
-import { Leaf, Minus, Plus, ShoppingCart } from "lucide-react";
+﻿/**
+ * Product card for catalogue grids: browse, search (pages/Product.tsx) and vendor profiles
+ * (pages/MarketplaceVendors.tsx). Feature: marketplace discovery. Reusable within those grids.
+ * Props: product, a public listing that includes its seller and checkoutAvailable.
+ * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. When the seller
+ * can't take online orders yet (checkoutAvailable === false), the cart controls are replaced with a note; the
+ * server enforces the same rule. Out-of-stock items stay visible but can't be added.
+ * Loading and empty states belong to the parent grid.
+ */
+import { Link } from "react-router-dom";
+import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
+import VendorLink from "../common/VendorLink";
 import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
 import { maxQuantity } from "../../utils/orderLimits";
@@ -22,8 +32,10 @@ export default function CatalogProductCard({ product }: { product: Product }) {
     </Link>
     <div className="catalog-card-content">
       <Link to={productPath(product)} className="catalog-product-name"><h2>{product.name}</h2></Link>
+      {product.seller && <VendorLink seller={product.seller} />}
+      {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
       <div className="catalog-prices"><p>{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
-      {item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(product._id, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>
         <output aria-live="polite">{item.quantity}</output>
         <button type="button" disabled={saving || item.quantity >= maxQuantity(product)} onClick={() => updateQuantity(product._id, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>

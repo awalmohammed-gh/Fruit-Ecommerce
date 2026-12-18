@@ -1,16 +1,22 @@
-import mongoose, { type QueryFilter, type SortOrder } from "mongoose";
+/** Shared product handlers. Each mount supplies a trusted owner for catalogue and inventory queries. */
+import mongoose, { type ClientSession, type QueryFilter, type Types } from "mongoose";
 import type { Request, Response } from "express";
-import Product, { type ProductDocument } from "../models/Product.js";
+import Product, { moderationStatuses, publicationStatuses, type ProductDocument } from "../models/Product.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { removeReviewsFor } from "./reviewController.js";
 import { fieldName } from "../middleware/fieldName.js";
+import { GREENFARM_VENDOR_ID, ownedByVendor, vendorData } from "../config/vendorOwnership.js";
+import VendorActivity from "../models/VendorActivity.js";
+import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
+import { publicVendorText } from "../services/publicVendors.js";
+import { productKey, publicCardFields, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
 
 // Keys match the `sort` values the storefront already puts in the URL.
-const sorts: Record<string, Record<string, SortOrder>> = {
+const sorts: Record<string, Record<string, 1 | -1>> = {
   newest: { createdAt: -1, _id: -1 },
   price_asc: { price: 1, _id: 1 },
   price_desc: { price: -1, _id: 1 },
@@ -22,6 +28,15 @@ const sorts: Record<string, Record<string, SortOrder>> = {
 };
 
 const DEFAULT_LOW_STOCK = 10;
+const moderatedFields = ["name", "description", "category", "unit", "image", "gallery", "storage", "isOrganic", "seoTitle", "seoDescription"];
+
+/** Vendor drafts can be staged or archived. Moderation remains a platform decision. */
+function requestedPublication(req: Request) {
+  const value = req.vendorAccess && req.body?.publicationStatus;
+  if (value === undefined) return undefined;
+  if (!publicationStatuses.some(status => status === value)) throw new HttpError(400, "Choose a valid publication status");
+  return value as typeof publicationStatuses[number];
+}
 
 // ?view=card: only what a storefront product card shows (no description or search-engine fields).
 // Admin tables and the product page keep the full record.
@@ -54,7 +69,7 @@ function pageNumber(req: Request, key: string, fallback: number, max = Infinity)
 }
 
 function lowStockThreshold(req: Request) {
-  const value = pageNumber(req, "lowStockBelow", DEFAULT_LOW_STOCK);
+  const value = pageNumber(req, "lowStockBelow", req.vendorAccess?.lowStockThreshold ?? DEFAULT_LOW_STOCK);
   return Math.min(value, 100000);
 }
 
@@ -71,7 +86,7 @@ function catalogueFilter(req: Request) {
 
   // stock=in|low|out|restock; "low" and "restock" use the admin's low-stock threshold.
   const threshold = lowStockThreshold(req);
-  const stockFilters: Record<string, QueryFilter<ProductDocument>["stock"]> = {
+  const stockFilters: Record<string, NonNullable<QueryFilter<ProductDocument>["stock"]>> = {
     in: { $gt: 0 },
     low: { $gt: 0, $lt: threshold },
     out: { $lte: 0 },
@@ -79,8 +94,8 @@ function catalogueFilter(req: Request) {
   };
   const stock = param(req, "stock");
   if (stock) {
-    if (!stockFilters[stock]) throw new HttpError(400, "Choose a valid stock filter");
-    filter.stock = stockFilters[stock];
+    if (!Object.hasOwn(stockFilters, stock)) throw new HttpError(400, "Choose a valid stock filter");
+    filter.stock = stockFilters[stock]!;
   }
 
   const min = positiveNumber(req, "minPrice");
@@ -96,6 +111,11 @@ function catalogueFilter(req: Request) {
     filter.$or = [{ name: pattern }, { description: pattern }];
   }
   return filter;
+}
+
+function productSort(req: Request) {
+  const sort = param(req, 'sort');
+  return (Object.hasOwn(sorts, sort) ? sorts[sort] : sorts.newest)!;
 }
 
 // Resolves the "was" price that goes with a new selling price.
@@ -114,80 +134,199 @@ function originalPriceFor(
   return originalPrice;
 }
 
-export const productController = {
-  list: async (req: Request, res: Response) => {
-    const filter = catalogueFilter(req);
-    const sort = sorts[param(req, "sort")] ?? sorts.newest!;
+/** Commits a vendor write with its audit event. The legacy route keeps its existing write path. */
+async function writeProduct<T extends { _id: Types.ObjectId }>(
+  req: Request,
+  vendorId: Types.ObjectId,
+  action: 'product-created' | 'product-updated',
+  write: (session?: ClientSession) => Promise<T>,
+) {
+  if (vendorId.equals(GREENFARM_VENDOR_ID)) return write();
+  return mongoose.connection.transaction(async session => {
+    if (!await lockSellingVendor(vendorId, session))
+      throw new HttpError(409, 'Complete your seller profile and make sure your business is active before editing listings');
+    const product = await write(session);
+    await VendorActivity.create([{
+      vendorId, actor: String(req.user._id), action, targetProductId: product._id,
+    }], { session });
+    return product;
+  });
+}
+
+/**
+ * Builds product handlers for a route's vendor scope. The caller must resolve the vendor before
+ * dispatch, and product fields are allowlisted separately from the server-assigned owner.
+ */
+export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; data: ReturnType<typeof vendorData> }) {
+  const list = (report = false) => async (req: Request, res: Response) => {
+    const filter = scopeFor(req).data.where(catalogueFilter(req), true);
     const page = pageNumber(req, "page", 1);
     const limit = pageNumber(req, "limit", PAGE_SIZE, MAX_PAGE_SIZE);
+    const fields = report ? `${CARD_FIELDS} createdAt updatedAt` : param(req, "view") === "card" ? CARD_FIELDS : "-__v";
     const [products, total] = await Promise.all([
-      Product.find(filter)
-        .sort(sort)
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .select(param(req, "view") === "card" ? CARD_FIELDS : "-__v")
-        .lean(),
+      Product.find(filter).sort(productSort(req)).skip((page - 1) * limit).limit(limit).select(fields).lean(),
       Product.countDocuments(filter),
     ]);
     res.json({
       products,
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
-  },
-  stats: async (req: Request, res: Response) => {
-    const threshold = lowStockThreshold(req);
-    const [totals] = await Product.aggregate([
-      {
-        $group: {
-          _id: null,
-          total: { $sum: 1 },
-          inStock: { $sum: { $cond: [{ $gt: ["$stock", 0] }, 1, 0] } },
-          lowStock: { $sum: { $cond: [{ $and: [{ $gt: ["$stock", 0] }, { $lt: ["$stock", threshold] }] }, 1, 0] } },
-          outOfStock: { $sum: { $cond: [{ $lte: ["$stock", 0] }, 1, 0] } },
-          onSale: { $sum: { $cond: [{ $gt: ["$discount", 0] }, 1, 0] } },
-          organic: { $sum: { $cond: ["$isOrganic", 1, 0] } },
-          stockUnits: { $sum: "$stock" },
-          inventoryValue: { $sum: { $multiply: ["$price", "$stock"] } },
-          averageDiscount: { $avg: { $cond: [{ $gt: ["$discount", 0] }, "$discount", null] } },
-          biggestDiscount: { $max: "$discount" },
+  };
+  return {
+    list: list(),
+    report: list(true),
+    stats: async (req: Request, res: Response) => {
+      const threshold = lowStockThreshold(req);
+      const [totals] = await Product.aggregate([
+        { $match: scopeFor(req).data.where({}, true) },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            inStock: { $sum: { $cond: [{ $gt: ["$stock", 0] }, 1, 0] } },
+            lowStock: { $sum: { $cond: [{ $and: [{ $gt: ["$stock", 0] }, { $lt: ["$stock", threshold] }] }, 1, 0] } },
+            outOfStock: { $sum: { $cond: [{ $lte: ["$stock", 0] }, 1, 0] } },
+            onSale: { $sum: { $cond: [{ $gt: ["$discount", 0] }, 1, 0] } },
+            organic: { $sum: { $cond: ["$isOrganic", 1, 0] } },
+            stockUnits: { $sum: "$stock" },
+            inventoryValue: { $sum: { $multiply: ["$price", "$stock"] } },
+            averageDiscount: { $avg: { $cond: [{ $gt: ["$discount", 0] }, "$discount", null] } },
+            biggestDiscount: { $max: "$discount" },
+          },
         },
-      },
-      { $project: { _id: 0 } },
-    ]);
-    const empty = { total: 0, inStock: 0, lowStock: 0, outOfStock: 0, onSale: 0, organic: 0, stockUnits: 0, inventoryValue: 0, averageDiscount: null, biggestDiscount: 0 };
-    res.json({ stats: { ...empty, ...totals, inventoryValue: Math.round((totals?.inventoryValue ?? 0) * 100) / 100, lowStockBelow: threshold } });
+        { $project: { _id: 0 } },
+      ]);
+      const empty = { total: 0, inStock: 0, lowStock: 0, outOfStock: 0, onSale: 0, organic: 0, stockUnits: 0, inventoryValue: 0, averageDiscount: null, biggestDiscount: 0 };
+      res.json({ stats: { ...empty, ...totals, inventoryValue: Math.round((totals?.inventoryValue ?? 0) * 100) / 100, lowStockBelow: threshold } });
+    },
+    // Accepts the database ID (older links) or the readable slug (/products/cheese-200g).
+    get: async (req: Request, res: Response) => {
+      const product = await Product.findOne(scopeFor(req).data.where(productKey(String(req.params.id)), true));
+      if (!product) throw new HttpError(404, "Product not found");
+      res.json({ product });
+    },
+    create: async (req: Request, res: Response) => {
+      const { originalPrice, ...fields } = validate.product(req.body);
+      const { id: vendorId, data } = scopeFor(req);
+      const publicationStatus = requestedPublication(req);
+      const input = data.insert({
+        ...fields,
+        ...(publicationStatus ? { publicationStatus } : {}),
+        originalPrice: originalPriceFor(fields.price!, originalPrice),
+      });
+      const product = await writeProduct(req, vendorId, 'product-created', session => new Product(input).save({ session: session ?? null }));
+      res.status(201).json({ message: "Product added", product });
+    },
+    update: async (req: Request, res: Response) => {
+      validId(req);
+      const { originalPrice, ...fields } = validate.product(req.body, true);
+      const { id: vendorId, data } = scopeFor(req);
+      const scope = data.where({}, true);
+      const publicationStatus = requestedPublication(req);
+      const product = await writeProduct(req, vendorId, 'product-updated', async session => {
+        const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
+        if (!current) throw new HttpError(404, "Product not found");
+        const price = fields.price ?? current.price;
+        Object.assign(current, fields, { originalPrice: originalPriceFor(price, originalPrice, current) });
+        if (publicationStatus) current.publicationStatus = publicationStatus;
+        if (req.vendorAccess && moderatedFields.some(field => current.isModified(field))) current.moderationStatus = 'pending';
+        current.$where = scope;
+        return current.save({ session: session ?? null });
+      });
+      res.json({ message: "Product updated", product });
+    },
+    // Products are only removed on purpose; running out of stock just leaves stock at 0.
+    remove: async (req: Request, res: Response) => {
+      validId(req);
+      const product = await Product.findOneAndDelete(scopeFor(req).data.where({ _id: req.params.id }, true));
+      if (!product) throw new HttpError(404, "Product not found");
+      await removeReviewsFor(product._id);
+      res.json({ message: "Product deleted", productId: product._id });
+    },
+  };
+}
+
+export const productController = productsFor(() => ({ id: GREENFARM_VENDOR_ID, data: vendorData(GREENFARM_VENDOR_ID) }));
+
+/** Public browsing uses registry eligibility and explicit public fields, independent of management routes. */
+export const marketplaceProducts = {
+  /** Totals and category tabs for the deals page, without sending the products behind them. */
+  offers: async (_req: Request, res: Response) => {
+    const groups = await publicListings<{ _id: string; count: number; maxDiscount: number }>(
+      { discount: { $gt: 0 }, stock: { $gt: 0 } },
+      [{ $group: { _id: '$category', count: { $sum: 1 }, maxDiscount: { $max: '$discount' } } }],
+    );
+    res.json({
+      categories: groups.map(group => ({ slug: group._id, count: group.count })),
+      total: groups.reduce((total, group) => total + group.count, 0),
+      maxDiscount: groups.reduce((maximum, group) => Math.max(maximum, group.maxDiscount), 0),
+    });
   },
-  // Accepts the database ID (older links) or the readable slug (/products/cheese-200g).
+  list: async (req: Request, res: Response) => {
+    const filter = catalogueFilter(req);
+    const page = pageNumber(req, 'page', 1, Math.floor(Number.MAX_SAFE_INTEGER / MAX_PAGE_SIZE));
+    const limit = pageNumber(req, 'limit', PAGE_SIZE, MAX_PAGE_SIZE);
+    const seller = param(req, 'vendor').toLowerCase();
+    const location = param(req, 'location').slice(0, 120);
+    const minRating = positiveNumber(req, 'minRating');
+    if (minRating !== undefined && minRating > 5) throw new HttpError(400, 'Rating must be between zero and five');
+    if (minRating) Object.assign(filter, { rating: { $gte: minRating }, reviewCount: { $gt: 0 } });
+    if (seller) {
+      // Resolve a public slug once and push the owner predicate before the aggregation join.
+      const vendor = seller.length <= 60 && vendorSlug.test(seller)
+        ? await Vendor.exists({ slug: seller, ...availableVendorStatus }) : null;
+      if (!vendor) {
+        res.json({ products: [], pagination: { page, limit, total: 0, totalPages: 1 } });
+        return;
+      }
+      Object.assign(filter, ownedByVendor(vendor._id));
+    }
+    const sortBySaving = param(req, 'sort') === 'saving';
+    const sort = sortBySaving ? { catalogueSaving: -1 as const, _id: 1 as const } : productSort(req);
+    const [result] = await publicListings<{ products: PublicProduct[]; count: { total: number }[] }>(filter, [
+      { $facet: {
+        products: [
+          ...(sortBySaving ? [{ $set: { catalogueSaving: { $subtract: [{ $ifNull: ['$originalPrice', '$price'] }, '$price'] } } }] : []),
+          { $sort: sort }, { $skip: (page - 1) * limit }, { $limit: limit },
+          ...(param(req, 'view') === 'card' ? [{ $project: publicCardFields }] : [{ $unset: 'catalogueSaving' }]),
+        ],
+        count: [{ $count: 'total' }],
+      } },
+    ], location ? publicVendorText(location) : undefined);
+    const total = result?.count[0]?.total ?? 0;
+    res.json({ products: result?.products ?? [], pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
+  },
   get: async (req: Request, res: Response) => {
-    const key = String(req.params.id);
-    const product = mongoose.isObjectIdOrHexString(key) ? await Product.findById(key) : await Product.findOne({ slug: key.toLowerCase() });
-    if (!product) throw new HttpError(404, "Product not found");
+    const product = await publicProduct(String(req.params.id));
+    if (!product) throw new HttpError(404, 'Product not found');
     res.json({ product });
   },
-  create: async (req: Request, res: Response) => {
-    const { originalPrice, ...fields } = validate.product(req.body);
-    const product = await Product.create({
-      ...fields,
-      originalPrice: originalPriceFor(fields.price!, originalPrice),
-    });
-    res.status(201).json({ message: "Product added", product });
-  },
-  update: async (req: Request, res: Response) => {
-    validId(req);
-    const { originalPrice, ...fields } = validate.product(req.body, true);
-    const product = await Product.findById(req.params.id);
-    if (!product) throw new HttpError(404, "Product not found");
-    const price = fields.price ?? product.price;
-    Object.assign(product, fields, { originalPrice: originalPriceFor(price, originalPrice, product) });
-    await product.save();
-    res.json({ message: "Product updated", product });
-  },
-  // Products are only removed on purpose; running out of stock just leaves stock at 0.
-  remove: async (req: Request, res: Response) => {
-    validId(req);
-    const product = await Product.findByIdAndDelete(req.params.id);
-    if (!product) throw new HttpError(404, "Product not found");
-    await removeReviewsFor(product._id);
-    res.json({ message: "Product deleted", productId: product._id });
-  },
 };
+
+/** Platform review is bound to a vendor and the exact listing revision the operator reviewed. */
+export async function moderateVendorProduct(req: Request, res: Response) {
+  const vendorId = new mongoose.Types.ObjectId(validate.id(req.params.vendorId, 'Vendor ID'));
+  if (vendorId.equals(GREENFARM_VENDOR_ID)) throw new HttpError(404, 'Vendor listing not found');
+  const productId = validate.id(req.params.id, 'Product ID');
+  validate.bodyObject(req.body);
+  const { updatedAt } = req.body;
+  const moderationStatus = moderationStatuses.find(status => status === req.body.moderationStatus);
+  if (!moderationStatus) throw new HttpError(400, 'Choose a valid moderation status');
+  const revision = new Date(typeof updatedAt === 'string' ? updatedAt : '');
+  if (!Number.isFinite(revision.getTime())) throw new HttpError(400, 'Provide the listing revision you reviewed');
+  const product = await mongoose.connection.transaction(async session => {
+    const data = vendorData(vendorId);
+    const current = await Product.findOne(data.where({ _id: productId })).session(session);
+    if (!current) throw new HttpError(404, 'Vendor listing not found');
+    if (current.updatedAt?.getTime() !== revision.getTime()) throw new HttpError(409, 'This listing changed. Reload it before reviewing');
+    if (current.moderationStatus === moderationStatus) return current;
+    current.moderationStatus = moderationStatus;
+    current.$where = data.where({});
+    await current.save({ session });
+    await VendorActivity.create([{
+      vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'product-moderated', targetProductId: current._id, moderationStatus,
+    }], { session });
+    return current;
+  });
+  res.json({ product });
+}

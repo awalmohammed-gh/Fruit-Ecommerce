@@ -1,3 +1,4 @@
+/** Delivers order status emails after commit, including seller-originated cancellations. */
 import type { ClientSession } from 'mongoose';
 import User from '../models/User.js';
 import type { OrderDocument } from '../models/Order.js';
@@ -63,6 +64,7 @@ const UPDATES: Record<string, (order: OrderDocument) => OrderUpdate> = {
   Delivered: (order) => order.fulfilment === 'pickup' ? 'collected' : 'delivered',
   'Failed Delivery': () => 'delivery-failed',
   Cancelled: (order) => order.cancelReason === 'Cancelled by customer' ? 'cancelled-by-customer'
+    : order.cancelReason === 'Cancelled by vendor' ? 'cancelled-by-vendor'
     : order.cancelReason.startsWith('Cancelled automatically') ? 'cancelled-automatically' : 'cancelled-by-greenfarm',
 };
 
