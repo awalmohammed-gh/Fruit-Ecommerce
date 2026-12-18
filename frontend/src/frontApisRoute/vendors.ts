@@ -81,6 +81,27 @@ export interface SellerOrder {
   items: { name: string; quantity: number; unit: string }[];
 }
 export type SellerOrderAction = "Confirmed" | "Packed" | "Cancelled";
+/** The seller dashboard overview (GET /vendors/:slug/overview). A section is null when the member lacks its permission. */
+export interface SellerOverview {
+  products: { total: number; active: number; awaitingReview: number; drafts: number; lowStock: number; outOfStock: number; lowStockBelow: number } | null;
+  orders: { total: number; open: number; needsAction: number; completed: number; cancelled: number } | null;
+  /** Product value of orders not cancelled, before fees. Not a settled amount or a payout. */
+  sales: { grossSales: number } | null;
+  recentOrders: { _id: string; number: string; status: string; subtotal: number; itemCount: number; createdAt: string }[] | null;
+  activity: SellerActivity[] | null;
+}
+export interface SellerActivity {
+  _id: string;
+  action: string;
+  status?: string;
+  operationalStatus?: string;
+  moderationStatus?: string;
+  targetProductId?: string;
+  targetOrderId?: string;
+  /** The listing's name, when the event names one of this seller's listings. */
+  productName?: string;
+  createdAt: string;
+}
 export interface SellerInvitation {
   _id: string;
   role: string;
@@ -125,6 +146,8 @@ export const sellerApi = {
       json("POST", input),
     ),
   mine: () => apiRequest<{ vendors: Seller[] }>("/vendors/mine"),
+  /** Dashboard figures for one business the signed-in user belongs to. */
+  overview: (slug: string) => apiRequest<SellerOverview>(`${workspace(slug)}/overview`),
   invitations: () =>
     apiRequest<{ invitations: SellerInvitation[] }>("/vendors/invitations"),
   acceptInvitation: (id: string) =>

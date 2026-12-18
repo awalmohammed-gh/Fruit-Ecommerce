@@ -1,4 +1,14 @@
-import { useAdminPreferences } from "../../context/AdminPreferencesContext";
+/**
+ * DataTable: the shared table for admin and seller workspace pages, with loading skeletons, error and empty states,
+ * row tones (warning/danger) and a stacked layout on small screens.
+ * Module: components/admin (reused by pages/admin/* and pages/seller/*).
+ * Props: label (accessible name), columns, rows (null while loading), rowKey, loading, error, onRetry, empty
+ * (empty-state copy), rowTone, tall, skeletonRows, className, stack.
+ * Hooks: useOptionalAdminPreferences, so the admin's "compact" density applies inside the admin area and the
+ * seller workspace (which has no admin preferences) gets the default density.
+ * No API calls; the parent page fetches the rows. Display only: it enforces no permissions.
+ */
+import { useOptionalAdminPreferences } from "../../context/AdminPreferencesContext";
 import type { ReactNode } from "react";
 import { EmptyState, ErrorState } from "./States";
 import type { LucideIcon } from "lucide-react";
@@ -36,7 +46,8 @@ interface DataTableProps<T> {
 export default function DataTable<T>({
   label, columns, rows, rowKey, loading = false, error, onRetry, empty, rowTone, tall, skeletonRows = 6, className = "", stack = true,
 }: DataTableProps<T>) {
-  const { preferences } = useAdminPreferences();
+  // The seller workspace reuses this table without admin preferences; it gets the default density.
+  const compact = useOptionalAdminPreferences()?.preferences.tableDensity === "compact";
   const span = columns.length;
   const alignClass = (column: Column<T>) => (column.align === "right" ? ui.alignRight : undefined);
 
@@ -69,7 +80,7 @@ export default function DataTable<T>({
   return (
     <div className={`${ui.tableWrap} ${tall ? ui.tableTall : ""} ${loading && rows ? ui.refetching : ""} ${className}`} role="region" aria-label={label} aria-busy={loading} tabIndex={tall ? 0 : undefined}>
       {error && !!rows?.length && <div style={{ padding: "12px 20px 0" }}><ErrorState message={error} onRetry={onRetry} /></div>}
-      <table className={`${ui.table} ${stack ? ui.stack : ""} ${preferences.tableDensity === "compact" ? ui.compactTable : ""}`}>
+      <table className={`${ui.table} ${stack ? ui.stack : ""} ${compact ? ui.compactTable : ""}`}>
         <caption className="sr-only">{label}</caption>
         <thead>
           <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)} data-col={column.key}>{column.header}</th>)}</tr>

@@ -2,7 +2,7 @@
  * Unit tests for utils/catalogFilters.ts, run with node:test (no browser needed).
  * They check that invalid URL values are rejected, that changing a filter keeps the others and resets the page,
  * that older stock links still work, that a search keeps its vendor, location and rating filters across pages, and that a
-seller profile's product query can't be pointed at another seller through the URL.
+ * seller profile's product query can't be pointed at another seller through the URL.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,0 +1,380 @@
+/**
+ * Seller workspace shell (Phase 9): sidebar navigation, a header with the breadcrumb, and the page area for every
+ * address under /seller/:slug. Reuses the admin dashboard's shell styles, theme palette and components, so the
+ * seller and admin workspaces look and behave alike, but with GreenFarm seller branding and seller-only pages.
+ *
+ * Module: pages/seller. Route: App.tsx mounts it at /seller/:slug inside CustomerRoute (a signed-in customer
+ * account is required) and outside the store layout. Children: SellerOverview, SellerProducts, SellerOrders,
+ * SellerAnalytics, SellerBusinessProfile, through SellerPageGate, which shows a "not available" state instead of
+ * a page the member's role or the business status doesn't allow.
+ * State: menuOpen (the mobile drawer). Hooks: useCustomerAuth, useResource (sellerApi.mine), useParams,
+ * useLocation, useAdminTheme("light") to switch the shared palette on while the workspace is open.
+ * API: GET /api/vendors/mine (the signed-in user's own memberships with their permissions).
+ * Loading, error and "not your business" states fill the page area; the sidebar waits for the business.
+ *
+ * Security and vendor isolation: the slug only picks one of the user's own memberships from the server's answer;
+ * a slug for any other business shows "unavailable" and makes no workspace call. The backend authorizes each
+ * request again (vendorAuth), so hiding pages here is a convenience, never the protection.
+ */
+import { Fragment, Suspense, useCallback, useEffect, useState } from "react";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useParams,
+} from "react-router-dom";
+import {
+  ArrowUpRightIcon,
+  BarChart3Icon,
+  ChevronRightIcon,
+  LayoutDashboardIcon,
+  MenuIcon,
+  PackageIcon,
+  ShoppingBagIcon,
+  StoreIcon as BusinessIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
+import StoreIcon from "../../components/brand/StoreIcon";
+import Badge, { type Tone } from "../../components/admin/Badge";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "../../components/admin/States";
+import ui from "../../components/admin/ui.module.css";
+import { useCustomerAuth } from "../../context/CustomerAuthContext";
+import { useResource } from "../../hooks/useResource";
+import { useAdminTheme } from "../../hooks/useAdminTheme";
+import {
+  sellerApi,
+  sellerStatusLabel,
+  type Seller,
+} from "../../frontApisRoute/vendors";
+import {
+  sellerPageFor,
+  sellerReady,
+  visibleSellerNavigation,
+  type SellerIcon,
+} from "./lib/navigation";
+import { SellerGate, SellerWorkspaceProvider } from "./lib/SellerWorkspace";
+import "../admin/adminTheme.css";
+import shell from "../admin/AdminLayout.module.css";
+import bar from "../admin/AdminNavbar.module.css";
+import styles from "./SellerLayout.module.css";
+
+const icons: Record<SellerIcon, LucideIcon> = {
+  overview: LayoutDashboardIcon,
+  products: PackageIcon,
+  orders: ShoppingBagIcon,
+  analytics: BarChart3Icon,
+  profile: BusinessIcon,
+};
+
+/** The business's state in one badge: under review, live, paused, suspended or rejected. */
+function statusBadge(seller: Seller): { tone: Tone; label: string } {
+  if (seller.status !== "approved")
+    return {
+      tone: seller.status === "pending" ? "warning" : "danger",
+      label: sellerStatusLabel[seller.status],
+    };
+  if (seller.operationalStatus === "paused")
+    return { tone: "warning", label: "Paused" };
+  return sellerReady(seller)
+    ? { tone: "success", label: "Selling" }
+    : { tone: "info", label: "Profile incomplete" };
+}
+
+/** The current page, or the "not available" state when the member can't open it (see SellerGate). */
+function SellerPageGate() {
+  const { pathname } = useLocation();
+  const { slug = "" } = useParams();
+  const page = sellerPageFor(pathname, encodeURIComponent(slug));
+  return page ? <SellerGate page={page}><Outlet /></SellerGate> : <Outlet />;
+}
+
+export default function SellerLayout() {
+  const { user } = useCustomerAuth();
+  const { slug = "" } = useParams();
+  // The shared admin palette is switched on for the workspace only, and restored when leaving it.
+  useAdminTheme("light");
+  // Same key as the /seller picker, so going between them reuses one request.
+  const memberships = useResource(
+    user ? `seller-dashboard:${user._id}` : null,
+    sellerApi.mine,
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const vendors = memberships.data?.vendors ?? [];
+  const seller = vendors.find((vendor) => vendor.slug === slug);
+
+  let content;
+  if (!memberships.data && (memberships.loading || !user))
+    content = (
+      <div className={shell.contentLoading}>
+        <LoadingState label="Loading your business" />
+      </div>
+    );
+  else if (!memberships.data)
+    content = (
+      <ErrorState
+        message={memberships.error ?? "Unable to load your business"}
+        onRetry={memberships.reload}
+      />
+    );
+  else if (!seller)
+    content = (
+      <EmptyState
+        icon={BusinessIcon}
+        title="This business is unavailable for your account"
+        text="It may have been removed, or your access was changed."
+        action={
+          <Link to="/seller" className={`${ui.button} ${ui.secondary}`}>
+            View your businesses
+          </Link>
+        }
+      />
+    );
+  else
+    content = (
+      // Keyed by business and status: a status change (e.g. approval) resets every page's local state.
+      <SellerWorkspaceProvider
+        key={`${seller.slug}:${seller.status}`}
+        seller={seller}
+        reload={memberships.reload}
+      >
+        <Suspense
+          fallback={
+            <div className={shell.contentLoading}>
+              <LoadingState label="Loading" />
+            </div>
+          }
+        >
+          <SellerPageGate />
+        </Suspense>
+      </SellerWorkspaceProvider>
+    );
+
+  return (
+    <div className={shell.shell}>
+      <SellerSidebar
+        seller={seller}
+        businesses={vendors.length}
+        open={menuOpen}
+        onClose={closeMenu}
+      />
+      <div className={shell.main}>
+        <SellerHeader
+          seller={seller}
+          menuOpen={menuOpen}
+          onOpenMenu={() => setMenuOpen(true)}
+        />
+        <main className={shell.content}>{content}</main>
+      </div>
+    </div>
+  );
+}
+
+/** Sidebar. Props: seller (undefined while loading), businesses (how many the user belongs to), open, onClose. */
+function SellerSidebar({
+  seller,
+  businesses,
+  open,
+  onClose,
+}: {
+  seller?: Seller;
+  businesses: number;
+  open: boolean;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  const status = seller && statusBadge(seller);
+  const base = seller
+    ? `/seller/${encodeURIComponent(seller.slug)}`
+    : "/seller";
+  return (
+    <>
+      {open && (
+        <button
+          type="button"
+          className={shell.scrim}
+          aria-label="Close menu"
+          onClick={onClose}
+        />
+      )}
+      <aside
+        id="seller-sidebar"
+        className={`${shell.sidebar} ${open ? shell.sidebarOpen : ""}`}
+        aria-label="Seller workspace"
+      >
+        <div className={shell.brandRow}>
+          <Link
+            to={`${base}${seller ? "/overview" : ""}`}
+            className={shell.brand}
+            onClick={onClose}
+            aria-label="GreenFarm seller workspace"
+          >
+            <StoreIcon size={34} />
+            <span>
+              Green<strong>Farm</strong>
+              <span className={shell.brandLabel}>SELLER</span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className={`${ui.iconButton} ${shell.closeButton}`}
+            onClick={onClose}
+            aria-label="Close menu"
+          >
+            <XIcon aria-hidden="true" />
+          </button>
+        </div>
+        <nav className={shell.nav} aria-label="Seller sections">
+          {seller && status && (
+            <div className={styles.business}>
+              <span className={styles.businessName} title={seller.name}>
+                {seller.name}
+              </span>
+              <div className={styles.businessMeta}>
+                <Badge tone={status.tone}>{status.label}</Badge>
+                {businesses > 1 && (
+                  <Link
+                    to="/seller"
+                    className={styles.switchLink}
+                    onClick={onClose}
+                  >
+                    Switch business
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+          {seller &&
+            visibleSellerNavigation(seller).map((section) => (
+              <div key={section.title} className={shell.section}>
+                <p className={shell.sectionTitle}>{section.title}</p>
+                {section.items.map((item) => {
+                  const Icon = icons[item.icon];
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={`${base}/${item.path}`}
+                      title={item.label}
+                      onClick={onClose}
+                      className={({ isActive }) =>
+                        `${shell.link} ${isActive ? shell.active : ""}`
+                      }
+                    >
+                      <Icon aria-hidden="true" />
+                      <span className={shell.linkLabel}>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            ))}
+        </nav>
+        <div className={shell.sidebarFooter}>
+          {seller && sellerReady(seller) && (
+            <Link
+              to={`/vendors/${encodeURIComponent(seller.slug)}`}
+              className={shell.storeLink}
+              title="Your public seller page"
+            >
+              <span>Your public page</span>
+              <ArrowUpRightIcon aria-hidden="true" />
+            </Link>
+          )}
+          <Link
+            to="/"
+            className={shell.storeLink}
+            title="Back to the GreenFarm store"
+          >
+            <span>Back to the store</span>
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Link>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+/** Header with the menu button (small screens) and the breadcrumb: business name, then the current page. */
+function SellerHeader({
+  seller,
+  menuOpen,
+  onOpenMenu,
+}: {
+  seller?: Seller;
+  menuOpen: boolean;
+  onOpenMenu: () => void;
+}) {
+  const { pathname } = useLocation();
+  const page = seller
+    ? sellerPageFor(pathname, encodeURIComponent(seller.slug))
+    : undefined;
+  const crumbs = [
+    {
+      label: seller?.name ?? "Seller workspace",
+      to: seller
+        ? `/seller/${encodeURIComponent(seller.slug)}/overview`
+        : "/seller",
+    },
+    ...(page ? [{ label: page.label, to: undefined }] : []),
+  ];
+  return (
+    <header className={bar.header}>
+      <button
+        type="button"
+        className={`${ui.iconButton} ${bar.menuButton}`}
+        onClick={onOpenMenu}
+        aria-label="Open menu"
+        aria-expanded={menuOpen}
+        aria-controls="seller-sidebar"
+      >
+        <MenuIcon aria-hidden="true" />
+      </button>
+      <nav aria-label="Breadcrumb" className={bar.breadcrumb}>
+        <ol>
+          {crumbs.map((crumb, index) => {
+            const last = index === crumbs.length - 1;
+            return (
+              <Fragment key={crumb.label}>
+                {index > 0 && (
+                  <li aria-hidden="true" className={bar.crumbSeparator}>
+                    <ChevronRightIcon size={14} />
+                  </li>
+                )}
+                <li
+                  className={last ? bar.crumbCurrent : bar.crumb}
+                  aria-current={last ? "page" : undefined}
+                >
+                  {!last && crumb.to ? (
+                    <Link to={crumb.to}>{crumb.label}</Link>
+                  ) : (
+                    crumb.label
+                  )}
+                </li>
+              </Fragment>
+            );
+          })}
+        </ol>
+      </nav>
+      <div className={styles.headerActions}>
+        <Link
+          to="/seller"
+          className={`${ui.button} ${ui.ghost} ${ui.small} ${styles.hideSmall}`}
+        >
+          Your businesses
+        </Link>
+      </div>
+    </header>
+  );
+}

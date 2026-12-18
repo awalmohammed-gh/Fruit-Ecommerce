@@ -1,3 +1,9 @@
+/**
+ * Admin preferences context: theme, sidebar, table density, page size and formatting for the signed-in operator.
+ * Module: admin workspace. Depends on adminSettingsApi (GET/PATCH the operator's own preferences) and useAdminTheme.
+ * Provided by AdminLayout. useAdminPreferences throws outside the provider; useOptionalAdminPreferences returns null
+ * there, for components shared with the seller workspace. Preferences change presentation only, never access.
+ */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { adminSettingsApi, DEFAULT_ADMIN_PREFERENCES, type AdminPreferences } from "../frontApisRoute/adminSettings";
 import { useAdminAuth } from "./AdminAuthContext";
@@ -46,6 +52,12 @@ export function AdminPreferencesProvider({ children }: { children: ReactNode }) 
     setError(null);
   };
   return <Context.Provider value={{ preferences, theme, loading, error, retry: () => { setLoading(true); setAttempt((value) => value + 1); }, save }}>{children}</Context.Provider>;
+}
+
+/** For components shared with the seller workspace, which has no admin preferences: null outside the admin area. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useOptionalAdminPreferences() {
+  return useContext(Context);
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

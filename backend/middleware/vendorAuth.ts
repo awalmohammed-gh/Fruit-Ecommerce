@@ -36,8 +36,10 @@ export function membershipPermissions(membership: { role?: string | null; permis
 /**
  * Resolves the URL selector and checks the current membership, vendor lifecycle and route permission
  * before attaching private data scope. Only the dedicated history route accepts suspended vendors.
+ * @param permission the action the route needs. null admits any active member: use it only for routes
+ *   such as the dashboard overview that check req.vendorAccess.permissions per section themselves.
  */
-export function vendorAuth(permission: VendorPermission, mode: 'workspace' | 'history' | 'selling' = 'workspace'): RequestHandler {
+export function vendorAuth(permission: VendorPermission | null, mode: 'workspace' | 'history' | 'selling' = 'workspace'): RequestHandler {
   return async (req, _res, next) => {
     if (!req.user) throw new HttpError(401, 'Sign in to access a vendor');
     const slug = req.params.vendorSlug;
@@ -60,7 +62,7 @@ export function vendorAuth(permission: VendorPermission, mode: 'workspace' | 'hi
     if (mode === 'selling' && !(await Vendor.exists({ _id: vendor._id, ...availableVendorStatus })))
       throw new HttpError(409, 'Complete your seller profile and make sure your business is active before editing listings');
     const permissions = membershipPermissions(membership);
-    if (!permissions.includes(permission)) throw new HttpError(403, 'This action is outside your vendor permissions');
+    if (permission !== null && !permissions.includes(permission)) throw new HttpError(403, 'This action is outside your vendor permissions');
     req.vendorAccess = Object.freeze({
       id: vendor._id,
       data,

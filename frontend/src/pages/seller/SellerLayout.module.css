@@ -1,0 +1,12 @@
+/* Seller workspace additions to the admin shell (AdminLayout.module.css and AdminNavbar.module.css). Uses the
+   adminTheme.css palette, which SellerLayout switches on (light) while the workspace is open. */
+.business { margin: 0 0 18px; padding: 12px; border: 1px solid var(--gf-border-soft); border-radius: 12px; background: var(--gf-surface-2); }
+.businessName { display: block; overflow: hidden; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.businessMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.switchLink { color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 600; text-decoration: none; }
+.switchLink:hover { text-decoration: underline; }
+.headerActions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.page { display: flex; flex-direction: column; gap: 24px; }
+@media (max-width: 767px) {
+  .hideSmall { display: none; }
+}

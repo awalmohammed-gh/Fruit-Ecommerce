@@ -1,0 +1,392 @@
+/**
+ * Seller dashboard overview (Phase 9), at /seller/:slug/overview.
+ *
+ * Shows the business's state (under review, rejected, suspended, paused or profile incomplete) and, for an approved
+ * business, its listing figures (total, live, awaiting review, drafts, low and out of stock), order figures (total,
+ * needing action, in progress, completed, cancelled), gross sales, the latest orders and recent activity.
+ * "Gross sales" is labelled as the product value before fees and not a payout: GreenFarm has no seller payouts yet.
+ *
+ * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
+ * admin components PageHeader, StatCard, MiniStat, Panel, DataTable, OrderStatusBadge, Notice and States.
+ * Hooks: useSellerWorkspace, useResource. API: GET /api/vendors/:slug/overview (approved businesses only).
+ * States: skeleton values while loading, an error with retry, empty tables, and no request at all for a business
+ * that is not approved (the server would refuse it). Sections the member's role doesn't include are left out:
+ * the server returns null for them. Not reusable elsewhere.
+ *
+ * Security: display only. The server scopes every figure to this business and the member's permissions; recent
+ * orders carry no customer details.
+ */
+import { Link } from "react-router-dom";
+import {
+  ArrowRightIcon,
+  BanknoteIcon,
+  CircleCheckIcon,
+  ClipboardListIcon,
+  PackageIcon,
+  PlusIcon,
+  ShoppingBagIcon,
+} from "lucide-react";
+import PageHeader from "../../components/admin/PageHeader";
+import StatCard, {
+  MiniStat,
+  MiniStatRow,
+} from "../../components/admin/StatCard";
+import Panel from "../../components/admin/Panel";
+import DataTable, { type Column } from "../../components/admin/DataTable";
+import { OrderStatusBadge } from "../../components/admin/Badge";
+import { EmptyState, ErrorState, Notice } from "../../components/admin/States";
+import ui from "../../components/admin/ui.module.css";
+import pages from "../admin/pages.module.css";
+import { useResource } from "../../hooks/useResource";
+import {
+  sellerApi,
+  type Seller,
+  type SellerOverview as Overview,
+} from "../../frontApisRoute/vendors";
+import { date, money, number, plural, relativeDate } from "../admin/lib/format";
+import { activityText } from "./lib/activity";
+import { sellerReady } from "./lib/navigation";
+import { useSellerWorkspace } from "./lib/SellerWorkspace";
+import styles from "./SellerLayout.module.css";
+
+type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
+
+/** What a pending, rejected, suspended, paused or incomplete business needs to know first. Null when selling normally. */
+function StatusNotice({
+  seller,
+  profilePath,
+}: {
+  seller: Seller;
+  profilePath: string;
+}) {
+  if (seller.status === "pending")
+    return (
+      <Notice tone="info">
+        GreenFarm is reviewing your application. Check back here for the
+        decision; we'll also send you a notification.
+      </Notice>
+    );
+  if (seller.status === "rejected")
+    return (
+      <Notice tone="error">
+        {seller.reviewReason ||
+          "Your application was not approved. Contact GreenFarm if you have questions about the decision."}
+      </Notice>
+    );
+  if (seller.status === "suspended")
+    return (
+      <Notice tone="warning">
+        This business is suspended. New listings and orders are paused, and
+        GreenFarm will handle orders already in progress. You can still view
+        your order history.
+      </Notice>
+    );
+  if (seller.operationalStatus === "paused")
+    return (
+      <Notice tone="warning">
+        Your business is paused, so your listings are hidden from shoppers.
+        Existing orders stay visible.
+      </Notice>
+    );
+  if (!sellerReady(seller))
+    return (
+      <Notice tone="info">
+        Complete your <Link to={profilePath}>business profile</Link> to start
+        listing products.
+      </Notice>
+    );
+  return null;
+}
+
+export default function SellerOverview() {
+  const { seller, path } = useSellerWorkspace();
+  const approved = seller.status === "approved";
+  const overview = useResource(
+    approved ? `seller-overview:${seller.slug}` : null,
+    () => sellerApi.overview(seller.slug),
+  );
+  const data = overview.data;
+  const loadingValue = (
+    <span
+      className={ui.skeletonCell}
+      style={{ width: 80, height: 26 }}
+      aria-label="Loading"
+    />
+  );
+  const canAdd =
+    sellerReady(seller) && seller.permissions.includes("catalog:write");
+
+  const orderColumns: Column<RecentOrder>[] = [
+    {
+      key: "number",
+      header: "Order",
+      primary: true,
+      render: (order) => <span className={ui.mono}>#{order.number}</span>,
+    },
+    {
+      key: "date",
+      header: "Placed",
+      render: (order) => (
+        <span className={ui.num}>{date(order.createdAt)}</span>
+      ),
+    },
+    {
+      key: "items",
+      header: "Items",
+      render: (order) => plural(order.itemCount, "item"),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (order) => <OrderStatusBadge status={order.status} />,
+    },
+    {
+      key: "subtotal",
+      header: "Products",
+      align: "right",
+      render: (order) => (
+        <strong className={ui.num}>{money(order.subtotal)}</strong>
+      ),
+    },
+  ];
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title="Overview"
+        description={`How ${seller.name} is doing today.`}
+        actions={
+          canAdd ? (
+            <Link
+              to={`${path("products")}#add-listing`}
+              className={`${ui.button} ${ui.primary}`}
+            >
+              <PlusIcon aria-hidden="true" /> Add product
+            </Link>
+          ) : undefined
+        }
+      />
+      <StatusNotice seller={seller} profilePath={path("profile")} />
+
+      {!approved ? (
+        seller.status === "suspended" &&
+        seller.permissions.includes("orders:read") ? (
+          <EmptyState
+            icon={ShoppingBagIcon}
+            title="Your order history is still available"
+            action={
+              <Link
+                to={path("orders")}
+                className={`${ui.button} ${ui.secondary}`}
+              >
+                View order history
+              </Link>
+            }
+          />
+        ) : null
+      ) : overview.error && !data ? (
+        <ErrorState message={overview.error} onRetry={overview.reload} />
+      ) : (
+        <>
+          <section className={ui.statGrid} aria-label="Key figures">
+            {(!data || data.products) && (
+              <StatCard
+                label="Products"
+                icon={PackageIcon}
+                to={path("products")}
+                value={
+                  data?.products ? number(data.products.total) : loadingValue
+                }
+                note={
+                  data?.products
+                    ? `${number(data.products.drafts)} draft${data.products.drafts === 1 ? "" : "s"}`
+                    : undefined
+                }
+              />
+            )}
+            {(!data || data.products) && (
+              <StatCard
+                label="Active products"
+                icon={CircleCheckIcon}
+                to={path("products")}
+                value={
+                  data?.products ? number(data.products.active) : loadingValue
+                }
+                note="Live in the GreenFarm store"
+              />
+            )}
+            {(!data || data.orders) && (
+              <StatCard
+                label="Orders"
+                icon={ShoppingBagIcon}
+                to={path("orders")}
+                value={data?.orders ? number(data.orders.total) : loadingValue}
+                note={
+                  data?.orders
+                    ? `${number(data.orders.open)} in progress`
+                    : undefined
+                }
+              />
+            )}
+            {(!data || data.sales) && (
+              <StatCard
+                label="Gross sales"
+                icon={BanknoteIcon}
+                to={data?.sales ? path("analytics") : undefined}
+                value={
+                  data?.sales ? money(data.sales.grossSales) : loadingValue
+                }
+                note="Before fees, not a payout"
+              />
+            )}
+          </section>
+
+          <div className={pages.overviewGrid}>
+            {(!data || data.products) && (
+              <Panel
+                flush
+                title="Listings"
+                description={
+                  data?.products
+                    ? `Low stock means fewer than ${number(data.products.lowStockBelow)} units`
+                    : "Your catalogue at a glance"
+                }
+                actions={
+                  <Link to={path("products")} className={pages.textLink}>
+                    All products <ArrowRightIcon aria-hidden="true" />
+                  </Link>
+                }
+              >
+                <MiniStatRow>
+                  <MiniStat
+                    dot="info"
+                    label="Awaiting review"
+                    value={
+                      data?.products
+                        ? number(data.products.awaitingReview)
+                        : "–"
+                    }
+                    note="GreenFarm checks new and edited listings"
+                  />
+                  <MiniStat
+                    dot="warning"
+                    label="Low stock"
+                    value={
+                      data?.products ? number(data.products.lowStock) : "–"
+                    }
+                    note="Restock soon"
+                  />
+                  <MiniStat
+                    dot="danger"
+                    label="Out of stock"
+                    value={
+                      data?.products ? number(data.products.outOfStock) : "–"
+                    }
+                    note="Can't be ordered"
+                  />
+                </MiniStatRow>
+              </Panel>
+            )}
+            {(!data || data.orders) && (
+              <Panel
+                flush
+                title="Orders"
+                description="By fulfilment stage"
+                actions={
+                  <Link to={path("orders")} className={pages.textLink}>
+                    All orders <ArrowRightIcon aria-hidden="true" />
+                  </Link>
+                }
+              >
+                <MiniStatRow>
+                  <MiniStat
+                    dot="warning"
+                    label="Pending"
+                    value={data?.orders ? number(data.orders.needsAction) : "–"}
+                    note="To confirm or pack"
+                  />
+                  <MiniStat
+                    dot="success"
+                    label="Completed"
+                    value={data?.orders ? number(data.orders.completed) : "–"}
+                    note="Delivered"
+                  />
+                  <MiniStat
+                    dot="danger"
+                    label="Cancelled"
+                    value={data?.orders ? number(data.orders.cancelled) : "–"}
+                    note="Not fulfilled"
+                  />
+                </MiniStatRow>
+              </Panel>
+            )}
+          </div>
+
+          {/* Full width: the orders table needs the room for its five columns. */}
+          {(!data || data.recentOrders) && (
+            <Panel
+              flush
+              title="Recent orders"
+              description="The latest orders for your products"
+              actions={
+                <Link to={path("orders")} className={pages.textLink}>
+                  View all <ArrowRightIcon aria-hidden="true" />
+                </Link>
+              }
+            >
+              <DataTable
+                label="Recent orders"
+                columns={orderColumns}
+                rows={data?.recentOrders ?? null}
+                rowKey={(order) => order._id}
+                loading={overview.loading}
+                error={overview.error}
+                onRetry={overview.reload}
+                skeletonRows={4}
+                empty={{
+                  icon: ShoppingBagIcon,
+                  title: "No orders yet",
+                  text: "Orders for your products will appear here.",
+                }}
+              />
+            </Panel>
+          )}
+          {(!data || data.activity) && (
+            <Panel
+              flush
+              title="Recent activity"
+              description="Changes to your business and listings"
+            >
+              {!data?.activity ? (
+                <div style={{ padding: 20 }}>
+                  <span className={ui.skeletonCell} />
+                </div>
+              ) : data.activity.length ? (
+                <ul className={pages.list}>
+                  {data.activity.map((event) => (
+                    <li key={event._id} className={pages.listItem}>
+                      <div className={pages.listMain}>
+                        <span className={pages.name}>
+                          {activityText(event)}
+                        </span>
+                        <span className={pages.meta}>
+                          {relativeDate(event.createdAt)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState
+                  icon={ClipboardListIcon}
+                  title="No activity yet"
+                  text="Changes to your listings and orders will be recorded here."
+                />
+              )}
+            </Panel>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

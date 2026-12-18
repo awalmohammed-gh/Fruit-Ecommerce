@@ -11,6 +11,7 @@ import { vendorController } from '../controllers/vendorController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { vendorStaff } from '../controllers/vendorStaffController.js';
 import { vendorOrders } from '../controllers/vendorOrdersController.js';
+import { vendorOverview } from '../controllers/vendorOverviewController.js';
 import type { AppConfig } from '../types.js';
 
 export function vendorRoutes(config: AppConfig) {
@@ -27,6 +28,8 @@ export function vendorRoutes(config: AppConfig) {
   router.get('/:vendorSlug/history', customerAuth(config), can('orders:read', 'history'), vendorController.orders);
   workspace.use(customerAuth(config));
   router.get('/:vendorSlug/profile', vendorController.profile);
+  // Any active member of an approved vendor; the handler includes only the sections their permissions allow.
+  workspace.get('/overview', can(null), vendorOverview.overview);
   workspace.get('/products', can('catalog:read'), products.list);
   workspace.get('/products/stats', can('catalog:read'), products.stats);
   workspace.get('/products/:id', can('catalog:read'), products.get);

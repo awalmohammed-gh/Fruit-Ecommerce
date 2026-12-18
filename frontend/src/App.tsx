@@ -1,4 +1,8 @@
-/** Main route tree for storefront, seller onboarding, platform admin and delivery workspaces. */
+/**
+ * Main route tree for the storefront, seller onboarding, the seller workspace (/seller/:slug, Phase 9), the platform
+ * admin and the delivery workspace. Pages load lazily; route guards (CustomerRoute, AdminRoute) only decide what to
+ * show, and the API authorizes every request.
+ */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -37,6 +41,13 @@ const Products = lazyPage(() => import("./pages/Product"));
 const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
 const SellerApplication = lazyPage(() => import("./pages/SellerApplication"));
 const SellerDashboard = lazyPage(() => import("./pages/seller/SellerDashboard"));
+// Seller workspace (Phase 9): its own shell, like the admin area, reusing the admin components
+const SellerLayout = lazyPage(() => import("./pages/seller/SellerLayout"));
+const SellerOverview = lazyPage(() => import("./pages/seller/SellerOverview"));
+const SellerProducts = lazyPage(() => import("./pages/seller/SellerProducts"));
+const SellerOrders = lazyPage(() => import("./pages/seller/SellerOrders"));
+const SellerAnalytics = lazyPage(() => import("./pages/seller/SellerAnalytics"));
+const SellerBusinessProfile = lazyPage(() => import("./pages/seller/SellerBusinessProfile"));
 
 // Admin area
 const AdminLayout = lazyPage(() => import("./pages/admin/AdminLayout"));
@@ -133,7 +144,6 @@ const App = () => {
           <Route element={<CustomerRoute />}>
             <Route path="checkout" element={<Checkout />} />
             <Route path="seller" element={<SellerDashboard />} />
-            <Route path="seller/:slug" element={<SellerDashboard />} />
             <Route element={<CustomerAccountLayout />}>
               <Route path="account" element={<MyAccount />} />
               {settingsSections.map((section) => <Route key={section.key} path={`account/${section.key}`} element={<MyAccount section={section} />} />)}
@@ -150,6 +160,20 @@ const App = () => {
             address that isn't a store page asks it (store pages above win over this pattern), and shows the sign-in
             form or the store's not-found page. /admin/login is no longer special. */}
         <Route path="/:entry" element={<AdminEntry />} />
+
+        {/* Seller workspace: a signed-in customer account that the server confirms is a member of the business.
+            SellerLayout also gates each page by the member's permissions; the API enforces them again. */}
+        <Route element={<CustomerRoute />}>
+          <Route path="/seller/:slug" element={<SellerLayout />}>
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<SellerOverview />} />
+            <Route path="products" element={<SellerProducts />} />
+            <Route path="orders" element={<SellerOrders />} />
+            <Route path="analytics" element={<SellerAnalytics />} />
+            <Route path="profile" element={<SellerBusinessProfile />} />
+            <Route path="*" element={<Navigate to="overview" replace />} />
+          </Route>
+        </Route>
 
         {/* Admin Pages */}
         <Route element={<AdminRoute />}>

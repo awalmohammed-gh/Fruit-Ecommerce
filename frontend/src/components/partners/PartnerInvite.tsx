@@ -1,3 +1,10 @@
+/**
+ * PartnerInvite: after a few minutes on shop pages, invites the shopper to become a GreenFarm delivery partner.
+ * Module: components/partners, mounted once in App.tsx. Hooks: useLocation, useNavigate, useAdminAuth.
+ * Stays away from the admin, delivery partner and seller workspaces (/admin, /delivery*, /seller), and from pages
+ * where someone is paying, signing in or filling in a form. The answer is kept locally (utils/partnerInvite).
+ * No API calls; display only.
+ */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Bike } from "lucide-react";
@@ -8,9 +15,9 @@ import { answerPartnerInvite, inviteDue, PARTNER_INVITE_KEY, readPartnerInvite, 
 
 const CHECK_EVERY_MS = 5000;
 
-// Shop pages only: not the admin or delivery partner areas, and never while someone is paying, signing in or
+// Shop pages only: not the admin, delivery partner or seller areas, and never while someone is paying, signing in or
 // filling in a form (the same pages the install offer waits on).
-const allowedPage = (pathname: string) => !/^\/(admin|delivery-partner|delivery)(\/|$)/.test(pathname) && !quietRoute(pathname);
+const allowedPage = (pathname: string) => !/^\/(admin|delivery-partner|delivery|seller)(\/|$)/.test(pathname) && !quietRoute(pathname);
 
 /**
  * Invites shoppers to become a delivery partner after 3 minutes in the app (time with the page on screen).
