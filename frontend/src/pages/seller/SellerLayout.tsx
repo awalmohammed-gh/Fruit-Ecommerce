@@ -1,7 +1,8 @@
 /**
  * Seller workspace shell (Phase 9): sidebar navigation, a header with the breadcrumb, and the page area for every
  * address under /seller/:slug. Reuses the admin dashboard's shell styles, theme palette and components, so the
- * seller and admin workspaces look and behave alike, but with GreenFarm seller branding and seller-only pages.
+ * seller and admin workspaces look and behave alike, but with GreenFarm Seller Center branding (the sidebar reads
+ * "SELLER CENTER" since Seller Center Phase A) and seller-only pages.
  *
  * Module: pages/seller. Route: App.tsx mounts it at /seller/:slug inside CustomerRoute (a signed-in customer
  * account is required) and outside the store layout. Children: SellerOverview, SellerProducts, SellerOrders,
@@ -253,12 +254,12 @@ function SellerSidebar({
             to={`${base}${seller ? "/overview" : ""}`}
             className={shell.brand}
             onClick={onClose}
-            aria-label="GreenFarm seller workspace"
+            aria-label="GreenFarm Seller Center workspace"
           >
             <StoreIcon size={34} />
             <span>
               Green<strong>Farm</strong>
-              <span className={shell.brandLabel}>SELLER</span>
+              <span className={shell.brandLabel}>SELLER CENTER</span>
             </span>
           </Link>
           <button

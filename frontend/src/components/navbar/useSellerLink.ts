@@ -41,7 +41,7 @@ export function useSellerLink(user: AuthUser | null) {
   const { reload } = businesses;
   // Entering the seller pages (after applying, or to check on an application) refreshes the label. The first render
   // is skipped: the initial request is already on its way.
-  const inSellerArea = pathname === "/sell" || pathname.startsWith("/seller");
+  const inSellerArea = pathname.startsWith("/sell");
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
