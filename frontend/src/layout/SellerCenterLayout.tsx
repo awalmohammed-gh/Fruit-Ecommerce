@@ -77,6 +77,7 @@ export default function SellerCenterLayout() {
         <nav aria-label="Seller Center footer">
           <Link to="/">GreenFarm marketplace</Link>
           <Link to="/vendors">Marketplace vendors</Link>
+          <Link to="/sell/terms">Seller terms</Link>
           <Link to="/delivery-partner/apply">Become a delivery partner</Link>
         </nav>
       </footer>

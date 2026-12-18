@@ -1,6 +1,7 @@
 /**
  * Shared seller form styles and controls (SellerField, sellerCard, sellerButton) for the seller pages outside the
- * workspace: the application form (pages/SellerApplication.tsx) and the business picker (SellerDashboard.tsx).
+ * workspace: the business picker (SellerDashboard.tsx). The application form that also used them
+ * (pages/SellerApplication.tsx) was replaced in Seller Center Phase B by the guided pages/sellerCenter/SellerApply.tsx.
  * Module: pages/seller. No API calls, state or hooks; reusable.
  *
  * Phase 9 moved the forms that lived here into full workspace pages built on the admin components: the first-listing

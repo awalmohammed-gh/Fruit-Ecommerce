@@ -3,6 +3,8 @@
  * review. Feature: marketplace vendors. Every call uses the existing cookie-aware API client (./client.ts).
  * Public calls (publicVendorsApi) need no sign-in and only ever receive allowlisted public fields; the server decides
  * which sellers are visible. Workspace and platform calls are authorized by the server on every request.
+ * Seller Center Phase B moved applying to sell (POST /vendors/apply) to ./sellerApplication.ts, with the draft and
+ * upload calls of the guided application.
  */
 import { apiRequest } from "./client";
 import { toQuery } from "./products";
@@ -52,13 +54,6 @@ export interface Seller extends SellerProfile {
   /** A trusted seller's listings go live without GreenFarm's review (Phase 10). */
   trustedSeller?: boolean;
   permissions: string[];
-}
-export interface SellerApplication {
-  businessName: string;
-  slug: string;
-  location: string;
-  businessCategory: string;
-  businessPhone: string;
 }
 export type SellerProfileInput = Omit<SellerProfile, "slug" | "name"> & {
   businessName: string;
@@ -264,11 +259,6 @@ const json = (method: "POST" | "PATCH", input: unknown) => ({
 });
 
 export const sellerApi = {
-  apply: (input: SellerApplication) =>
-    apiRequest<{ vendor: Pick<Seller, "slug" | "name" | "status"> }>(
-      "/vendors/apply",
-      json("POST", input),
-    ),
   mine: () => apiRequest<{ vendors: Seller[] }>("/vendors/mine"),
   /** Dashboard figures for one business the signed-in user belongs to. */
   overview: (slug: string) => apiRequest<SellerOverview>(`${workspace(slug)}/overview`),

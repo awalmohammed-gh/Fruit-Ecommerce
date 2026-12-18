@@ -7,6 +7,8 @@ const NAMES: Record<string, string> = {
   idType: 'ID type', idNumber: 'ID number', emergencyContactName: 'Emergency contact name', emergencyContactPhone: 'Emergency contact phone',
   vehicleRegistration: 'Vehicle registration', licenseNumber: 'Licence number', deliveryInstructions: 'Delivery instructions',
   ctaText: 'Button text', ctaLink: 'Button link', minPrice: 'Lowest price', maxPrice: 'Highest price', from: 'Start date', to: 'End date',
+  // Seller Center application (Phase B).
+  slug: 'Shop address', whatsapp: 'WhatsApp number', pickupNotes: 'Pickup directions', registrationNumber: 'Registration number',
 };
 
 /** "fullName" -> "Full name", "Order ID" -> "Order ID". */
