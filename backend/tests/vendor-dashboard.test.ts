@@ -174,3 +174,60 @@ test('sellers filter listings by state and archive instead of deleting, only wit
   assert.match(fake.body.message, /valid JPG, PNG or WebP/);
   await seller.post('/api/vendors/esi-greens/uploads/product-image').set(header).expect(400);
 });
+
+test('sellers see their own orders by stage and order details with only the customer\'s first name and area', async () => {
+  const seller = browser(app);
+  const rival = browser(app);
+  const register = async (agent: typeof seller, name: string) => (await agent.post('/api/auth/register').set(header)
+    .send({ fullName: `${name} Seller`, email: `${name}@example.test`, password: 'Vendor-user-123' }).expect(201)).body.user._id as string;
+  const [sellerId, rivalId] = [await register(seller, 'akos'), await register(rival, 'kwame')];
+  const provision = async (slug: string) => {
+    const vendor = (await admin.post('/api/admin/vendors').set(header).send({ name: slug, slug }).expect(201)).body.vendor;
+    await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'approved' }).expect(200);
+    return vendor as { _id: string };
+  };
+  const shop = await provision('akos-market');
+  const other = await provision('kwame-market');
+  await admin.put(`/api/admin/vendors/${shop._id}/members/${sellerId}`).set(header)
+    .send({ active: true, role: 'manager', permissions: ['catalog:read', 'catalog:write', 'orders:read', 'orders:write'] }).expect(200);
+  await admin.put(`/api/admin/vendors/${other._id}/members/${rivalId}`).set(header).send({ active: true }).expect(200);
+  const item = (await seller.post('/api/vendors/akos-market/products').set(header).send({ ...fields, name: 'Plantain', stock: 50 }).expect(201)).body.product;
+
+  const place = (vendorId: string, status: OrderStatus) => Order.create({
+    user: sellerId, vendorId, status, paymentMethod: 'cash', subtotal: 40, deliveryFee: 10, tax: 0, total: 50, deliveryOtp: '654321',
+    customer: { name: 'Adjoa Serwaa Boateng', email: 'adjoa@example.test', phone: '0201234567' },
+    shippingAddress: { fullName: 'Adjoa Serwaa Boateng', phone: '0201234567', addressLine1: '12 Palm Street', city: 'Kumasi', region: 'Ashanti', digitalAddress: 'AK-123-4567' },
+    deliveryInstructions: 'Call me at the gate', statusHistory: [{ status, note: 'Staff note with private details' }],
+    items: [{ product: item._id, name: 'Plantain', image: fields.image, unit: 'kg', price: 20, quantity: 2 }],
+  });
+  const placed = await place(shop._id, 'Order Placed');
+  await place(shop._id, 'Delivered');
+  await place(shop._id, 'Cancelled');
+  const rivalOrder = await place(other._id, 'Order Placed');
+
+  const stage = async (name: string) => (await seller.get(`/api/vendors/akos-market/history?stage=${name}`).expect(200)).body.orders.map((order: { status: string }) => order.status);
+  assert.deepEqual(await stage('needs-action'), ['Order Placed']);
+  assert.deepEqual(await stage('completed'), ['Delivered']);
+  assert.deepEqual(await stage('cancelled'), ['Cancelled']);
+  assert.equal((await stage('all')).length, 3);
+  await seller.get('/api/vendors/akos-market/history?stage=lost').expect(400);
+
+  const detail = (await seller.get(`/api/vendors/akos-market/history/${placed._id}`).expect(200)).body.order;
+  assert.deepEqual(detail.customer, { firstName: 'Adjoa' });
+  assert.equal(detail.deliveryArea, 'Kumasi, Ashanti');
+  assert.equal(detail.canUpdate, true);
+  assert.deepEqual(Object.keys(detail.timeline[0]).sort(), ['at', 'status']);
+  // Nothing that identifies or locates the customer, and no delivery code, rider or staff notes.
+  const text = JSON.stringify(detail);
+  for (const secret of ['Serwaa', 'Boateng', 'adjoa@', '0201234567', 'Palm Street', 'AK-123', 'Call me', '654321', 'Staff note'])
+    assert.ok(!text.includes(secret), `order detail must not include ${secret}`);
+
+  // Another business's order is invisible, whoever asks and however the ID is supplied.
+  await seller.get(`/api/vendors/akos-market/history/${rivalOrder._id}`).expect(404);
+  await rival.get(`/api/vendors/akos-market/history/${placed._id}`).expect(404);
+  await seller.get('/api/vendors/akos-market/history/not-an-id').expect(400);
+  await seller.patch(`/api/vendors/akos-market/orders/${rivalOrder._id}/status`).set(header).send({ status: 'Confirmed' }).expect(404);
+  // A suspended business can still read its own order details.
+  await admin.patch(`/api/admin/vendors/${shop._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await seller.get(`/api/vendors/akos-market/history/${placed._id}`).expect(200);
+});

@@ -1,164 +1,87 @@
 /**
- * Seller orders page (Phase 9), at /seller/:slug/orders: this business's orders, newest first, 50 at a time,
- * with the fulfilment actions the member's role allows (confirm, mark packed, cancel before a rider is assigned).
+ * Seller orders page (Phase 9), at /seller/:slug/orders: this business's orders, newest first, 50 at a time, with
+ * stage tabs (to confirm or pack, in progress, completed, cancelled) and the fulfilment actions the member's role
+ * allows. Each order opens its own page with the items, progress and delivery area.
  *
- * Module: pages/seller. Parent: SellerLayout, behind SellerGate (orders:read; also open while suspended).
- * Hooks: useSellerWorkspace, useResource, useState (the cursor stack, saving flag and action error).
- * API: GET /api/vendors/:slug/history?before= (the history route, which a suspended business can still read) and
- * PATCH /api/vendors/:slug/orders/:id/status. States: loading, error with retry, empty page.
+ * Module: pages/seller. Parent: SellerLayout (SellerGate: orders:read; also open while suspended, read-only).
+ * Children: PageHeader, Tabs, DataTable, OrderStatusBadge, Badge, SellerOrderActions.
+ * State: pages (the cursor stack). Hooks: useSellerWorkspace, useSearchParams (?stage=), useResource.
+ * API: GET /api/vendors/:slug/history?stage=&before= (the history route, which a suspended business can still read).
+ * States: loading skeleton, error with retry, empty per stage, "older/newer orders" paging.
  *
- * Security: the server returns only this business's orders, without customer contact details or the delivery
- * code, and checks orders:write and the allowed status change itself; the buttons only mirror those rules.
+ * Security: the server returns only this business's orders and no customer details; it checks orders:write and the
+ * allowed status change on every action.
  */
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ChevronLeftIcon, ChevronRightIcon, EyeIcon, ShoppingBagIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
-import { errorMessage } from "../../components/toast/toast";
+import DataTable, { type Column } from "../../components/admin/DataTable";
+import Badge, { OrderStatusBadge } from "../../components/admin/Badge";
+import { Tabs } from "../../components/admin/Filters";
+import { Notice } from "../../components/admin/States";
+import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
-import {
-  sellerApi,
-  type SellerOrderAction,
-} from "../../frontApisRoute/vendors";
-import { money } from "../admin/lib/format";
-import { sellerCard } from "./SellerForms";
+import { sellerApi, type SellerOrder } from "../../frontApisRoute/vendors";
+import { date, money, plural } from "../admin/lib/format";
+import SellerOrderActions from "./SellerOrderActions";
+import { ORDER_STAGES, stageFromParam } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
 export default function SellerOrders() {
-  const { seller } = useSellerWorkspace();
-  const slug = seller.slug;
-  const canUpdate =
-    seller.status === "approved" && seller.permissions.includes("orders:write");
+  const { seller, path } = useSellerWorkspace();
+  const canUpdate = seller.status === "approved" && seller.permissions.includes("orders:write");
+  const [params, setParams] = useSearchParams();
+  const stage = stageFromParam(params.get("stage"));
+  // Cursors of the pages already passed; empty on the first page. Reset whenever the stage changes.
   const [pages, setPages] = useState<string[]>([]);
   const before = pages.at(-1);
-  const history = useResource(`seller-orders:${slug}:${before ?? ""}`, () =>
-    sellerApi.history(slug, before),
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const orders = useResource(`seller-orders:${seller.slug}:${stage}:${before ?? ""}`, () => sellerApi.history(seller.slug, before, stage));
+  const setStage = (value: string) => { setPages([]); setParams(value === "all" ? {} : { stage: value }, { replace: true }); };
 
-  /** Applies one fulfilment action and reloads the page of orders. */
-  async function change(id: string, status: SellerOrderAction) {
-    if (saving) return;
-    if (
-      status === "Cancelled" &&
-      !window.confirm("Cancel this order? Its stock will be returned.")
-    )
-      return;
-    setSaving(true);
-    setError("");
-    try {
-      await sellerApi.updateOrder(slug, id, status);
-      history.reload();
-    } catch (failure) {
-      setError(errorMessage(failure, "Unable to update the order"));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const columns: Column<SellerOrder>[] = [
+    { key: "number", header: "Order", primary: true, render: order => <Link to={path(`orders/${order._id}`)} className={`${ui.cellPrimary} ${ui.mono}`} style={{ textDecoration: "none" }}>#{order.number}</Link> },
+    { key: "date", header: "Placed", render: order => <span className={ui.num}>{date(order.createdAt, true)}</span> },
+    {
+      key: "items", header: "Items", render: order => (
+        <div className={ui.cellStack}>
+          <span>{plural(order.items.reduce((count, item) => count + item.quantity, 0), "item")}</span>
+          <span className={ui.cellSecondary}>{order.items.map(item => `${item.quantity} × ${item.name}`).join(", ")}</span>
+        </div>
+      ),
+    },
+    { key: "status", header: "Status", render: order => <div className={ui.cellStack} style={{ alignItems: "flex-start", gap: 4 }}><OrderStatusBadge status={order.status} />{order.fulfilment === "pickup" && <Badge tone="neutral" dot={false}>Customer pickup</Badge>}</div> },
+    { key: "subtotal", header: "Products", align: "right", render: order => <strong className={ui.num}>{money(order.subtotal)}</strong> },
+    {
+      key: "actions", header: "", align: "right", render: order => (
+        <div className={ui.actions}>
+          {canUpdate && <SellerOrderActions slug={seller.slug} order={order} size="small" onChanged={orders.reload} />}
+          <Link to={path(`orders/${order._id}`)} className={ui.iconButton} aria-label={`View order #${order.number}`} title="View"><EyeIcon aria-hidden="true" /></Link>
+        </div>
+      ),
+    },
+  ];
+  const empty = stage === "needs-action" ? "Nothing waiting for you. New orders appear here to confirm and pack."
+    : stage === "all" ? "Orders for your products will appear here." : "No orders at this stage.";
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title="Orders"
-        description="Orders for your products. Confirm and pack them so a GreenFarm rider can collect them."
-      />
-      <section className={`${sellerCard} space-y-3`} aria-label="Order history">
-        {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
-        )}
-        {history.loading ? (
-          <p role="status">Loading orders…</p>
-        ) : history.error ? (
-          <>
-            <p role="alert">{history.error}</p>
-            <button
-              type="button"
-              onClick={history.reload}
-              className="underline"
-            >
-              Try again
-            </button>
-          </>
-        ) : history.data?.orders.length ? (
-          <ul className="divide-y divide-app-border">
-            {history.data.orders.map((order) => (
-              <li key={order._id} className="py-2">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <span>#{order.number}</span>
-                  <span>{order.status}</span>
-                  <span>{money(order.total)}</span>
-                </div>
-                <p className="mt-1 text-sm text-app-text-light">
-                  {order.items
-                    .map((item) => `${item.quantity} × ${item.name}`)
-                    .join(", ")}
-                </p>
-                {canUpdate &&
-                  ["Order Placed", "Confirmed", "Packed"].includes(
-                    order.status,
-                  ) && (
-                    <div className="mt-2 flex flex-wrap gap-4">
-                      {order.status === "Order Placed" && (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          className="underline"
-                          onClick={() => void change(order._id, "Confirmed")}
-                        >
-                          Confirm order
-                        </button>
-                      )}
-                      {order.status === "Confirmed" && (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          className="underline"
-                          onClick={() => void change(order._id, "Packed")}
-                        >
-                          Mark packed
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={saving}
-                        className="underline"
-                        onClick={() => void change(order._id, "Cancelled")}
-                      >
-                        Cancel order
-                      </button>
-                    </div>
-                  )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>This business has no orders on this page.</p>
-        )}
-        <div className="flex gap-4">
-          {pages.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setPages((current) => current.slice(0, -1))}
-              className="underline"
-            >
-              Previous orders
-            </button>
-          )}
-          {!history.loading && !history.error && history.data?.nextCursor && (
-            <button
-              type="button"
-              className="underline"
-              onClick={() =>
-                setPages((current) => [...current, history.data!.nextCursor!])
-              }
-            >
-              Older orders
-            </button>
-          )}
+      <PageHeader title="Orders" description="Orders for your products. Confirm and pack them; a GreenFarm rider collects and delivers them." />
+      {seller.status === "suspended" && <Notice tone="warning">This business is suspended. You can view your orders, and GreenFarm handles the ones in progress.</Notice>}
+      <Tabs label="Order stage" value={stage} onChange={setStage} tabs={ORDER_STAGES} />
+      <DataTable label="Orders" columns={columns} rows={orders.data?.orders ?? null} rowKey={order => order._id}
+        loading={orders.loading} error={orders.error} onRetry={orders.reload}
+        rowTone={order => (order.status === "Order Placed" ? "warning" : undefined)}
+        empty={{ icon: ShoppingBagIcon, title: "No orders", text: empty }} />
+      {(pages.length > 0 || orders.data?.nextCursor) && (
+        <div className={ui.actions} style={{ justifyContent: "space-between" }}>
+          <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={!pages.length || orders.loading}
+            onClick={() => setPages(current => current.slice(0, -1))}><ChevronLeftIcon aria-hidden="true" /> Newer orders</button>
+          <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={!orders.data?.nextCursor || orders.loading}
+            onClick={() => setPages(current => [...current, orders.data!.nextCursor!])}>Older orders <ChevronRightIcon aria-hidden="true" /></button>
         </div>
-      </section>
+      )}
     </div>
   );
 }

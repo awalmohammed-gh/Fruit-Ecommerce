@@ -28,6 +28,7 @@ export function vendorRoutes(config: AppConfig) {
   router.get('/invitations', customerAuth(config), vendorStaff.invitations);
   router.post('/invitations/:invitationId/accept', customerAuth(config), changes, vendorStaff.accept);
   router.get('/:vendorSlug/history', customerAuth(config), can('orders:read', 'history'), vendorController.orders);
+  router.get('/:vendorSlug/history/:orderId', customerAuth(config), can('orders:read', 'history'), vendorOrders.detail);
   workspace.use(customerAuth(config));
   router.get('/:vendorSlug/profile', vendorController.profile);
   // Any active member of an approved vendor; the handler includes only the sections their permissions allow.

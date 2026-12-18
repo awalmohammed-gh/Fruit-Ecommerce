@@ -109,12 +109,39 @@ export interface SellerProductStats {
   stockUnits: number; inventoryValue: number; lowStockBelow: number;
 }
 export interface Paged { page: number; limit: number; total: number; totalPages: number }
+export interface SellerOrderItem { product: string; name: string; image: string; unit: string; price: number; quantity: number }
+/** A row of the seller's order list. No customer details are ever included. */
 export interface SellerOrder {
   _id: string;
   number: string;
   status: string;
+  subtotal: number;
   total: number;
-  items: { name: string; quantity: number; unit: string }[];
+  fulfilment?: "delivery" | "pickup";
+  deliveryStatus?: string | null;
+  isPaid?: boolean;
+  createdAt: string;
+  items: SellerOrderItem[];
+}
+/** Stages for the orders page (?stage=). */
+export type SellerOrderStage = "all" | "needs-action" | "in-progress" | "completed" | "cancelled";
+/** One order in detail: the customer's first name and delivery area only (GreenFarm riders deliver). */
+export interface SellerOrderDetail {
+  _id: string;
+  number: string;
+  status: string;
+  items: SellerOrderItem[];
+  subtotal: number;
+  isPaid: boolean;
+  fulfilment: "delivery" | "pickup";
+  deliveryStatus: string | null;
+  cancelReason?: string;
+  createdAt: string;
+  timeline: { status: string; at: string }[];
+  customer: { firstName: string };
+  deliveryArea: string | null;
+  riderAssigned: boolean;
+  canUpdate: boolean;
 }
 export type SellerOrderAction = "Confirmed" | "Packed" | "Cancelled";
 /** The seller dashboard overview (GET /vendors/:slug/overview). A section is null when the member lacks its permission. */
@@ -216,10 +243,13 @@ export const sellerApi = {
     body.append("image", file);
     return apiRequest<{ url: string }>(`${workspace(slug)}/uploads/${kind}-image`, { method: "POST", body });
   },
-  history: (slug: string, before?: string) =>
+  /** Orders newest first, 50 at a time (before = the cursor). Works for a suspended business too. */
+  history: (slug: string, before?: string, stage: SellerOrderStage = "all") =>
     apiRequest<{ orders: SellerOrder[]; nextCursor: string | null }>(
-      `${workspace(slug)}/history${before ? `?before=${encodeURIComponent(before)}` : ""}`,
+      `${workspace(slug)}/history${toQuery({ before, stage: stage === "all" ? undefined : stage })}`,
     ),
+  order: (slug: string, id: string) =>
+    apiRequest<{ order: SellerOrderDetail }>(`${workspace(slug)}/history/${encodeURIComponent(id)}`),
   updateOrder: (slug: string, id: string, status: SellerOrderAction) =>
     apiRequest<{ order: Pick<SellerOrder, "_id" | "number" | "status"> }>(
       `${workspace(slug)}/orders/${encodeURIComponent(id)}/status`,

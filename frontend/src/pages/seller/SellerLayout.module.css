@@ -10,3 +10,12 @@
 @media (max-width: 767px) {
   .hideSmall { display: none; }
 }
+/* Order progress (SellerOrderDetail): steps in a row, wrapping on small screens. */
+.progress { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font-size: var(--gf-type-body); }
+.progress li { display: flex; align-items: center; gap: 8px; color: var(--gf-faint); }
+.progressDot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--gf-border-strong); background: var(--gf-surface); }
+.progress .done { color: var(--gf-text); }
+.done .progressDot { border-color: var(--gf-accent); background: var(--gf-accent); }
+.progress .current { color: var(--gf-ink); font-weight: 700; }
+.current .progressDot { border-color: var(--gf-accent); box-shadow: 0 0 0 4px var(--gf-accent-soft); }
+.progress .upcoming { color: var(--gf-faint); }
