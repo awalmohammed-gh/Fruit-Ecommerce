@@ -1,0 +1,35 @@
+/*
+ * Styles for the admin "Moderation Log" page (Phase 10 step 6): the filter bar with the seller chip, the list of
+ * decisions (kind, what happened and why, who and when) and the paging footer. Module: AdminModerationLog.tsx only.
+ * Uses the admin theme variables (adminTheme.css), so light, dark and compact modes follow the rest of the admin.
+ */
+.page { display: flex; flex-direction: column; gap: 16px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border: 1px solid var(--gf-border); border-radius: 999px; background: var(--gf-surface); color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.chip a { color: var(--gf-ink); font-weight: 600; }
+.chip button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--gf-surface-2); color: var(--gf-muted); cursor: pointer; }
+.chip button:hover { color: var(--gf-ink); }
+.chip svg { width: 14px; height: 14px; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.entry { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--gf-border-soft); }
+.kind { padding-top: 1px; }
+.main { min-width: 0; display: grid; gap: 3px; }
+.title { margin: 0; color: var(--gf-ink); font-weight: 600; }
+.subjects { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.link { padding: 0; border: 0; background: none; color: var(--gf-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.link:hover, .external:hover { text-decoration: underline; }
+.external { display: inline-flex; align-items: center; gap: 4px; color: var(--gf-text); font-weight: 500; }
+.external svg { width: 12px; height: 12px; color: var(--gf-muted); }
+.detail { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.5; overflow-wrap: anywhere; }
+.meta { display: grid; gap: 2px; justify-items: end; color: var(--gf-muted); font-size: var(--gf-type-caption); text-align: right; white-space: nowrap; }
+
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 14px 18px; }
+.end { color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.error { color: var(--gf-danger); font-size: var(--gf-type-caption); }
+.note { margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.5; }
+
+@media (max-width: 720px) {
+  .entry { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .meta { justify-items: start; text-align: left; grid-auto-flow: column; gap: 10px; white-space: normal; }
+}

@@ -5,6 +5,7 @@
  * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3). The featured products and
  * sellers (/marketplace/featured, Phase 10 step 4) are read and saved with marketplace:manage, and so are the
  * promotion campaigns (/marketplace/promotions, Phase 10 step 5), whose changes are also rate limited per account.
+ * The moderation log (/marketplace/moderation-log, Phase 10 step 6) is read-only and needs activity:read.
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
@@ -23,6 +24,7 @@ import { marketplaceListingsController as listings } from '../controllers/market
 import { listingReportController as reports } from '../controllers/listingReportController.js';
 import { featuredController as featured } from '../controllers/featuredController.js';
 import { promotionController as promotions } from '../controllers/promotionController.js';
+import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -102,5 +104,7 @@ export function adminRoutes(config: AppConfig) {
   router.post('/marketplace/promotions/:id/publish', marketplace, campaignChanges, promotions.publish);
   router.post('/marketplace/promotions/:id/end', marketplace, campaignChanges, promotions.end);
   router.delete('/marketplace/promotions/:id', marketplace, campaignChanges, promotions.remove);
+  // Phase 10 step 6: every platform decision about sellers, listings, reports and promotions, newest first.
+  router.get('/marketplace/moderation-log', can('activity:read'), moderationLog.list);
   return router;
 }
