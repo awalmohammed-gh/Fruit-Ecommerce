@@ -2,6 +2,8 @@
  * The storefront home page. Feature: storefront landing page.
  * Puts together the hero, categories, popular products, deals, the seasonal promotion
  * and adverts, plus the marketplace vendor cards and a New Arrivals shelf.
+ * Phase 10 step 4: a "Featured products" shelf (the admin's picks, from GET /api/content/featured/products) under
+ * the categories; it is hidden when nothing is featured. Featured sellers lead the vendor cards (VendorDiscovery).
  * Sections lower on the page load their data only when they come near the viewport, so the first view
  * stays fast. Each section handles its own loading, error and empty states.
  */
@@ -17,6 +19,7 @@ import PartnerCallout from "../components/landing/PartnerCallout";
 import ProductShelf from "../components/landing/ProductShelf";
 import VendorDiscovery from "../components/landing/VendorDiscovery";
 import { useNearViewport } from "../hooks/useNearViewport";
+import { featuredApi } from "../frontApisRoute/featured";
 import { responsiveImage } from "../utils/links";
 import "./home.css";
 
@@ -30,6 +33,8 @@ export default function Home() {
       </div>
       <div className="home-container home-sections">
         <HomeCategories />
+        <ProductShelf id="featured-products" title="Featured products" kind="featured" load={featuredApi.products} limit={8}
+          seeAll={{ to: "/products", label: "Shop all products" }} />
         <VendorDiscovery />
         <ProductShelf id="flash-sales" title="Flash Sales" kind="deals"
           query={{ onSale: true, stock: "in", sort: "discount", limit: 6 }} seeAll={{ to: "/deals", label: "See all flash sales" }} />

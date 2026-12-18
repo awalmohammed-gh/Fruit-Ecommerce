@@ -264,6 +264,8 @@
   text-align: center;
 }
 .home-vendor-shop:hover { background: #e6f3e7; }
+.home-vendor-featured { display: inline-flex; align-items: center; gap: .25em; align-self: flex-start; padding: .1rem .4rem; border-radius: 999px; background: #e6f3e7; color: var(--home-green); font-size: .68rem; font-weight: 700; }
+.home-vendor-featured svg { width: 1em; height: 1em; }
 .home-vendor-shop svg { flex: none; width: 1em; height: 1em; }
 
 .home-deals, .home-newest {
@@ -273,6 +275,13 @@
   background: #f4f5ef;
 }
 .home-deals { background: #fbf3ed; border-color: #f1e5db; }
+/* Featured products (Phase 10 step 4): up to eight picks, the same card size as the shelves below (six across on
+   desktops, five on laptops, four on tablets, two on phones); a second row holds any picks that don't fit. */
+.home-featured { padding: .55rem; border: 1px solid #dcebdc; border-radius: .75rem; background: #f3f8f1; }
+.home-featured .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1439px) { .home-featured .home-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 1023px) { .home-featured .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.home-featured-icon { display: inline; width: .9em; height: .9em; margin-inline-start: .3em; color: var(--home-green); vertical-align: -.05em; }
 .home-deal-flame { display: inline; width: 1em; height: 1em; margin-inline-start: .3em; color: #db351c; fill: #ffb929; vertical-align: -.1em; }
 .home-product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
 .home-popular .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -472,7 +481,7 @@
   /* Phones swipe the row; the arrows are for pointers. */
   .category-slide { display: none; }
   .home-product-grid, .home-popular .home-product-grid,
-  .home-deals .home-product-grid, .home-newest .home-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-deals .home-product-grid, .home-newest .home-product-grid, .home-featured .home-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-aisles-grid:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-aisles-grid:has(> li:nth-child(3)) > li:first-child { grid-row: auto; grid-column: 1 / -1; }
   .home-aisles-grid:has(> li:nth-child(3)) > li:first-child .home-aisle { min-height: clamp(9.5rem, 36vw, 13rem); }

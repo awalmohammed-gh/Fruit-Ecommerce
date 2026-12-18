@@ -2,7 +2,8 @@
  * Platform-only administration, including vendor approval and membership grants, and (Phase 10) the marketplace
  * listings page and review queue: /marketplace/products is read-only with catalog:read or catalog:write, and decisions
  * on a seller's listing go through /vendors/:vendorId/products/:id/moderation with catalog:write. Shopper reports on a
- * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3).
+ * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3). The featured products and
+ * sellers (/marketplace/featured, Phase 10 step 4) are read and saved with marketplace:manage.
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
@@ -19,6 +20,7 @@ import { vendorAdminController as vendors } from '../controllers/vendorControlle
 import { moderateVendorProduct } from '../controllers/productController.js';
 import { marketplaceListingsController as listings } from '../controllers/marketplaceListingsController.js';
 import { listingReportController as reports } from '../controllers/listingReportController.js';
+import { featuredController as featured } from '../controllers/featuredController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -84,5 +86,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/banners', marketplace, content.banners); router.post('/banners', marketplace, content.createBanner);
   router.put('/banners/:id', marketplace, content.updateBanner);
   router.patch('/banners/:id/status', marketplace, content.setBannerActive); router.delete('/banners/:id', marketplace, content.removeBanner);
+  // Featured products and sellers on the home page and the vendor directory; each save records who made it.
+  router.get('/marketplace/featured', marketplace, featured.get);
+  router.put('/marketplace/featured', marketplace, vendorChanges, featured.save);
   return router;
 }
