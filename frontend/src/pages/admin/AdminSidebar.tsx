@@ -1,6 +1,7 @@
 /**
  * Admin navigation reflects the current operator profile. The API owns enforcement.
- * Badges: products needing restock, delivery applications waiting, and (Phase 10) seller listings waiting for review.
+ * Badges: products needing restock, delivery applications waiting, and (Phase 10) seller listings waiting for review
+ * or reported by shoppers.
  */
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
@@ -24,7 +25,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
     catch (error) { toast.error(errorMessage(error, "Unable to save sidebar preference")); }
     finally { setSaving(false); }
   };
-  const { products, pendingApplications, listingsInReview } = useAdminStats();
+  const { products, pendingApplications, listingsToCheck } = useAdminStats();
   // Keep stock problems visible from every page.
   const restock = products ? products.lowStock + products.outOfStock : 0;
 
@@ -60,8 +61,8 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
                   {item.badge === "lowStock" && restock > 0 && (
                     <span className={styles.linkBadge} aria-label={`${restock} products need restocking`}>{restock}</span>
                   )}
-                  {item.badge === "listingsInReview" && listingsInReview > 0 && (
-                    <span className={styles.linkBadge} aria-label={`${listingsInReview} seller listings waiting for review`}>{listingsInReview}</span>
+                  {item.badge === "listingsToCheck" && listingsToCheck > 0 && (
+                    <span className={styles.linkBadge} aria-label={`${listingsToCheck} seller listings waiting for review or reported`}>{listingsToCheck}</span>
                   )}
                   {item.badge === "pendingApplications" && pendingApplications > 0 && (
                     <span className={styles.linkBadge} aria-label={`${pendingApplications} delivery applications waiting for review`}>{pendingApplications}</span>

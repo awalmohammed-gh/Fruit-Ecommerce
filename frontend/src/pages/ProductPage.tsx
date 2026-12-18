@@ -5,6 +5,7 @@
  * Shows the photos, price, stock, "Sold by" with a link to the seller's profile, delivery information, reviews
  * (ReviewsSection) and related products. The quantity picker and Add to Cart appear only when the seller can
  * take online orders (checkoutAvailable); otherwise a note explains that online checkout is unavailable.
+ * Phase 10: a "Report this listing" link (ReportListing) under the information panels for independent sellers' listings.
  */
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
@@ -25,6 +26,7 @@ import { ease, fadeUp, revealOnScroll, stagger } from "../components/common/moti
 import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
 import VendorLink from "../components/common/VendorLink";
+import ReportListing from "../components/product/ReportListing";
 import { MAX_PER_PRODUCT, maxQuantity } from "../utils/orderLimits";
 
 const MotionLink = m.create(Link);
@@ -185,6 +187,8 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
               ) : <p>Delivery fees are shown at checkout.</p>}
             </InfoPanel>}
           </m.div>
+          {/* Phase 10: shoppers can flag a seller's listing for GreenFarm to check. */}
+          <m.div variants={fadeUp} className="mt-4"><ReportListing product={product} seller={product.seller} /></m.div>
         </m.div>
 
         <m.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="pd-reviews">

@@ -33,6 +33,7 @@ import { notifyVendor } from "../services/notifications.js";
 import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
 import { publicVendorText } from "../services/publicVendors.js";
 import { productKey, publicCardFields, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
+import { closeReportsAsActioned } from "./listingReportController.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
@@ -416,7 +417,8 @@ function moderationNotice(status: "approved" | "rejected" | "removed", name: str
  * @param req.body.reason required for "rejected" and "removed" (up to 500 characters); shown to the seller.
  * @param req.body.updatedAt the listing revision reviewed.
  * Writes: the listing's moderationStatus and moderationNote, a VendorActivity "product-moderated" event with the
- * operator and reason, and a seller notice, in one transaction. Never changes the seller's price, text or photos.
+ * operator and reason, and a seller notice, in one transaction. Rejecting or removing also closes the listing's open
+ * shopper reports as "actioned" (Phase 10 step 3), without telling the seller who reported it. Never changes the seller's price, text or photos.
  * Errors: 400 missing reason or bad input, 404 GreenFarm or another vendor's listing, 409 a stale revision.
  */
 export async function moderateVendorProduct(req: Request, res: Response) {
@@ -447,6 +449,7 @@ export async function moderateVendorProduct(req: Request, res: Response) {
       vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'product-moderated', targetProductId: current._id, moderationStatus,
       ...(needsReason && { reason }),
     }], { session });
+    if (needsReason) await closeReportsAsActioned(current._id, req.admin, reason, session);
     // The seller's catalogue team hears the decision. Same transaction, so a rollback sends nothing.
     if (moderationStatus !== 'pending') await notifyVendor(vendorId, {
       type: 'vendor-listing', permission: 'catalog:read', page: `products/${current._id}`,

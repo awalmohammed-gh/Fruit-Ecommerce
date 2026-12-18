@@ -13,7 +13,8 @@
 import { apiRequest } from "./client";
 import { toQuery } from "./products";
 
-export type ListingState = "review" | "live" | "draft" | "rejected" | "removed" | "archived" | "all";
+/** "reported" (Phase 10 step 3): listings with open shopper reports, in any state, most-reported first. */
+export type ListingState = "review" | "reported" | "live" | "draft" | "rejected" | "removed" | "archived" | "all";
 export type ModerationStatus = "pending" | "approved" | "rejected" | "removed";
 export type PublicationStatus = "draft" | "published" | "archived";
 
@@ -48,10 +49,12 @@ export interface MarketplaceListing {
   createdAt: string;
   updatedAt: string;
   seller: ListingSeller | null;
+  /** Open shopper reports on this listing (Phase 10 step 3). Rows only. */
+  openReports: number;
 }
 
 /** A listing as shoppers would see it, for the review panel. */
-export interface MarketplaceListingDetail extends Omit<MarketplaceListing, "seller"> {
+export interface MarketplaceListingDetail extends Omit<MarketplaceListing, "seller" | "openReports"> {
   description: string;
   gallery: string[];
   storage: string;

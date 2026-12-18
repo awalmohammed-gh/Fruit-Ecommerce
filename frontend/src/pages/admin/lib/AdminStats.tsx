@@ -1,7 +1,7 @@
 /**
  * Loads shared admin badge counts only for the operations granted to the current operator.
- * Phase 10: also the number of seller listings waiting for review (marketplaceListingsApi.summary), for operators with
- * catalogue permission; the server checks that permission again on every request.
+ * Phase 10: also the number of seller listings that need a look, waiting for review or reported by shoppers
+ * (marketplaceListingsApi.summary), for operators with catalogue permission; the server checks that permission again on every request.
  */
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
@@ -20,8 +20,8 @@ interface AdminStats {
   customers: CustomerStats | null;
   /** Delivery partner applications waiting for review. */
   pendingApplications: number;
-  /** Seller listings waiting for GreenFarm's review (Phase 10). */
-  listingsInReview: number;
+  /** Seller listings waiting for GreenFarm's review or reported by shoppers (Phase 10). */
+  listingsToCheck: number;
   loading: boolean;
   error: string | null;
   /** Call after any change that affects counts (stock, products, customer status, application reviews, listing decisions). */
@@ -53,7 +53,7 @@ export function AdminStatsProvider({ children }: { children: ReactNode }) {
     <AdminStatsContext.Provider value={{
       products: products.data?.stats ?? null, customers: customers.data?.stats ?? null,
       pendingApplications: applications.data?.counts.Pending ?? 0,
-      listingsInReview: listings.data?.counts.review ?? 0,
+      listingsToCheck: (listings.data?.counts.review ?? 0) + (listings.data?.counts.reported ?? 0),
       loading: products.loading || customers.loading || applications.loading,
       error: products.error ?? customers.error ?? applications.error, refresh,
     }}>

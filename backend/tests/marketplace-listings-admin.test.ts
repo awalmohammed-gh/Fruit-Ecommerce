@@ -122,12 +122,12 @@ test('admins see every seller\'s listings and work the review queue without edit
   const afterDecisions = (await admin.get(`/api/admin/marketplace/products/${pawpaw._id}`).expect(200)).body as Detail;
   assert.deepEqual(afterDecisions.history[0], { ...afterDecisions.history[0], action: 'product-moderated', moderationStatus: 'rejected', reason: 'Blurry photo.', by: credentials.email });
 
-  // Counts per state, for everyone and for one seller; the seller list for the filter.
+  // Counts per state, for everyone and for one seller; the seller list for the filter. (reported: open shopper reports, step 3)
   const summary = (await admin.get('/api/admin/marketplace/products/summary').expect(200)).body as { counts: Record<string, number>; sellers: { name: string }[] };
-  assert.deepEqual(summary.counts, { all: 5, review: 1, live: 1, draft: 1, rejected: 1, removed: 0, archived: 1 });
+  assert.deepEqual(summary.counts, { all: 5, review: 1, live: 1, draft: 1, rejected: 1, removed: 0, archived: 1, reported: 0 });
   assert.deepEqual(summary.sellers.map(seller => seller.name), ['Ama Farm', 'Kofi Greens']);
   const kofiSummary = (await admin.get(`/api/admin/marketplace/products/summary?vendor=${kofiGreens.id}`).expect(200)).body;
-  assert.deepEqual(kofiSummary.counts, { all: 2, review: 1, live: 0, draft: 0, rejected: 1, removed: 0, archived: 0 });
+  assert.deepEqual(kofiSummary.counts, { all: 2, review: 1, live: 0, draft: 0, rejected: 1, removed: 0, archived: 0, reported: 0 });
 
   // These routes only read: there is no way to edit or delete a seller's listing through them.
   await admin.patch(`/api/admin/marketplace/products/${mangoes._id}`).set(header).send({ price: 1 }).expect(404);
