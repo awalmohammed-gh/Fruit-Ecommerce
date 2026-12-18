@@ -34,6 +34,8 @@ import {
   ShoppingBagIcon,
   BoxesIcon,
   PackagePlusIcon,
+  SettingsIcon,
+  TagIcon,
   StoreIcon as BusinessIcon,
   XIcon,
   type LucideIcon,
@@ -73,7 +75,9 @@ const icons: Record<SellerIcon, LucideIcon> = {
   inventory: BoxesIcon,
   orders: ShoppingBagIcon,
   analytics: BarChart3Icon,
+  promotions: TagIcon,
   profile: BusinessIcon,
+  settings: SettingsIcon,
 };
 
 /** The business's state in one badge: under review, live, paused, suspended or rejected. */

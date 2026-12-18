@@ -20,6 +20,9 @@
 .xAxis { grid-column: 2; display: flex; margin-top: 8px; }
 .xLabel { flex: 1 1 0; min-width: 0; text-align: center; font-size: var(--gf-type-caption); color: var(--gf-muted); white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .current { color: var(--gf-ink); font-weight: 600; }
+/* labelEvery: only the kept dates, on every screen size (long series such as the seller's 30 days). */
+.thinned .xLabel { overflow: visible; }
+.thinned .xLabel:not([data-keep]) { visibility: hidden; }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--gf-type-caption); color: var(--gf-muted); pointer-events: none; }
 .empty span { padding: 6px 12px; border-radius: 8px; background: var(--gf-header); }
 .table { width: 100%; border-collapse: collapse; font-size: var(--gf-type-body); }

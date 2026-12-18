@@ -11,15 +11,18 @@
  */
 import type { Seller, SellerStatus } from "../../../frontApisRoute/vendors";
 
-export type SellerIcon = "overview" | "products" | "add" | "inventory" | "orders" | "analytics" | "profile";
+export type SellerIcon = "overview" | "products" | "add" | "inventory" | "orders" | "analytics" | "promotions" | "profile" | "settings";
 
 export interface SellerNavItem {
   /** Path under /seller/:slug/; deeper addresses (products/123) belong to the longest matching item. */
   path: string;
   label: string;
   icon: SellerIcon;
-  /** The membership permission the page's API needs; absent means every member. */
-  permission?: string;
+  /**
+   * The membership permission the page's API needs; absent means every member. A list means any one of them
+   * (Settings shows the stock setting with settings:read and the team with members:invite).
+   */
+  permission?: string | string[];
   /** The order history endpoint still serves a suspended business, so Orders stays open while suspended. */
   openWhileSuspended?: boolean;
 }
@@ -34,6 +37,7 @@ export const sellerNavigation: SellerNavSection[] = [
       { path: "products", label: "Products", icon: "products", permission: "catalog:read" },
       { path: "products/new", label: "Add product", icon: "add", permission: "catalog:write" },
       { path: "inventory", label: "Inventory", icon: "inventory", permission: "catalog:read" },
+      { path: "promotions", label: "Promotions", icon: "promotions", permission: "catalog:write" },
     ],
   },
   {
@@ -43,17 +47,28 @@ export const sellerNavigation: SellerNavSection[] = [
       { path: "analytics", label: "Sales & analytics", icon: "analytics", permission: "analytics:read" },
     ],
   },
-  { title: "Business", items: [{ path: "profile", label: "Business profile", icon: "profile", permission: "settings:write" }] },
+  {
+    title: "Business",
+    items: [
+      { path: "profile", label: "Business profile", icon: "profile", permission: "settings:write" },
+      { path: "settings", label: "Settings", icon: "settings", permission: ["settings:read", "members:invite"] },
+    ],
+  },
 ];
 
 type Member = Pick<Seller, "status" | "permissions">;
+
+/** Whether the member holds the permission, or at least one of a list of them. */
+export function sellerHasAny(seller: Pick<Seller, "permissions">, permission: string | string[]) {
+  return (Array.isArray(permission) ? permission : [permission]).some(name => seller.permissions.includes(name));
+}
 
 /**
  * Whether the member may open a page. A business under review or rejected has only its overview; a suspended
  * business keeps its overview and order history; an approved business opens what the member's permissions allow.
  */
 export function sellerCanOpen(seller: Member, item: Pick<SellerNavItem, "path" | "permission" | "openWhileSuspended">) {
-  if (item.permission && !seller.permissions.includes(item.permission)) return false;
+  if (item.permission && !sellerHasAny(seller, item.permission)) return false;
   const open: Record<SellerStatus, boolean> = {
     approved: true,
     suspended: item.path === "overview" || !!item.openWhileSuspended,

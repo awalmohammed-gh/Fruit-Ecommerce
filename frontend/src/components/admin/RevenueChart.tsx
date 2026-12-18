@@ -1,3 +1,11 @@
+/**
+ * RevenueChart: a single-series column chart of money per period, with a chart/table switch. Module: shared admin
+ * component, used by the admin dashboard and revenue pages and the seller analytics page (Phase 9).
+ * Props: buckets (label for the axis, detail for the readout and table, value), label (the accessible name), and
+ * labelEvery (optional, Phase 9: show every Nth axis date on all screens, counting back from the latest, for long
+ * series such as 30 days; without it, every date shows and phones show every third once there are more than 8).
+ * State: view (chart or table), active (the column whose readout is open). No API calls; display only. Reusable.
+ */
 import { useState } from "react";
 import type { RevenueBucket } from "../../pages/admin/lib/orders";
 import { axisMoney, money } from "../../pages/admin/lib/format";
@@ -14,10 +22,11 @@ function scale(max: number) {
   return { top, ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step) };
 }
 
-interface RevenueChartProps { buckets: RevenueBucket[]; label: string }
+interface RevenueChartProps { buckets: RevenueBucket[]; label: string; labelEvery?: number }
 
 /** Single-series column chart. Each column has its own hover/focus readout; the table view shows every value. */
-export default function RevenueChart({ buckets, label }: RevenueChartProps) {
+export default function RevenueChart({ buckets, label, labelEvery }: RevenueChartProps) {
+  const every = labelEvery ?? 3;
   const [view, setView] = useState<"chart" | "table">("chart");
   const [active, setActive] = useState<number | null>(null);
   const { top, ticks } = scale(Math.max(...buckets.map((bucket) => bucket.value)));
@@ -41,7 +50,7 @@ export default function RevenueChart({ buckets, label }: RevenueChartProps) {
           </table>
         </div>
       ) : (
-        <div className={`${styles.chart} ${buckets.length > 8 ? styles.dense : ""}`}>
+        <div className={`${styles.chart} ${buckets.length > 8 ? styles.dense : ""} ${labelEvery ? styles.thinned : ""}`}>
           <div className={styles.yAxis} aria-hidden="true">
             {ticks.map((tick) => <span key={tick} className={styles.tick} style={{ bottom: `${(tick / top) * 100}%` }}>{axisMoney(tick)}</span>)}
           </div>
@@ -75,7 +84,7 @@ export default function RevenueChart({ buckets, label }: RevenueChartProps) {
             {empty && <div className={styles.empty}><span>No revenue in this period yet</span></div>}
           </div>
           <div className={styles.xAxis} aria-hidden="true">
-            {buckets.map((bucket, index) => <span key={bucket.start.toISOString()} data-keep={(last - index) % 3 === 0 || undefined} className={`${styles.xLabel} ${index === last ? styles.current : ""}`}>{bucket.label}</span>)}
+            {buckets.map((bucket, index) => <span key={bucket.start.toISOString()} data-keep={(last - index) % every === 0 || undefined} className={`${styles.xLabel} ${index === last ? styles.current : ""}`}>{bucket.label}</span>)}
           </div>
         </div>
       )}

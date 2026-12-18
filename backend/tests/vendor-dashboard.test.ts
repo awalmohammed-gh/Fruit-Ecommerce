@@ -231,3 +231,48 @@ test('sellers see their own orders by stage and order details with only the cust
   await admin.patch(`/api/admin/vendors/${shop._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
   await seller.get(`/api/vendors/akos-market/history/${placed._id}`).expect(200);
 });
+
+test('seller analytics cover a chosen period of the business\'s own orders, and owners see who is on their team', async () => {
+  const owner = browser(app);
+  const staff = browser(app);
+  const rival = browser(app);
+  const register = async (agent: typeof owner, name: string) => (await agent.post('/api/auth/register').set(header)
+    .send({ fullName: `${name} Person`, email: `${name}@example.test`, password: 'Vendor-user-123' }).expect(201)).body.user._id as string;
+  const [ownerId, staffId, rivalId] = [await register(owner, 'efo'), await register(staff, 'dela'), await register(rival, 'senam')];
+  const provision = async (slug: string) => {
+    const vendor = (await admin.post('/api/admin/vendors').set(header).send({ name: slug, slug, ownerId: slug === 'efo-farm' ? ownerId : rivalId }).expect(201)).body.vendor;
+    await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'approved' }).expect(200);
+    return vendor as { _id: string };
+  };
+  const farm = await provision('efo-farm');
+  const other = await provision('senam-farm');
+  await admin.put(`/api/admin/vendors/${farm._id}/members/${staffId}`).set(header).send({ active: true, role: 'catalog' }).expect(200);
+
+  const item = (await owner.post('/api/vendors/efo-farm/products').set(header).send({ ...fields, name: 'Cassava', stock: 90 }).expect(201)).body.product;
+  const order = (vendorId: string, status: OrderStatus, subtotal: number, daysAgo: number) => Order.create({
+    user: ownerId, vendorId, status, paymentMethod: 'cash', subtotal, deliveryFee: 5, tax: 0, total: subtotal + 5, deliveryOtp: '111111',
+    customer: { name: 'Buyer', email: 'buyer@example.test' }, createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+    items: [{ product: item._id, name: 'Cassava', image: fields.image, unit: 'kg', price: subtotal / 2, quantity: 2 }],
+  });
+  await order(farm._id, 'Delivered', 30, 0);
+  await order(farm._id, 'Order Placed', 10, 2);
+  await order(farm._id, 'Cancelled', 50, 1);
+  await order(farm._id, 'Delivered', 70, 20);
+  await order(other._id, 'Delivered', 999, 0);
+
+  const week = (await owner.get('/api/vendors/efo-farm/analytics?days=7').expect(200)).body;
+  assert.deepEqual(week.period, { days: 7, orders: 2, cancelled: 1, grossSales: 40, averageOrder: 20 });
+  assert.equal(week.daily.length, 7);
+  assert.equal(week.daily.reduce((sum: number, day: { sales: number }) => sum + day.sales, 0), 40);
+  assert.equal(week.daily.at(-1).sales, 30);
+  assert.deepEqual(week.topProducts, [{ productId: item._id, name: 'Cassava', quantity: 4, sales: 40 }]);
+  assert.equal((await owner.get('/api/vendors/efo-farm/analytics?days=30').expect(200)).body.period.grossSales, 110);
+  await owner.get('/api/vendors/efo-farm/analytics?days=365').expect(400);
+  await staff.get('/api/vendors/efo-farm/analytics').expect(403);
+
+  const team = (await owner.get('/api/vendors/efo-farm/members').expect(200)).body.members;
+  assert.deepEqual(team.map((member: { email: string }) => member.email).sort(), ['dela@example.test', 'efo@example.test']);
+  assert.ok(team.every((member: { name: string }) => member.name.endsWith('Person')));
+  await staff.get('/api/vendors/efo-farm/members').expect(403);
+  await rival.get('/api/vendors/efo-farm/members').expect(404);
+});

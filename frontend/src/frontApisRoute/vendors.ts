@@ -165,6 +165,32 @@ export interface SellerActivity {
   productName?: string;
   createdAt: string;
 }
+/** Sales figures for one seller (GET /vendors/:slug/analytics?days=). Cancelled orders never count as sales. */
+export interface SellerAnalytics {
+  /** All-time counts, kept from the first seller analytics. */
+  orders: number;
+  delivered: number;
+  cancelled: number;
+  paidProductSubtotal: number;
+  /** The chosen period. orders and grossSales leave cancelled orders out; grossSales is before fees, not a payout. */
+  period: { days: SellerAnalyticsDays; orders: number; cancelled: number; grossSales: number; averageOrder: number };
+  /** One entry per day of the period, oldest first, days without orders included (UTC, which is Ghana time). */
+  daily: { date: string; orders: number; sales: number }[];
+  topProducts: { productId: string; name: string; quantity: number; sales: number }[];
+}
+export type SellerAnalyticsDays = 7 | 30 | 90;
+export type SellerStaffRole = "manager" | "catalog" | "fulfilment";
+/** Someone with access to the business. Pending invitations are not listed (that would reveal who has an account). */
+export interface SellerMember {
+  _id: string;
+  role: SellerStaffRole | "owner";
+  status: "active" | "revoked";
+  active: boolean;
+  /** Unset means the role's standard rights. */
+  permissions?: string[];
+  name: string;
+  email: string;
+}
 export interface SellerInvitation {
   _id: string;
   role: string;
@@ -255,13 +281,17 @@ export const sellerApi = {
       `${workspace(slug)}/orders/${encodeURIComponent(id)}/status`,
       json("PATCH", { status }),
     ),
-  analytics: (slug: string) =>
-    apiRequest<{
-      orders: number;
-      delivered: number;
-      cancelled: number;
-      paidProductSubtotal: number;
-    }>(`${workspace(slug)}/analytics`),
+  analytics: (slug: string, days: SellerAnalyticsDays = 30) =>
+    apiRequest<SellerAnalytics>(`${workspace(slug)}/analytics${toQuery({ days })}`),
+  members: (slug: string) => apiRequest<{ members: SellerMember[] }>(`${workspace(slug)}/members`),
+  /** Always answers the same way, whether or not the email belongs to an account. */
+  invite: (slug: string, email: string, role: SellerStaffRole, permissions?: string[]) =>
+    apiRequest<{ message: string }>(`${workspace(slug)}/members/invitations`, json("POST", { email, role, permissions })),
+  changeMember: (slug: string, memberId: string, change: { role: SellerStaffRole; permissions?: string[] } | { status: "revoked" }) =>
+    apiRequest<{ message: string }>(`${workspace(slug)}/members/${encodeURIComponent(memberId)}`, json("PATCH", change)),
+  settings: (slug: string) => apiRequest<{ settings: { lowStockThreshold: number } }>(`${workspace(slug)}/settings`),
+  saveSettings: (slug: string, lowStockThreshold: number) =>
+    apiRequest<{ settings: { lowStockThreshold: number } }>(`${workspace(slug)}/settings`, json("PATCH", { lowStockThreshold })),
 };
 
 export const vendorReviewApi = {

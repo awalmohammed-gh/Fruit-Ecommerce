@@ -3,21 +3,26 @@
  * They check that the sidebar shows only the pages a member's permissions and the business status allow, that a
  * suspended business keeps its overview and order history, that page addresses map to their navigation entry, and
  * that "ready to sell" matches the server's rule, and that listing states read the seller's and GreenFarm's decisions
- * correctly. These are display rules: the API enforces access and visibility on its own.
+ * correctly, that analytics bars group by day or week, and that team access reads plainly. These are display rules: the API enforces access and visibility on its own.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sellerCanOpen, sellerPageFor, sellerReady, visibleSellerNavigation } from '../src/pages/seller/lib/navigation.ts';
 import { listingFromParam, listingState } from '../src/pages/seller/lib/listings.ts';
 import { progressSteps, sellerActions, stageFromParam } from '../src/pages/seller/lib/orders.ts';
+import { salesBuckets } from '../src/pages/seller/lib/analytics.ts';
+import { STAFF_ROLES, accessSummary } from '../src/pages/seller/lib/team.ts';
 
 const paths = (seller: Parameters<typeof visibleSellerNavigation>[0]) =>
   visibleSellerNavigation(seller).flatMap(section => section.items.map(item => item.path));
 
 test('the sidebar follows the member\'s permissions and the business status', () => {
   const owner = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite'];
-  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'products', 'products/new', 'inventory', 'orders', 'analytics', 'profile']);
-  assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read', 'catalog:write'] }), ['overview', 'products', 'products/new', 'inventory']);
+  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'products', 'products/new', 'inventory', 'promotions', 'orders', 'analytics', 'profile', 'settings']);
+  assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read', 'catalog:write'] }), ['overview', 'products', 'products/new', 'inventory', 'promotions']);
+  // Settings opens with either of its sections: the stock setting (settings:read) or the team (members:invite).
+  assert.deepEqual(paths({ status: 'approved', permissions: ['settings:read'] }), ['overview', 'settings']);
+  assert.deepEqual(paths({ status: 'approved', permissions: ['members:invite'] }), ['overview', 'settings']);
   // Reading the catalogue without editing it: no Add product.
   assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read'] }), ['overview', 'products', 'inventory']);
   assert.deepEqual(paths({ status: 'approved', permissions: ['orders:read'] }), ['overview', 'orders']);
@@ -77,4 +82,33 @@ test('order actions and progress follow the fulfilment rules', () => {
   assert.deepEqual(states('Cancelled', 'delivery', ['Order Placed', 'Confirmed', 'Cancelled']), ['Placed:done', 'Confirmed:done', 'Cancelled:current']);
   assert.equal(stageFromParam('needs-action'), 'needs-action');
   assert.equal(stageFromParam('lost'), 'all');
+});
+
+test('analytics bars are days, or weeks for the 90-day view', () => {
+  const daily = Array.from({ length: 90 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 8, 1) + index * 86_400_000).toISOString().slice(0, 10), orders: index % 2, sales: index % 2 ? 10.1 : 0,
+  }));
+  const weeks = salesBuckets(daily, 90);
+  // 12 full weeks and a last bar of 6 days.
+  assert.equal(weeks.length, 13);
+  assert.equal(weeks[0].start, '2026-09-01T00:00:00.000Z');
+  assert.equal(weeks[0].end, '2026-09-08T00:00:00.000Z');
+  assert.deepEqual([weeks[0].orders, weeks[0].revenue], [3, 30.3]);
+  assert.equal(weeks.at(-1)!.end, '2026-11-30T00:00:00.000Z');
+  assert.equal(weeks.reduce((sum, week) => sum + week.orders, 0), 45);
+  const days = salesBuckets(daily.slice(0, 7), 7);
+  assert.equal(days.length, 7);
+  assert.deepEqual([days[1].start, days[1].end, days[1].revenue], ['2026-09-02T00:00:00.000Z', '2026-09-03T00:00:00.000Z', 10.1]);
+});
+
+test('team access reads plainly, and older grants keep their narrower defaults', () => {
+  assert.deepEqual(accessSummary({ role: 'owner' }), ['Everything, including the team']);
+  assert.deepEqual(accessSummary({ role: 'manager', permissions: STAFF_ROLES.manager.permissions }), ['Products', 'Orders', 'Sales', 'Profile & settings']);
+  // A manager granted before Phase 9 has no list: no sales figures and view-only orders, as on the server.
+  assert.deepEqual(accessSummary({ role: 'manager' }), ['Products', 'Orders (view)', 'Profile & settings']);
+  assert.deepEqual(accessSummary({ role: 'fulfilment' }), ['Orders (view)']);
+  assert.deepEqual(accessSummary({ role: 'fulfilment', permissions: STAFF_ROLES.fulfilment.permissions }), ['Orders']);
+  assert.deepEqual(accessSummary({ role: 'catalog', permissions: ['catalog:read'] }), ['Products (view)']);
+  // No staff role can manage the team.
+  for (const role of Object.values(STAFF_ROLES)) assert.equal(role.permissions.includes('members:invite'), false);
 });

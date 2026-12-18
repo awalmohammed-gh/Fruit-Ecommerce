@@ -25,10 +25,20 @@ function staffGrant(body: Record<string, unknown>) {
 const expires = 7 * 24 * 60 * 60 * 1000;
 
 export const vendorStaff = {
+  /**
+   * GET /api/vendors/:slug/members (members:invite). The business's team, with each member's name and email so the
+   * owner can tell who has access (Phase 9). Only this business's memberships; at most 100. Reads users by the IDs
+   * on those memberships only.
+   */
   members: async (req: Request, res: Response) => {
     const members = await VendorMembership.find(authorizedVendor(req).data.where({ status: { $ne: 'invited' } }))
       .select('userId role status active permissions').sort({ _id: -1 }).limit(100).lean();
-    res.json({ members });
+    const people = await User.find({ _id: { $in: members.map(member => member.userId) } }).select('fullName email').lean();
+    const byId = new Map(people.map(person => [String(person._id), person]));
+    res.json({ members: members.map(member => {
+      const person = byId.get(String(member.userId));
+      return { ...member, name: person?.fullName ?? '', email: person?.email ?? '' };
+    }) });
   },
 
   /** Invites an existing active account without revealing whether an arbitrary email belongs to GreenFarm. */

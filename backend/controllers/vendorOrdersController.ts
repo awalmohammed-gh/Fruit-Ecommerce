@@ -82,9 +82,48 @@ export const vendorOrders = {
     } });
   },
 
-  /** Puts the vendor predicate before aggregation. Results contain no buyer or unrelated business data. */
+  /**
+   * GET /api/vendors/:slug/analytics?days=7|30|90 (analytics:read). The vendor predicate is the first $match of
+   * every pipeline, so nothing from another business is counted.
+   * @returns all-time totals (orders, delivered, cancelled, paidProductSubtotal), and for the period (Phase 9):
+   *   orders, grossSales (product value of orders not cancelled: before fees, not a payout), averageOrder,
+   *   cancelled, a day-by-day series (days with no orders included as zeros, Ghana time) and the top 5 products
+   *   by sales. No buyer data. Errors: 400 for another ?days value. Reads orders only.
+   */
   analytics: async (req: Request, res: Response) => {
     const { data } = authorizedVendor(req);
+    const days = req.query.days === undefined ? 30 : Number(req.query.days);
+    if (![7, 30, 90].includes(days)) throw new HttpError(400, 'Choose 7, 30 or 90 days');
+    // Ghana is on UTC all year, so UTC midnight is the start of a local day.
+    const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+    const since = new Date(today.getTime() - (days - 1) * 86_400_000);
+    const inPeriod = data.where({ createdAt: { $gte: since } });
+    const [series, top, period] = await Promise.all([
+      Order.aggregate<{ _id: string; orders: number; sales: number }>([
+        { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } }, orders: { $sum: 1 }, sales: { $sum: '$subtotal' } } },
+      ]),
+      Order.aggregate<{ _id: unknown; name: string; quantity: number; sales: number }>([
+        { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
+        { $unwind: '$items' },
+        { $group: { _id: '$items.product', name: { $last: '$items.name' }, quantity: { $sum: '$items.quantity' }, sales: { $sum: { $multiply: ['$items.price', '$items.quantity'] } } } },
+        { $sort: { sales: -1, _id: 1 } },
+        { $limit: 5 },
+      ]),
+      Order.aggregate<{ orders: number; cancelled: number; grossSales: number }>([
+        { $match: inPeriod },
+        { $group: { _id: null, orders: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, 1, 0] } },
+          cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
+          grossSales: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, '$subtotal', 0] } } } },
+      ]),
+    ]);
+    const byDay = new Map(series.map(day => [day._id, day]));
+    const daily = Array.from({ length: days }, (_, index) => {
+      const date = new Date(since.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+      const day = byDay.get(date);
+      return { date, orders: day?.orders ?? 0, sales: roundMoney(day?.sales ?? 0) };
+    });
+    const summary = period[0] ?? { orders: 0, cancelled: 0, grossSales: 0 };
     const [totals] = await Order.aggregate<{ orders: number; delivered: number; cancelled: number; paidProductSubtotal: number }>([
       { $match: data.where({}) },
       { $group: {
@@ -95,6 +134,11 @@ export const vendorOrders = {
       } },
     ]);
     res.json({ orders: totals?.orders ?? 0, delivered: totals?.delivered ?? 0,
-      cancelled: totals?.cancelled ?? 0, paidProductSubtotal: roundMoney(totals?.paidProductSubtotal ?? 0) });
+      cancelled: totals?.cancelled ?? 0, paidProductSubtotal: roundMoney(totals?.paidProductSubtotal ?? 0),
+      period: { days, orders: summary.orders, cancelled: summary.cancelled, grossSales: roundMoney(summary.grossSales),
+        averageOrder: summary.orders ? roundMoney(summary.grossSales / summary.orders) : 0 },
+      daily,
+      topProducts: top.map(product => ({ productId: String(product._id), name: product.name, quantity: product.quantity, sales: roundMoney(product.sales) })),
+    });
   },
 };

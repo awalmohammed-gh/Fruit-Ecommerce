@@ -51,6 +51,8 @@ const SellerOrders = lazyPage(() => import("./pages/seller/SellerOrders"));
 const SellerOrderDetail = lazyPage(() => import("./pages/seller/SellerOrderDetail"));
 const SellerAnalytics = lazyPage(() => import("./pages/seller/SellerAnalytics"));
 const SellerBusinessProfile = lazyPage(() => import("./pages/seller/SellerBusinessProfile"));
+const SellerPromotions = lazyPage(() => import("./pages/seller/SellerPromotions"));
+const SellerSettings = lazyPage(() => import("./pages/seller/SellerSettings"));
 
 // Admin area
 const AdminLayout = lazyPage(() => import("./pages/admin/AdminLayout"));
@@ -177,7 +179,9 @@ const App = () => {
             <Route path="orders" element={<SellerOrders />} />
             <Route path="orders/:orderId" element={<SellerOrderDetail />} />
             <Route path="analytics" element={<SellerAnalytics />} />
+            <Route path="promotions" element={<SellerPromotions />} />
             <Route path="profile" element={<SellerBusinessProfile />} />
+            <Route path="settings" element={<SellerSettings />} />
             <Route path="*" element={<Navigate to="overview" replace />} />
           </Route>
         </Route>
