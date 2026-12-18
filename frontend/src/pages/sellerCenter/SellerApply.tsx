@@ -16,6 +16,8 @@
  * - Submitting: all steps are checked, the terms must be accepted, the button is disabled while sending (no double
  *   submission), and success goes to the new business's Seller Center page.
  * - An account that has already applied sees its application's status and a link instead of the form.
+ * - Seller Center Phase C: the owner of a rejected application gets the form again, filled in from what they sent
+ *   (the server creates the draft), with GreenFarm's note at the top; submitting resubmits the same application.
  *
  * State (ApplicationWizard): form values, step, documents, field errors, the shop address answer, terms acceptance,
  * busy (save / later / submit / discard) and page-level errors. Hooks: useCustomerAuth, useResource (draft and
@@ -26,7 +28,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ClockIcon, SaveIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CircleAlertIcon, ClockIcon, SaveIcon } from "lucide-react";
 import CustomerAuthForm from "../../components/auth/CustomerAuthForm";
 import Loading from "../../components/card/Loading";
 import { errorMessage } from "../../components/toast/toast";
@@ -117,18 +119,22 @@ export default function SellerApply() {
         <button type="button" className="sc-button sc-button-ghost" onClick={application.reload}>Try again</button>
       </div>
     ) : <Loading label="Loading your application" />;
-  } else if (application.data.application) {
+  } else if (application.data.application && !application.data.application.canResubmit) {
     body = <AlreadyApplied application={application.data.application} />;
   } else {
-    body = <ApplicationWizard key={user._id} user={user} initial={application.data.draft} categories={categoryNames} />;
+    body = <ApplicationWizard key={user._id} user={user} initial={application.data.draft} categories={categoryNames}
+      rejected={application.data.application} />;
   }
+  const resubmitting = Boolean(application.data?.application?.canResubmit);
 
   return (
     <div className="sc-page sc-apply">
       <header className="sc-apply-head">
         <p className="sc-kicker">Seller Center</p>
-        <h1>Apply to sell on GreenFarm</h1>
-        <p className="sc-auth-text">It takes about 10 minutes. Your progress is saved as you go.</p>
+        <h1>{resubmitting ? "Update your application" : "Apply to sell on GreenFarm"}</h1>
+        <p className="sc-auth-text">
+          {resubmitting ? "Change what's needed and send it back. GreenFarm reviews it again." : "It takes about 10 minutes. Your progress is saved as you go."}
+        </p>
       </header>
       {body}
     </div>
@@ -152,8 +158,13 @@ function AlreadyApplied({ application }: { application: ExistingApplication }) {
   );
 }
 
-/** The form itself, for a signed-in account that hasn't applied yet. Starts from the saved draft, if any. */
-function ApplicationWizard({ user, initial, categories }: { user: AuthUser; initial: ApplicationDraft | null; categories: string[] }) {
+/**
+ * The form itself, for a signed-in account that hasn't applied yet, or whose application was rejected (rejected:
+ * that application, with GreenFarm's note; submitting then resubmits it). Starts from the saved draft, if any.
+ */
+function ApplicationWizard({ user, initial, categories, rejected }: {
+  user: AuthUser; initial: ApplicationDraft | null; categories: string[]; rejected: ExistingApplication | null;
+}) {
   const navigate = useNavigate();
   const { logout } = useCustomerAuth();
   const [data, setData] = useState<ApplicationData>(() => ({ ...emptyApplication(), ...initial?.data }));
@@ -167,7 +178,7 @@ function ApplicationWizard({ user, initial, categories }: { user: AuthUser; init
   const [formError, setFormError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initial?.updatedAt ?? null);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [resumed, setResumed] = useState(Boolean(initial));
+  const [resumed, setResumed] = useState(Boolean(initial) && !rejected);
   const [slugAnswer, setSlugAnswer] = useState<{ slug: string; available: boolean; message?: string } | null>(null);
   const [slugFailed, setSlugFailed] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -314,6 +325,16 @@ function ApplicationWizard({ user, initial, categories }: { user: AuthUser; init
   return (
     <>
       <Progress step={step} />
+      {rejected && (
+        <div className="sc-notice sc-notice-warning" role="status">
+          <CircleAlertIcon aria-hidden="true" />
+          <div>
+            <p><strong>GreenFarm couldn't approve {rejected.name} yet.</strong> Your details are filled in below. Update what's
+              needed, then resubmit from the last step.</p>
+            {rejected.reviewReason && <p>Note from GreenFarm: {rejected.reviewReason}</p>}
+          </div>
+        </div>
+      )}
       {resumed && savedAt && (
         <div className="sc-notice sc-notice-quiet" role="status">
           <ClockIcon aria-hidden="true" />
@@ -379,7 +400,7 @@ function ApplicationWizard({ user, initial, categories }: { user: AuthUser; init
               </button>
             ) : (
               <button type="button" className="sc-button sc-button-primary" onClick={submit} disabled={Boolean(busy)} aria-busy={busy === "submit"}>
-                {busy === "submit" ? "Submitting…" : "Submit application"}
+                {busy === "submit" ? (rejected ? "Resubmitting…" : "Submitting…") : rejected ? "Resubmit application" : "Submit application"}
               </button>
             )}
           </div>

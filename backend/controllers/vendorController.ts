@@ -3,6 +3,14 @@
  * orders and activity. The routes authenticate first and controllers validate each write.
  * The public directory (browse) and seller profile (profile) need no sign-in; they read through
  * services/publicVendors.ts, which returns only public fields for visible sellers.
+ *
+ * Seller Center Phase C (platform review):
+ * - inspect returns the guided application's private details (location, WhatsApp, registration, terms acceptance)
+ *   and lists its verification documents by kind, name and size only, never their storage IDs.
+ * - document (GET /api/admin/vendors/:vendorId/documents/:kind, vendors:manage) gives a five-minute signed link to one
+ *   private document and records who opened which document in the seller's activity log.
+ * - status sends the owner an email (services/sellerEmails.ts) after an approval, rejection, suspension or
+ *   reinstatement commits; a rejection's notification points to /sell/apply, where the owner can resubmit.
  */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
@@ -24,6 +32,8 @@ import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
+import { sellerDecision, sendSellerDecision } from "../services/sellerEmails.js";
+import { documentKind, privateDocumentLink } from "../services/sellerApplication.js";
 import { browsePublicVendors, publicVendorPage, type VendorDirectoryFilters } from "../services/publicVendors.js";
 import { categorySlug } from "../models/Product.js";
 import { OPEN_ORDER_STATUSES } from "./vendorOverviewController.js";
@@ -80,10 +90,32 @@ export const vendorAdminController = {
     );
     if (!vendor) throw new HttpError(404, "Vendor not found");
     await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-inspected' });
+    const administration = vendor.toObject().administration ?? null;
     res.json({
       vendor: registrySummary(vendor),
-      administration: vendor.administration ?? null,
+      administration: administration && {
+        ...administration,
+        // Kind, name and size only: a document is opened through the signed-link route below.
+        documents: (administration.documents ?? []).map(({ kind, format, name, bytes, uploadedAt }) => ({ kind, format, name, bytes, uploadedAt })),
+      },
     });
+  },
+
+  /**
+   * A short-lived link to one of the application's private verification documents.
+   * @returns 200 { url, expiresAt } (the link stops working after five minutes). Errors: 404 no such business or
+   *   document, 503 file storage not configured. Records a "platform-document-viewed" activity event.
+   */
+  document: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    const kind = documentKind(req.params.kind);
+    const vendor = await Vendor.findById(vendorId).select('+administration').lean();
+    if (!vendor) throw new HttpError(404, 'Vendor not found');
+    const document = vendor.administration?.documents?.find((item) => item.kind === kind);
+    if (!document) throw new HttpError(404, 'This application has no such document');
+    const link = privateDocumentLink(document);
+    await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-document-viewed', documentKind: kind });
+    res.json(link);
   },
 
   /** Creates a pending vendor and its audit event together. Approval is a separate action. */
@@ -230,12 +262,15 @@ export const vendorAdminController = {
       verificationStatus === undefined
     )
       throw new HttpError(400, "Choose a vendor status to update");
+    let decision: ReturnType<typeof sellerDecision> = null;
     const vendor = await mongoose.connection.transaction(async (session) => {
+      decision = null;
       const found = await Vendor.findById(vendorId)
-        .select("+administration +ownerId +reviewReason")
+        .select("+administration +ownerId +reviewReason +registrationEmail")
         .session(session);
       if (!found) throw new HttpError(404, "Vendor not found");
       const statusChanged = status !== undefined && status !== found.status;
+      if (statusChanged) decision = sellerDecision(found.status, status);
       if (statusChanged && !reviewTransitions[found.status]?.includes(status))
         throw new HttpError(409, 'This application cannot move to that status');
       const changedVerification =
@@ -271,13 +306,15 @@ export const vendorAdminController = {
           await createNotification({
             audience: 'individual', recipientAccount: 'customer', recipient: String(found.ownerId),
             type: 'vendor-application', title: 'Seller application updated',
-            message: `${found.name} is now ${found.status === 'pending' ? 'pending review' : found.status}.`,
-            link: `/seller/${found.slug}`,
+            message: `${found.name} is now ${found.status === 'pending' ? 'pending review' : found.status}.${reason ? ` Note: ${reason}` : ''}`.slice(0, 500),
+            link: found.status === 'rejected' ? '/sell/apply' : `/seller/${found.slug}`,
           }, session);
         }
       }
       return found;
     });
+    // After the commit: tell a self-service owner by email. A failure is logged and never undoes the decision.
+    if (decision && vendor.selfService) void sendSellerDecision(vendor, decision, reason);
     res.json({ vendor: registrySummary(vendor) });
   },
 

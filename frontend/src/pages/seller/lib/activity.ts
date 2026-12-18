@@ -21,6 +21,8 @@ const ACTIVITY: Record<string, string> = {
   "settings-updated": "Settings updated",
   "order-updated": "Order updated",
   "platform-vendor-inspected": "GreenFarm reviewed your business details",
+  "resubmitted": "Application resubmitted for review",
+  "platform-document-viewed": "GreenFarm viewed a verification document",
   "platform-order-inspected": "GreenFarm viewed an order",
   "platform-order-status": "GreenFarm updated an order",
   "platform-order-rider-notice": "GreenFarm notified a rider",

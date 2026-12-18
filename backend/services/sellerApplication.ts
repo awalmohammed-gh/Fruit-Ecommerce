@@ -124,6 +124,23 @@ export async function uploadPrivateDocument(buffer: Buffer, userId: string, kind
   } catch { throw new HttpError(502, 'The document could not be uploaded. Please try again.'); }
 }
 
+/** How long a platform operator's link to a verification document works. */
+export const DOCUMENT_LINK_SECONDS = 5 * 60;
+
+/**
+ * A short-lived link to one private document, for a platform operator (Seller Center Phase C). Cloudinary's signed
+ * download address stops working after DOCUMENT_LINK_SECONDS; the stored asset itself never becomes public.
+ * @throws HttpError 503 when Cloudinary isn't configured.
+ */
+export function privateDocumentLink(document: { publicId: string; format: string }) {
+  if (!cloudinary.config().cloud_name) throw new HttpError(503, "Documents can't be opened right now because file storage isn't configured.");
+  const expiresAt = Math.floor(Date.now() / 1000) + DOCUMENT_LINK_SECONDS;
+  const url = cloudinary.utils.private_download_url(document.publicId, document.format, {
+    resource_type: 'image', type: 'authenticated', expires_at: expiresAt, attachment: false,
+  });
+  return { url, expiresAt: new Date(expiresAt * 1000) };
+}
+
 /** Deletes a private document that was replaced or removed. Best effort: a failure leaves an unused private file. */
 export async function deletePrivateDocument(publicId: string) {
   if (!cloudinary.config().cloud_name) return;

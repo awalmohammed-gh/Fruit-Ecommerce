@@ -17,6 +17,10 @@
  * go to private ("authenticated") storage and the API never returns a link to them, only their kind, name and size.
  * A user who has already applied (owns a business, or their email is its registration email) cannot change a
  * draft or upload, so a submitted application can't gain files afterwards (409).
+ * Seller Center Phase C: the exception is the owner of a rejected self-service application, who may update it and
+ * resubmit. Their first GET of the draft creates one from the business record (details and documents), so the form
+ * opens filled in. A stored document still listed on a business record is never deleted from storage when it is
+ * removed from or replaced in a draft (deleteUnreferenced); it goes only once the resubmission replaces it.
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import cloudinary from '../config/cloudinary.js';
@@ -52,11 +56,61 @@ const documentView = ({ kind, format, name, bytes, uploadedAt }: SavedDocument) 
  * (the registration email is unique, so a second application would be refused anyway).
  */
 export function existingApplication(user: Request['user']) {
-  return Vendor.findOne({ $or: [{ ownerId: user._id }, { registrationEmail: user.email }] }).select('slug name status').lean();
+  return Vendor.findOne({ $or: [{ ownerId: user._id }, { registrationEmail: user.email }] })
+    .select('slug name status selfService +ownerId +reviewReason').lean();
+}
+type Existing = NonNullable<Awaited<ReturnType<typeof existingApplication>>>;
+
+/** True when this user owns the application and it was rejected: they may update it and send it back. */
+export const canResubmit = (application: Existing, user: Request['user']) =>
+  application.status === 'rejected' && application.selfService === true && String(application.ownerId) === String(user._id);
+
+/** What the applicant sees of their existing application. GreenFarm's note only goes to the owner. */
+function applicationView(application: Existing, user: Request['user']) {
+  const owner = String(application.ownerId) === String(user._id);
+  return {
+    slug: application.slug, name: application.name, status: application.status,
+    ...(owner && application.reviewReason ? { reviewReason: application.reviewReason } : {}),
+    canResubmit: canResubmit(application, user),
+  };
 }
 
 async function refuseIfApplied(req: Request) {
-  if (await existingApplication(req.user)) throw new HttpError(409, 'You have already applied. Track your application in Seller Center.');
+  const application = await existingApplication(req.user);
+  if (application && !canResubmit(application, req.user)) throw new HttpError(409, 'You have already applied. Track your application in Seller Center.');
+}
+
+/**
+ * Deletes stored documents that no business record lists any more. Documents copied from a rejected application into
+ * its draft stay until a resubmission replaces them, so abandoning the edit never loses the submitted files.
+ */
+export async function deleteUnreferenced(publicIds: string[]) {
+  if (!publicIds.length) return;
+  const vendors = await Vendor.find({ 'administration.documents.publicId': { $in: publicIds } }).select('+administration').lean();
+  const used = new Set(vendors.flatMap((vendor) => vendor.administration?.documents?.map((item) => item.publicId) ?? []));
+  await Promise.all(publicIds.filter((publicId) => !used.has(publicId)).map(deletePrivateDocument));
+}
+
+/** A draft made from a rejected application, so the owner edits what they sent rather than starting again. */
+async function draftFromApplication(userId: Request['user']['_id'], vendorId: unknown) {
+  const vendor = await Vendor.findById(vendorId).select('+administration').lean();
+  if (!vendor) return null;
+  const admin = vendor.administration;
+  const data: Record<DraftField, string> = {
+    businessName: vendor.name, slug: vendor.slug, businessCategory: vendor.businessCategory ?? '', description: vendor.description ?? '',
+    businessPhone: admin?.phone ?? '', whatsapp: admin?.whatsapp ?? '', registrationNumber: admin?.registrationNumber ?? '',
+    logo: vendor.logo ?? '', region: admin?.region ?? '', city: admin?.city ?? '', address: admin?.address ?? '',
+    digitalAddress: admin?.digitalAddress ?? '', pickupNotes: admin?.pickupNotes ?? '',
+  };
+  try {
+    return await SellerApplicationDraft.findOneAndUpdate({ userId },
+      { $setOnInsert: { step: 2, data, documents: admin?.documents ?? [], expiresAt: draftExpiry() } },
+      { upsert: true, returnDocument: 'after' }).lean();
+  } catch (error) {
+    // Two first visits at once: the other request created it.
+    if ((error as { code?: number }).code === 11000) return SellerApplicationDraft.findOne({ userId }).lean();
+    throw error;
+  }
 }
 
 /** A file name to show admins: no control characters, at most 120 characters. */
@@ -75,13 +129,17 @@ export const documentFile: RequestHandler = (req: Request, res: Response, next: 
 };
 
 export const sellerApplicationController = {
-  /** @returns 200 { draft | null, application: { slug, name, status } | null }. */
+  /**
+   * @returns 200 { draft | null, application: { slug, name, status, reviewReason?, canResubmit } | null }. For the
+   *   owner of a rejected application, the draft is created from it on the first visit.
+   */
   draft: async (req: Request, res: Response) => {
-    const [draft, application] = await Promise.all([
+    const [saved, application] = await Promise.all([
       SellerApplicationDraft.findOne({ userId: req.user._id }).lean(),
       existingApplication(req.user),
     ]);
-    res.json({ draft: draftView(draft), application: application && { slug: application.slug, name: application.name, status: application.status } });
+    const draft = saved ?? (application && canResubmit(application, req.user) ? await draftFromApplication(req.user._id, application._id) : null);
+    res.json({ draft: draftView(draft), application: application && applicationView(application, req.user) });
   },
 
   /**
@@ -106,7 +164,7 @@ export const sellerApplicationController = {
   /** Discards the draft and deletes its private documents (best effort). @returns 200 { message }. */
   discardDraft: async (req: Request, res: Response) => {
     const draft = await SellerApplicationDraft.findOneAndDelete({ userId: req.user._id }).lean();
-    await Promise.all((draft?.documents ?? []).map((item) => deletePrivateDocument(item.publicId)));
+    await deleteUnreferenced((draft?.documents ?? []).map((item) => item.publicId));
     res.json({ message: 'Your saved application was discarded' });
   },
 
@@ -118,7 +176,9 @@ export const sellerApplicationController = {
     const slug = typeof req.query.slug === 'string' ? req.query.slug.trim().toLowerCase() : '';
     if (!slug) throw new HttpError(400, 'Enter a shop address');
     if (!usableSlug(slug)) return void res.json({ slug, available: false, message: 'Use lowercase letters, numbers and single hyphens, up to 60 characters' });
-    const taken = await Vendor.exists({ slug });
+    // The owner's own rejected application keeps its address while they resubmit it.
+    const holder = await Vendor.findOne({ slug }).select('status selfService +ownerId').lean();
+    const taken = Boolean(holder) && !(holder!.status === 'rejected' && holder!.selfService === true && String(holder!.ownerId) === String(req.user._id));
     res.json({ slug, available: !taken, ...(taken ? { message: 'That shop address is taken. Try another.' } : {}) });
   },
 
@@ -161,7 +221,7 @@ export const sellerApplicationController = {
       },
     }], { returnDocument: 'before', updatePipeline: true, timestamps: false }).lean();
     const replaced = before?.documents?.find((item) => item.kind === kind);
-    if (replaced) await deletePrivateDocument(replaced.publicId);
+    if (replaced) await deleteUnreferenced([replaced.publicId]);
     res.status(201).json({ message: 'Document uploaded', document: documentView(document) });
   },
 
@@ -173,7 +233,7 @@ export const sellerApplicationController = {
       { userId: req.user._id }, { $pull: { documents: { kind } } }, { returnDocument: 'before' },
     ).lean();
     const removed = before?.documents?.find((item) => item.kind === kind);
-    if (removed) await deletePrivateDocument(removed.publicId);
+    if (removed) await deleteUnreferenced([removed.publicId]);
     res.json({ message: 'Document removed' });
   },
 };

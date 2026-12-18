@@ -10,6 +10,11 @@
  * applicant's own saved draft, never from the request) go in the excluded administration subdocument, and the draft
  * is deleted in the same transaction. Selling rights still come only from the owner membership created here and
  * the admin's approval; the user's account role is not changed.
+ *
+ * Seller Center Phase C: the owner of a rejected self-service application resubmits through the same endpoint. The
+ * existing business is updated in place (same record, owner membership and registration email), returns to pending
+ * with GreenFarm's earlier note cleared, records a "resubmitted" activity event and tells the platform admins. Its
+ * documents become the draft's; files no longer listed anywhere are deleted from storage after the commit.
  */
 import mongoose, { type ClientSession } from 'mongoose';
 import type { Request, Response } from 'express';
@@ -21,6 +26,8 @@ import { SELLER_TERMS_VERSION } from '../config/sellerTerms.js';
 import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
 import Vendor, { publicVendorFields, vendorStatuses } from '../models/Vendor.js';
 import { applicationFields } from '../services/sellerApplication.js';
+import { inBackground } from '../services/background.js';
+import { deleteUnreferenced } from './sellerApplicationController.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { createNotification } from '../services/notifications.js';
@@ -54,8 +61,8 @@ export const vendorOnboardingController = {
   /**
    * Submits the guided application. The account email is bound to the signed-in identity; the owner, status and
    * documents never come from the request.
-   * @returns 201 { vendor: { slug, name, status } }. Errors: 400 a field needs attention or the terms weren't
-   *   accepted, 409 already applied or the shop address is taken, 401 signed out.
+   * @returns 201 { vendor: { slug, name, status } } for a new application, 200 for a resubmitted one. Errors: 400 a
+   *   field needs attention or the terms weren't accepted, 409 already applied or the shop address is taken.
    */
   apply: async (req: Request, res: Response) => {
     bodyObject(req.body);
@@ -63,10 +70,44 @@ export const vendorOnboardingController = {
     if (req.body.acceptTerms !== true) throw new HttpError(400, 'Read and accept the GreenFarm seller terms to apply');
     const { businessName: name, slug, businessCategory, description, logo } = fields;
     const registrationEmail = req.user.email;
+    let replacedDocuments: string[] = [];
+    let resubmitted = false;
     const vendor = await mongoose.connection.transaction(async session => {
-      await ensureVendorEmailAvailable(registrationEmail, session);
+      replacedDocuments = [];
+      resubmitted = false;
       const draft = await SellerApplicationDraft.findOne({ userId: req.user._id }).session(session).lean();
       const now = new Date();
+      const rejected = await Vendor.findOne({ ownerId: req.user._id, status: 'rejected', selfService: true })
+        .select('+administration +reviewReason').session(session);
+      if (rejected) {
+        resubmitted = true;
+        const kept = new Set((draft?.documents ?? []).map((item) => item.publicId));
+        replacedDocuments = (rejected.administration?.documents ?? []).map((item) => item.publicId).filter((publicId) => !kept.has(publicId));
+        rejected.set({
+          name, slug, description, logo, location: `${fields.city}, ${fields.region}`, businessCategory,
+          status: 'pending', reviewReason: undefined, profileCompletedAt: now,
+        });
+        // Path by path, so the registry contact, verification status and review history stay as they are.
+        const privateFields = {
+          phone: fields.businessPhone, whatsapp: fields.whatsapp || undefined,
+          registrationNumber: fields.registrationNumber || undefined, registrationCountry: fields.registrationNumber ? 'GH' : undefined,
+          region: fields.region, city: fields.city, address: fields.address,
+          digitalAddress: fields.digitalAddress || undefined, pickupNotes: fields.pickupNotes || undefined,
+          termsAcceptedAt: now, termsVersion: SELLER_TERMS_VERSION,
+          documents: draft?.documents?.length ? draft.documents : undefined,
+        };
+        for (const [key, value] of Object.entries(privateFields)) rejected.set(`administration.${key}`, value);
+        await rejected.save({ session });
+        await SellerApplicationDraft.deleteOne({ userId: req.user._id }).session(session);
+        await VendorActivity.create([{ vendorId: rejected._id, actor: String(req.user._id), action: 'resubmitted', status: 'pending' }], { session });
+        await createNotification({
+          audience: 'individual', recipientAccount: 'admin', recipient: 'admin', type: 'vendor-application',
+          title: 'Seller application resubmitted', message: `${name} updated its application and sent it back for review.`,
+          link: `/admin/vendors?review=${rejected._id}`,
+        }, session);
+        return rejected;
+      }
+      await ensureVendorEmailAvailable(registrationEmail, session);
       const created = await new Vendor({
         slug, name, description, logo, location: `${fields.city}, ${fields.region}`, businessCategory,
         ownerId: req.user._id, registrationEmail, selfService: true, profileCompletedAt: now, status: 'pending',
@@ -89,7 +130,8 @@ export const vendorOnboardingController = {
       }, session);
       return created;
     }).catch(vendorRegistrationConflict);
-    res.status(201).json({ vendor: { slug: vendor.slug, name: vendor.name, status: vendor.status } });
+    if (replacedDocuments.length) inBackground('Replaced seller documents', () => deleteUnreferenced(replacedDocuments));
+    res.status(resubmitted ? 200 : 201).json({ vendor: { slug: vendor.slug, name: vendor.name, status: vendor.status } });
   },
 
   /** Returns only vendors that the signed-in user has an active membership in. */
