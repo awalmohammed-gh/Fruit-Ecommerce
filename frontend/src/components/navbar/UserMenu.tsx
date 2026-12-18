@@ -1,3 +1,14 @@
+/**
+ * The shopper's account menu in the storefront header (desktop and phone). Module: components/navbar.
+ *
+ * Props: user (null when signed out), variant ("desktop" or "phone"), selling (the selling link from useSellerLink:
+ * "Become a Seller", "Seller Application" or "Seller Dashboard", shared with the header button), onOpen (called each
+ * time the menu opens; the navbar checks the user's seller status again then).
+ * State: open, loggingOut. Hooks: useCustomerAuth (sign out), useClickOutside, useNavigate.
+ *
+ * Security: display only. The server lists only the signed-in user's own memberships, and the seller workspace
+ * checks membership again on every request.
+ */
 import {
   BellIcon,
   ChevronDownIcon,
@@ -16,6 +27,7 @@ import { useClickOutside } from "../../hooks/useClickOutside";
 import { dropdownPanel } from "./navConfig";
 import UserAvatar from "./UserAvatar";
 import toast, { errorMessage } from "../toast/toast";
+import type { SellerLink } from "./useSellerLink";
 
 const accountLinks = [
   { name: "My Account", path: "/account", icon: UserIcon },
@@ -28,7 +40,9 @@ const accountLinks = [
  * The account menu. "desktop" (default): avatar and chevron in the header. "phone": the header's 44px avatar
  * button on phones, opening the same menu, sized to fit the screen.
  */
-const UserMenu = ({ user, variant = "desktop" }: { user: AuthUser | null; variant?: "desktop" | "phone" }) => {
+const UserMenu = ({ user, variant = "desktop", selling, onOpen }: {
+  user: AuthUser | null; variant?: "desktop" | "phone"; selling: SellerLink; onOpen?: () => void;
+}) => {
   const phone = variant === "phone";
   // Both variants are in the page (one hidden by CSS), so each needs its own ID.
   const menuId = useId();
@@ -36,6 +50,11 @@ const UserMenu = ({ user, variant = "desktop" }: { user: AuthUser | null; varian
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const toggle = () => {
+    // Each open checks the seller status again, so an application sent or approved since shows up.
+    if (!open) onOpen?.();
+    setOpen((prev) => !prev);
+  };
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useClickOutside(ref, close, open);
@@ -51,7 +70,7 @@ const UserMenu = ({ user, variant = "desktop" }: { user: AuthUser | null; varian
     <div ref={ref} className={phone ? "relative nav-mobile-account" : "relative"}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggle}
         aria-controls={menuId}
         aria-expanded={open}
         aria-label="Account menu"
@@ -85,6 +104,13 @@ const UserMenu = ({ user, variant = "desktop" }: { user: AuthUser | null; varian
               {name}
             </Link>
           ))}
+        </div>
+
+        <div className="border-t border-app-border py-1">
+          <Link to={selling.path} onClick={close} className="dropdown-link">
+            <selling.icon size={16} />
+            {selling.name}
+          </Link>
         </div>
 
         <div className="border-t border-app-border py-1">
