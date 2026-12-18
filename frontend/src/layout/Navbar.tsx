@@ -1,3 +1,10 @@
+/**
+ * The storefront header: logo, search, categories, notifications, the selling button, the account menu and the basket,
+ * with the phone layout and its pop-up search. Module: layout.
+ * The selling button and the account menu's selling link come from useSellerLink (one request for both): "Become a
+ * Seller" by default, "Seller Dashboard" for a member of an approved seller business, "Seller Application" while an
+ * application is being reviewed. Display only; the seller pages check membership on the server.
+ */
 import { LogInIcon, MenuIcon, RefreshCwIcon, SearchIcon, ShoppingCartIcon, UserIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -8,6 +15,7 @@ import { useClickOutside } from "../hooks/useClickOutside";
 import CategoriesDropdown from "../components/navbar/CategoriesDropdown";
 import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
+import { useSellerLink } from "../components/navbar/useSellerLink";
 import { phoneViewport } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
 import StoreIcon from "../components/brand/StoreIcon";
@@ -46,6 +54,7 @@ function NavSearch({ onSearched, query, setQuery, showSubmit = false }: {
 const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
   const { user, isAuthenticated, loading: authLoading, error: authError, retrySession } = useCustomerAuth();
   const { cartCount, items } = useCart();
+  const selling = useSellerLink(user);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchHidden, setSearchHidden] = useState(false);
@@ -199,10 +208,10 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
           )}
           {user && !authLoading && <NotificationBell key={`${user._id}:${JSON.stringify(user.preferences?.notifications)}`} account="customer" ownerId={user._id} />}
           <div className="nav-desktop-account">
-          <NavLink to="/sell" className="nav-seller" onClick={closeMobileMenu}>Become a Seller</NavLink>
+          <NavLink to={selling.link.path} className="nav-seller" onClick={closeMobileMenu}>{selling.link.name}</NavLink>
           {authLoading ? <span role="status" aria-label="Loading account" className="nav-account-loading" />
             : authError ? <button type="button" onClick={retrySession} className="nav-link" title={authError}>Retry account</button>
-            : user ? <UserMenu key={user._id} user={user} />
+            : user ? <UserMenu key={user._id} user={user} selling={selling.link} onOpen={selling.refresh} />
             : <Link to="/login" state={{ from: pathname + search }} className="nav-signin"><LogInIcon aria-hidden="true" /><span>Sign in</span></Link>}
           <Link to="/cart" onClick={closeMobileMenu} className={`nav-cart${cartCount > 0 ? " has-items" : ""}`}
             aria-label={cartCount > 0 ? `Basket, ${cartCount} item${cartCount === 1 ? "" : "s"}, ${money(subtotal)}` : "Basket, empty"}>
@@ -216,7 +225,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
             : authError ? <button type="button" onClick={retrySession} className="nav-mobile-account nav-icon-btn" aria-label="Retry account" title={authError}>
               <RefreshCwIcon aria-hidden="true" />
             </button>
-            : user ? <UserMenu key={user._id} user={user} variant="phone" />
+            : user ? <UserMenu key={user._id} user={user} variant="phone" selling={selling.link} onOpen={selling.refresh} />
             : <NavLink to="/login" end state={{ from: accountPage }} className="nav-mobile-account nav-icon-btn" aria-label="Sign in to your account">
               <UserIcon aria-hidden="true" />
             </NavLink>}
