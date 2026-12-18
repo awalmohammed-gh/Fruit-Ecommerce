@@ -37,6 +37,8 @@ const schema = new mongoose.Schema({
 schema.index({ productId: 1, reporterId: 1 }, { unique: true, partialFilterExpression: { status: 'open' } });
 // The admin queue: open reports grouped by listing.
 schema.index({ status: 1, productId: 1, createdAt: -1 });
+// Phase 10 step 6: dismissals in the platform moderation log, newest first.
+schema.index({ status: 1, resolvedAt: -1 });
 
 const ListingReport = mongoose.model('ListingReport', schema);
 export default ListingReport;

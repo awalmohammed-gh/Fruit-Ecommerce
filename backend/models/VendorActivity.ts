@@ -6,6 +6,8 @@
  * documentKind says which, never where it is stored).
  * Phase 10 step 5: "promotion-included" (a GreenFarm campaign holds the listing; reason names the campaign and its
  * dates) and "promotion-removed" (an admin's edit took the listing out of the campaign). Prices never change.
+ * Phase 10 step 6: "status-changed" also keeps the operator's account ID and the stated reason, and an index on
+ * action and time serves the platform moderation log (services/moderationLog.ts).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
@@ -41,6 +43,8 @@ const schema = new mongoose.Schema({
 }, { timestamps: { updatedAt: false }, versionKey: false });
 
 schema.index({ vendorId: 1, createdAt: -1, _id: -1 });
+// Phase 10 step 6: the platform moderation log reads a few actions across every seller, newest first.
+schema.index({ action: 1, createdAt: -1 });
 
 const VendorActivity = mongoose.model('VendorActivity', schema);
 

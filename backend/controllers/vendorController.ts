@@ -294,9 +294,12 @@ export const vendorAdminController = {
             {
               vendorId,
               actor: req.admin.email,
+              // Phase 10 step 6: the operator's account ID and the stated reason, for the moderation log.
+              platformActorId: req.admin._id,
               action: "status-changed",
               status: found.status,
               operationalStatus: found.operationalStatus,
+              ...(statusChanged && reason ? { reason } : {}),
               ...(changedVerification ? { verificationStatus } : {}),
             },
           ],
