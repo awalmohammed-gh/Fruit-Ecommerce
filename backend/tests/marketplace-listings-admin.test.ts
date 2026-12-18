@@ -1,5 +1,5 @@
 /**
- * Phase 10 step 2: the platform's "Marketplace products" page and review queue, tested against an isolated in-memory
+ * Phase 10 step 2: the platform's "Vendors Products" page and review queue, tested against an isolated in-memory
  * MongoDB replica set (never the real database).
  * Covers: only independent sellers' listings are listed (never GreenFarm's own catalogue), the review queue puts the
  * longest-waiting listing first, the state, seller, category and search filters, the per-state counts, a listing's

@@ -1,5 +1,5 @@
 /**
- * Admin "Marketplace products" page (/admin/marketplace/products, Phase 10 step 2): every independent seller's
+ * Admin "Vendors Products" page (/admin/marketplace/products, Phase 10 step 2): every independent seller's
  * listings and the review queue. Kept separate from GreenFarm's own Products page, which still manages GreenFarm's
  * catalogue. Module: marketplace moderation (platform side).
  *
@@ -326,7 +326,7 @@ export default function AdminMarketplaceProducts() {
   return (
     <>
       <PageHeader
-        title="Marketplace products"
+        title="Vendors Products"
         description="Every seller's listings. Review new listings and content changes before they go live. GreenFarm's own products are on the Products page."
         count={counts ? `${number(counts.review)} waiting for review` : undefined}
       />

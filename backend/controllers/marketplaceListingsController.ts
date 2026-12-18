@@ -1,5 +1,5 @@
 /**
- * Platform view of every independent seller's listings (Phase 10, step 2): the admin "Marketplace products" page and
+ * Platform view of every independent seller's listings (Phase 10, step 2): the admin "Vendors Products" page and
  * its review queue. Module: marketplace moderation (platform side).
  *
  * Dependencies: Product, Vendor and VendorActivity models; listingStates from productController.ts, so a listing is

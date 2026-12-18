@@ -1,5 +1,5 @@
 /**
- * API client for the platform's "Marketplace products" page (Phase 10, step 2): every independent seller's listings,
+ * API client for the platform's "Vendors Products" page (Phase 10, step 2): every independent seller's listings,
  * the review queue, one listing's detail and history, and moderation decisions.
  * Module: marketplace moderation (admin side). Uses the cookie-aware apiRequest (./client.ts).
  * Interactions: GET /api/admin/marketplace/products[/summary|/:id] and

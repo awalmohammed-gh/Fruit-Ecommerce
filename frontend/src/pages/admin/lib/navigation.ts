@@ -1,6 +1,6 @@
 /**
  * Defines admin navigation and breadcrumbs, including the seller application review queue and (Phase 10) the
- * Marketplace products page, shown to operators with catalogue permission. Visibility only: the API enforces access.
+ * Vendors Products page, shown to operators with catalogue permission. Visibility only: the API enforces access.
  */
 import {
   BadgePercentIcon,
