@@ -1,9 +1,15 @@
-/** One seller's order, with customer and fulfilment snapshots for authorized workflows. */
+/**
+ * One seller's order, with customer and fulfilment snapshots for authorized workflows.
+ * Since Phase 11 every checkout writes its orders under a CustomerOrder receipt (parentOrderId), one per seller;
+ * orders placed before then have no parent and stay valid. A grouped order re-checks, as it is saved, that its
+ * receipt is the same customer's, that its seller is open (independent sellers through the registry write lock) and
+ * that every line is an available listing that seller owns.
+ */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
-import { ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
+import { GREENFARM_VENDOR_ID, ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
 import CustomerOrder from './CustomerOrder.js';
 import Product, { listingAvailability } from './Product.js';
-import { lockSellingVendor } from './Vendor.js';
+import Vendor, { availableVendorStatus, lockSellingVendor } from './Vendor.js';
 import { DELIVERY_STATUSES } from './DeliveryAssignment.js';
 
 // Packed means ready for delivery; Assigned onwards follows the delivery partner's progress.
@@ -34,7 +40,7 @@ const item = new mongoose.Schema({
 
 const schema = new mongoose.Schema({
   vendorId: vendorOwnerField(),
-  // Existing single-seller checkout continues without a parent until grouped checkout is enabled.
+  // The checkout receipt this order belongs to (Phase 11). Orders placed before then have none.
   parentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerOrder', immutable: true },
   vendorSnapshot: { type: new mongoose.Schema({
     name: { type: String, required: true, maxlength: 120 },
@@ -101,7 +107,11 @@ schema.pre('validate', async function () {
     this.invalidate('parentOrderId', 'Choose a checkout for this customer and payment method without a separate child checkout key');
     return;
   }
-  const vendor = await lockSellingVendor(this.vendorId, session);
+  // GreenFarm has no platform lifecycle changes to serialize with, so its checkouts don't all queue on one registry
+  // row (the same rule as reserveStock); an independent seller is locked.
+  const vendor = this.vendorId.equals(GREENFARM_VENDOR_ID)
+    ? await Vendor.findOne({ _id: this.vendorId, ...availableVendorStatus }).select('name slug').session(session).lean()
+    : await lockSellingVendor(this.vendorId, session);
   if (!vendor) {
     this.invalidate('vendorId', 'Choose an approved vendor that is accepting orders');
     return;

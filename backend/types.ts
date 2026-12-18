@@ -34,6 +34,9 @@ export interface AppConfig {
   // New customers confirm their email with a code before the account exists (controllers/signUpController.ts).
   // Always on in production (where sign-up is unavailable until email works); elsewhere on whenever email is set up.
   verifySignUps: boolean;
+  // MARKETPLACE_CHECKOUT=on: customers can buy independent sellers' listings, one order per seller under one
+  // checkout receipt (Phase 11, config/marketplaceCheckout.ts). Off by default: GreenFarm's catalogue only.
+  marketplaceCheckout: boolean;
 }
 declare global {
   namespace Express { interface Request { user: UserDocument; admin: AdminProfile; deliveryPartner: DeliveryPartnerDocument } }

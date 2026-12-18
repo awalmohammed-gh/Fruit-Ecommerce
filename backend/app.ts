@@ -22,6 +22,7 @@ import { requestLimits } from './config/rateLimits.js';
 import { emailFromEnv } from './services/email.js';
 import { useSecurityLogKey } from './services/securityLog.js';
 import { useOrderEmails } from './services/orderEmails.js';
+import { useMarketplaceCheckout } from './config/marketplaceCheckout.js';
 import { useSellerEmails } from './services/sellerEmails.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
@@ -72,6 +73,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
     email: 'email' in overrides ? null : emailFromEnv(),
     verifySignUps: false,
+    marketplaceCheckout: /^(on|true|1)$/i.test(process.env.MARKETPLACE_CHECKOUT?.trim() ?? ''),
     ...overrides };
   if (!('verifySignUps' in overrides)) config.verifySignUps = config.secureCookies || config.email !== null;
   if (config.verifySignUps && !config.email) console.warn("New customers can't sign up: each sign-up needs an emailed code, and email isn't set up (SMTP_HOST, SMTP_USER, SMTP_PASS, EMAIL_FROM).");
@@ -87,6 +89,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useSecurityLogKey(config.jwtSecret);
   // Order receipts and updates are sent from transactions (services/orderEmails.ts), which have no request to hand.
   useOrderEmails(config);
+  // Whether the cart and checkout take independent sellers' listings (Phase 11); the catalogue reads it too.
+  useMarketplaceCheckout(config.marketplaceCheckout);
   // Seller decision emails (Seller Center Phase C) are sent after the admin's status change commits.
   useSellerEmails(config);
   const app = express(); app.disable('x-powered-by');

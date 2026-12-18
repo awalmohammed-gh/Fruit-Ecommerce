@@ -1,6 +1,11 @@
-/** Public product reads share one eligibility join and one allowlist for product data. */
+/**
+ * Public product reads share one eligibility join and one allowlist for product data.
+ * checkoutAvailable is true for GreenFarm's own listings, and for every public listing once marketplace checkout is
+ * switched on (Phase 11, config/marketplaceCheckout.ts). Independent sellers' stock stays masked either way.
+ */
 import mongoose, { type PipelineStage, type QueryFilter } from 'mongoose';
 import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
+import { marketplaceCheckout } from '../config/marketplaceCheckout.js';
 import Product, { listingAvailability, type ProductDocument } from '../models/Product.js';
 import Vendor, { availableVendorStatus } from '../models/Vendor.js';
 import { sellerCardProjection } from './publicVendors.js';
@@ -52,7 +57,8 @@ export function publicListings<T = PublicProduct>(filter: ProductFilter = {}, st
     { $unwind: '$seller' },
     { $project: {
       ...publicDetailFields,
-      checkoutAvailable: legacy,
+      // Every listing here belongs to a seller open for orders (the join above), so with marketplace checkout on all of them can be bought.
+      checkoutAvailable: marketplaceCheckout() ? { $literal: true } : legacy,
       stock: { $cond: [legacy, '$stock', { $cond: [{ $gt: ['$stock', 0] }, 1, 0] }] },
     } },
     ...(stock === undefined ? [] : [{ $match: { stock } }]),

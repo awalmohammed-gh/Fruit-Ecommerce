@@ -1,6 +1,8 @@
 /**
- * Customer-owned receipt for a future multi-vendor checkout. Child Order records own
- * fulfilment and cash collection. The checkout transaction writes the parent and its children together.
+ * Customer-owned receipt for one checkout (Phase 11), which may span several sellers. Child Order records (one per
+ * seller, parentOrderId) own fulfilment and cash collection; the receipt keeps what was placed, and its totals are
+ * the sum of the children's as placed. services/checkout.ts writes the parent and its children in one transaction.
+ * It also holds the checkout's replay key (Idempotency-Key), so sending the same checkout twice places it once.
  */
 import mongoose from 'mongoose';
 import { pricing } from '../config/pricing.js';

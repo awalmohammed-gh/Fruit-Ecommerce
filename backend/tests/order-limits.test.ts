@@ -72,7 +72,7 @@ test('a customer can have at most 3 orders waiting for confirmation', async () =
   // Two are already waiting from the previous test.
   await order(1).expect(201);
   const blocked = await order(1).expect(409);
-  assert.match(blocked.body.message, /3 orders waiting for GreenFarm to confirm/);
+  assert.match(blocked.body.message, /3 orders waiting to be confirmed/);
   const waiting = await Order.find({ status: 'Order Placed', 'customer.email': 'yaa@example.com' });
   await admin.patch(`/api/admin/orders/${waiting[0]!._id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
   await order(1).expect(201);
