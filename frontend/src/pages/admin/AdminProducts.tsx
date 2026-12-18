@@ -58,7 +58,7 @@ export default function AdminProducts() {
   };
   const page = Math.max(1, Number(params.get("page")) || 1);
   const query: ProductQuery = { ...filters, page, limit: pageSize, lowStockBelow: threshold };
-  const products = useResource(`products:${JSON.stringify(query)}`, () => productsApi.list(query));
+  const products = useResource(`products:${JSON.stringify(query)}`, () => productsApi.listManaged(query));
   const hasFilters = Boolean(filters.q || filters.category || filters.stock || filters.organic);
 
   const setFilter = (key: string, value: string) => {
@@ -95,7 +95,7 @@ export default function AdminProducts() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const rows = await productsApi.all({ ...filters, lowStockBelow: threshold });
+      const rows = await productsApi.allManaged({ ...filters, lowStockBelow: threshold });
       downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Stock status", "Organic", "Rating", "Updated"],
         rows.map((product) => [product.name, categories.nameOf(product.category), product.unit, product.price, product.originalPrice, product.discount, product.stock,
           stockState(product.stock, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));

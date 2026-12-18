@@ -98,6 +98,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [enqueue, setIsCartOpen]);
   const keepPending = useCallback((next: PendingCartAdd | null) => { pendingRef.current = next; setPendingAdd(next); }, []);
   const addToCart = useCallback((product: Product, quantity = 1) => {
+    if (product.checkoutAvailable === false) return;
     if (owner) putInCart(product, quantity);
     else keepPending({ product, quantity, from: window.location.pathname + window.location.search + window.location.hash });
   }, [owner, putInCart, keepPending]);

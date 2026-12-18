@@ -10,6 +10,8 @@ import { useAdminStats } from "./lib/AdminStats";
 import { useLowStockThreshold } from "./lib/settings";
 import { adminOrdersApi } from "../../frontApisRoute/orders";
 import { stockState } from "./lib/stock";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
 import { downloadCsv } from "./lib/csv";
 import { number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
@@ -20,10 +22,11 @@ interface Report { id: string; title: string; description: string; icon: LucideI
 export default function AdminReports() {
   const threshold = useLowStockThreshold();
   const { products, customers } = useAdminStats();
+  const { admin } = useAdminAuth();
   const [running, setRunning] = useState<string | null>(null);
 
   const categoryName = async () => {
-    const { categories } = await categoriesApi.manage();
+    const { categories } = await (adminCan(admin, "categories:manage") ? categoriesApi.manage() : categoriesApi.list());
     const names = new Map(categories.map((category) => [category.slug, category.name]));
     return (slug: string) => names.get(slug) ?? labelFromSlug(slug);
   };
@@ -33,7 +36,7 @@ export default function AdminReports() {
       id: "catalogue", title: "Product catalogue", icon: PackageIcon, rows: products?.total,
       description: "Every product with category, unit, pricing, discount, stock and rating.",
       run: async () => {
-        const [rows, nameOf] = await Promise.all([productsApi.all(), categoryName()]);
+        const [rows, nameOf] = await Promise.all([productsApi.report(), categoryName()]);
         downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Organic", "Rating", "Reviews", "Created", "Updated"],
           rows.map((p) => [p.name, nameOf(p.category), p.unit, p.price, p.originalPrice, p.discount, p.stock, p.isOrganic ? "Yes" : "No", p.rating, p.reviewCount, p.createdAt, p.updatedAt]));
         return rows.length;
@@ -43,7 +46,7 @@ export default function AdminReports() {
       id: "restock", title: "Restock list", icon: BoxesIcon, rows: products ? products.lowStock + products.outOfStock : undefined,
       description: `Products below ${number(threshold)} units, lowest first, with the value of the stock left.`,
       run: async () => {
-        const rows = await productsApi.all({ stock: "restock", sort: "stock_asc", lowStockBelow: threshold });
+        const rows = await productsApi.report({ stock: "restock", sort: "stock_asc", lowStockBelow: threshold });
         downloadCsv("greenfarm-restock", ["Product", "Unit", "Stock", "Status", "Price (GHS)", "Stock value (GHS)"],
           rows.map((p) => [p.name, p.unit, p.stock, stockState(p.stock, threshold), p.price, Math.round(p.price * p.stock * 100) / 100]));
         return rows.length;

@@ -1,4 +1,6 @@
+/** Marketplace listing and inventory. Vendor ownership is stable across edits and stock changes. */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { GREENFARM_VENDOR_ID, vendorOwnerField } from '../config/vendorOwnership.js';
 
 export const categorySlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -18,8 +20,20 @@ const wholeNumber = { validator: Number.isInteger, message: '{PATH} must be a wh
 
 // Extra photos on top of the main image (the product page shows up to five in all).
 export const MAX_GALLERY_PHOTOS = 4;
+export const publicationStatuses = ['draft', 'published', 'archived'] as const;
+export const moderationStatuses = ['pending', 'approved', 'rejected'] as const;
+
+/** Legacy eligibility applies only to GreenFarm. Independent listings require both explicit decisions. */
+export function listingAvailability(vendorId: mongoose.Types.ObjectId) {
+  return vendorId.equals(GREENFARM_VENDOR_ID)
+    ? { publicationStatus: { $in: ['published', null] }, moderationStatus: { $in: ['approved', null] } } as const
+    : { publicationStatus: 'published', moderationStatus: 'approved' } as const;
+}
 
 const schema = new mongoose.Schema({
+  vendorId: vendorOwnerField(),
+  publicationStatus: { type: String, enum: publicationStatuses },
+  moderationStatus: { type: String, enum: moderationStatuses },
   name: { type: String, required: true, trim: true, maxlength: 120 },
   description: { type: String, required: true, trim: true, maxlength: 1000 },
   price: { type: Number, required: true, min: 0 },
@@ -56,8 +70,14 @@ schema.index({ createdAt: -1 }); // all products, newest first; also the categor
 schema.index({ rating: -1, reviewCount: -1, _id: 1 }); // home page "Popular products", search results
 schema.index({ discount: -1, _id: 1 }); // Flash Deals: on sale, biggest discount first
 schema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: { $type: 'string' } } });
+schema.index({ vendorId: 1, createdAt: -1, _id: -1 }); // vendor inventory and listing pages
 
 schema.pre('validate', function () {
+  if (this.isNew) {
+    const greenFarm = this.vendorId?.equals(GREENFARM_VENDOR_ID);
+    this.publicationStatus ??= greenFarm ? 'published' : 'draft';
+    this.moderationStatus ??= greenFarm ? 'approved' : 'pending';
+  }
   if (this.originalPrice == null) this.originalPrice = this.price;
   if (this.originalPrice < this.price) this.invalidate('originalPrice', 'Original price cannot be lower than the selling price');
   this.discount = discountFor(this.price, this.originalPrice);

@@ -70,7 +70,7 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
   const sort = params.get("sort") ?? "stock_asc";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const query = { q, stock, sort, page, limit: pageSize, lowStockBelow: threshold };
-  const products = useResource(`inventory:${JSON.stringify(query)}`, () => productsApi.list(query));
+  const products = useResource(`inventory:${JSON.stringify(query)}`, () => productsApi.listManaged(query));
   const counts = stats.products;
 
   const setFilter = (key: string, value: string) => {
@@ -90,7 +90,7 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const rows = await productsApi.all({ q, stock, sort, lowStockBelow: threshold });
+      const rows = await productsApi.allManaged({ q, stock, sort, lowStockBelow: threshold });
       downloadCsv(lowStockOnly ? "greenfarm-low-stock" : "greenfarm-inventory", ["Product", "Category", "Unit", "Stock", "Status", "Price (GHS)", "Stock value (GHS)", "Last updated"],
         rows.map((product) => [product.name, categories.nameOf(product.category), product.unit, product.stock, stockState(product.stock, threshold), product.price, Math.round(product.price * product.stock * 100) / 100, product.updatedAt]));
       toast.success(`Exported ${number(rows.length)} products`);

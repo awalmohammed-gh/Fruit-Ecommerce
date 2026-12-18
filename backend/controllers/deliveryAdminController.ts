@@ -10,6 +10,8 @@ import Order from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { transaction } from "../services/orders.js";
+import { auditPlatformOrder } from '../models/VendorActivity.js';
+import { securityLog } from '../services/securityLog.js';
 import {
   applicationRow,
   assignOrder,
@@ -251,15 +253,17 @@ export function deliveryAdminController(config: AppConfig) {
       validate.bodyObject(req.body);
       const partnerId = validate.id(req.body.partnerId, "Delivery partner");
       const notes = validate.text(req.body, "notes", { max: 500 });
-      const { order, partner } = await transaction((session) =>
-        assignOrder(
+      const { order, partner } = await transaction(async session => {
+        const result = await assignOrder(
           validate.id(req.params.id, "Order ID"),
           partnerId,
           notes,
-          manager(),
+          req.admin.email,
           session,
-        ),
-      );
+        );
+        await auditPlatformOrder(result.order, req.admin, 'platform-delivery-assigned', session);
+        return result;
+      });
       res.json({
         message: `Delivery assigned to ${partner.fullName}`,
         order: await adminOrderView(order),
@@ -316,6 +320,7 @@ export function deliveryAdminController(config: AppConfig) {
             .reduce((sum, row) => sum + row.count, 0),
         ]),
       );
+      if (rows.length) securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
       res.json({
         assignments: rows.map((row) => {
           const { __v: _v, ...fields } = row.toObject();
@@ -334,11 +339,12 @@ export function deliveryAdminController(config: AppConfig) {
         validate.id(req.params.id, "Delivery ID"),
       )
         .populate("deliveryPartner", PARTNER_FIELDS)
-        .populate(
+        .populate<{ order: Pick<InstanceType<typeof Order>, '_id' | 'vendorId'> | null }>(
           "order",
-          `${ORDER_FIELDS} items subtotal deliveryFee tax createdAt`,
+          `${ORDER_FIELDS} items subtotal deliveryFee tax createdAt vendorId`,
         );
-      if (!assignment) throw new HttpError(404, "Delivery not found");
+      if (!assignment?.order) throw new HttpError(404, "Delivery not found");
+      await auditPlatformOrder(assignment.order, req.admin, 'platform-delivery-inspected');
       const attempts = await DeliveryAssignment.find({
         order: assignment.order._id,
       })

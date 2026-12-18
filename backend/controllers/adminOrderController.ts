@@ -12,6 +12,8 @@ import { createNotification, notifyOrder } from "../services/notifications.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { failureLock } from "../middleware/rateLimit.js";
 import { securityLog } from "../services/securityLog.js";
+import { auditPlatformOrder } from "../models/VendorActivity.js";
+import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 
 export const STAGES: Record<string, OrderStatus[]> = {
   pending: ["Order Placed", "Confirmed"],
@@ -78,6 +80,8 @@ export const adminOrderController = {
     ]);
     // Tab counts reflect the search and payment filter, but not the selected stage.
     const counts = Object.fromEntries(Object.entries(STAGES).map(([key, statuses]) => [key, statusCounts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)]));
+    if (orders.some(order => order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID)))
+      securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
     res.json({
       orders: orders.map((order) => present(order, "admin")),
       counts: { all: statusCounts.reduce((sum, row) => sum + row.count, 0), ...counts },
@@ -85,7 +89,9 @@ export const adminOrderController = {
     });
   },
   get: async (req: Request, res: Response) => {
-    await respond(res, await findOrder(req.params.id), "Order");
+    const order = await findOrder(req.params.id);
+    await auditPlatformOrder(order, req.admin, 'platform-order-inspected');
+    await respond(res, order, "Order");
   },
   updateStatus: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
@@ -104,6 +110,7 @@ export const adminOrderController = {
       if (status === "Cancelled") found.cancelReason = "Cancelled by GreenFarm";
       await found.save({ session });
       if (status === "Cancelled") await restoreStock(found, session);
+      await auditPlatformOrder(found, req.admin, 'platform-order-status', session);
       await notifyOrder(found, status, session);
       return found;
     });
@@ -125,6 +132,7 @@ export const adminOrderController = {
         throw new HttpError(409, "A delivery partner already has this order");
       found.riderNotice = { note, at: new Date() };
       await found.save({ session });
+      await auditPlatformOrder(found, req.admin, 'platform-order-rider-notice', session);
       await notifyOrder(found, "No Rider", session, false, { note });
       return found;
     });
@@ -151,6 +159,7 @@ export const adminOrderController = {
       const collector = found.pickup.riderName;
       setStatus(found, "Delivered", `Collected by ${collector}, the customer's rider`);
       await found.save({ session });
+      await auditPlatformOrder(found, req.admin, 'platform-order-handover', session);
       await notifyOrder(found, "Delivered", session, false, { collector });
       await createNotification({
         audience: "individual", recipient: String(found.user), recipientAccount: "customer", type: "payment",

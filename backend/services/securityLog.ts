@@ -15,6 +15,7 @@ export type SecurityEvent =
   | 'sign-in-failed'        // wrong email or password at a sign-in form
   | 'delivery-code-failed'  // a delivery partner entered a wrong customer code
   | 'pickup-code-failed'    // GreenFarm entered a wrong pickup code from a customer's own rider
+  | 'platform-records-read' // a platform operator opened a page of cross-vendor order or dispatch records
   | 'unauthenticated'       // a signed-in area was called without a valid sign-in
   | 'forbidden'             // refused: wrong origin, missing CSRF header, inactive or suspended account, etc.
   | 'rate-limited';         // a rate limit or sign-in lockout answered 429

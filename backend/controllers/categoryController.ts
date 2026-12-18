@@ -1,10 +1,12 @@
+/** Global taxonomy. Public counts and covers follow the enabled marketplace catalogue. */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
-import { sharedCache } from "../middleware/cache.js";
+import { publicListings } from "../services/publicCatalogue.js";
+import type { PipelineStage } from "mongoose";
 
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
@@ -12,11 +14,13 @@ function validId(req: Request) {
 }
 
 // Product count per category, plus a cover picture from its newest product for categories without their own image.
-async function productCounts() {
-  const rows = await Product.aggregate<{ _id: string; count: number; cover: string }>([
-    { $sort: { createdAt: -1 } },
+async function productCounts(publicOnly: boolean) {
+  type Count = { _id: string; count: number; cover: string };
+  const stages: PipelineStage[] = [
+    { $sort: { createdAt: -1, _id: -1 } },
     { $group: { _id: "$category", count: { $sum: 1 }, cover: { $first: "$image" } } },
-  ]);
+  ];
+  const rows = await (publicOnly ? publicListings<Count>({}, stages) : Product.aggregate<Count>(stages));
   return new Map(rows.map((row) => [row._id, { count: row.count, cover: row.cover }]));
 }
 
@@ -26,10 +30,9 @@ export const categoryController = {
   publicList: async (_req: Request, res: Response) => {
     const [categories, counts] = await Promise.all([
       Category.find({ isActive: { $ne: false } }).sort({ name: 1 }).select('name slug image description').lean(),
-      productCounts(),
+      productCounts(true),
     ]);
-    // The same for every visitor; after an admin change the storefront asks again with a fresh URL.
-    sharedCache(res, 60);
+    // Covers and counts depend on vendor eligibility and inherit the default no-store policy.
     res.json({ categories: categories.map((category) => ({
       ...category, isActive: true, description: category.description ?? '',
       productCount: counts.get(category.slug)?.count ?? 0,
@@ -41,7 +44,7 @@ export const categoryController = {
   list: async (_req: Request, res: Response) => {
     const [categories, counts] = await Promise.all([
       Category.find().sort({ name: 1 }).select("-__v").lean(),
-      productCounts(),
+      productCounts(false),
     ]);
     const known = new Set(categories.map((category) => category.slug));
     res.json({

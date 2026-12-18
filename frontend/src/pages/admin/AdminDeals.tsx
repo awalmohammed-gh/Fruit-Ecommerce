@@ -25,7 +25,7 @@ import styles from "./pages.module.css";
 
 function ProductPicker({ onPick, onClose }: { onPick: (product: AdminProduct) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
-  const results = useResource(`deal-picker:${q}`, () => productsApi.list({ q, limit: 8, sort: q ? "name" : "updated" }));
+  const results = useResource(`deal-picker:${q}`, () => productsApi.listManaged({ q, limit: 8, sort: q ? "name" : "updated" }));
   return (
     <Modal open onClose={onClose} title="Create a deal" description="Choose the product to put on sale."
       footer={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose}>Cancel</button>}>
@@ -65,9 +65,9 @@ export default function AdminDeals() {
   const [ending, setEnding] = useState<AdminProduct | null>(null);
   const [busy, setBusy] = useState(false);
   const query = { q, onSale: true, sort: "discount", page, limit: pageSize };
-  const deals = useResource(`deals:${JSON.stringify(query)}`, () => productsApi.list(query));
+  const deals = useResource(`deals:${JSON.stringify(query)}`, () => productsApi.listManaged(query));
   const counts = stats.products;
-  const soldOut = useResource("deals-out", () => productsApi.list({ onSale: true, stock: "out", limit: 1 }));
+  const soldOut = useResource("deals-out", () => productsApi.listManaged({ onSale: true, stock: "out", limit: 1 }));
 
   const refresh = () => { deals.reload(); stats.refresh("products"); soldOut.reload(); };
 

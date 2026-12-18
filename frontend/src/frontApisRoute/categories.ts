@@ -7,7 +7,7 @@ export interface CategoryInput { name: string; slug?: string; image: string; des
 type CategoryResponse = { category: StoreCategory; message?: string };
 
 export const categoriesApi = {
-  // Shared CDN copy for up to a minute; fresh skips it (the admin's own tab right after a change).
+  // Category covers and counts include public listings and are fetched from the current catalogue.
   list: (fresh = false) => apiRequest<{ categories: StoreCategory[]; unlisted: UnlistedCategory[] }>(`/categories${fresh ? `?fresh=${Date.now()}` : ""}`),
   manage: () => apiRequest<{ categories: StoreCategory[]; unlisted: UnlistedCategory[] }>("/categories/manage"),
   create: (input: CategoryInput) => apiRequest<CategoryResponse>("/categories", { method: "POST", body: JSON.stringify(input) }),
