@@ -1,5 +1,6 @@
 /**
  * The Flash Deals page (/deals): discounted products from GreenFarm and independent sellers.
+ * Phase 10 step 5: the running promotion campaigns (CampaignBanners) lead the page body; hidden when there are none.
  * Feature: promotions and discovery.
  * State: category, sort and page live in the URL (useSearchParams). Data: the discounted product list and a
  * summary of offers per category (productsApi through useResource). The featured and lower sections are
@@ -11,6 +12,7 @@ import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Leaf, ShieldCheck, Tag, Truck } from "lucide-react";
 import DealProductCard from "../components/card/DealProductCard";
+import CampaignBanners from "../components/landing/CampaignBanners";
 import ContentLink from "../components/common/ContentLink";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
@@ -120,6 +122,7 @@ export default function FlashDeals() {
       </div>
     </header>
     <div className="offers-container offers-body">
+      <CampaignBanners id="deals-campaigns" title="Running promotions" />
       <section className="offers-value-strip" aria-label="Why shop our offers">{promises.map(({Icon,text}) => <p key={text}><Icon aria-hidden="true" /><span>{text}</span></p>)}</section>
       <section ref={featuredRef} data-near={featuredNear || undefined} className="offers-featured" aria-labelledby="featured-savings-heading">
         <div className="offers-section-heading"><h2 id="featured-savings-heading">Featured savings</h2><button type="button" onClick={showAll} className="offers-view-all">View all offers <ArrowRight size={16} aria-hidden="true" /></button></div>

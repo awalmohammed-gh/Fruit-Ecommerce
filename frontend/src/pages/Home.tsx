@@ -4,6 +4,8 @@
  * and adverts, plus the marketplace vendor cards and a New Arrivals shelf.
  * Phase 10 step 4: a "Featured products" shelf (the admin's picks, from GET /api/content/featured/products) under
  * the categories; it is hidden when nothing is featured. Featured sellers lead the vendor cards (VendorDiscovery).
+ * Phase 10 step 5: the running promotion campaigns (CampaignBanners) sit just under the categories, and the row is
+ * left out while no campaign is running.
  * Sections lower on the page load their data only when they come near the viewport, so the first view
  * stays fast. Each section handles its own loading, error and empty states.
  */
@@ -18,6 +20,7 @@ import CategoryAisles from "../components/landing/CategoryAisles";
 import PartnerCallout from "../components/landing/PartnerCallout";
 import ProductShelf from "../components/landing/ProductShelf";
 import VendorDiscovery from "../components/landing/VendorDiscovery";
+import CampaignBanners from "../components/landing/CampaignBanners";
 import { useNearViewport } from "../hooks/useNearViewport";
 import { featuredApi } from "../frontApisRoute/featured";
 import { responsiveImage } from "../utils/links";
@@ -33,6 +36,7 @@ export default function Home() {
       </div>
       <div className="home-container home-sections">
         <HomeCategories />
+        <CampaignBanners id="home-campaigns" title="Promotions" />
         <ProductShelf id="featured-products" title="Featured products" kind="featured" load={featuredApi.products} limit={8}
           seeAll={{ to: "/products", label: "Shop all products" }} />
         <VendorDiscovery />

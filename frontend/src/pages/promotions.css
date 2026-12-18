@@ -1,0 +1,50 @@
+/*
+ * Storefront promotion styles (Phase 10 step 5): the campaign banner cards (components/landing/CampaignBanners.tsx,
+ * on the home and deals pages) and the campaign page (pages/Promotion.tsx). Uses GreenFarm's existing green,
+ * orange and cream; the product cards keep the shop's own styles (market.css).
+ */
+.promo-campaigns { display: grid; gap: .75rem; }
+.promo-campaigns[hidden] { display: none; }
+.promo-campaigns-title { display: flex; align-items: center; gap: .45rem; margin: 0; color: #1b3022; font-family: var(--font-serif, Georgia, serif); font-size: var(--gf-type-section, 1.5rem); }
+.promo-campaigns-title svg { width: .85em; height: .85em; color: #ea580c; }
+.promo-campaign-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.promo-campaign-list[data-count="1"] { grid-template-columns: 1fr; }
+.promo-campaign-list[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.promo-campaign-card { position: relative; display: flex; align-items: flex-end; min-height: 11rem; height: 100%; overflow: hidden; border-radius: 1rem; background: linear-gradient(120deg, #1b3022, #2d4a35 60%, #3d6b4a); color: #fffdf8; text-decoration: none; box-shadow: 0 10px 24px rgba(18, 40, 24, .12); }
+.promo-campaign-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.promo-campaign-card:hover img { transform: scale(1.03); }
+.promo-campaign-card:focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
+.promo-campaign-shade { position: absolute; inset: 0; background: linear-gradient(100deg, rgba(9, 27, 16, .9) 0%, rgba(9, 27, 16, .7) 50%, rgba(9, 27, 16, .25) 100%); }
+.promo-campaign-copy { position: relative; display: grid; gap: .3rem; padding: 1.1rem 1.25rem; max-width: 34rem; }
+.promo-campaign-ends { justify-self: start; padding: .15rem .55rem; border-radius: 999px; background: #f97316; color: #fff; font-size: var(--gf-type-caption, .8rem); font-weight: 700; }
+.promo-campaign-name { font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.2rem, 2vw, 1.55rem); line-height: 1.15; }
+.promo-campaign-headline { color: rgba(255, 253, 248, .82); font-size: var(--gf-type-body, .95rem); line-height: 1.4; }
+.promo-campaign-cta { display: inline-flex; align-items: center; gap: .35rem; margin-top: .25rem; color: #fed7aa; font-weight: 600; }
+.promo-campaign-cta svg { width: 1em; height: 1em; }
+
+.promo-page { min-height: 60vh; }
+.promo-breadcrumb { padding-top: .875rem; }
+.promo-breadcrumb a { display: inline-flex; align-items: center; gap: .35rem; color: #143e2a; font-weight: 600; text-decoration: none; }
+.promo-breadcrumb a:hover { text-decoration: underline; }
+.promo-hero { position: relative; display: flex; align-items: flex-end; min-height: clamp(13rem, 22vw, 18rem); margin: .75rem 0 1.25rem; overflow: hidden; border-radius: 1.25rem; background: linear-gradient(120deg, #102a1a, #1b3022 55%, #2d4a35); color: #fffdf8; box-shadow: 0 12px 30px rgba(18, 40, 24, .13); }
+.promo-hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.promo-hero-shade { position: absolute; inset: 0; background: linear-gradient(96deg, rgba(9, 27, 16, .92) 0%, rgba(12, 35, 21, .78) 48%, rgba(12, 35, 21, .3) 100%); }
+.promo-hero[data-banner="no"] .promo-hero-shade { display: none; }
+.promo-hero-copy { position: relative; display: grid; gap: .5rem; max-width: 40rem; padding: clamp(1.25rem, 3vw, 2.5rem); }
+.promo-hero h1 { margin: 0; font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.75rem, 3.4vw, 2.6rem); line-height: 1.1; }
+.promo-eyebrow, .promo-ends { display: inline-flex; align-items: center; gap: .4rem; margin: 0; font-size: var(--gf-type-caption, .8rem); font-weight: 700; letter-spacing: .04em; }
+.promo-eyebrow { color: #fed7aa; text-transform: uppercase; }
+.promo-ends { justify-self: start; padding: .25rem .65rem; border-radius: 999px; background: #f97316; color: #fff; letter-spacing: 0; }
+.promo-headline { margin: 0; color: rgba(255, 253, 248, .85); font-size: var(--gf-type-body, 1rem); line-height: 1.5; }
+.promo-count { margin: 0 0 .75rem; color: #6b7280; font-size: var(--gf-type-caption, .875rem); }
+.promo-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+
+@media (max-width: 1279px) { .promo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1023px) {
+  .promo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .promo-campaign-list, .promo-campaign-list[data-count="2"] { grid-template-columns: 1fr; }
+}
+@media (max-width: 639px) {
+  .promo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .promo-campaign-card { min-height: 9.5rem; }
+}

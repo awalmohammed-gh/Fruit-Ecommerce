@@ -4,6 +4,8 @@
  * Seller Center Phase C: "resubmitted" (the owner sent a rejected application back for review) and
  * "platform-document-viewed" (a platform operator opened one of the application's private verification documents;
  * documentKind says which, never where it is stored).
+ * Phase 10 step 5: "promotion-included" (a GreenFarm campaign holds the listing; reason names the campaign and its
+ * dates) and "promotion-removed" (an admin's edit took the listing out of the campaign). Prices never change.
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
@@ -22,7 +24,8 @@ const schema = new mongoose.Schema({
     type: String, required: true,
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
-      'platform-vendor-inspected', 'trust-changed', 'resubmitted', 'platform-document-viewed', ...platformOrderActions],
+      'platform-vendor-inspected', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
+      ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   targetProductId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },

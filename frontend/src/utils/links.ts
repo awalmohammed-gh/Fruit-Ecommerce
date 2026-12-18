@@ -8,6 +8,8 @@ export const categoryPath = (slug: string) => `/category/${slug}`;
 
 /** Public marketplace profile within the existing storefront. */
 export const vendorPath = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
+/** A promotion campaign's storefront page (Phase 10 step 5). */
+export const promotionPath = (slug: string) => `/promotions/${encodeURIComponent(slug)}`;
 
 // Built-in pictures in public/content that also ship as WebP, at about half (hero) to a tenth (van) of the bytes.
 // The original files stay: saved content points at them, and sharing previews use the JPEG.
