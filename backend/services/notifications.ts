@@ -1,3 +1,4 @@
+/** Sends scoped account notifications and reads the super admin's platform stock-alert preferences. */
 import mongoose, { type ClientSession, type PipelineStage, type QueryFilter } from 'mongoose';
 import Notification, { NotificationCounter, type NotificationDocument } from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
@@ -156,6 +157,6 @@ export async function notifyStockChange(product: { _id: unknown; name: string },
 
 // The admin's low-stock limit. There is one admin; if ADMIN_EMAIL ever changed, the most recent sign-in wins.
 export async function lowStockThreshold(session?: ClientSession) {
-  const settings = await AdminSettings.findOne().sort({ lastLoginAt: -1 }).select('preferences.lowStockThreshold').session(session ?? null).lean();
+  const settings = await AdminSettings.findOne({ managed: { $exists: false } }).sort({ lastLoginAt: -1 }).select('preferences.lowStockThreshold').session(session ?? null).lean();
   return settings?.preferences?.lowStockThreshold ?? DEFAULT_LOW_STOCK;
 }

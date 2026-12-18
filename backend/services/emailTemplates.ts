@@ -1,3 +1,4 @@
+/** Renders platform emails for account and order events without exposing internal access decisions. */
 import type { EmailMessage } from './email.js';
 
 // GreenFarm's colours, as used on the storefront (the navbar green, the orange buttons and the cream page).
@@ -193,7 +194,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
 
 /** The order changes customers are emailed about (services/orderEmails.ts). */
 export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-way' | 'delivered' | 'collected' | 'delivery-failed'
-  | 'cancelled-by-customer' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
+  | 'cancelled-by-customer' | 'cancelled-by-vendor' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
 
 /** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected). */
 export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string }
@@ -236,6 +237,8 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
       lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
     case 'cancelled-by-customer': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
       lines: [`As you asked, your order #${number} has been cancelled.`, NOT_CHARGED] };
+    case 'cancelled-by-vendor': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
+      lines: [`The seller cancelled your order #${number} before dispatch.`, NOT_CHARGED] };
     case 'cancelled-by-greenfarm': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
       lines: [`We're sorry: GreenFarm had to cancel your order #${number}.`, NOT_CHARGED] };
     case 'cancelled-automatically': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',

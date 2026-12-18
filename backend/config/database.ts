@@ -1,9 +1,17 @@
+/** Opens the shared application database and prepares the marketplace models and indexes. */
 import mongoose from 'mongoose';
+import Vendor, { ensureGreenFarmVendor } from '../models/Vendor.js';
+import VendorMembership from '../models/VendorMembership.js';
+import VendorActivity from '../models/VendorActivity.js';
+import AdminSettings from '../models/AdminSettings.js';
+import PlatformAccessEvent from '../models/PlatformAccessEvent.js';
+import { greenFarmOwnership } from './vendorOwnership.js';
 import User from '../models/User.js';
 import Address from '../models/Address.js';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import Order from '../models/Order.js';
+import CustomerOrder from '../models/CustomerOrder.js';
 import DeliveryPartner from '../models/DeliveryPartner.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import Review from '../models/Review.js';
@@ -21,11 +29,11 @@ export async function connectDatabase(uri: string | undefined, dbName?: string) 
 }
 
 /**
- * Only what a request needs: the connection, the replica-set check and the notification counter.
+ * Opens the connection and prepares data and uniqueness constraints needed before serving requests.
  * This is the critical path of a serverless cold start (serverless.ts), so it costs as few round trips as possible.
  * autoIndex false: Mongoose otherwise starts building every model's indexes the moment it connects, and each of
  * those calls opens another connection to the database, competing with the request's own queries.
- * prepareDatabase then builds them explicitly, after the response.
+ * prepareDatabase builds the remaining indexes explicitly, after the response.
  */
 export async function openDatabase(uri: string | undefined, dbName?: string, { autoIndex = true } = {}) {
   if (!uri) throw new Error('MONGODB_URI is required');
@@ -36,6 +44,10 @@ export async function openDatabase(uri: string | undefined, dbName?: string, { a
   const topology = await mongoose.connection.db!.admin().command({ hello: 1 });
   if (!topology.setName && topology.msg !== 'isdbgrid') throw new Error('Use MongoDB Atlas or a replica set for atomic address updates');
   await NotificationCounter.updateOne({ _id: 'feed' }, { $setOnInsert: { value: 0 } }, { upsert: true });
+  // Private vendor routes depend on unique slugs and grants, including the first serverless request.
+  if (autoIndex) await Promise.all([Vendor.init(), VendorMembership.init(), AdminSettings.init()]);
+  else await Promise.all([Vendor.createIndexes(), VendorMembership.createIndexes(), AdminSettings.createIndexes()]);
+  await ensureGreenFarmVendor();
 }
 
 /**
@@ -47,7 +59,7 @@ export async function prepareDatabase() {
   // Independent collections: their index checks run side by side instead of one after another. With autoIndex off
   // (serverless.ts) init() would skip the indexes, so they are built explicitly.
   const autoIndex = mongoose.connection.get('autoIndex') !== false;
-  await Promise.all([User, Address, Product, Category, Order, DeliveryAssignment, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter]
+  await Promise.all([VendorActivity, PlatformAccessEvent, User, Address, Product, Category, CustomerOrder, Order, DeliveryAssignment, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter]
     .map(async (model) => { await (model as mongoose.Model<unknown>).init(); if (!autoIndex) await (model as mongoose.Model<unknown>).createIndexes(); }));
   // syncIndexes, not init: earlier versions had indexes that must go (a link to User, and a plain unique email
   // that is now unique among live applications only). Older records count as live until replaced.
@@ -58,5 +70,5 @@ export async function prepareDatabase() {
 
 // Products created before readable addresses existed get their slug (from the name) once.
 export async function addProductSlugs() {
-  for (const product of await Product.find({ slug: { $exists: false } })) await product.save();
+  for (const product of await Product.find({ slug: { $exists: false }, ...greenFarmOwnership })) await product.save();
 }

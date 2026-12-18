@@ -1,3 +1,4 @@
+/** Presents personal settings and only the platform configuration sections assigned to the operator. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { ArrowUpRightIcon, BellIcon, ImageIcon, LayoutTemplateIcon, MegaphoneIcon, SearchIcon, SettingsIcon, SlidersHorizontalIcon, StoreIcon, TagIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
@@ -5,6 +6,8 @@ import { ErrorState, LoadingState } from "../../components/admin/States";
 import Panel from "../../components/admin/Panel";
 import { contentAdminApi, type SiteContent } from "../../frontApisRoute/content";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
 import GeneralSettings from "./settings/GeneralSettings";
 import AccountSettings from "./settings/AccountSettings";
 import PreferencesSettings from "./settings/PreferencesSettings";
@@ -44,11 +47,14 @@ const CONTENT_SECTIONS = { store: StoreSettings, hero: HeroSettings, ads: Advert
 export default function AdminSettings() {
   const [params, setParams] = useSearchParams();
   const { hash } = useLocation();
+  const { admin } = useAdminAuth();
+  const allowed = SECTIONS.filter(({ id }) => ["general", "account", "preferences"].includes(id) ||
+    adminCan(admin, id === "notifications" ? "notifications:broadcast" : "marketplace:manage"));
   const requested = params.get("section");
-  const active = SECTIONS.find((section) => section.id === (hash === "#account" && !requested ? "account" : requested)) ?? SECTIONS[0]!;
+  const active = allowed.find((section) => section.id === (hash === "#account" && !requested ? "account" : requested)) ?? allowed[0]!;
   const [opened, setOpened] = useState(() => new Set([active.id]));
   if (!opened.has(active.id)) setOpened(new Set(opened).add(active.id));
-  const wasOpened = (id: string) => opened.has(id) || active.id === id;
+  const wasOpened = (id: string) => allowed.some(section => section.id === id) && (opened.has(id) || active.id === id);
   const needsContent = Object.keys(CONTENT_SECTIONS).some(wasOpened);
   const content = useResource(needsContent ? "admin-content" : null, () => contentAdminApi.get());
   const { update } = content;
@@ -98,9 +104,9 @@ export default function AdminSettings() {
 
       <div className={s.layout}>
         <nav ref={navRef} aria-label="Settings sections" className={s.nav}>
-          {SECTION_GROUPS.map((group) => <div key={group.label} className={s.navGroup}>
+          {SECTION_GROUPS.filter(group => allowed.some(section => group.ids.includes(section.id))).map((group) => <div key={group.label} className={s.navGroup}>
             <p className={s.navGroupLabel}>{group.label}</p>
-            {SECTIONS.filter((section) => group.ids.includes(section.id)).map((section) => (
+            {allowed.filter((section) => group.ids.includes(section.id)).map((section) => (
             <button key={section.id} type="button" onClick={() => open(section.id)} aria-current={section.id === active.id ? "page" : undefined}
               className={`${s.navItem} ${section.id === active.id ? s.navActive : ""}`}>
               <section.icon aria-hidden="true" />

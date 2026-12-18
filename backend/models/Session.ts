@@ -21,6 +21,7 @@ const schema = new mongoose.Schema({
 }, { timestamps: true });
 
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+schema.index({ accountType: 1, accountId: 1 }); // targeted revocation without scanning other account types
 
 export type SessionDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('Session', schema);

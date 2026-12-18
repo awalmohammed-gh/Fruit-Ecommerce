@@ -1,3 +1,4 @@
+/** Personal admin settings, including the fresh operator profile returned after rotating a temporary password. */
 import { apiRequest } from "./client";
 import type { AdminAccount, ProfileInput } from "./auth";
 
@@ -46,7 +47,7 @@ export const adminSettingsApi = {
     newPassword: string,
     confirmPassword: string,
   ) =>
-    apiRequest<{ message: string }>("/admin/account/password", {
+    apiRequest<{ message: string; admin: AdminAccount }>("/admin/account/password", {
       method: "PATCH",
       body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
     }),

@@ -1,3 +1,4 @@
+/** Defines admin navigation and breadcrumbs, including the seller application review queue. */
 import {
   BadgePercentIcon,
   BoxesIcon,
@@ -15,6 +16,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
+import { adminCan, type AdminAccount } from "../../../frontApisRoute/auth";
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: "lowStock" | "pendingApplications" }
 export interface NavSection { title: string; items: NavItem[] }
@@ -29,6 +31,7 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/categories", label: "Categories", icon: FolderTreeIcon },
       { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
       { to: "/admin/customers", label: "Customers", icon: UsersIcon },
+      { to: "/admin/vendors", label: "Seller Applications", icon: ClipboardCheckIcon },
     ],
   },
   {
@@ -61,6 +64,33 @@ export const adminNavigation: NavSection[] = [
   },
   { title: "System", items: [{ to: "/admin/settings", label: "Settings", icon: SettingsIcon }] },
 ];
+
+const pagePermissions: Record<string, string[]> = {
+  "/admin/products": ["catalog:read", "catalog:write"],
+  "/admin/categories": ["categories:manage"],
+  "/admin/orders": ["orders:read", "orders:write"],
+  "/admin/customers": ["customers:read", "customers:write"],
+  "/admin/vendors": ["vendors:read", "vendors:manage"],
+  "/admin/delivery/applications": ["delivery:read", "delivery:write"],
+  "/admin/delivery/partners": ["delivery:read", "delivery:write"],
+  "/admin/delivery/assignments": ["delivery:read", "delivery:write"],
+  "/admin/inventory": ["catalog:read", "catalog:write"],
+  "/admin/inventory/low-stock": ["catalog:read", "catalog:write"],
+  "/admin/deals": ["catalog:read", "catalog:write"],
+  "/admin/revenue": ["reports:read"],
+  "/admin/reports": ["reports:read"],
+};
+
+export function visibleAdminNavigation(admin: AdminAccount | null) {
+  return adminNavigation.map(section => ({
+    ...section, items: section.items.filter(item => item.to === "/admin/settings" || adminCan(admin, ...(pagePermissions[item.to] ?? []))),
+  })).filter(section => section.items.length);
+}
+
+export function adminLanding(admin: AdminAccount) {
+  if (admin.mustChangePassword) return "/admin/settings?section=account";
+  return visibleAdminNavigation(admin)[0]?.items[0]?.to ?? "/admin/settings?section=account";
+}
 
 export interface Crumb { label: string; to?: string }
 

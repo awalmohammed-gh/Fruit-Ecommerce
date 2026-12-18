@@ -1,3 +1,4 @@
+/** Partner requests resolve assigned work from the session, including conditional tracking updates. */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
@@ -21,7 +22,7 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid items status";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid items status assignment deliveryPartner";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
@@ -49,6 +50,8 @@ async function changeDelivery(req: Request, work: (assignment: AssignmentDocumen
     const assignment = await ownAssignment(req, session);
     const order = await Order.findById(assignment.order).select("+deliveryOtp").session(session);
     if (!order) throw new HttpError(404, "Order not found");
+    if (assignment.active && (!order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner)))
+      throw new HttpError(409, "This delivery assignment changed");
     const note = work(assignment, order);
     syncOrder(order, assignment, note);
     await assignment.save({ session });
@@ -242,7 +245,7 @@ export function deliveryController(config: AppConfig) {
           const ownedOrders = await DeliveryAssignment.distinct("order", filter);
           filter.order = { $in: await Order.distinct("_id", {
             _id: { $in: ownedOrders },
-            $or: [{ number: pattern }, { "shippingAddress.fullName": pattern }],
+            number: pattern,
           }) };
         }
         page = Math.max(1, Number.parseInt(param(req, "page"), 10) || 1);
@@ -330,7 +333,12 @@ export function deliveryController(config: AppConfig) {
       const { lat, lng } = validate.location(req.body);
       const assignment = await ownAssignment(req);
       requireStatus(assignment, ["Picked Up", "On The Way"], "Location is only shared once you have picked up the order");
-      await Order.updateOne({ _id: assignment.order }, { liveLocation: { lat, lng, updatedAt: new Date() } });
+      // A reassignment after the read must prevent the previous partner's location from overwriting the new one.
+      const updated = await Order.updateOne({
+        _id: assignment.order, assignment: assignment._id, deliveryPartner: req.deliveryPartner._id,
+        deliveryStatus: { $in: ["Picked Up", "On The Way"] },
+      }, { liveLocation: { lat, lng, updatedAt: new Date() } });
+      if (!updated.matchedCount) throw new HttpError(409, "This delivery assignment changed");
       res.json({ message: "Location updated" });
     },
   };

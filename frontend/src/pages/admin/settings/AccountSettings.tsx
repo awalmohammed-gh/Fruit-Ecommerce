@@ -1,3 +1,4 @@
+/** Personal operator profile and the existing password form used for mandatory first-login rotation. */
 import { useEffect, useState, type FormEvent } from "react";
 import { EyeIcon, EyeOffIcon, LoaderCircleIcon, LockKeyholeIcon, SaveIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react";
 import Panel from "../../../components/admin/Panel";
@@ -5,13 +6,13 @@ import Badge from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
-import { adminSettingsApi } from "../../../frontApisRoute/adminSettings";
 import { date } from "../lib/format";
 import ImageField from "./ImageField";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
 function SecuritySettings() {
+  const { admin, changePassword } = useAdminAuth();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -27,9 +28,9 @@ function SecuritySettings() {
     setSaving(true);
     setError("");
     try {
-      const result = await adminSettingsApi.password(current, next, confirm);
+      const message = await changePassword(current, next, confirm);
       setCurrent(""); setNext(""); setConfirm("");
-      toast.success(result.message);
+      toast.success(message);
     } catch (failure) {
       const message = errorMessage(failure, "Unable to change password");
       setError(message); toast.error(message);
@@ -38,6 +39,7 @@ function SecuritySettings() {
 
   return <Panel icon={ShieldCheckIcon} title="Security" description="Change your password. Other admin sessions will be signed out.">
     <form onSubmit={submit} className={s.fields}>
+      {admin?.mustChangePassword && <Notice tone="info">Change your temporary password to open your assigned workspace.</Notice>}
       <fieldset disabled={saving} className={s.personalFields}>
         {[{ id: "current", label: "Current password", value: current, change: setCurrent, autoComplete: "current-password" },
           { id: "new", label: "New password", value: next, change: setNext, autoComplete: "new-password" },
@@ -96,7 +98,7 @@ export default function AccountSettings({ onDirty }: { onDirty: (section: string
           </div>
         </fieldset>
         <div className={s.profileMetadata}>
-          <span>Role <Badge tone="neutral">Administrator</Badge></span>
+          <span>Role <Badge tone="neutral">{admin?.platformRole === "super-admin" ? "Platform super admin" : "Platform admin"}</Badge></span>
           <span>Status <Badge tone={admin?.isActive ? "success" : "neutral"}>{admin?.isActive ? "Active" : "Inactive"}</Badge></span>
           {admin?.lastLoginAt && <span>Last login <strong>{date(admin.lastLoginAt, true)}</strong></span>}
         </div>

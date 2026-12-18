@@ -1,3 +1,4 @@
+/** Session endpoints for customers and platform operators. Each identity uses its existing cookie audience. */
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
 import User, { safeUser } from "../models/User.js";
@@ -11,8 +12,8 @@ import {
   endAllSessions,
   isAdminEmail,
   isAdminEntry,
-  isAdminLogin,
-  startAdminSession,
+  authenticateAdmin,
+  UNKNOWN_ACCOUNT_HASH,
   adminProfile,
   adminVersion,
   restoreAdmin,
@@ -21,9 +22,6 @@ import {
 import { revokeResetTokens } from "../services/passwordReset.js";
 import { notifyAdmin } from "../services/notifications.js";
 import type { AppConfig } from "../types.js";
-
-// Compared against when the email isn't registered, so an unknown email takes as long as a wrong password.
-const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 
 export function authController(config: AppConfig) {
   // Failed sign-ins: per account from one address, and per account from everywhere (middleware/rateLimit.ts).
@@ -50,7 +48,7 @@ export function authController(config: AppConfig) {
       await signIns.check(req, res, key);
       // Customers only. The admin credentials are not accepted here; the admin signs in at the ADMIN_LOGIN_PATH address.
       const user = await User.findOne({ email }).select("+password +tokenVersion");
-      const matches = await bcrypt.compare(password, user?.password ?? NO_ACCOUNT_HASH);
+      const matches = await bcrypt.compare(password, user?.password ?? UNKNOWN_ACCOUNT_HASH);
       if (!user || !matches) {
         await signIns.fail(req, key);
         throw new HttpError(401, "Email or password is incorrect");
@@ -60,7 +58,6 @@ export function authController(config: AppConfig) {
       await startSession(res, config, "customer", user._id, user.tokenVersion);
       res.json({ message: "Signed in", user: safeUser(user) });
     },
-    // The only way into the admin dashboard: the .env admin credentials, never a customer account.
     // Whether an address is the admin sign-in page. The same 404 as an unknown route when it isn't.
     adminEntry: (req: Request, res: Response) => {
       validate.bodyObject(req.body);
@@ -73,7 +70,8 @@ export function authController(config: AppConfig) {
       const password = validate.password(req.body, "password", false);
       const key = `admin:${email}`;
       await signIns.check(req, res, key);
-      if (!(await isAdminLogin(config, email, password))) {
+      const identity = await authenticateAdmin(config, email, password);
+      if (!identity) {
         const locked = await signIns.fail(req, key);
         // Only for the real admin email, so guessing at made-up emails can't fill the admin's bell.
         if (isAdminEmail(config, email) && (locked.addressLocked || locked.accountLocked)) await notifyAdmin("systemAlerts", {
@@ -85,10 +83,18 @@ export function authController(config: AppConfig) {
         throw new HttpError(401, "Admin email or password is incorrect");
       }
       await signIns.clear(req, key);
+      if (identity.kind === 'platform-admin') {
+        const account = await AdminSettings.findOneAndUpdate({
+          _id: identity.account._id, isActive: true, 'managed.tokenVersion': identity.version,
+        }, { $set: { lastLoginAt: new Date() } }, { returnDocument: 'after' });
+        if (!account) throw new HttpError(401, 'Admin email or password is incorrect');
+        await startSession(res, config, 'admin', account._id, identity.version);
+        return void res.json({ message: 'Signed in', admin: adminProfile(config, account, 'platform-admin') });
+      }
       const account = await AdminSettings.findOneAndUpdate({ email: config.admin!.email }, {
         $set: { lastLoginAt: new Date() }, $setOnInsert: { bootstrapVersion: adminVersion(config) },
       }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true });
-      await startAdminSession(res, config);
+      await startSession(res, config, 'admin', 'admin', identity.version);
       res.json({ message: "Signed in", admin: adminProfile(config, account) });
     },
     // Restores the admin after a refresh; null when this browser has no admin sign-in.

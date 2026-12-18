@@ -1,3 +1,4 @@
+/** Session API contracts, including the permission summary used for platform navigation. */
 import { apiRequest } from "./client";
 export interface CustomerPreferences {
   productSort: 'newest' | 'rating' | 'price_asc' | 'price_desc' | 'name';
@@ -20,8 +21,16 @@ export interface RegisterInput {
   phone?: string;
   password: string;
 }
-// The admin comes from the backend .env, not the users collection, and has its own session.
-export interface AdminAccount { _id: string; fullName: string; email: string; phone: string; avatar: string; isActive: boolean; lastLoginAt: string | null; role: "admin"; createdAt: string }
+// Platform operators have their own session. The super admin is configured on the backend.
+export interface AdminAccount { _id: string; fullName: string; email: string; phone: string; avatar: string; isActive: boolean; lastLoginAt: string | null; role: "admin"; createdAt: string;
+  platformRole: "super-admin" | "platform-admin"; permissions: string[]; mustChangePassword: boolean;
+}
+
+/** Presentation only. The backend checks current permissions separately for every request. */
+export function adminCan(admin: AdminAccount | null, ...permissions: string[]) {
+  return !!admin && !admin.mustChangePassword &&
+    (admin.platformRole === "super-admin" || permissions.some(permission => admin.permissions.includes(permission)));
+}
 export type ProfileInput = Partial<Pick<AuthUser, "fullName" | "phone" | "avatar">>;
 // Signing in sets an HTTP-only cookie; the response only carries the account (see session.ts).
 type UserResponse = { user: AuthUser; message?: string };

@@ -1,7 +1,8 @@
+/** Updates the authenticated operator's preferences and rotates credentials for that identity only. */
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import AdminSettings, { ADMIN_ALERT_KEYS, MAX_LOW_STOCK } from '../models/AdminSettings.js';
-import { adminProfile, adminVersion, endAllSessions, isAdminLogin, startAdminSession, storedAdmin } from '../middleware/auth.js';
+import { adminProfile, adminVersion, authenticateAdmin, endAllSessions, managedAdmin, startAdminSession, storedAdmin } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import * as validate from '../middleware/validate.js';
 import { signInLock } from '../middleware/rateLimit.js';
@@ -29,7 +30,7 @@ export function adminSettingsController(config: AppConfig) {
       if (!Object.keys(fields).length) throw new HttpError(400, 'There are no changes to save');
       const account = await AdminSettings.findOneAndUpdate({ email: req.admin.email }, { $set: fields }, { returnDocument: "after", runValidators: true });
       if (!account) throw new HttpError(404, 'Admin account not found');
-      res.json({ message: 'Account updated successfully', admin: adminProfile(config, account) });
+      res.json({ message: 'Account updated successfully', admin: adminProfile(config, account, req.admin.platformRole) });
     },
     password: async (req: Request, res: Response) => {
       onlyFields(req.body, ['currentPassword', 'newPassword', 'confirmPassword']);
@@ -38,23 +39,28 @@ export function adminSettingsController(config: AppConfig) {
       if (next !== req.body.confirmPassword) throw new HttpError(400, 'New passwords do not match');
       const key = req.admin.email;
       await attempts.check(res, key);
-      const account = await storedAdmin(config);
+      const delegated = req.admin.platformRole === 'platform-admin';
+      const account = delegated ? await managedAdmin(req.admin._id) : await storedAdmin(config);
       if (!account) throw new HttpError(404, 'Admin account not found');
-      if (!(await isAdminLogin(config, key, current))) {
+      const identity = await authenticateAdmin(config, key, current);
+      if (!identity || identity.kind !== req.admin.platformRole) {
         await attempts.fail(key);
         throw new HttpError(400, 'Current password is incorrect');
       }
       await attempts.clear(key);
       if (current === next) throw new HttpError(400, 'Choose a different new password');
       account.passwordHash = await bcrypt.hash(next, 12);
-      account.bootstrapVersion = adminVersion(config);
+      if (delegated) {
+        account.managed!.tokenVersion += 1;
+        account.managed!.mustChangePassword = false;
+      } else account.bootstrapVersion = adminVersion(config);
       await account.save();
       await endAllSessions('admin', req.admin._id);
-      await startAdminSession(res, config);
+      await startAdminSession(res, config, delegated ? account : undefined);
       // A record in the bell, so a change nobody expected is noticed. The password change itself has succeeded.
-      await notifyAdmin('systemAlerts', { title: 'Admin password changed', message: 'The admin password was changed and every other admin session was signed out.' })
+      await notifyAdmin('systemAlerts', { title: 'Admin password changed', message: 'A platform administrator changed their password and signed out their other sessions.' })
         .catch(() => console.error('Unable to record the admin password alert'));
-      res.json({ message: 'Password changed. Other admin sessions have been signed out.' });
+      res.json({ message: 'Password changed. Other admin sessions have been signed out.', admin: adminProfile(config, account, req.admin.platformRole) });
     },
     preferences: async (req: Request, res: Response) => {
       const account = await AdminSettings.findOne({ email: req.admin.email });

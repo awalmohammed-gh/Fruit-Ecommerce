@@ -1,4 +1,6 @@
-import mongoose, { type InferSchemaType } from 'mongoose';
+/** Platform operator accounts and personal preferences. The environment-backed super admin retains its legacy record. */
+import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { platformPermissions } from '../config/platformPermissions.js';
 
 // Which admin notices appear in the bell (services/notifications.ts ADMIN_ALERTS). All on unless turned off.
 export const ADMIN_ALERT_KEYS = ['newOrders', 'lowStock', 'deliveryApplications', 'failedDeliveries', 'systemAlerts'] as const;
@@ -32,7 +34,14 @@ const schema = new mongoose.Schema({
   lastLoginAt: { type: Date, default: null },
   passwordHash: { type: String, default: '', select: false },
   bootstrapVersion: { type: String, required: true },
+  // Only the super-admin provisioning path sets this marker. Old settings rows cannot sign in on their own.
+  managed: { type: new mongoose.Schema({
+    permissions: { type: [{ type: String, enum: platformPermissions }], default: [] },
+    tokenVersion: { type: Number, default: 0, required: true },
+    mustChangePassword: { type: Boolean, default: true, required: true },
+  }, { _id: false }) },
   preferences: { type: preferences, default: () => ({}) },
 }, { timestamps: true, optimisticConcurrency: true });
 export type AdminSettingsData = InferSchemaType<typeof schema>;
+export type AdminSettingsDocument = HydratedDocument<AdminSettingsData>;
 export default mongoose.model('AdminSettings', schema);

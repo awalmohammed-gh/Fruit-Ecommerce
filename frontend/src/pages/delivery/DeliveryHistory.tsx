@@ -1,3 +1,4 @@
+/** Closed delivery history retains the order reference and outcome without customer contact. */
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeftIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { deliveryApi } from "../../frontApisRoute/delivery";
@@ -44,8 +45,7 @@ export default function DeliveryHistory() {
                 <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="block bg-white rounded-2xl border border-app-border/60 px-4 py-3 hover:border-app-green/30">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-zinc-900">#{delivery.order?.number ?? "N/A"} · {delivery.order?.recipient.name}</p>
-                      <p className="text-ui-body text-app-text-light">{[delivery.order?.address.city, delivery.order?.address.region].filter(Boolean).join(", ")}</p>
+                      <p className="font-semibold text-zinc-900">Order #{delivery.order?.number ?? "N/A"}</p>
                     </div>
                     <StatusBadge status={delivery.status} />
                   </div>

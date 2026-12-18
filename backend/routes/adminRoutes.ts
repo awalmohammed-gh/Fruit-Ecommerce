@@ -1,3 +1,4 @@
+/** Platform-only administration, including vendor approval and membership grants. */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
 import { upload } from '../middleware/multer.js';
@@ -9,31 +10,62 @@ import { contentController as content } from '../controllers/contentController.j
 import type { AppConfig } from '../types.js';
 import { adminSettingsController } from '../controllers/adminSettingsController.js';
 import { perAccount, perIp } from '../middleware/rateLimit.js';
+import { vendorAdminController as vendors } from '../controllers/vendorController.js';
+import { moderateVendorProduct } from '../controllers/productController.js';
+import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
+import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
+import { platformAdministrators } from '../controllers/platformAdministrators.js';
 // Everything here is admin-only management data.
 export function adminRoutes(config: AppConfig) {
   const router = Router(); router.use(adminAuth(config)); const delivery = deliveryAdminController(config);
   const settings = adminSettingsController(config);
+  const vendorChanges = perAccount('admin-vendor-change', { max: 60, windowMs: 60_000 });
+  const administrators = platformAdministrators(config);
+  const operatorChanges = perAccount('platform-admin-change', { max: 30, windowMs: 60_000 });
+  router.get('/administrators', requireSuperAdmin, administrators.list);
+  router.get('/administrators/activity', requireSuperAdmin, administrators.activity);
+  router.post('/administrators', requireSuperAdmin, operatorChanges, administrators.create);
+  router.patch('/administrators/:operatorId', requireSuperAdmin, operatorChanges, administrators.update);
+  router.post('/administrators/:operatorId/revoke-sessions', requireSuperAdmin, operatorChanges, administrators.revoke);
+  const readVendors = can('vendors:read', 'vendors:manage');
+  const manageVendors = can('vendors:manage');
+  router.post('/vendors', manageVendors, vendorChanges, vendors.create);
+  router.get('/vendors', readVendors, onboarding.queue);
+  router.get('/vendors/:vendorId', readVendors, vendors.inspect);
+  router.get('/vendors/:vendorId/activity', can('activity:read'), vendors.activity);
+  router.patch('/vendors/:vendorId/status', manageVendors, vendorChanges, vendors.status);
+  router.put('/vendors/:vendorId/members/:userId', manageVendors, vendorChanges, vendors.membership);
+  router.patch('/vendors/:vendorId/products/:id/moderation', can('catalog:write'), vendorChanges, moderateVendorProduct);
   router.patch('/account/profile', settings.profile);
   router.patch('/account/password', perIp('admin-password', config.authLimit), settings.password);
   router.get('/preferences', settings.preferences);
   router.patch('/preferences', settings.savePreferences);
-  router.get('/customers', customers.list); router.get('/customers/stats', customers.stats);
-  router.get('/customers/:id', customers.get); router.patch('/customers/:id/status', customers.setStatus);
+  const readCustomers = can('customers:read', 'customers:write');
+  router.get('/customers', readCustomers, customers.list); router.get('/customers/stats', readCustomers, customers.stats);
+  router.get('/customers/:id', readCustomers, customers.get); router.patch('/customers/:id/status', can('customers:write'), customers.setStatus);
   // Every upload goes to Cloudinary. Counted before the file is read.
-  router.post('/uploads/image', perAccount('admin-upload', config.requestLimits.adminUpload), upload.single('image'), uploadController.image);
-  router.get('/orders', orders.list); router.get('/orders/summary', orders.summary);
-  router.get('/orders/revenue', orders.revenue); router.get('/orders/products', orders.productRevenue);
-  router.get('/orders/:id', orders.get); router.patch('/orders/:id/status', orders.updateStatus); router.patch('/orders/:id/partner', delivery.assign);
+  router.post('/uploads/image', uploadController.authorize, perAccount('admin-upload', config.requestLimits.adminUpload), upload.single('image'), uploadController.image);
+  const readOrders = can('orders:read', 'orders:write');
+  const readReports = can('reports:read');
+  const readDelivery = can('delivery:read', 'delivery:write');
+  const writeDelivery = can('delivery:write');
+  router.get('/orders', readOrders, orders.list); router.get('/orders/summary', readReports, orders.summary);
+  router.get('/orders/revenue', readReports, orders.revenue); router.get('/orders/products', readReports, orders.productRevenue);
+  router.get('/orders/:id', readOrders, orders.get); router.patch('/orders/:id/status', can('orders:write'), orders.updateStatus);
+  router.patch('/orders/:id/partner', writeDelivery, delivery.assign);
   // No GreenFarm rider free yet (tells the customer), and handing an order to the customer's own rider.
-  router.post('/orders/:id/no-rider', orders.noRider); router.post('/orders/:id/handover', orders.handOver);
+  router.post('/orders/:id/no-rider', writeDelivery, orders.noRider); router.post('/orders/:id/handover', writeDelivery, orders.handOver);
   // Delivery management: applications, partners and the assignments they carry.
-  router.get('/delivery/applications', delivery.applications); router.get('/delivery/applications/:id', delivery.application);
-  router.patch('/delivery/applications/:id/status', delivery.review); router.post('/delivery/applications/:id/activation-code', delivery.activationCode);
-  router.get('/delivery/partners', delivery.partners);
-  router.get('/delivery/assignments', delivery.assignments); router.get('/delivery/assignments/:id', delivery.assignment);
+  router.get('/delivery/applications', readDelivery, delivery.applications); router.get('/delivery/applications/:id', readDelivery, delivery.application);
+  router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
+  router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);
+  router.get('/delivery/partners', readDelivery, delivery.partners);
+  router.get('/delivery/assignments', readDelivery, delivery.assignments); router.get('/delivery/assignments/:id', readDelivery, delivery.assignment);
   // Storefront content (Settings): hero, store info, section text, ads, and promotional banners.
-  router.get('/content', content.get); router.put('/content/:block', content.save);
-  router.get('/banners', content.banners); router.post('/banners', content.createBanner);
-  router.put('/banners/:id', content.updateBanner); router.patch('/banners/:id/status', content.setBannerActive); router.delete('/banners/:id', content.removeBanner);
+  const marketplace = can('marketplace:manage');
+  router.get('/content', marketplace, content.get); router.put('/content/:block', marketplace, content.save);
+  router.get('/banners', marketplace, content.banners); router.post('/banners', marketplace, content.createBanner);
+  router.put('/banners/:id', marketplace, content.updateBanner);
+  router.patch('/banners/:id/status', marketplace, content.setBannerActive); router.delete('/banners/:id', marketplace, content.removeBanner);
   return router;
 }
