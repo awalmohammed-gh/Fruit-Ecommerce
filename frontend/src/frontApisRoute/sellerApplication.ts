@@ -6,6 +6,7 @@
  *   - the logo upload (POST /api/vendors/application/logo) and the optional verification documents
  *     (POST/DELETE /api/vendors/application/documents)
  *   - submitting (POST /api/vendors/apply), which for a rejected application resubmits it (Seller Center Phase C)
+ *   - where the application stands, with its history (GET /api/vendors/application/status, Phase D)
  * Every call uses the cookie-aware client (./client.ts). The server finds the draft by the signed-in account and
  * checks everything again; documents are stored privately and the API never returns a link to them.
  */
@@ -35,7 +36,19 @@ export interface ApplicationDraft {
  */
 export interface ExistingApplication { slug: string; name: string; status: SellerStatus; reviewReason?: string; canResubmit?: boolean }
 
+/** One step in an application's history, from the business's activity log. */
+export interface ApplicationEvent {
+  event: "submitted" | "resubmitted" | "reopened" | "approved" | "rejected" | "suspended" | "reinstated";
+  at: string;
+}
+/** The status page's data: the application (with its history for the owner), or an unfinished draft. */
+export interface ApplicationStatus {
+  application: (ExistingApplication & { operationalStatus: "active" | "paused"; submittedAt?: string; history: ApplicationEvent[] }) | null;
+  draft: { step: number; updatedAt?: string; expiresAt: string } | null;
+}
+
 export const sellerApplicationApi = {
+  status: () => apiRequest<ApplicationStatus>("/vendors/application/status"),
   draft: () => apiRequest<{ draft: ApplicationDraft | null; application: ExistingApplication | null }>("/vendors/application/draft"),
   saveDraft: (step: number, data: ApplicationData) =>
     apiRequest<{ draft: ApplicationDraft }>("/vendors/application/draft", { method: "PUT", body: JSON.stringify({ step, ...data }) }),

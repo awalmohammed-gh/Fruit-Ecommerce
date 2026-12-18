@@ -3,7 +3,7 @@
  * seller businesses are fetched once per page load. Module: components/navbar.
  *
  * Labels: "Become a Seller" (/sell) when signed out, while the check runs, or for a shopper with no business;
- * "Seller Application" (/seller) while their application is pending or was turned down; "Seller Dashboard" (/seller)
+ * "Seller Application" (/sell/status, the status page) while their application is pending or turned down; "Seller Dashboard" (/seller)
  * once a business is approved or suspended. If the check fails, "Sell on GreenFarm" opens /seller, which shows each
  * user the right next step.
  *
@@ -30,7 +30,7 @@ export function sellerLinkFor(vendors: Seller[] | undefined): SellerLink {
   if (!vendors) return { name: "Sell on GreenFarm", path: "/seller", icon: StoreIcon };
   if (vendors.some((vendor) => vendor.status === "approved" || vendor.status === "suspended"))
     return { name: "Seller Dashboard", path: "/seller", icon: LayoutDashboardIcon };
-  if (vendors.length) return { name: "Seller Application", path: "/seller", icon: ClipboardListIcon };
+  if (vendors.length) return { name: "Seller Application", path: "/sell/status", icon: ClipboardListIcon };
   return becomeSeller;
 }
 

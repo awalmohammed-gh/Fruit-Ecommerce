@@ -40,6 +40,7 @@ export function vendorRoutes(config: AppConfig) {
   const drafts = perAccount('seller-draft', { max: 120, windowMs: 15 * 60_000 });
   const applicationUploads = perAccount('seller-application-upload', config.requestLimits.vendorUpload);
   router.get('/application/draft', customerAuth(config), application.draft);
+  router.get('/application/status', customerAuth(config), application.status);
   router.put('/application/draft', customerAuth(config), drafts, application.saveDraft);
   router.delete('/application/draft', customerAuth(config), drafts, application.discardDraft);
   router.get('/application/slug', customerAuth(config), perAccount('seller-slug-check', { max: 120, windowMs: 15 * 60_000 }), application.slug);

@@ -5,6 +5,7 @@
  * GreenFarm Seller Center (Seller Center, Phase A): /sell, /sell/apply, /sell/sign-in and /seller use their own
  * layout (SellerCenterLayout) without the store navbar, search, categories or footer.
  * Phase B: /sell/apply is the guided application (pages/sellerCenter/SellerApply), and /sell/terms the seller terms.
+ * Phase D: /sell/status (signed in) shows where the user's application stands.
  */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
@@ -46,6 +47,7 @@ const SellerWelcome = lazyPage(() => import("./pages/sellerCenter/SellerWelcome"
 const SellerSignIn = lazyPage(() => import("./pages/sellerCenter/SellerSignIn"));
 const SellerApply = lazyPage(() => import("./pages/sellerCenter/SellerApply"));
 const SellerTerms = lazyPage(() => import("./pages/sellerCenter/SellerTerms"));
+const SellerStatus = lazyPage(() => import("./pages/sellerCenter/SellerStatus"));
 const SellerDashboard = lazyPage(() => import("./pages/seller/SellerDashboard"));
 // Seller workspace (Phase 9): its own shell, like the admin area, reusing the admin components
 const SellerLayout = lazyPage(() => import("./pages/seller/SellerLayout"));
@@ -181,6 +183,7 @@ const App = () => {
           <Route path="/sell/sign-in" element={<SellerSignIn />} />
           <Route element={<CustomerRoute signInPath="/sell/sign-in" signedOutPath="/sell" />}>
             <Route path="/seller" element={<SellerDashboard />} />
+            <Route path="/sell/status" element={<SellerStatus />} />
           </Route>
         </Route>
 
