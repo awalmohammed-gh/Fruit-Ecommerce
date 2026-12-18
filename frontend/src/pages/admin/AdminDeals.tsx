@@ -1,3 +1,9 @@
+/**
+ * Admin page for running product deals (/admin/deals): lists discounted GreenFarm products, starts a deal from
+ * a product picker and ends a deal. Feature: promotions (platform side).
+ * Reads through the management product endpoints (listManaged), which need catalogue permission on the server.
+ * The deal list and the picker each show loading, error and empty states; failed saves are reported with a toast.
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { BadgePercentIcon, PencilIcon, PlusIcon, TagIcon, TrophyIcon, XCircleIcon } from "lucide-react";

@@ -1,3 +1,13 @@
+/**
+ * Shopping cart state for the storefront. Feature: cart and checkout.
+ * CartProvider wraps the app. useCart() gives the items, count and total, add/update/remove/clear, and
+ * whether the cart drawer is open.
+ * The server cart (frontApisRoute/cart.ts) is the source of truth. Requests run one at a time so a late response
+ * can't overwrite a newer change, and all state resets when the signed-in customer changes. An Add to Cart
+ * pressed while signed out is kept as a pending add and completed after sign-in. The cart is reloaded when the
+ * connection comes back, so prices and stock are current before checkout.
+ * addToCart ignores listings with checkoutAvailable === false; the server applies the same rule.
+ */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import toast, { errorMessage } from "../components/toast/toast";
 import { cartApi, type CartResponse } from "../frontApisRoute/cart";

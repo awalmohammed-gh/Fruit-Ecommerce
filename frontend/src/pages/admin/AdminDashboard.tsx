@@ -1,3 +1,11 @@
+/**
+ * Admin home page (/admin): the order summary, revenue chart, recent orders and products that need
+ * restocking. Feature: platform administration.
+ * Data comes from the admin order endpoints and the GreenFarm catalogue management list. Each panel loads on
+ * its own and has its own loading, error and empty states.
+ * The restocking panel appears only for admins with catalogue access, and the Restock button only with
+ * catalog:write. These checks only hide controls; the server enforces the same permissions.
+ */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon, BanknoteIcon, EyeIcon, FileTextIcon, PackageCheckIcon, PackageIcon, PlusIcon, ShoppingBagIcon, UsersIcon } from "lucide-react";

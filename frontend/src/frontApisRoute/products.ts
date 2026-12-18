@@ -1,3 +1,13 @@
+/**
+ * Product API client. Feature: catalogue.
+ * Two groups of calls that mirror the backend:
+ * - Public marketplace reads (list, get, offerSummary) return only published listings from available sellers,
+ *   with a public seller summary.
+ * - GreenFarm catalogue management (listManaged, getManaged, allManaged, report, plus create, update and
+ *   remove) needs an admin session and the matching platform permission, which the server checks.
+ * Keeping them apart means admin pages never rely on public queries and public pages never call management
+ * endpoints. allPages() loads the first page, then the rest in parallel, for CSV exports.
+ */
 import { apiRequest } from "./client";
 import type { Product } from "../types";
 

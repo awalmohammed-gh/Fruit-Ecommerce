@@ -1,3 +1,11 @@
+/**
+ * Admin stock management for the GreenFarm catalogue (/admin/inventory, and /admin/inventory/low-stock with
+ * lowStockOnly). Feature: inventory (platform side).
+ * Props: lowStockOnly, which limits the list to products below the admin's low-stock threshold.
+ * Search, stock filter, sort and page live in the URL. Lists and CSV exports use the management endpoints
+ * (listManaged, allManaged), which need catalogue permission on the server. Each row edits its stock in place;
+ * failed saves are reported with a toast. The table shows loading, error and empty states.
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";

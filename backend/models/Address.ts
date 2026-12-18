@@ -1,3 +1,12 @@
+/**
+ * A customer's saved delivery addresses. Module: customer accounts and checkout.
+ * Each address belongs to one User through `user` (indexed), and every query in addressController filters by
+ * the signed-in user, so customers never see each other's addresses.
+ * Addresses are customer-owned, not vendor-owned. At checkout the address is copied into the order, so later
+ * edits don't change past orders. Delivery partners and platform admins see that copy; the vendor order
+ * view leaves it out.
+ * safeAddress() removes the owner reference and adds isDefault (from User.defaultAddress) for API responses.
+ */
 import mongoose, {
   type HydratedDocument,
   type InferSchemaType,

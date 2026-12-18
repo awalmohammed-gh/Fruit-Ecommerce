@@ -1,4 +1,11 @@
-﻿import { Link } from "react-router-dom";
+﻿/**
+ * Product card for the Flash Deals page (pages/FlashDeals.tsx). Feature: promotions and discovery.
+ * Props: product, a public listing that includes its discount, seller and checkoutAvailable.
+ * Puts the discount first, shows the seller with VendorLink, and uses useCart() for the add button and
+ * quantity stepper. Listings whose seller can't take online orders yet show a note instead of cart controls.
+ * Loading and empty states belong to the parent page.
+ */
+import { Link } from "react-router-dom";
 import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import VendorLink from "../common/VendorLink";
 import { useCart } from "../../context/CartContext";

@@ -1,3 +1,12 @@
+/**
+ * The catalogue page, used for browsing (/products and /category/:slug) and, with search=true, for search
+ * results. Feature: marketplace discovery.
+ * Filters, sort and page live in the URL (utils/catalogFilters.ts), so results can be shared and survive a
+ * reload. A signed-in customer's saved sort is applied when the URL has none, so the page waits for the
+ * session before loading. Products come from the public product list, paginated by the server.
+ * Children: CatalogFilters (sidebar or mobile drawer) and CatalogProductCard. Shows placeholders while
+ * loading, a retry message on error, and an empty state with a link to clear the filters.
+ */
 import { useEffect, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";

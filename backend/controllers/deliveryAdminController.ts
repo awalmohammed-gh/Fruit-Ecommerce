@@ -1,3 +1,13 @@
+/**
+ * Platform delivery management: delivery partner applications (review, approval, suspension and
+ * replacement activation codes), the partner list, assigning a partner to an order and tracking assignments.
+ * Module: delivery (platform side). Reached through routes/adminRoutes.ts after adminAuth and the
+ * delivery:read or delivery:write platform permission.
+ * Delivery partners belong to the platform, not to vendors, so they can carry any seller's order.
+ * Suspending a partner ends their sessions at once (endAllSessions). Assigning or inspecting an independent
+ * seller's order is written to that vendor's activity log, and pages of cross-vendor assignments are recorded in
+ * the security log. The assignment itself is made by services/delivery.ts inside a transaction.
+ */
 import type { Request, Response } from "express";
 import DeliveryPartner, {
   APPLICATION_STATUSES,

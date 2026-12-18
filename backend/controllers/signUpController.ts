@@ -1,3 +1,13 @@
+/**
+ * Customer sign-up with email verification. Module: customer authentication.
+ * Reached through the public auth routes (register, verify, resend; see the summary below). Each email address
+ * also has its own allowance for sending codes, so the form can't be used to flood someone's inbox.
+ * The details wait in PendingSignup (with the password already hashed) until the emailed code is confirmed;
+ * only then is a User created and a customer session started (middleware/auth.ts). The platform super
+ * admin's email can never be registered as a customer.
+ * Sellers apply with this same customer account (controllers/vendorOnboardingController.ts), so there is no
+ * separate vendor sign-up.
+ */
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";

@@ -1,3 +1,12 @@
+/**
+ * The Flash Deals page (/deals): discounted products from GreenFarm and independent sellers.
+ * Feature: promotions and discovery.
+ * State: category, sort and page live in the URL (useSearchParams). Data: the discounted product list and a
+ * summary of offers per category (productsApi through useResource). The featured and lower sections are
+ * marked once they come near the viewport (useNearViewport), so their pictures load only when needed.
+ * Shows placeholder cards while loading, a retry panel on error, an empty message when nothing is on offer,
+ * and page numbers. Children: DealProductCard for each offer.
+ */
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Leaf, ShieldCheck, Tag, Truck } from "lucide-react";

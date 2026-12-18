@@ -1,3 +1,11 @@
+/**
+ * The product detail page (/products/:id). Feature: storefront.
+ * Loads one public listing by ID or slug. Shows a loading screen, then "Product not found" for a missing
+ * or unavailable listing.
+ * Shows the photos, price, stock, "Sold by" with a link to the seller's profile, delivery information, reviews
+ * (ReviewsSection) and related products. The quantity picker and Add to Cart appear only when the seller can
+ * take online orders (checkoutAvailable); otherwise a note explains that online checkout is unavailable.
+ */
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";

@@ -1,3 +1,13 @@
+/**
+ * Customer accounts, the one marketplace identity for shoppers and seller staff. Module: customer accounts.
+ * A seller's owner or staff member is an ordinary User. Their access to a vendor comes from VendorMembership,
+ * not from a field here, so one person can shop and work for several vendors with a single sign-in.
+ * Fields: email is unique and stored lower-case; password is hashed in pre-save and never selected unless asked
+ * for; tokenVersion is increased to end every session (password change, suspension); addressRevision is
+ * increased on address changes so two concurrent requests can't both set a default address.
+ * The "admin" role value is legacy and grants nothing: admin access uses AdminSettings and its own cookie
+ * (middleware/auth.ts). safeUser() is the only shape of a user that is sent to the browser.
+ */
 import mongoose, {
   type HydratedDocument,
   type InferSchemaType,

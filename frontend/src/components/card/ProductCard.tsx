@@ -1,3 +1,12 @@
+/**
+ * Compact product card for the home page shelves (through landing/ProductShelf.tsx) and related products on
+ * the product page (common/RelatedProduct.tsx). Feature: storefront. Reusable.
+ * Props: product (a public listing with its seller and checkoutAvailable) and an optional variant ("home" or
+ * "home-deal") that adjusts the layout for each shelf.
+ * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. Listings whose seller
+ * can't take online orders yet show a note instead of cart controls. No loading state of its own: the shelf
+ * shows placeholders until data arrives.
+ */
 import { Link } from "react-router-dom";
 import VendorLink from "../common/VendorLink";
 import type { Product } from "../../types";

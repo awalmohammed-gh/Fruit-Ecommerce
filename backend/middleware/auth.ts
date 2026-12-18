@@ -1,3 +1,13 @@
+/**
+ * Authentication for all three account types: session creation, cookie handling and the customerAuth,
+ * adminAuth and deliveryPartnerAuth guards that the routes use. Module: authentication.
+ * Depends on the Session, User, DeliveryPartner and AdminSettings models.
+ * Admin sign-in covers two kinds of platform operator: the super admin configured in the environment, and
+ * platform admins the super admin creates (AdminSettings records with a `managed` section). Their
+ * permissions are attached to req.admin here and enforced by middleware/platformAuth.ts.
+ * Vendor access is not decided here: customerAuth identifies the user, then middleware/vendorAuth.ts checks
+ * their vendor membership. Full design notes follow the imports.
+ */
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';

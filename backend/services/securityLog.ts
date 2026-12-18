@@ -1,3 +1,10 @@
+/**
+ * Structured security logging shared by the whole backend. Module: security and monitoring.
+ * Middleware and controllers call securityLog() for refused or suspicious requests and errorLog() for
+ * unexpected errors. createApp (app.ts) sets the fingerprint key from the JWT secret at start-up so every
+ * server instance produces the same fingerprints. Output is written to the server log (Vercel runtime logs
+ * in production). The event list and what is never logged are described below.
+ */
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 

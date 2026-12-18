@@ -1,3 +1,11 @@
+/**
+ * Image upload field for admin forms: choose, preview, replace or remove an image, or paste a URL.
+ * Feature: admin settings and content. Reusable across admin settings, banner, SEO and category forms.
+ * Props: label, value (the image URL), onChange, recommended size, and optional fit, formats, size limit, upload
+ * folder and onBusy (tells the parent form when an upload is in progress).
+ * Checks the file type and size in the browser before uploading through uploadsApi; the server checks again.
+ * Shows an uploading state and reports problems with a toast or an inline error.
+ */
 import { useId, useRef, useState, type ChangeEvent } from "react";
 import {
   ImageIcon,

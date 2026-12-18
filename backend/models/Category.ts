@@ -1,3 +1,11 @@
+/**
+ * Global product categories. Module: catalogue.
+ * Categories belong to the whole marketplace and have no vendorId: every vendor lists into the same set, so
+ * customers browse one set of departments. Only platform admins with the categories:manage permission can
+ * change them (routes/categoryRoutes.ts); the storefront reads the public list.
+ * Products refer to a category by its slug, which is why the slug can't change after creation.
+ * The SEO fields, when set, replace the name, description and image in search results and sharing previews.
+ */
 import mongoose, {
   type HydratedDocument,
   type InferSchemaType,

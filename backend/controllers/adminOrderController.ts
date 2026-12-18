@@ -1,3 +1,14 @@
+/**
+ * Platform order management for the admin dashboard: order lists and detail, status changes, the
+ * "no rider available" notice, handing an order to the customer's own rider (pickup-code check) and
+ * the revenue summaries. Module: orders (platform side).
+ * Reached through routes/adminRoutes.ts after adminAuth and a platform permission check
+ * (orders:read/write, delivery:write or reports:read), so delegated admins only reach what they were granted.
+ * Cross-vendor access is recorded: a list page that includes an independent seller's orders writes a
+ * 'platform-records-read' security log entry, and opening, changing or handing over one such order adds an
+ * event to that vendor's activity log (auditPlatformOrder), inside the same transaction for writes.
+ * Stock, status history and customer notices go through services/orders.ts and services/notifications.ts.
+ */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import type { PipelineStage } from "mongoose";

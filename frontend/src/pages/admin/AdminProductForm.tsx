@@ -1,3 +1,10 @@
+/**
+ * Create and edit form for a GreenFarm product (/admin/products/new and /admin/products/:id/edit).
+ * Feature: catalogue management (platform side).
+ * Loads an existing product through the management endpoint (getManaged), so a listing that is hidden from
+ * the public can still be edited. Fields are checked in the browser for quick feedback, and the server checks
+ * them again. Shows a loading state, an error with retry, and inline field errors.
+ */
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeftIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SaveIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";

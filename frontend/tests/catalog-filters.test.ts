@@ -1,4 +1,9 @@
-﻿import { test } from 'node:test';
+﻿/**
+ * Unit tests for utils/catalogFilters.ts, run with node:test (no browser needed).
+ * They check that invalid URL values are rejected, that changing a filter keeps the others and resets the page,
+ * that older stock links still work, and that a search keeps its vendor, location and rating filters across pages.
+ */
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogQuery, changeCatalogFilter, invalidCatalogBudget } from '../src/utils/catalogFilters.ts';
 

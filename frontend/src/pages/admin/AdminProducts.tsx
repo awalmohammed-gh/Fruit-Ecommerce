@@ -1,3 +1,9 @@
+/**
+ * Admin product list for the GreenFarm catalogue (/admin/products): search, category and stock filters,
+ * sorting, paging, deleting or marking out of stock (with confirmation) and CSV export. Feature: catalogue management (platform side).
+ * Filters live in the URL. Reads use the management endpoints (listManaged, allManaged), which need catalogue
+ * permission on the server. The table shows loading, error and empty states; failures are reported with a toast.
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";

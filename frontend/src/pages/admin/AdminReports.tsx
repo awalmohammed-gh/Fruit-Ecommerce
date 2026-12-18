@@ -1,3 +1,11 @@
+/**
+ * Admin reports page (/admin/reports): CSV downloads of the product catalogue, restock list, category summary,
+ * customer list, orders and revenue by product.
+ * Feature: platform reporting.
+ * Product reports use the report endpoint, which needs the reports:read permission on the server. Category
+ * names come from the management list when the admin has categories:manage, and otherwise from the public list,
+ * so admins without category rights can still export. Failed exports are reported with a toast.
+ */
 import { useState } from "react";
 import { BoxesIcon, DownloadIcon, FolderTreeIcon, LoaderCircleIcon, PackageIcon, ShoppingBagIcon, TrendingUpIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";

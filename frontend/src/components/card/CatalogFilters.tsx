@@ -1,3 +1,13 @@
+/**
+ * Filter sidebar and mobile drawer for the product catalogue and search results. Feature: marketplace discovery.
+ * Parent: pages/Product.tsx, which owns the URL search params. Feature-specific, not a shared component.
+ * Props: categories (choices), params (current URL filters), ceiling (highest price, for the price slider), and
+ * updateFilter / setPrice / clearFilters, which rewrite the URL. Filters live in the URL so a filtered page can be
+ * shared and survives a reload.
+ * Children: PriceRange keeps the slider position in local state until Apply. VendorChoice searches the public
+ * vendor directory (publicVendorsApi through useResource) only while it is open, shows loading, retry and
+ * "No vendors found" states, and loads the selected vendor's name for its label.
+ */
 import { useId, useState } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";

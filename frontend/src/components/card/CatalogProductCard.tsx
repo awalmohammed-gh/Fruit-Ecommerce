@@ -1,4 +1,13 @@
-﻿import { Link } from "react-router-dom";
+﻿/**
+ * Product card for catalogue grids: browse, search (pages/Product.tsx) and vendor profiles
+ * (pages/MarketplaceVendors.tsx). Feature: marketplace discovery. Reusable within those grids.
+ * Props: product, a public listing that includes its seller and checkoutAvailable.
+ * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. When the seller
+ * can't take online orders yet (checkoutAvailable === false), the cart controls are replaced with a note; the
+ * server enforces the same rule. Out-of-stock items stay visible but can't be added.
+ * Loading and empty states belong to the parent grid.
+ */
+import { Link } from "react-router-dom";
 import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import VendorLink from "../common/VendorLink";
 import { useCart } from "../../context/CartContext";
