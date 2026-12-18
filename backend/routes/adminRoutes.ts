@@ -3,7 +3,8 @@
  * listings page and review queue: /marketplace/products is read-only with catalog:read or catalog:write, and decisions
  * on a seller's listing go through /vendors/:vendorId/products/:id/moderation with catalog:write. Shopper reports on a
  * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3). The featured products and
- * sellers (/marketplace/featured, Phase 10 step 4) are read and saved with marketplace:manage.
+ * sellers (/marketplace/featured, Phase 10 step 4) are read and saved with marketplace:manage, and so are the
+ * promotion campaigns (/marketplace/promotions, Phase 10 step 5), whose changes are also rate limited per account.
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
@@ -21,6 +22,7 @@ import { moderateVendorProduct } from '../controllers/productController.js';
 import { marketplaceListingsController as listings } from '../controllers/marketplaceListingsController.js';
 import { listingReportController as reports } from '../controllers/listingReportController.js';
 import { featuredController as featured } from '../controllers/featuredController.js';
+import { promotionController as promotions } from '../controllers/promotionController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -91,5 +93,14 @@ export function adminRoutes(config: AppConfig) {
   // Featured products and sellers on the home page and the vendor directory; each save records who made it.
   router.get('/marketplace/featured', marketplace, featured.get);
   router.put('/marketplace/featured', marketplace, vendorChanges, featured.save);
+  // Phase 10 step 5: promotion campaigns over sellers' own discounts. Prices are never changed here.
+  const campaignChanges = perAccount('admin-campaign-change', { max: 60, windowMs: 60_000 });
+  router.get('/marketplace/promotions', marketplace, promotions.list);
+  router.post('/marketplace/promotions', marketplace, campaignChanges, promotions.create);
+  router.get('/marketplace/promotions/:id', marketplace, promotions.get);
+  router.patch('/marketplace/promotions/:id', marketplace, campaignChanges, promotions.update);
+  router.post('/marketplace/promotions/:id/publish', marketplace, campaignChanges, promotions.publish);
+  router.post('/marketplace/promotions/:id/end', marketplace, campaignChanges, promotions.end);
+  router.delete('/marketplace/promotions/:id', marketplace, campaignChanges, promotions.remove);
   return router;
 }

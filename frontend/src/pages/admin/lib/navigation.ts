@@ -1,7 +1,8 @@
 /**
  * Defines admin navigation and breadcrumbs, including the seller application review queue and (Phase 10) the
  * Vendors Products page, shown to operators with catalogue permission, and (Phase 10 step 4) the Featured page, shown
- * with marketplace:manage. Visibility only: the API enforces access.
+ * with marketplace:manage, and (Phase 10 step 5) the Promotions page, also with marketplace:manage. Visibility only:
+ * the API enforces access.
  */
 import {
   BadgePercentIcon,
@@ -16,6 +17,7 @@ import {
   ShieldCheckIcon,
   ShoppingBagIcon,
   SparklesIcon,
+  MegaphoneIcon,
   TrendingUpIcon,
   TriangleAlertIcon,
   TruckIcon,
@@ -61,6 +63,7 @@ export const adminNavigation: NavSection[] = [
     items: [
       { to: "/admin/deals", label: "Deals & Discounts", icon: BadgePercentIcon },
       { to: "/admin/marketplace/featured", label: "Featured", icon: SparklesIcon },
+      { to: "/admin/marketplace/promotions", label: "Promotions", icon: MegaphoneIcon },
     ],
   },
   {
@@ -87,6 +90,7 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/inventory/low-stock": ["catalog:read", "catalog:write"],
   "/admin/deals": ["catalog:read", "catalog:write"],
   "/admin/marketplace/featured": ["marketplace:manage"],
+  "/admin/marketplace/promotions": ["marketplace:manage"],
   "/admin/revenue": ["reports:read"],
   "/admin/reports": ["reports:read"],
 };

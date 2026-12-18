@@ -6,6 +6,8 @@
  * layout (SellerCenterLayout) without the store navbar, search, categories or footer.
  * Phase B: /sell/apply is the guided application (pages/sellerCenter/SellerApply), and /sell/terms the seller terms.
  * Phase D: /sell/status (signed in) shows where the user's application stands.
+ * Phase 10 step 5: /promotions/:slug is a running promotion campaign's page, and /admin/marketplace/promotions the
+ * admin's campaign list and editor.
  */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
@@ -36,6 +38,7 @@ const SearchResults = lazyPage(() => import("./pages/SearchResults"));
 const Checkout = lazyPage(() => import("./pages/Checkout"));
 const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
+const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
 const Addresses = lazyPage(() => import("./pages/Addresses"));
 const MyAccount = lazyPage(() => import("./pages/MyAccount"));
@@ -82,6 +85,7 @@ const AdminSettings = lazyPage(() => import("./pages/admin/AdminSettings"));
 const AdminVendors = lazyPage(() => import("./pages/admin/AdminVendors"));
 const AdminMarketplaceProducts = lazyPage(() => import("./pages/admin/AdminMarketplaceProducts"));
 const AdminFeatured = lazyPage(() => import("./pages/admin/AdminFeatured"));
+const AdminPromotions = lazyPage(() => import("./pages/admin/AdminPromotions"));
 
 // Delivery partner area
 const DeliveryApply = lazyPage(() => import("./pages/delivery/DeliveryApply"));
@@ -151,6 +155,7 @@ const App = () => {
           <Route path="vendors/:vendorSlug" element={<MarketplaceVendors />} />
           <Route path="search" element={<SearchResults />} />
           <Route path="deals" element={<FlashDeals />} />
+          <Route path="promotions/:slug" element={<Promotion />} />
           <Route path="cart" element={<Cart />} />
           <Route path="delivery-partner/apply" element={<DeliveryApply />} />
           <Route path="delivery-partner/status" element={<DeliveryStatus />} />
@@ -218,6 +223,7 @@ const App = () => {
             <Route path="products/:id/edit" element={<AdminProductForm />} />
             <Route path="marketplace/products" element={<AdminMarketplaceProducts />} />
             <Route path="marketplace/featured" element={<AdminFeatured />} />
+            <Route path="marketplace/promotions" element={<AdminPromotions />} />
             <Route path="orders" element={<AdminOrders />} />
             <Route path="categories" element={<AdminCategories />} />
             <Route path="customers" element={<AdminCustomers />} />

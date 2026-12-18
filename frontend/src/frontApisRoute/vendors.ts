@@ -204,7 +204,7 @@ export interface SellerNotification {
   _id: string;
   title: string;
   message: string;
-  type: "vendor-order" | "vendor-stock" | "vendor-listing" | string;
+  type: "vendor-order" | "vendor-stock" | "vendor-listing" | "vendor-promotion" | string;
   /** A page in this seller workspace, e.g. /seller/farm-a/orders/123. */
   link: string;
   createdAt: string;

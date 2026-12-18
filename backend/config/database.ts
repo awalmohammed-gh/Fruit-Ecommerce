@@ -22,6 +22,7 @@ import Notification, { NotificationCounter } from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
 import ListingReport from '../models/ListingReport.js';
 import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
+import PromotionCampaign from '../models/PromotionCampaign.js';
 // dbName overrides the database in the URI; without either, MongoDB silently uses "test".
 // The full startup: connect, then make sure indexes and one-off data fixes are in place. The long-running
 // server (server.ts) and the tests wait for all of it before serving.
@@ -61,7 +62,7 @@ export async function prepareDatabase() {
   // Independent collections: their index checks run side by side instead of one after another. With autoIndex off
   // (serverless.ts) init() would skip the indexes, so they are built explicitly.
   const autoIndex = mongoose.connection.get('autoIndex') !== false;
-  await Promise.all([VendorActivity, PlatformAccessEvent, SellerApplicationDraft, User, Address, Product, Category, CustomerOrder, Order, DeliveryAssignment, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter, ListingReport]
+  await Promise.all([VendorActivity, PlatformAccessEvent, SellerApplicationDraft, User, Address, Product, Category, CustomerOrder, Order, DeliveryAssignment, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter, ListingReport, PromotionCampaign]
     .map(async (model) => { await (model as mongoose.Model<unknown>).init(); if (!autoIndex) await (model as mongoose.Model<unknown>).createIndexes(); }));
   // syncIndexes, not init: earlier versions had indexes that must go (a link to User, and a plain unique email
   // that is now unique among live applications only). Older records count as live until replaced.

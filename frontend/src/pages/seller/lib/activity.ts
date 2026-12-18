@@ -23,6 +23,8 @@ const ACTIVITY: Record<string, string> = {
   "platform-vendor-inspected": "GreenFarm reviewed your business details",
   "resubmitted": "Application resubmitted for review",
   "platform-document-viewed": "GreenFarm viewed a verification document",
+  "promotion-included": "Listing included in a GreenFarm promotion",
+  "promotion-removed": "Listing taken out of a GreenFarm promotion",
   "platform-order-inspected": "GreenFarm viewed an order",
   "platform-order-status": "GreenFarm updated an order",
   "platform-order-rider-notice": "GreenFarm notified a rider",
@@ -42,8 +44,10 @@ export function activityText(event: SellerActivity) {
         : event.action === "trust-changed" && event.trusted !== undefined
           ? event.trusted ? " (now trusted: listings go live without review)" : " (listings are reviewed again)"
           : "";
-  // GreenFarm's stated reason (Phase 10), e.g. why a listing was removed.
-  const reason = event.reason ? `. Reason: ${event.reason}` : "";
+  // GreenFarm's stated reason (Phase 10), e.g. why a listing was removed. A promotion's reason is the campaign itself
+  // (Phase 10 step 5), so it reads as "... : Mangoes (GreenFarm campaign “Fruit Week”, 18 Dec 2026 to 25 Dec 2026)".
+  const promotion = event.action === "promotion-included" || event.action === "promotion-removed";
+  const reason = !event.reason ? "" : promotion ? ` (${event.reason})` : `. Reason: ${event.reason}`;
   return event.productName
     ? `${what}: ${event.productName}${detail}${reason}`
     : `${what}${detail}${reason}`;

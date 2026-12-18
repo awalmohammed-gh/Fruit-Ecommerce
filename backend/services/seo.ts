@@ -3,11 +3,14 @@
  * Seller Center (Phase A): /sell is the public Seller Center welcome page; /sell/apply and /sell/sign-in are private
  * (noindex) Seller Center pages, like the seller dashboard.
  * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed. Phase D: /sell/status is private.
+ * Phase 10 step 5: /promotions/:slug, a running promotion campaign, is public and indexed with the campaign's name,
+ * headline and banner; a campaign that is a draft, scheduled or over is a 404.
  */
 import { countPublicProducts, publicListings, publicProduct } from './publicCatalogue.js';
 import { publicVendorProfile } from './publicVendors.js';
 import Category from '../models/Category.js';
 import { siteContent } from './content.js';
+import { runningCampaignFields } from './promotions.js';
 
 // Search-engine and sharing metadata for every storefront address, built from the database.
 // One place decides each page's title, description, canonical URL, robots rule, sharing tags and
@@ -278,6 +281,20 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
       canonical: '/deals',
       image: socialImage!,
       jsonLd: [breadcrumbs(siteUrl, [['Home', '/'], ['Deals', '/deals']])],
+    };
+  }
+
+  const promotion = /^\/promotions\/([^/]+)$/.exec(path);
+  if (promotion) {
+    const campaign = await runningCampaignFields(decodeURIComponent(promotion[1]!).toLowerCase());
+    if (!campaign) return notFound(named, defaultDescription!);
+    const campaignPath = `/promotions/${campaign.slug}`;
+    return {
+      title: named(campaign.name),
+      description: summary(campaign.headline || `${campaign.name}: offers from GreenFarm and local sellers at ${siteName}.`),
+      canonical: campaignPath,
+      image: campaign.banner || socialImage!,
+      jsonLd: [breadcrumbs(siteUrl, [['Home', '/'], ['Deals', '/deals'], [campaign.name, campaignPath]])],
     };
   }
 
