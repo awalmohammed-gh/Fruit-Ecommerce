@@ -38,6 +38,10 @@ export interface Product {
 export interface CartItem {
     product: Product;
     quantity: number;
+    /** From the server's cart: the most of this line that can be bought now (the real stock, up to the per-order limit). */
+    maxQuantity?: number;
+    /** From the server's cart: price x quantity. */
+    lineTotal?: number;
 }
 
 export interface OrderItem {
@@ -83,9 +87,18 @@ export interface OrderAssignment {
     deliveryPartner: { _id: string; fullName: string; phone: string } | null;
 }
 
+/** Where a rider collects an independent seller's order (admin view; the rider's current delivery). */
+export interface PickupPoint { name: string; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
+
 export interface Order {
     _id: string;
     number: string;
+    /** The checkout this order was placed in (Phase 11); orders placed before then have none. */
+    parentOrderId?: string | null;
+    /** The seller who sold this order, as it was when the order was placed (Phase 11). None means GreenFarm. */
+    vendorSnapshot?: { name: string; slug: string } | null;
+    /** Admin view only: where a rider collects an independent seller's order; null for GreenFarm's own. */
+    pickupFrom?: PickupPoint | null;
     customer: { name: string; email: string; phone: string };
     items: OrderItem[];
     shippingAddress: OrderAddress;

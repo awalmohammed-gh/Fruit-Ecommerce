@@ -14,11 +14,12 @@
  */
 import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
-import type { ClientSession, Types } from "mongoose";
+import mongoose, { type ClientSession, type Types } from "mongoose";
 import Order, { BEFORE_RIDER, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import Address from "../models/Address.js";
 import Cart from "../models/Cart.js";
+import CustomerOrder from "../models/CustomerOrder.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { pricing } from "../config/pricing.js";
@@ -97,8 +98,10 @@ export const orderController = {
         user, lines: input.items, shippingAddress, paymentMethod: input.paymentMethod,
         deliveryInstructions: input.deliveryInstructions, checkoutKey,
       }, session);
-      // The purchased cart is cleared atomically with stock reservation and order creation.
-      await Cart.updateOne({ user: user._id }, { $set: { items: [] }, $inc: { __v: 1 } }, { session });
+      // The purchased lines leave the cart atomically with stock reservation and order creation. Only those: a
+      // customer who checks out one seller's items keeps the other sellers' items in the cart.
+      const bought = input.items.map((line) => new mongoose.Types.ObjectId(line.productId));
+      await Cart.updateOne({ user: user._id }, { $pull: { items: { product: { $in: bought } } }, $inc: { __v: 1 } }, { session });
       await notifyCheckout({ number: checkoutNumber(parent._id), subtotal: parent.subtotal, deliveryFee: parent.deliveryFee, tax: parent.tax, total: parent.total },
         orders, session);
       return { parent, orders };
@@ -110,6 +113,41 @@ export const orderController = {
       throw error;
     });
     res.status(201).json(placedAnswer(placed));
+  },
+  /**
+   * One of the customer's checkouts (Phase 11): the receipt and every seller order in it, for the confirmation
+   * and checkout pages. Another customer's checkout looks like one that doesn't exist.
+   */
+  checkout: async (req: Request, res: Response) => {
+    const parent = await CustomerOrder.findOne({ _id: validate.id(req.params.id, "Checkout ID"), user: req.user._id });
+    if (!parent) throw new HttpError(404, "Order not found");
+    const orders = await withPartner(Order.find({ parentOrderId: parent._id, user: req.user._id }).sort({ _id: 1 }).select("+deliveryOtp"));
+    res.json({ checkout: presentCheckout(parent, orders) });
+  },
+  /**
+   * Cancels every seller order in the customer's checkout that can still be cancelled (Order Placed or Confirmed),
+   * in one transaction: each puts its stock back and tells its seller, the customer and the admin. Orders already
+   * being packed or delivered are left as they are. 409 when none can be cancelled.
+   */
+  cancelCheckout: async (req: Request, res: Response) => {
+    const id = validate.id(req.params.id, "Checkout ID");
+    const cancelled = await transaction(async (session) => {
+      const parent = await CustomerOrder.findOne({ _id: id, user: req.user._id }).session(session);
+      if (!parent) throw new HttpError(404, "Order not found");
+      const open = await Order.find({ parentOrderId: parent._id, user: req.user._id, status: { $in: CUSTOMER_CANCELLABLE } }).sort({ _id: 1 }).session(session);
+      if (!open.length) throw new HttpError(409, "Every part of this order is already being prepared, delivered or cancelled, so nothing can be cancelled here");
+      for (const order of open) {
+        setStatus(order, "Cancelled", "Cancelled by customer");
+        order.cancelReason = "Cancelled by customer";
+        await order.save({ session });
+        await restoreStock(order, session);
+        await notifyOrder(order, "Cancelled", session, true);
+      }
+      return open.length;
+    });
+    const parent = await CustomerOrder.findById(id);
+    const orders = await withPartner(Order.find({ parentOrderId: id, user: req.user._id }).sort({ _id: 1 }).select("+deliveryOtp"));
+    res.json({ message: cancelled === 1 ? "1 order cancelled" : `${cancelled} orders cancelled`, checkout: presentCheckout(parent!, orders) });
   },
   mine: async (req: Request, res: Response) => {
     const orders = await withPartner(Order.find({ user: req.user._id }).sort({ createdAt: -1 }).select("+deliveryOtp"));

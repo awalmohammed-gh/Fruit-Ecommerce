@@ -1,3 +1,13 @@
+/**
+ * One of the customer's orders (/my-orders/:id): status timeline, delivery code, live map, rider choice, items and
+ * totals, with Cancel while it can still be cancelled. Polls while the order is on its way.
+ * Phase 11: an order from an independent seller (or one of several in a checkout) says which seller it is from and
+ * links to the whole checkout (/my-orders/checkout/:id) when other sellers' orders came with it. Only GreenFarm's own
+ * orders offer "send your own rider" (RiderChoice).
+ * Props: none. Hooks: useParams, useResource (the order, and its checkout when it has one), useVisiblePolling.
+ * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
+ * Not reusable: one page.
+ */
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Order } from "../types";
@@ -21,13 +31,18 @@ import LiveMap from "../components/OrderTracking/LiveMap";
 import { OrderTimeLine } from "../components/OrderTracking/OrderTimeLine";
 import { RiderChoice } from "../components/OrderTracking/RiderChoice";
 import { TRANSPORT_LABEL, orderStatusLabel } from "../utils/delivery";
-import { sizedImage } from "../utils/links";
+import { sizedImage, vendorPath } from "../utils/links";
+import { checkoutNumber, isGreenFarmOrder, sellerName } from "../utils/sellerGroups";
 
 const OrderTracking = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const result = useResource(`order:${id}`, () => ordersApi.get(id ?? ""));
   const order: Order | null = result.data?.order ?? null;
+  // Phase 11: the checkout this order belongs to, to link back to it when it holds other sellers' orders too.
+  const parentId = order?.parentOrderId ?? null;
+  const parent = useResource(parentId ? `checkout:${parentId}` : null, () => ordersApi.checkout(parentId ?? ""));
+  const siblings = parent.data?.checkout.orders.length ?? 0;
   const [cancelling, setCancelling] = useState(false);
   const active = !!order && order.status !== "Delivered" && order.status !== "Cancelled";
   const { reload, update } = result;
@@ -111,6 +126,10 @@ const OrderTracking = () => {
                 <span>{order.items.length} {order.items.length === 1 ? "item" : "items"}</span>
               </div>
             </div>
+            {(!isGreenFarmOrder(order) || siblings > 1) && <p className="mt-1.5 text-ui-body text-app-text-light">
+              From {order.vendorSnapshot ? <Link to={vendorPath(order.vendorSnapshot.slug)} className="font-semibold text-gray-800 hover:text-app-orange-dark">{sellerName(order)}</Link> : <strong className="text-gray-800">{sellerName(order)}</strong>}
+              {siblings > 1 && parentId && <> · part of <Link to={`/my-orders/checkout/${parentId}`} className="font-semibold text-app-green hover:text-app-orange underline-offset-4 hover:underline">order #{checkoutNumber(parentId)}</Link> with {siblings - 1} other {siblings === 2 ? "seller" : "sellers"}</>}
+            </p>}
           </div>
           <div className="flex items-center gap-3">
             <span

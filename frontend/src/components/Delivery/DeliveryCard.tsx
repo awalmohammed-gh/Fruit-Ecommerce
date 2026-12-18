@@ -1,5 +1,9 @@
 import { Link } from "react-router-dom";
-import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon } from "lucide-react";
+/**
+ * A delivery partner's delivery card and its actions (the dashboard and delivery lists). Phase 11: an independent
+ * seller's order says where to collect it ("Collect from") above the customer's address.
+ */
+import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon, StoreIcon } from "lucide-react";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
 import { NEXT_ACTION, cedis, time } from "../../utils/delivery";
 import StatusBadge from "./StatusBadge";
@@ -59,6 +63,13 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
       </header>
 
       <div className="px-4 py-3 space-y-3">
+        {order.pickup && <div className="flex items-start gap-2.5 rounded-xl bg-app-cream px-3 py-2">
+          <StoreIcon className="size-5 text-app-green shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0 text-ui-body">
+            <p className="text-zinc-900 font-medium">Collect from {order.pickup.name}</p>
+            <p className="text-zinc-600">{[order.pickup.address, order.pickup.city].filter(Boolean).join(", ") || "See the delivery details"}</p>
+          </div>
+        </div>}
         <div className="flex items-center justify-between gap-3">
           <p className="font-semibold text-zinc-900 min-w-0 truncate">{recipient.name}</p>
           {recipient.phone && (

@@ -10,7 +10,7 @@ import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { transaction } from "../services/orders.js";
 import { createNotification, notifyAdmin, notifyOrder } from "../services/notifications.js";
-import { NEXT_STEP, deliveryForPartner, ownApplication, record, syncOrder } from "../services/delivery.js";
+import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints, record, syncOrder } from "../services/delivery.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
@@ -22,7 +22,7 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid items status assignment deliveryPartner";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid items status assignment deliveryPartner vendorId";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
@@ -64,7 +64,7 @@ async function changeDelivery(req: Request, work: (assignment: AssignmentDocumen
     }, session);
     return { assignment, order };
   });
-  return deliveryForPartner(assignment, order);
+  return deliveryForPartner(assignment, order, pickupFor(await pickupPoints([order]), order));
 }
 
 function requireStatus(assignment: AssignmentDocument, allowed: DeliveryStatus[], message: string) {
@@ -259,8 +259,12 @@ export function deliveryController(config: AppConfig) {
       ]);
       const orders = await Order.find({ _id: { $in: assignments.map((assignment) => assignment.order) } }).select(ORDER_FIELDS);
       const byId = new Map(orders.map((order) => [String(order._id), order]));
+      const points = await pickupPoints(history ? [] : orders);
       res.json({
-        deliveries: assignments.map((assignment) => deliveryForPartner(assignment, byId.get(String(assignment.order)) ?? null)),
+        deliveries: assignments.map((assignment) => {
+          const order = byId.get(String(assignment.order)) ?? null;
+          return deliveryForPartner(assignment, order, pickupFor(points, order));
+        }),
         pagination: { page, limit: history ? HISTORY_PAGE : 100, total, totalPages: Math.max(1, Math.ceil(total / (history ? HISTORY_PAGE : 100))) },
       });
     },
@@ -268,7 +272,7 @@ export function deliveryController(config: AppConfig) {
     delivery: async (req: Request, res: Response) => {
       const assignment = await ownAssignment(req);
       const order = await Order.findById(assignment.order).select(ORDER_FIELDS);
-      res.json({ delivery: deliveryForPartner(assignment, order) });
+      res.json({ delivery: deliveryForPartner(assignment, order, pickupFor(await pickupPoints([order]), order)) });
     },
     // Assigned → Accepted → Picked Up → On The Way, one step at a time.
     advance: async (req: Request, res: Response) => {

@@ -34,7 +34,7 @@
   display: contents;
 }
 
-.basket-item-row h2 {
+.basket-item-row h3 {
   overflow-wrap: anywhere;
 }
 
@@ -68,4 +68,61 @@
   .basket-item-row {
     padding: 16px;
   }
+}
+
+/* Phase 11: a basket from several sellers. Each seller's lines sit under its name, with its own subtotal and delivery. */
+.basket-sellers-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f0f1e6;
+  font-size: var(--text-ui-caption, 0.875rem);
+  line-height: 1.5;
+}
+
+.basket-seller-list {
+  display: grid;
+  gap: 24px;
+}
+
+.basket-seller-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+}
+
+.basket-seller-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.basket-seller-totals {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 0 20px;
+  font-size: var(--text-ui-caption, 0.875rem);
+}
+
+.basket-seller-totals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.basket-seller-totals dt {
+  color: var(--color-app-text-light);
+}
+
+.basket-seller-totals dd {
+  font-weight: 600;
 }

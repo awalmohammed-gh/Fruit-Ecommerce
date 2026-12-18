@@ -18,6 +18,7 @@ import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { roundMoney } from "../config/pricing.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
+import { pickupFor, pickupPoints } from "../services/delivery.js";
 import { closeForCancelledOrder } from "../services/delivery.js";
 import { createNotification, notifyOrder } from "../services/notifications.js";
 import { fieldName } from "../middleware/fieldName.js";
@@ -59,11 +60,17 @@ async function findOrder(id: unknown) {
   if (!order) throw new HttpError(404, "Order not found");
   return order;
 }
-/** The admin view of an order: current partner plus every delivery attempt, oldest first. */
+/**
+ * The admin view of an order: current partner plus every delivery attempt, oldest first, and (Phase 11) where a
+ * rider collects it when an independent seller sold it (pickupFrom; null for GreenFarm's own orders).
+ */
 export async function adminOrderView(order: OrderDocument) {
   await order.populate("deliveryPartner", "fullName phone transportType");
-  const assignments = await DeliveryAssignment.find({ order: order._id }).sort({ assignedAt: 1 }).populate("deliveryPartner", "fullName phone").lean();
-  return { ...present(order, "admin"), assignments: assignments.map(({ __v: _v, ...fields }) => fields) };
+  const [assignments, points] = await Promise.all([
+    DeliveryAssignment.find({ order: order._id }).sort({ assignedAt: 1 }).populate("deliveryPartner", "fullName phone").lean(),
+    pickupPoints([order]),
+  ]);
+  return { ...present(order, "admin"), assignments: assignments.map(({ __v: _v, ...fields }) => fields), pickupFrom: pickupFor(points, order) };
 }
 const respond = async (res: Response, order: OrderDocument, message: string) => {
   res.json({ message, order: await adminOrderView(order) });

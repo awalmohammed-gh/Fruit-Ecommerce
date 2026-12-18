@@ -6,7 +6,9 @@
  * receipt with one child order per seller; prices, totals and vendor IDs sent by the client being ignored; all or
  * nothing when any seller's part has a problem; a closed seller; replaying a checkout; the waiting limit counting
  * checkouts; per-seller notices and one customer receipt email; cancelling one seller's part; the customer's own rider
- * for GreenFarm orders only; independent sellers' exact stock staying private; and the switch turned off.
+ * for GreenFarm orders only; independent sellers' exact stock staying private; the switch turned off; checking out
+ * one seller only; the customer's checkout page and cancelling what is left of it; and where riders and the admin
+ * collect an independent seller's order.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -25,7 +27,7 @@ import Product from '../models/Product.js';
 import Vendor from '../models/Vendor.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { becomePartner, header } from './partners.js';
 
 const outbox: OutgoingEmail[] = [];
 const email = { from: 'GreenFarm <orders@greenfarm.test>', transport: { name: 'memory', send: async (message: OutgoingEmail) => { outbox.push(message); } } };
@@ -151,7 +153,8 @@ test('one checkout places a receipt and one order per seller, notifies each sell
   assert.deepEqual(stored.map((order) => String(order.vendorId)).sort(), [String(GREENFARM_VENDOR_ID), String(lakeId), String(hillId)].sort());
   assert.ok(stored.every((order) => order.checkoutKey === undefined), 'the replay key lives on the receipt only');
   assert.deepEqual([await stockOf(yam), await stockOf(avocado), await stockOf(pepper)], [8, 27, 2]);
-  assert.equal((await ama.get('/api/cart').expect(200)).body.items.length, 0, 'the cart is cleared with the checkout');
+  assert.deepEqual((await ama.get('/api/cart').expect(200)).body.items.map((item: { product: { _id: string } }) => item.product._id), [honey],
+    'the bought lines leave the cart with the checkout; honey was in the cart but not in this checkout');
 
   const lakeNotices = await Notification.find({ audience: 'vendor', vendorId: lakeId, type: 'vendor-order' }).lean();
   assert.equal(lakeNotices.length, 1);
@@ -266,4 +269,46 @@ test('the same checkout sent twice at once places it once; two customers racing 
   assert.deepEqual(race.map((response) => response.status).sort(), [201, 409]);
   assert.equal(await stockOf(honey), 0);
   assert.equal(await Order.countDocuments({ 'items.product': honey, status: 'Order Placed' }), 2, 'one earlier order (Kofi) and the race winner');
+});
+
+test("checking out one seller keeps the rest of the cart; a checkout page and its cancel are the customer's own", async () => {
+  const yaa = browser(app);
+  await yaa.post('/api/auth/register').set(header).send({ fullName: 'Yaa Asante', email: 'yaa@example.com', password }).expect(201);
+  const home = (await yaa.post('/api/addresses').set(header).send({ ...address, fullName: 'Yaa Asante' }).expect(201)).body.addresses[0]._id;
+  await yaa.post('/api/cart').set(header).send({ productId: yam, quantity: 1 }).expect(200);
+  await yaa.post('/api/cart').set(header).send({ productId: avocado, quantity: 2 }).expect(200);
+  const lakeOnly = (await checkout(yaa, home, lines([avocado, 2])).expect(201)).body;
+  assert.equal(lakeOnly.checkout.orders.length, 1);
+  assert.deepEqual((await yaa.get('/api/cart').expect(200)).body.items.map((item: { product: { _id: string } }) => item.product._id), [yam],
+    "the other seller's items stay in the cart");
+
+  const view = (await yaa.get(`/api/orders/checkouts/${lakeOnly.checkout._id}`).expect(200)).body.checkout;
+  assert.equal(view.orders[0]._id, lakeOnly.order._id);
+  await kofi.get(`/api/orders/checkouts/${lakeOnly.checkout._id}`).expect(404);
+  await kofi.post(`/api/orders/checkouts/${lakeOnly.checkout._id}/cancel`).set(header).expect(404);
+  await request(app).get(`/api/orders/checkouts/${lakeOnly.checkout._id}`).expect(401);
+
+  const both = (await checkout(yaa, home, lines([yam, 1], [avocado, 1])).expect(201)).body.checkout;
+  const [greenFarm, lake] = both.orders;
+  await Vendor.updateOne({ _id: lakeId }, { administration: {
+    phone: '0201234567', address: '12 Lake Road', city: 'Tema', region: 'Greater Accra', digitalAddress: 'GT-123-4567', pickupNotes: 'Blue gate by the pharmacy',
+  } });
+  const rider = browser(app);
+  const riderId = await becomePartner(admin, rider, 'kojo@example.com', 'Kojo Rider');
+  await admin.patch(`/api/admin/orders/${lake._id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
+  await admin.patch(`/api/admin/orders/${lake._id}/partner`).set(header).send({ partnerId: riderId }).expect(200);
+  const { deliveries } = (await rider.get('/api/delivery/deliveries').expect(200)).body;
+  assert.equal(deliveries.length, 1);
+  assert.deepEqual(deliveries[0].order.pickup, {
+    name: 'Lake Farm Produce', phone: '0201234567', address: '12 Lake Road', city: 'Tema', region: 'Greater Accra',
+    digitalAddress: 'GT-123-4567', directions: 'Blue gate by the pharmacy',
+  }, 'the rider sees where to collect the seller order');
+  const adminView = (await admin.get(`/api/admin/orders/${lake._id}`).expect(200)).body.order;
+  assert.equal(adminView.pickupFrom.address, '12 Lake Road');
+  assert.equal((await admin.get(`/api/admin/orders/${greenFarm._id}`).expect(200)).body.order.pickupFrom, null, "GreenFarm's own orders leave the store as before");
+
+  const cancelled = (await yaa.post(`/api/orders/checkouts/${both._id}/cancel`).set(header).expect(200)).body;
+  assert.equal(cancelled.message, '1 order cancelled');
+  assert.deepEqual(cancelled.checkout.orders.map((order: { status: string }) => order.status), ['Cancelled', 'Assigned'], 'a part a rider already has is left alone');
+  await yaa.post(`/api/orders/checkouts/${both._id}/cancel`).set(header).expect(409);
 });

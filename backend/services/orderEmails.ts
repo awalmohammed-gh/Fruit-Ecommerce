@@ -6,6 +6,7 @@ import type { ClientSession } from 'mongoose';
 import User from '../models/User.js';
 import type { OrderDocument } from '../models/Order.js';
 import { orderLimits } from '../config/orderLimits.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { inBackground } from './background.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
 import { orderPlacedEmail, orderUpdateEmail, type OrderUpdate, type OrderUpdateDetails } from './emailTemplates.js';
@@ -121,6 +122,7 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
   if (!user || !user.isActive || user.preferences?.notifications?.order === false) return;
   return sendEmail(email, orderUpdateEmail({
     to: customer.email, name, number, update: UPDATES[status]!(order), total: order.total, link, confirmWithinHours: orderLimits.confirmWithinHours,
+    ownRider: !order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID),
     ...(details && { details }),
   }));
 }

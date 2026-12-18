@@ -1,12 +1,21 @@
+/**
+ * Customer and admin order requests. Phase 11: quotes come back per seller (groups), a checkout answers with its
+ * receipt and every seller order (checkout), and a customer can open or cancel a whole checkout.
+ */
 import { apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 import type { Order, OrderStatus } from "../types";
+import type { SellerSummary } from "../utils/sellerGroups";
 
 export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number }
 export interface CartLine { productId: string; quantity: number }
 export interface QuoteItem { product: string; name: string; image: string; unit: string; price: number; originalPrice: number; quantity: number; stock: number }
 export interface QuoteProblem { productId: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }
-export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number }
+/** One seller's part of a quote: its own items, problems, delivery fee, tax and total. */
+export interface QuoteGroup { seller: Pick<SellerSummary, "name" | "slug">; items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number }
+export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number; groups?: QuoteGroup[] }
+/** A whole checkout as its customer sees it: the receipt's number and totals, and one order per seller. */
+export interface Checkout { _id: string; number: string; currency: string; paymentMethod: "cash"; subtotal: number; deliveryFee: number; tax: number; total: number; createdAt: string; orders: Order[] }
 
 // Customer orders.
 export const ordersApi = {
@@ -17,7 +26,10 @@ export const ordersApi = {
   },
   // checkoutKey identifies this checkout attempt: sending it again (double click, retry) returns the same order.
   create: (input: { addressId: string; paymentMethod: "cash"; items: CartLine[]; deliveryInstructions?: string }, checkoutKey: string) =>
-    apiRequest<{ order: Order; message: string }>("/orders", { method: "POST", body: JSON.stringify(input), headers: { "Idempotency-Key": checkoutKey } }),
+    apiRequest<{ order: Order; checkout: Checkout | null; message: string }>("/orders", { method: "POST", body: JSON.stringify(input), headers: { "Idempotency-Key": checkoutKey } }),
+  // One checkout with every seller order in it, and cancelling every part that can still be cancelled.
+  checkout: (id: string) => apiRequest<{ checkout: Checkout }>(`/orders/checkouts/${encodeURIComponent(id)}`),
+  cancelCheckout: (id: string) => apiRequest<{ checkout: Checkout; message: string }>(`/orders/checkouts/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   mine: () => apiRequest<{ orders: Order[] }>("/orders"),
   get: (id: string) => apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }),

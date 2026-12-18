@@ -1,3 +1,13 @@
+/**
+ * The customer's orders (/my-orders). Feature: customer orders.
+ * Lists every order the customer placed, newest first, with status tabs and a few totals.
+ * Phase 11: a checkout from several sellers placed one order per seller. Those orders sit together under the
+ * checkout's number with a link to its page (/my-orders/checkout/:id), and each card says which seller it is from;
+ * an independent seller's order on its own says so too. Orders placed before Phase 11 stand alone, as before.
+ * Props: none. State: the active tab. Hooks: useResource (GET /api/orders).
+ * Loading: the shared Loading screen. Error: a message with Try again. Empty: "No Orders Yet" with a link to shop.
+ * Not reusable: one page.
+ */
 import { useState } from "react";
 import type { Order } from "../types";
 import { Link } from "react-router-dom";
@@ -17,6 +27,7 @@ import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "../hooks/useResource";
 import { sizedImage } from "../utils/links";
 import { orderStatusLabel } from "../utils/delivery";
+import { checkoutNumber, groupOrders, isGreenFarmOrder, sellerName } from "../utils/sellerGroups";
 
 const MyOrders = () => {
   const [activeTab, setActiveTab] = useState("all");
@@ -43,6 +54,102 @@ const MyOrders = () => {
         return <PackageIcon className="size-3" />;
     }
   };
+
+  const units = (order: Order) => order.items.reduce((sum, item) => sum + item.quantity, 0);
+  // One seller order. showSeller: in a checkout from several sellers, or sold by an independent seller.
+  const orderCard = (order: Order, showSeller: boolean) => (
+    <Link
+      key={order._id}
+      to={`/my-orders/${order._id}`}
+      className="block bg-white rounded-2xl p-5 hover:shadow-lg transition-all duration-300 border border-app-border/50 hover:border-app-green/30 group"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <p className="text-ui-card font-semibold text-gray-800">
+              Order #{order.number}
+            </p>
+            {showSeller && <span className="text-ui-caption text-app-text-light">From <strong className="font-semibold text-gray-700">{sellerName(order)}</strong></span>}
+            <span className="hidden sm:inline-block w-1.5 h-1.5 bg-app-border rounded-full"></span>
+            <div className="flex items-center gap-1.5 text-ui-caption text-app-text-light">
+              <Calendar className="size-3" />
+              <span>
+                {new Date(order.createdAt).toLocaleDateString(
+                  "en-GH",
+                  {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  },
+                )}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 mt-2 sm:mt-0">
+          <span
+            className={`px-3 py-1 text-ui-caption font-semibold rounded-full flex items-center gap-1.5 ${
+              statusColors[order.status] ||
+              "bg-gray-100 text-gray-700"
+            }`}
+          >
+            {getStatusIcon(order.status)}
+            {orderStatusLabel(order)}
+          </span>
+          <ChevronRightIcon className="size-4 text-app-text-light group-hover:text-app-green group-hover:translate-x-1 transition-all duration-300" />
+        </div>
+      </div>
+
+      {/* Product Images */}
+      <div className="flex items-center gap-2 mb-3">
+        {order.items.slice(0, 4).map((item, index) => (
+          <div key={index} className="relative">
+            <img
+              className="size-12 sm:size-16 rounded-xl object-cover border border-app-border/50 shadow-sm"
+              src={sizedImage(item.image, 128)}
+              alt={item.name}
+              width={64}
+              height={64}
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+        ))}
+        {order.items.length > 4 && (
+          <div className="size-12 sm:size-16 rounded-xl bg-app-cream border border-app-border/50 flex items-center justify-center text-ui-caption font-semibold text-app-text-light">
+            +{order.items.length - 4}
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="flex flex-wrap items-center justify-between pt-3 border-t border-app-border/50">
+        <span className="text-ui-caption text-app-text-light">
+          {order.items.length}{" "}
+          {order.items.length === 1 ? "item" : "items"}
+          <span className="hidden sm:inline mx-2">•</span>
+          <span className="block sm:inline mt-1 sm:mt-0">
+            {units(order)} {units(order) === 1 ? "unit" : "units"}
+          </span>
+        </span>
+        {/* The order page has a "Write a review" link for each item once it's delivered. */}
+        {order.status === "Delivered" && (
+          <span className="inline-flex items-center gap-1 text-ui-caption font-semibold text-app-green group-hover:text-app-orange">
+            <StarIcon className="size-3.5" aria-hidden="true" />Rate your items
+          </span>
+        )}
+        <div className="flex items-center gap-4">
+          <span className="text-ui-caption text-app-text-light">Total</span>
+          <span className="text-ui-card font-semibold text-app-orange">
+            {order.total.toLocaleString("en-GH", {
+              style: "currency",
+              currency: "GHS",
+            })}
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
 
   if (loading) {
     return <Loading />;
@@ -109,102 +216,16 @@ const MyOrders = () => {
         {/* Orders List */}
         <div className="space-y-4">
           {filteredOrders.length > 0 ? (
-            filteredOrders.map((order) => (
-              <Link
-                to={`/my-orders/${order._id}`}
-                key={order._id}
-                className="block bg-white rounded-2xl p-5 hover:shadow-lg transition-all duration-300 border border-app-border/50 hover:border-app-green/30 group"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <p className="text-ui-card font-semibold text-gray-800">
-                        Order #{order.number}
-                      </p>
-                      <span className="hidden sm:inline-block w-1.5 h-1.5 bg-app-border rounded-full"></span>
-                      <div className="flex items-center gap-1.5 text-ui-caption text-app-text-light">
-                        <Calendar className="size-3" />
-                        <span>
-                          {new Date(order.createdAt).toLocaleDateString(
-                            "en-GH",
-                            {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            },
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 mt-2 sm:mt-0">
-                    <span
-                      className={`px-3 py-1 text-ui-caption font-semibold rounded-full flex items-center gap-1.5 ${
-                        statusColors[order.status] ||
-                        "bg-gray-100 text-gray-700"
-                      }`}
-                    >
-                      {getStatusIcon(order.status)}
-                      {orderStatusLabel(order)}
-                    </span>
-                    <ChevronRightIcon className="size-4 text-app-text-light group-hover:text-app-green group-hover:translate-x-1 transition-all duration-300" />
-                  </div>
+            groupOrders(filteredOrders).map((group) => group.checkoutId && group.orders.length > 1 ? (
+              <section key={group.checkoutId} aria-label={`Order ${checkoutNumber(group.checkoutId)}`} className="rounded-2xl border border-app-green/15 bg-white/60 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1">
+                  <p className="text-ui-body text-gray-800"><span className="font-semibold">Order #{checkoutNumber(group.checkoutId)}</span> <span className="text-app-text-light">· {group.orders.length} sellers, delivered separately</span></p>
+                  <Link to={`/my-orders/checkout/${group.checkoutId}`} className="inline-flex items-center gap-1 text-ui-button font-semibold text-app-green hover:text-app-orange">View the whole order<ChevronRightIcon className="size-4" aria-hidden="true" /></Link>
                 </div>
-
-                {/* Product Images */}
-                <div className="flex items-center gap-2 mb-3">
-                  {order.items.slice(0, 4).map((item, index) => (
-                    <div key={index} className="relative">
-                      <img
-                        className="size-12 sm:size-16 rounded-xl object-cover border border-app-border/50 shadow-sm"
-                        src={sizedImage(item.image, 128)}
-                        alt={item.name}
-                        width={64}
-                        height={64}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
-                  ))}
-                  {order.items.length > 4 && (
-                    <div className="size-12 sm:size-16 rounded-xl bg-app-cream border border-app-border/50 flex items-center justify-center text-ui-caption font-semibold text-app-text-light">
-                      +{order.items.length - 4}
-                    </div>
-                  )}
-                </div>
-
-                {/* Footer */}
-                <div className="flex flex-wrap items-center justify-between pt-3 border-t border-app-border/50">
-                  <span className="text-ui-caption text-app-text-light">
-                    {order.items.length}{" "}
-                    {order.items.length === 1 ? "item" : "items"}
-                    <span className="hidden sm:inline mx-2">•</span>
-                    <span className="block sm:inline mt-1 sm:mt-0">
-                      {order.items.reduce(
-                        (acc, item) => acc + item.quantity,
-                        0,
-                      )}{" "}
-                      units
-                    </span>
-                  </span>
-                  {/* The order page has a "Write a review" link for each item once it's delivered. */}
-                  {order.status === "Delivered" && (
-                    <span className="inline-flex items-center gap-1 text-ui-caption font-semibold text-app-green group-hover:text-app-orange">
-                      <StarIcon className="size-3.5" aria-hidden="true" />Rate your items
-                    </span>
-                  )}
-                  <div className="flex items-center gap-4">
-                    <span className="text-ui-caption text-app-text-light">Total</span>
-                    <span className="text-ui-card font-semibold text-app-orange">
-                      {order.total.toLocaleString("en-GH", {
-                        style: "currency",
-                        currency: "GHS",
-                      })}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            ))
+                {/* In the order they were placed, as on the checkout page. */}
+                {[...group.orders].sort((a, b) => a._id.localeCompare(b._id)).map((order) => orderCard(order, true))}
+              </section>
+            ) : group.orders.map((order) => orderCard(order, !isGreenFarmOrder(order))))
           ) : (
             <div className="text-center py-20 bg-white rounded-2xl border border-app-border/50">
               <div className="max-w-sm mx-auto">

@@ -1,3 +1,12 @@
+/**
+ * The cart drawer: a modal dialog opened from the header and after Add to Cart. Feature: cart and checkout.
+ * Props: none. State: none of its own; reads and changes the server cart through useCart, and the delivery and tax
+ * rules through usePricing (fetched only once the drawer opens). Reusable: mounted once by the layout.
+ * Loading/error/empty: the cart's error with Retry, and an empty state with "Continue Shopping".
+ * Phase 11: with several sellers the lines sit under "From <seller>", and the totals are the server's for the whole
+ * cart (each seller's order has its own delivery fee), so the single-store "add more for free delivery" hint is
+ * left out. With one seller the drawer estimates delivery and tax as before.
+ */
 import { useNavigate } from "react-router-dom";
 import { usePricing } from "../../hooks/usePricing";
 import { useEffect, useRef } from "react";
@@ -18,6 +27,8 @@ import {
 const CartModal = () => {
   const {
     items,
+    sellerGroups,
+    cartTotals,
     updateQuantity,
     removeFromCart,
     cartTotal,
@@ -47,7 +58,10 @@ const CartModal = () => {
   }, [isCartOpen]);
 
   // An estimate from the server's pricing rules; checkout confirms the exact amounts.
-  const totals = estimate(cartTotal);
+  const several = sellerGroups.length > 1;
+  // Several sellers: the server's totals for the whole cart. One seller: the local estimate, as before.
+  const estimated = estimate(cartTotal);
+  const totals = several ? (cartTotals ? { ...cartTotals, toFreeDelivery: 0 } : null) : estimated;
   const deliveryFee = totals?.deliveryFee ?? 0;
 
   return (
@@ -104,7 +118,10 @@ const CartModal = () => {
               </button>
             </div>
           ) : (
-            items.map((item) => (
+            sellerGroups.map((group) => (
+              <div key={group.seller.slug} className="space-y-3" role={several ? "group" : undefined} aria-label={several ? `From ${group.seller.name}` : undefined}>
+              {several && <p className="text-ui-caption font-semibold uppercase tracking-widest text-app-text-light">From {group.seller.name}</p>}
+              {group.items.map((item) => (
               <div
                 className="flex gap-3 bg-linear-to-r from-app-cream/50 to-app-cream/30 rounded-xl p-3 hover:shadow-md transition-all duration-300 group"
                 key={item.product._id}
@@ -148,7 +165,7 @@ const CartModal = () => {
                       <button
                         type="button"
                         aria-label={`Increase quantity of ${item.product.name}`}
-                        disabled={saving || item.quantity >= maxQuantity(item.product)}
+                        disabled={saving || item.quantity >= maxQuantity(item.product, item)}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center hover:bg-app-green hover:border-app-green hover:text-white transition-all duration-300 active:scale-95"
                         onClick={() =>
                           updateQuantity(item.product._id, item.quantity + 1)
@@ -180,6 +197,8 @@ const CartModal = () => {
                   </div>
                 </div>
               </div>
+              ))}
+              </div>
             ))
           )}
         </div>
@@ -199,7 +218,7 @@ const CartModal = () => {
               </div>
 
               <div className="flex justify-between text-ui-body">
-                <span className="text-app-text-light">Delivery Fee</span>
+                <span className="text-app-text-light">{several ? `Delivery (${sellerGroups.length} sellers)` : "Delivery Fee"}</span>
                 <span className="font-semibold">
                   {!totals ? (
                     <span className="text-app-text-light text-ui-caption">At checkout</span>
@@ -227,7 +246,7 @@ const CartModal = () => {
                 </div>
               )}
 
-              {totals && deliveryFee > 0 && (
+              {totals && deliveryFee > 0 && !several && (
                 <div className="bg-orange-50 rounded-lg p-2 text-center">
                   <p className="text-ui-caption text-orange-600 flex items-center gap-2">
                     <TruckIcon className="size-4"/> Add GHS {totals.toFreeDelivery.toFixed(2)} more

@@ -113,7 +113,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
               <button
                 type="button"
                 aria-label="Increase quantity"
-                disabled={cartItem.quantity >= maxQuantity(product)}
+                disabled={cartItem.quantity >= maxQuantity(product, cartItem)}
                 onClick={() => updateQuantity(product._id, cartItem.quantity + 1)}
                 className="size-8 sm:size-9 flex-center rounded-full hover:bg-app-green-light disabled:opacity-40"
               >

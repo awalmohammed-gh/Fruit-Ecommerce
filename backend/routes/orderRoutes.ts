@@ -10,6 +10,9 @@ export function orderRoutes(config: AppConfig) {
   router.get('/pricing', controller.pricing); router.post('/quote', ipLimit('quote', limits.quote), controller.quote);
   // Placing and cancelling run a transaction that moves stock and notifies people, so each customer gets a budget.
   router.get('/', auth, controller.mine); router.post('/', auth, perAccount('place-order', limits.placeOrder), controller.create);
+  // A whole checkout (Phase 11): its receipt and seller orders, and cancelling every part that still can be.
+  router.get('/checkouts/:id', auth, controller.checkout);
+  router.post('/checkouts/:id/cancel', auth, perAccount('cancel-order', limits.cancelOrder), controller.cancelCheckout);
   router.get('/:id', auth, controller.get); router.post('/:id/cancel', auth, perAccount('cancel-order', limits.cancelOrder), controller.cancel);
   // The customer's own rider collecting the order instead of a GreenFarm rider, and going back to delivery.
   router.put('/:id/pickup', auth, perAccount('order-pickup', limits.orderPickup), controller.choosePickup);

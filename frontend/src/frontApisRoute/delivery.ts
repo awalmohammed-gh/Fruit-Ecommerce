@@ -1,6 +1,6 @@
 import { ApiError, apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
-import type { DeliveryHistoryEntry, DeliveryStatus, OrderAddress, OrderStatus, TransportType } from "../types";
+import type { DeliveryHistoryEntry, DeliveryStatus, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";
 
 export type IdType = "ghana-card" | "passport" | "voter-id" | "drivers-license";
 export type Availability = "full-time" | "weekdays" | "weekends" | "evenings" | "flexible";
@@ -64,6 +64,8 @@ export interface PartnerDelivery {
     deliveryInstructions?: string;
     recipient: { name: string; phone: string };
     address: { line1: string; line2: string; city: string; region: string; digitalAddress: string; landmark: string };
+    /** Phase 11: where to collect an independent seller's order, while it is the partner's current delivery. Null for GreenFarm's own. */
+    pickup?: PickupPoint | null;
   } | null;
 }
 export interface DeliverySummary {

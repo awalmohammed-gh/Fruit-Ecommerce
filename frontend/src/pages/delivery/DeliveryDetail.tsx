@@ -1,7 +1,12 @@
-/** Shows customer contact and address only when supplied for active delivery work. */
+/**
+ * A delivery partner's delivery details (/delivery-partner/deliveries/:id). Shows customer contact and address only
+ * when supplied for active delivery work. Phase 11: an independent seller's order shows "Collect from" first, with
+ * the seller's pickup location, directions, phone and a maps link (sent by the API only while the delivery is
+ * current); GreenFarm's own orders leave the GreenFarm store as before.
+ */
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageSquareTextIcon, NavigationIcon, PackageIcon, PhoneIcon, WalletIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageSquareTextIcon, NavigationIcon, PackageIcon, PhoneIcon, StoreIcon, WalletIcon } from "lucide-react";
 import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
 import { PrimaryAction, SecondaryActions } from "../../components/Delivery/DeliveryCard";
@@ -58,6 +63,21 @@ export default function DeliveryDetail() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
       <div className="space-y-4 min-w-0">
+      {open && order.pickup && <Section icon={StoreIcon} title={`Collect from ${order.pickup.name}`}>
+        <p className="text-ui-body text-zinc-900 font-medium">{order.pickup.address || "Ask the seller for their address"}</p>
+        <p className="text-zinc-700">{[order.pickup.city, order.pickup.region].filter(Boolean).join(", ")}</p>
+        <dl className="mt-3 space-y-1 text-ui-body">
+          {order.pickup.digitalAddress && <div className="flex gap-2"><dt className="text-app-text-light w-32 shrink-0">GhanaPost GPS</dt><dd className="font-mono text-zinc-800">{order.pickup.digitalAddress}</dd></div>}
+          {order.pickup.directions && <div className="flex gap-2"><dt className="text-app-text-light w-32 shrink-0">Directions</dt><dd className="text-zinc-800 whitespace-pre-wrap">{order.pickup.directions}</dd></div>}
+        </dl>
+        <div className="mt-2 flex flex-wrap gap-x-4">
+          {order.pickup.phone && <a href={`tel:${order.pickup.phone}`} className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline tabular-nums"><PhoneIcon className="size-4" aria-hidden="true" /> Call the seller</a>}
+          <a href={deliveryDirections({ line1: order.pickup.address, line2: "", city: order.pickup.city, region: order.pickup.region, digitalAddress: order.pickup.digitalAddress, landmark: "" })} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
+            <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps
+          </a>
+        </div>
+        <p className="mt-2 text-ui-caption text-app-text-light">Give the seller the order number #{order.number} when you collect it.</p>
+      </Section>}
       {open && recipient.name && <Section icon={PhoneIcon} title="Customer">
         <p className="font-semibold text-zinc-900 text-ui-card">{recipient.name}</p>
         {recipient.phone && (

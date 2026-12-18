@@ -33,7 +33,7 @@ export default function DealProductCard({product}:{product:Product}) {
       {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(product._id,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
         <output aria-live="polite">{item.quantity}</output>
-        <button type="button" disabled={saving || item.quantity >= maxQuantity(product)} onClick={() => updateQuantity(product._id,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>
+        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(product._id,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>
       </div> : <button type="button" className="deal-card-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}><ShoppingCart size={17} aria-hidden="true" />{available ? "Add to cart" : "Out of stock"}</button>}
     </div>
   </article>;

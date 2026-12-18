@@ -4,6 +4,7 @@ import type { Order } from "../../types";
 import { ordersApi } from "../../frontApisRoute/orders";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import toast, { errorMessage } from "../toast/toast";
+import { isGreenFarmOrder, sellerName } from "../../utils/sellerGroups";
 
 // Until a GreenFarm rider has the order, the customer can send their own rider to collect it (same rule as the API).
 const BEFORE_RIDER = ["Order Placed", "Confirmed", "Packed"];
@@ -14,6 +15,8 @@ const money = (value: number) => value.toLocaleString("en-GH", { style: "currenc
  * How the order reaches the customer, while that can still change: delivery by a GreenFarm rider, or their own rider
  * collecting it from the store. Shows GreenFarm's "no rider free yet" message, and lets the customer tell GreenFarm
  * who is coming (name and phone) or go back to delivery.
+ * Phase 11: only GreenFarm's own orders can be collected by the customer's rider (the API refuses the rest), so an
+ * independent seller's order only explains that a GreenFarm rider collects it from the seller.
  */
 export function RiderChoice({ order, onChange }: { order: Order; onChange: (order: Order) => void }) {
   const pickup = order.fulfilment === "pickup" ? order.pickup : null;
@@ -126,6 +129,8 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
   }
 
   const notice = order.riderNotice;
+  // GreenFarm's own orders only; a GreenFarm rider collects an independent seller's order from the seller.
+  const ownRider = isGreenFarmOrder(order);
   return (
     <section aria-labelledby="rider-choice-heading" className={`rounded-2xl p-5 shadow-sm border ${notice ? "bg-amber-50 border-amber-200" : "bg-white border-app-border/50"}`}>
       {notice ? (
@@ -136,7 +141,8 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
           </h2>
           {notice.note && <p className="mt-2 text-ui-body text-amber-900"><strong>GreenFarm says:</strong> {notice.note}</p>}
           <p className="mt-2 text-ui-body text-amber-900/80">
-            We'll assign a rider as soon as one is free. If you'd rather not wait, you can send your own rider to collect the order.
+            {ownRider ? "We'll assign a rider as soon as one is free. If you'd rather not wait, you can send your own rider to collect the order."
+              : `We'll assign a rider as soon as one is free. They collect your order from ${sellerName(order)} and bring it to you.`}
           </p>
         </>
       ) : (
@@ -146,11 +152,12 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
             A GreenFarm rider will deliver this order
           </h2>
           <p className="mt-2 text-ui-body text-app-text-light">
-            We'll let you know who it is once a rider is assigned. Prefer to send your own rider? They can collect it from our store.
+            {ownRider ? "We'll let you know who it is once a rider is assigned. Prefer to send your own rider? They can collect it from our store."
+              : `The rider collects it from ${sellerName(order)} and brings it to you. We'll let you know who it is once a rider is assigned.`}
           </p>
         </>
       )}
-      {editing ? form : (
+      {!ownRider ? null : editing ? form : (
         <button type="button" onClick={startEditing} className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 bg-app-green text-white text-ui-button font-semibold rounded-xl hover:bg-green-800">
           <StoreIcon className="size-4" aria-hidden="true" />My own rider will pick it up
         </button>
