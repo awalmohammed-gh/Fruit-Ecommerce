@@ -301,7 +301,7 @@
 .home-product-grid .product-card > div { padding: .4rem .125rem .125rem; min-width: 0; }
 .home-product-grid .product-card > div > a { order: -1; margin: 0 0 .2rem; }
 .home-product-grid .product-card h3 { min-height: 0; color: var(--home-ink); font-size: var(--gf-type-label); line-height: 1.2; overflow-wrap: anywhere; }
-.home-product-grid .product-card > div > div:last-child { flex-wrap: wrap; align-items: center; gap: .25rem; padding-top: .3rem; }
+.home-product-grid .product-card-buy { gap: .5rem; padding-top: .3rem; }
 .home-product-grid .product-card-prices { display: flex; flex-direction: column; }
 .home-product-grid .product-card-price { font-size: var(--gf-type-label); font-variant-numeric: tabular-nums; }
 .home-product-grid .product-card-original { order: -1; margin: 0 0 .2rem; }
@@ -320,10 +320,11 @@
   font-weight: 700;
 }
 .home-product-grid .product-card button { background: var(--home-green); color: white; }
-.home-product-grid .product-card button:not([role=group] *) { margin-inline-start: auto; }
 .home-product-grid .product-card button:hover:not(:disabled) { background: #146437; }
 .home-product-grid .product-card button:disabled { opacity: .6; }
-.home-product-grid .product-card [role=group] button { width: 1.7rem; height: 2rem; }
+/* "Add to cart" (and the stepper that replaces it) spans the card, so the label always fits and is easy to tap. */
+.home-product-grid .product-card-add, .home-product-grid .product-card-stepper { height: 2.35rem; font-size: var(--gf-type-label); }
+.home-product-grid .product-card [role=group] button { width: 2rem; height: 2rem; }
 
 .home-aisles {
   padding: clamp(.75rem, 1.55vw, 1.5rem);
