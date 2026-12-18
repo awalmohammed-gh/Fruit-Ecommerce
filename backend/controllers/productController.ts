@@ -10,6 +10,14 @@
  *   listing leaves the store while past orders keep their link to it. Restoring is a PATCH back to "draft".
  * Also: marketplace browsing (marketplaceProducts) and platform moderation of seller listings, which tells the
  * seller's catalogue team the decision (services/notifications.ts notifyVendor).
+ *
+ * Phase 10 moderation rules for seller listings:
+ * - A trusted seller (Vendor.trustedSeller) publishes new listings and content edits without review; everyone else's
+ *   go to "pending". Price and stock edits never need review.
+ * - A listing GreenFarm removed ("removed") can't be edited or republished by the seller (409 with the reason); it can
+ *   still be archived. Only moderateVendorProduct can reinstate it.
+ * - Sellers must use an existing global category (400 otherwise).
+ * - Rejections and removals require a reason, stored on the listing (moderationNote) and in the audit event.
  */
 import mongoose, { type ClientSession, type QueryFilter, type Types } from "mongoose";
 import type { Request, Response } from "express";
@@ -20,6 +28,7 @@ import { removeReviewsFor } from "./reviewController.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { GREENFARM_VENDOR_ID, ownedByVendor, vendorData } from "../config/vendorOwnership.js";
 import VendorActivity from "../models/VendorActivity.js";
+import Category from "../models/Category.js";
 import { notifyVendor } from "../services/notifications.js";
 import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
 import { publicVendorText } from "../services/publicVendors.js";
@@ -50,6 +59,8 @@ const listingStates = {
   // Published by the seller and waiting for GreenFarm. Drafts aren't submitted yet, so they aren't in review.
   review: { publicationStatus: 'published', moderationStatus: 'pending' },
   rejected: { publicationStatus: { $ne: 'archived' }, moderationStatus: 'rejected' },
+  // Taken down by GreenFarm (Phase 10); listed whatever the seller's own publication choice.
+  removed: { moderationStatus: 'removed' },
   archived: { publicationStatus: 'archived' },
 } as const;
 
@@ -169,18 +180,35 @@ function originalPriceFor(
   return originalPrice;
 }
 
-/** Commits a vendor write with its audit event. The legacy route keeps its existing write path. */
+/**
+ * A seller's listing must use one of the marketplace's global categories (Phase 10). Reads one category.
+ * @throws 400 when no category has that slug.
+ */
+async function requireCategory(slug: string, session?: ClientSession) {
+  if (!await Category.exists({ slug }).session(session ?? null))
+    throw new HttpError(400, "Choose one of GreenFarm's categories");
+}
+
+/** The 409 a seller gets for a listing GreenFarm removed, with GreenFarm's reason. */
+const removedListing = (note?: string | null) => new HttpError(409,
+  `GreenFarm removed this listing${note ? `: ${note}` : ""}. Contact GreenFarm if you think this is a mistake.`);
+
+/**
+ * Commits a vendor write with its audit event. The legacy route keeps its existing write path.
+ * The write receives the session and whether the seller is trusted (Phase 10), which skips listing review.
+ */
 async function writeProduct<T extends { _id: Types.ObjectId }>(
   req: Request,
   vendorId: Types.ObjectId,
   action: 'product-created' | 'product-updated' | 'product-archived',
-  write: (session?: ClientSession) => Promise<T>,
+  write: (session?: ClientSession, trusted?: boolean) => Promise<T>,
 ) {
   if (vendorId.equals(GREENFARM_VENDOR_ID)) return write();
   return mongoose.connection.transaction(async session => {
-    if (!await lockSellingVendor(vendorId, session))
+    const vendor = await lockSellingVendor(vendorId, session);
+    if (!vendor)
       throw new HttpError(409, 'Complete your seller profile and make sure your business is active before editing listings');
-    const product = await write(session);
+    const product = await write(session, vendor.trustedSeller === true);
     await VendorActivity.create([{
       vendorId, actor: String(req.user._id), action, targetProductId: product._id,
     }], { session });
@@ -249,7 +277,10 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         ...(publicationStatus ? { publicationStatus } : {}),
         originalPrice: originalPriceFor(fields.price!, originalPrice),
       });
-      const product = await writeProduct(req, vendorId, 'product-created', session => new Product(input).save({ session: session ?? null }));
+      const product = await writeProduct(req, vendorId, 'product-created', async (session, trusted) => {
+        if (req.vendorAccess) await requireCategory(input.category!, session);
+        return new Product({ ...input, ...(trusted && { moderationStatus: 'approved' }) }).save({ session: session ?? null });
+      });
       res.status(201).json({ message: "Product added", product });
     },
     update: async (req: Request, res: Response) => {
@@ -258,13 +289,20 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       const { id: vendorId, data } = scopeFor(req);
       const scope = data.where({}, true);
       const publicationStatus = requestedPublication(req);
-      const product = await writeProduct(req, vendorId, 'product-updated', async session => {
+      const product = await writeProduct(req, vendorId, 'product-updated', async (session, trusted) => {
         const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
         if (!current) throw new HttpError(404, "Product not found");
+        if (req.vendorAccess && current.moderationStatus === 'removed') throw removedListing(current.moderationNote);
         const price = fields.price ?? current.price;
         Object.assign(current, fields, { originalPrice: originalPriceFor(price, originalPrice, current) });
         if (publicationStatus) current.publicationStatus = publicationStatus;
-        if (req.vendorAccess && moderatedFields.some(field => current.isModified(field))) current.moderationStatus = 'pending';
+        if (req.vendorAccess && current.isModified("category")) await requireCategory(current.category, session);
+        // Changing what shoppers read goes back to review (straight to approved for a trusted seller), and the old
+        // review note no longer applies to the new revision.
+        if (req.vendorAccess && moderatedFields.some(field => current.isModified(field))) {
+          current.moderationStatus = trusted ? 'approved' : 'pending';
+          current.set("moderationNote", undefined);
+        }
         current.$where = scope;
         return current.save({ session: session ?? null });
       });
@@ -356,10 +394,29 @@ export const marketplaceProducts = {
   },
 };
 
+/** What the seller's team is told about a decision (Phase 9; reasons and removal added in Phase 10). */
+function moderationNotice(status: "approved" | "rejected" | "removed", name: string, published: boolean, reason: string, reinstated: boolean) {
+  if (status === "approved") return {
+    title: reinstated ? "Listing reinstated" : "Listing approved",
+    message: published ? `${name} is now live in the store.` : `${name} was approved. Publish it to show it in the store.`,
+  };
+  if (status === "rejected") return {
+    title: "Listing not approved",
+    message: `GreenFarm didn't approve ${name}: ${reason} Edit the listing and publish it again for review.`,
+  };
+  return { title: "Listing removed", message: `GreenFarm removed ${name} from the store: ${reason}` };
+}
+
 /**
- * Platform review is bound to a vendor and the exact listing revision the operator reviewed.
- * Writes the listing's moderationStatus, a VendorActivity entry and (Phase 9) a seller notice for an approval or
- * rejection, all in one transaction. Errors: 404 for GreenFarm or another vendor's listing, 409 for a stale revision.
+ * PATCH /api/admin/vendors/:vendorId/products/:id/moderation (catalog:write). A platform decision on one seller
+ * listing, bound to the exact revision the operator reviewed.
+ * @param req.body.moderationStatus "approved", "rejected", "removed" (prohibited or inappropriate; the seller can't
+ *   republish it) or "pending"; approving a removed listing reinstates it.
+ * @param req.body.reason required for "rejected" and "removed" (up to 500 characters); shown to the seller.
+ * @param req.body.updatedAt the listing revision reviewed.
+ * Writes: the listing's moderationStatus and moderationNote, a VendorActivity "product-moderated" event with the
+ * operator and reason, and a seller notice, in one transaction. Never changes the seller's price, text or photos.
+ * Errors: 400 missing reason or bad input, 404 GreenFarm or another vendor's listing, 409 a stale revision.
  */
 export async function moderateVendorProduct(req: Request, res: Response) {
   const vendorId = new mongoose.Types.ObjectId(validate.id(req.params.vendorId, 'Vendor ID'));
@@ -369,6 +426,9 @@ export async function moderateVendorProduct(req: Request, res: Response) {
   const { updatedAt } = req.body;
   const moderationStatus = moderationStatuses.find(status => status === req.body.moderationStatus);
   if (!moderationStatus) throw new HttpError(400, 'Choose a valid moderation status');
+  const needsReason = moderationStatus === 'rejected' || moderationStatus === 'removed';
+  const reason = validate.text(req.body, 'reason', { max: 500 });
+  if (needsReason && !reason) throw new HttpError(400, 'Give the seller a reason for this decision');
   const revision = new Date(typeof updatedAt === 'string' ? updatedAt : '');
   if (!Number.isFinite(revision.getTime())) throw new HttpError(400, 'Provide the listing revision you reviewed');
   const product = await mongoose.connection.transaction(async session => {
@@ -376,20 +436,20 @@ export async function moderateVendorProduct(req: Request, res: Response) {
     const current = await Product.findOne(data.where({ _id: productId })).session(session);
     if (!current) throw new HttpError(404, 'Vendor listing not found');
     if (current.updatedAt?.getTime() !== revision.getTime()) throw new HttpError(409, 'This listing changed. Reload it before reviewing');
-    if (current.moderationStatus === moderationStatus) return current;
+    if (current.moderationStatus === moderationStatus && (current.moderationNote ?? "") === (needsReason ? reason : "")) return current;
+    const reinstated = current.moderationStatus === 'removed' && moderationStatus === 'approved';
     current.moderationStatus = moderationStatus;
+    current.set("moderationNote", needsReason ? reason : undefined);
     current.$where = data.where({});
     await current.save({ session });
     await VendorActivity.create([{
       vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'product-moderated', targetProductId: current._id, moderationStatus,
+      ...(needsReason && { reason }),
     }], { session });
-    // Phase 9: the seller's catalogue team hears the decision. Same transaction, so a rollback sends nothing.
+    // The seller's catalogue team hears the decision. Same transaction, so a rollback sends nothing.
     if (moderationStatus !== 'pending') await notifyVendor(vendorId, {
       type: 'vendor-listing', permission: 'catalog:read', page: `products/${current._id}`,
-      ...(moderationStatus === 'approved'
-        ? { title: 'Listing approved', message: current.publicationStatus === 'published'
-          ? `${current.name} is now live in the store.` : `${current.name} was approved. Publish it to show it in the store.` }
-        : { title: 'Listing not approved', message: `GreenFarm didn't approve ${current.name}. Edit the listing and publish it again for review.` }),
+      ...moderationNotice(moderationStatus, current.name, current.publicationStatus === 'published', reason, reinstated),
     }, session);
     return current;
   });

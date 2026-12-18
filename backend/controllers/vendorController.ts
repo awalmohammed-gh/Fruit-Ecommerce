@@ -24,7 +24,8 @@ import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
-import { browsePublicVendors, publicVendorPage } from "../services/publicVendors.js";
+import { browsePublicVendors, publicVendorPage, type VendorDirectoryFilters } from "../services/publicVendors.js";
+import { categorySlug } from "../models/Product.js";
 import { OPEN_ORDER_STATUSES } from "./vendorOverviewController.js";
 
 // The reserved seller remains under the existing platform admin controls.
@@ -174,6 +175,35 @@ export const vendorAdminController = {
   },
 
   /** Changes approval while retaining the vendor ID and its records. Idempotent retries emit no extra event. */
+  /**
+   * PATCH /api/admin/vendors/:vendorId/trust (vendors:manage). Marks a seller as trusted, so its new listings and
+   * content edits go live without review, or removes that trust (Phase 10).
+   * @param req.body.trusted true or false; req.body.reason why (required, up to 500 characters).
+   * Writes: Vendor.trustedSeller and a VendorActivity "trust-changed" event with the operator and reason, together.
+   * Listings already waiting for review stay in the queue. Errors: 400 bad input, 404 GreenFarm or an unknown vendor.
+   * @returns { vendor: { _id, trustedSeller } }
+   */
+  trust: async (req: Request, res: Response) => {
+    const vendorId = independentVendorId(req.params.vendorId);
+    bodyObject(req.body);
+    const trusted = req.body.trusted;
+    if (typeof trusted !== "boolean") throw new HttpError(400, "Choose whether to trust this seller");
+    const reason = text(req.body, "reason", { max: 500 });
+    if (!reason) throw new HttpError(400, "Give a reason for this change");
+    const vendor = await mongoose.connection.transaction(async (session) => {
+      const found = await Vendor.findById(vendorId).select("trustedSeller").session(session);
+      if (!found) throw new HttpError(404, "Vendor not found");
+      if (found.trustedSeller === trusted) return found;
+      found.trustedSeller = trusted;
+      await found.save({ session });
+      await VendorActivity.create([{
+        vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: "trust-changed", trusted, reason,
+      }], { session });
+      return found;
+    });
+    res.json({ vendor: { _id: vendor._id, trustedSeller: vendor.trustedSeller } });
+  },
+
   status: async (req: Request, res: Response) => {
     const vendorId = independentVendorId(req.params.vendorId);
     bodyObject(req.body);
@@ -351,7 +381,7 @@ export const vendorController = {
     res.json(page);
   },
 
-  /** Serves a bounded public directory with an optional literal business-name filter. */
+  /** Serves public vendor cards, with optional filters for the marketplace directory. */
   browse: async (req: Request, res: Response) => {
     const value = (key: string, fallback: number, max: number) => {
       const number = Number(req.query[key] ?? fallback);
@@ -360,8 +390,21 @@ export const vendorController = {
     };
     const name = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     const page = value('page', 1, 5000);
-    const limit = value('limit', 12, 24);
-    res.json(await browsePublicVendors({ page, limit, name, independent: req.query.independent === 'true' }));
+    const home = req.query.view === 'home';
+    const directory = req.query.view === 'directory';
+    const limit = home ? value('limit', 4, 4) : value('limit', directory ? 6 : 12, 24);
+    const { category, location, minRating, sort } = req.query;
+    const rating = typeof minRating === 'string' ? Number(minRating) : 0;
+    const filters: VendorDirectoryFilters = {
+      category: typeof category === 'string' && category.length <= 60 && categorySlug.test(category) ? category : '',
+      location: typeof location === 'string' ? location.trim().slice(0, 120) : '',
+      minRating: Number.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : 0,
+      sort: sort === 'rating' || sort === 'name' || sort === 'newest' ? sort : 'recommended',
+    };
+    res.json(await browsePublicVendors({
+      page, limit, name, independent: req.query.independent === 'true', home,
+      ...(directory && { directory: filters }),
+    }));
   },
 
   /**
@@ -444,13 +487,13 @@ export const vendorController = {
     res.json({ settings: { lowStockThreshold: vendor.lowStockThreshold } });
   },
 
-  /** Projects recent vendor events to their action, status and timestamp. */
+  /** Projects recent vendor events to their action, status, GreenFarm's stated reason (Phase 10) and timestamp. */
   activity: async (req: Request, res: Response) => {
     const activity = await VendorActivity.find(authorizedVendor(req).data.where({}))
       .sort({ createdAt: -1, _id: -1 })
       .limit(50)
       .select(
-        "action status operationalStatus moderationStatus targetProductId createdAt",
+        "action status operationalStatus moderationStatus reason trusted targetProductId createdAt",
       )
       .lean();
     res.json({ activity });

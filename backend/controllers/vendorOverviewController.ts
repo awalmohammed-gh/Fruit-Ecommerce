@@ -120,7 +120,7 @@ async function recentActivity(data: Scope) {
   const activity = await VendorActivity.find(data.where({}))
     .sort({ createdAt: -1, _id: -1 })
     .limit(RECENT_ACTIVITY)
-    .select('action status operationalStatus moderationStatus targetProductId targetOrderId createdAt')
+    .select('action status operationalStatus moderationStatus reason trusted targetProductId targetOrderId createdAt')
     .lean();
   const productIds = activity.flatMap(event => event.targetProductId ? [event.targetProductId] : []);
   const products = productIds.length

@@ -1,15 +1,14 @@
 /**
  * A titled row of product cards on the home page, with a "see all" link. Feature: storefront landing page.
- * Parents: pages/Home.tsx (new arrivals), landing/PopularProduct.tsx, landing/DealsShelf.tsx and
- * landing/CategoryAisles.tsx. Reusable for any product query.
+ * Used by the home page's new arrivals, popular products and deals.
  * Props: id (cache key), title and optional headingDetail, query (sent to the public product list), seeAll link,
- * kind ("popular", "deals", "aisle" or "newest", which sets the layout and ordering) and an optional aislePhoto.
+ * kind ("popular", "deals" or "newest", which sets the layout and ordering).
  * Loads its products only when it comes near the viewport (useNearViewport), to keep the first page load light.
  * Shows placeholder cards while loading, a retry message on error, and an empty message when nothing matches;
  * a deals shelf with no deals is hidden entirely.
  */
 import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Flame } from "lucide-react";
 import { Link } from "react-router-dom";
 import ProductCard from "../card/ProductCard";
 import { productsApi, type ProductQuery } from "../../frontApisRoute/products";
@@ -23,8 +22,7 @@ interface ProductShelfProps {
   headingDetail?: ReactNode;
   query: ProductQuery & { limit: number };
   seeAll: { to: string; label: string };
-  kind: "popular" | "deals" | "aisle" | "newest";
-  aislePhoto?: ReactNode;
+  kind: "popular" | "deals" | "newest";
 }
 
 const POPULAR_LIMIT = 12;
@@ -49,7 +47,7 @@ function popularSelection(products: Product[]) {
   return picks;
 }
 
-export default function ProductShelf({ id, title, headingDetail, query, seeAll, kind, aislePhoto }: ProductShelfProps) {
+export default function ProductShelf({ id, title, headingDetail, query, seeAll, kind }: ProductShelfProps) {
   const { ref, near } = useNearViewport(true, { margin: "600px 0px" });
   const { data, error, reload } = useResource(near ? `home-products:${id}` : null, () => productsApi.list({ ...query, view: "card" }));
   const maxProducts = kind === "popular" ? POPULAR_LIMIT : query.limit;
@@ -59,21 +57,13 @@ export default function ProductShelf({ id, title, headingDetail, query, seeAll, 
   const headingId = `${id}-heading`;
   const gridId = `${id}-products`;
   return (
-    <section ref={ref} id={id} className={kind === "aisle" ? "home-aisle-shelf" : `home-${kind}`} aria-labelledby={headingId}>
-      {kind === "aisle" && (
-        <h3 id={headingId}>
-          <Link to={seeAll.to} className="home-aisle">
-            {aislePhoto}
-            <span>{title} <ArrowRight aria-hidden="true" /></span>
-          </Link>
-        </h3>
-      )}
+    <section ref={ref} id={id} className={`home-${kind}`} aria-labelledby={headingId}>
       <div className="home-section-heading">
-        {kind !== "aisle" && <div>
-          <h2 id={headingId}>{title}</h2>
+        <div>
+          <h2 id={headingId}>{title}{kind === "deals" && <Flame className="home-deal-flame" aria-hidden="true" />}</h2>
           {headingDetail && <p className="home-section-detail">{headingDetail}</p>}
-        </div>}
-        <Link to={seeAll.to} className="home-section-link" aria-label={kind === "aisle" ? `Shop all ${title}` : undefined}>
+        </div>
+        <Link to={seeAll.to} className="home-section-link">
           {seeAll.label} <ArrowRight aria-hidden="true" />
         </Link>
       </div>
@@ -82,12 +72,12 @@ export default function ProductShelf({ id, title, headingDetail, query, seeAll, 
       ) : products?.length === 0 ? (
         <p className="home-catalog-status">Fresh picks are on their way. <Link to="/products">Explore the shop</Link></p>
       ) : (
-        // On phones, popular picks and weekly deals are a row to swipe through (home.css); no automatic sliding.
+        // Columns per screen size are set in home.css (Flash Sales, New Arrivals and deals show one full row).
         <ul id={gridId} className="home-product-grid">
           {products
             ? products.map((product) => (
               <li key={product._id}>
-                <ProductCard product={product} variant={kind === "deals" ? "home-deal" : "home"} />
+                <ProductCard product={product} variant={kind === "deals" ? "home-deal" : kind === "newest" ? "home-new" : "home"} />
               </li>
             ))
             : Array.from({ length: maxProducts }, (_, index) => (

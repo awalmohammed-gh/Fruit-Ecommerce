@@ -1,6 +1,6 @@
 /**
  * Seller products page (Phase 9), at /seller/:slug/products: every listing of this business, with tabs by listing
- * state (live, in review, not approved, drafts, archived), search, category and stock filters, sorting and paging.
+ * state (live, in review, not approved, drafts, archived, removed by GreenFarm), search, category and stock filters, sorting and paging.
  * Row actions: edit, update stock, set a discount, publish or move to drafts, archive (the seller's "delete") and
  * restore. Filters live in the address (?listing=&q=&category=&stock=&sort=&page=), so a view can be bookmarked.
  *
@@ -17,7 +17,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import {
-  ArchiveIcon, ArchiveRestoreIcon, BadgePercentIcon, BoxesIcon, EyeOffIcon, PackageIcon, PencilIcon, PlusIcon, SendIcon,
+  ArchiveIcon, ArchiveRestoreIcon, BadgePercentIcon, BoxesIcon, EyeIcon, EyeOffIcon, PackageIcon, PencilIcon, PlusIcon, SendIcon,
 } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -60,6 +60,7 @@ const STOCK = [
 export default function SellerProducts() {
   const { seller, path } = useSellerWorkspace();
   const canWrite = seller.permissions.includes("catalog:write") && sellerReady(seller);
+  const trusted = seller.trustedSeller === true;
   const categories = useStoreCategories();
   const [params, setParams] = useSearchParams();
   const [stocking, setStocking] = useState<SellerProduct | null>(null);
@@ -98,7 +99,7 @@ export default function SellerProducts() {
     setBusy(true);
     try {
       const result = await sellerApi.updateProduct(seller.slug, product._id, { publicationStatus });
-      toast.success(`${result.product.name}: ${listingState(result.product).label}`);
+      toast.success(`${result.product.name}: ${listingState(result.product, trusted).label}`);
       afterChange();
     } catch (failure) {
       toast.error(errorMessage(failure, "Unable to update the listing"));
@@ -118,15 +119,16 @@ export default function SellerProducts() {
     } finally { setBusy(false); }
   };
 
-  /** The row's menu, by listing state. Archived listings can only be restored. */
+  /** The row's menu, by listing state. Archived listings can only be restored; removed ones only archived (Phase 10). */
   const actionsFor = (product: SellerProduct): MenuAction[] => {
-    const state = listingState(product).state;
+    const state = listingState(product, trusted).state;
     if (state === "archived") return [{ label: "Restore as draft", icon: ArchiveRestoreIcon, onSelect: () => void setPublication(product, "draft") }];
+    if (state === "removed") return [{ label: "Archive", icon: ArchiveIcon, danger: true, onSelect: () => setConfirm(product) }];
     return [
       { label: "Update stock", icon: BoxesIcon, onSelect: () => setStocking(product) },
       { label: product.discount > 0 ? "Edit discount" : "Add a discount", icon: BadgePercentIcon, onSelect: () => setPricing(product) },
       state === "draft"
-        ? { label: "Publish for review", icon: SendIcon, onSelect: () => void setPublication(product, "published") }
+        ? { label: trusted ? "Publish" : "Publish for review", icon: SendIcon, onSelect: () => void setPublication(product, "published") }
         : { label: "Move to drafts", icon: EyeOffIcon, onSelect: () => void setPublication(product, "draft") },
       { label: "Archive", icon: ArchiveIcon, danger: true, separated: true, onSelect: () => setConfirm(product) },
     ];
@@ -153,12 +155,14 @@ export default function SellerProducts() {
       ),
     },
     { key: "stock", header: "Stock", align: "right", render: product => <span className={ui.num}>{number(product.stock)}</span> },
-    { key: "state", header: "Listing", render: product => { const state = listingState(product); return <span title={state.explanation}><Badge tone={state.tone}>{state.label}</Badge></span>; } },
+    { key: "state", header: "Listing", render: product => { const state = listingState(product, trusted); return <span title={product.moderationNote ? `${state.explanation} Reason: ${product.moderationNote}` : state.explanation}><Badge tone={state.tone}>{state.label}</Badge></span>; } },
     { key: "updated", header: "Updated", render: product => <span className={ui.cellSecondary}>{product.updatedAt ? relativeDate(product.updatedAt) : "–"}</span> },
     ...(canWrite ? [{
       key: "actions", header: "", align: "right" as const, render: (product: SellerProduct) => (
         <div className={ui.actions}>
-          {listingState(product).state !== "archived" && <Link to={path(`products/${product._id}`)} className={ui.iconButton} aria-label={`Edit ${product.name}`} title="Edit"><PencilIcon aria-hidden="true" /></Link>}
+          {listingState(product).state !== "archived" && (listingState(product).state === "removed"
+            ? <Link to={path(`products/${product._id}`)} className={ui.iconButton} aria-label={`View ${product.name} and GreenFarm's reason`} title="View"><EyeIcon aria-hidden="true" /></Link>
+            : <Link to={path(`products/${product._id}`)} className={ui.iconButton} aria-label={`Edit ${product.name}`} title="Edit"><PencilIcon aria-hidden="true" /></Link>)}
           <ActionMenu label={`More actions for ${product.name}`} actions={actionsFor(product)} />
         </div>
       ),
@@ -167,11 +171,13 @@ export default function SellerProducts() {
 
   const pagination = products.data?.pagination;
   const emptyText = filters.listing === "archived" ? "Archived listings appear here. You can restore them as drafts."
+    : filters.listing === "removed" ? "Listings GreenFarm took out of the store appear here, with the reason."
     : hasFilters ? "No listings match these filters." : filters.listing === "all" ? "Add your first product to start selling on GreenFarm." : "No listings in this state.";
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Products" description="Your listings in the GreenFarm store. New and edited listings are reviewed by GreenFarm before they go live."
+      <PageHeader title="Products" description={trusted ? "Your listings in the GreenFarm store. As a trusted seller, your listings go live without review."
+        : "Your listings in the GreenFarm store. New and edited listings are reviewed by GreenFarm before they go live."}
         count={pagination ? `${number(pagination.total)} ${pagination.total === 1 ? "listing" : "listings"}` : undefined}
         actions={canWrite ? <Link to={path("products/new")} className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link> : undefined} />
       {!canWrite && seller.permissions.includes("catalog:write") && <Notice tone="info">Complete your business profile, and make sure the business isn't paused, to add and change listings.</Notice>}

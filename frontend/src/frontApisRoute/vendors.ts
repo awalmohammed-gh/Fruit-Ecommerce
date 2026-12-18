@@ -34,15 +34,23 @@ export type PublicVendor = { slug: string; name: string; verified: boolean } & P
   joinedAt?: string;
   /** Up to three in-stock listings (directory only). */
   products?: VendorProductPreview[];
+  catalogueStats?: { productCount: number; reviewCount: number; rating: number };
 };
 /** A category the seller lists in, with its number of public listings. */
 export interface VendorCategoryCount { slug: string; count: number }
+export interface PublicVendorProfile {
+  vendor: PublicVendor;
+  categories: VendorCategoryCount[];
+  productCount?: number;
+}
 export interface Seller extends SellerProfile {
   status: SellerStatus;
   operationalStatus?: "active" | "paused";
   selfService?: boolean;
   profileCompletedAt?: string;
   reviewReason?: string;
+  /** A trusted seller's listings go live without GreenFarm's review (Phase 10). */
+  trustedSeller?: boolean;
   permissions: string[];
 }
 export interface SellerApplication {
@@ -73,7 +81,9 @@ export interface SellerProduct {
   discount: number;
   stock: number;
   publicationStatus?: "draft" | "published" | "archived";
-  moderationStatus?: "pending" | "approved" | "rejected";
+  moderationStatus?: "pending" | "approved" | "rejected" | "removed";
+  /** GreenFarm's reason for a rejection or removal (Phase 10). Only the seller's team sees it. */
+  moderationNote?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -93,7 +103,7 @@ export interface SellerProductInput {
   publicationStatus: "draft" | "published" | "archived";
 }
 /** Listing states for the products page; "all" leaves archived listings out. */
-export type SellerListingState = "all" | "live" | "draft" | "review" | "rejected" | "archived";
+export type SellerListingState = "all" | "live" | "draft" | "review" | "rejected" | "archived" | "removed";
 export interface SellerProductQuery {
   q?: string;
   listing?: SellerListingState;
@@ -159,6 +169,9 @@ export interface SellerActivity {
   status?: string;
   operationalStatus?: string;
   moderationStatus?: string;
+  /** GreenFarm's stated reason for a moderation decision or trust change (Phase 10). */
+  reason?: string;
+  trusted?: boolean;
   targetProductId?: string;
   targetOrderId?: string;
   /** The listing's name, when the event names one of this seller's listings. */
@@ -217,7 +230,7 @@ export interface SellerReviewRow {
   createdAt?: string;
 }
 export interface SellerReview {
-  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string };
+  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string; trustedSeller?: boolean };
   administration: {
     email?: string;
     phone?: string;
@@ -229,11 +242,21 @@ export interface SellerReview {
 }
 
 const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
+export interface VendorDirectoryQuery {
+  q?: string;
+  page?: number;
+  category?: string;
+  location?: string;
+  minRating?: string;
+  sort?: string;
+}
 export const publicVendorsApi = {
-  list: (query: { q?: string; page?: number; limit?: number; independent?: boolean } = {}) =>
+  list: (query: { q?: string; page?: number; limit?: number; independent?: boolean; view?: "home" } = {}) =>
     apiRequest<{ vendors: PublicVendor[]; hasNext: boolean }>(`/vendors${toQuery(query)}`),
+  directory: (query: VendorDirectoryQuery) =>
+    apiRequest<{ vendors: PublicVendor[]; hasNext: boolean; locations?: string[] }>(`/vendors${toQuery({ ...query, view: "directory" })}`),
   /** The profile page's data: the public profile plus the seller's categories. 404 for a missing or hidden seller. */
-  profile: (slug: string) => apiRequest<{ vendor: PublicVendor; categories: VendorCategoryCount[] }>(`${workspace(slug)}/profile`),
+  profile: (slug: string) => apiRequest<PublicVendorProfile>(`${workspace(slug)}/profile`),
 };
 const json = (method: "POST" | "PATCH", input: unknown) => ({
   method,
@@ -327,5 +350,14 @@ export const vendorReviewApi = {
     apiRequest<{ vendor: SellerReview["vendor"] }>(
       `/admin/vendors/${encodeURIComponent(id)}/status`,
       json("PATCH", { status, reason }),
+    ),
+  /**
+   * Phase 10: marks a seller as trusted (its new listings and content edits skip review) or not.
+   * Needs vendors:manage; the backend requires a reason and records it in the seller's activity.
+   */
+  trust: (id: string, trusted: boolean, reason: string) =>
+    apiRequest<{ vendor: { _id: string; trustedSeller: boolean } }>(
+      `/admin/vendors/${encodeURIComponent(id)}/trust`,
+      json("PATCH", { trusted, reason }),
     ),
 };

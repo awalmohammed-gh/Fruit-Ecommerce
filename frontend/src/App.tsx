@@ -20,7 +20,6 @@ import FaviconManager from "./components/seo/FaviconManager";
 import AppNotices from "./components/pwa/AppNotices";
 import LaunchScreen from "./components/pwa/LaunchScreen";
 import ScrollMemory from "./components/common/ScrollMemory";
-import PartnerInvite from "./components/partners/PartnerInvite";
 import { settingsSections } from "./utils/customerAccountRoutes";
 
 // Customer pages
@@ -124,8 +123,6 @@ const App = () => {
       <AppNotices />
       {/* New pages open at the top; pages visited before open where they were left */}
       <ScrollMemory />
-      {/* After 3 minutes on the shop pages: an invitation to become a delivery partner */}
-      <PartnerInvite />
 
       {/* Pages outside the store layout (admin and partner areas) while their code loads. */}
       <Suspense fallback={<Loading fullScreen />}>

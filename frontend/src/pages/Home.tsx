@@ -1,8 +1,7 @@
 /**
  * The storefront home page. Feature: storefront landing page.
- * Puts together the hero, categories, popular products, deals, the seasonal promotion, delivery information
- * and adverts, plus two marketplace sections: VendorDiscovery (newest sellers, with links to the seller
- * directory and the seller application) and a New arrivals shelf.
+ * Puts together the hero, categories, popular products, deals, the seasonal promotion
+ * and adverts, plus the marketplace vendor cards and a New Arrivals shelf.
  * Sections lower on the page load their data only when they come near the viewport, so the first view
  * stays fast. Each section handles its own loading, error and empty states.
  */
@@ -12,7 +11,6 @@ import Hero from "../components/landing/Hero";
 import HomeCategories from "../components/landing/HomeCategories";
 import PopularProduct from "../components/landing/PopularProduct";
 import PromoBanners from "../components/landing/PromoBanner";
-import DeliveryMeter from "../components/landing/DeliveryMeter";
 import DealsShelf from "../components/landing/DealsShelf";
 import CategoryAisles from "../components/landing/CategoryAisles";
 import PartnerCallout from "../components/landing/PartnerCallout";
@@ -27,16 +25,35 @@ export default function Home() {
 
   return (
     <div className="greenfarm-home">
-      <div className="home-hero-wrap"><Hero /></div>
+      <div className="home-container home-hero-wrap">
+        <Hero />
+      </div>
       <div className="home-container home-sections">
-        <DeliveryMeter />
         <HomeCategories />
-        <PopularProduct />
-        <DealsShelf />
         <VendorDiscovery />
-        <ProductShelf id="new-arrivals" title="New arrivals" kind="newest"
-          query={{ sort: "newest", limit: 4 }} seeAll={{ to: "/products?sort=newest", label: "See new arrivals" }} />
+        <ProductShelf id="flash-sales" title="Flash Sales" kind="deals"
+          query={{ onSale: true, stock: "in", sort: "discount", limit: 6 }} seeAll={{ to: "/deals", label: "See all flash sales" }} />
+        <section className="home-promo" aria-labelledby="vendor-promo-heading">
+          <img {...responsiveImage("/content/market-hero.jpg", 960, "(max-width: 767px) 65vw, 50vw")} alt="" loading="lazy" decoding="async" />
+          <div>
+            <h2 id="vendor-promo-heading">Shop from trusted vendors</h2>
+            <p>Support local businesses.</p>
+            <Link to="/vendors">Explore vendors <ArrowRight aria-hidden="true" /></Link>
+          </div>
+        </section>
+        <ProductShelf id="new-arrivals" title="New Arrivals" kind="newest"
+          query={{ sort: "newest", stock: "in", limit: 6 }} seeAll={{ to: "/products?sort=newest&stock=in", label: "See all new arrivals" }} />
+        <PartnerCallout />
+        <DealsShelf />
         <CategoryAisles />
+        <section className="home-promo home-promo-groceries" aria-labelledby="grocery-promo-heading">
+          <img {...responsiveImage("/content/greenfarm-hero.jpg", 960, "(max-width: 767px) 65vw, 50vw")} alt="" loading="lazy" decoding="async" />
+          <div>
+            <h2 id="grocery-promo-heading">Everyday groceries, hassle-free</h2>
+            <Link to="/products">Start shopping <ArrowRight aria-hidden="true" /></Link>
+          </div>
+        </section>
+        <PopularProduct />
         <section ref={seasonalRef} className="home-seasonal" aria-labelledby="seasonal-heading">
           <div className="home-seasonal-copy">
             <h2 id="seasonal-heading">In season now</h2>
@@ -59,7 +76,6 @@ export default function Home() {
         <PromoBanners placement="home-top" />
         <PromoBanners placement="home-middle" />
         <PromoBanners placement="home-bottom" />
-        <PartnerCallout />
       </div>
     </div>
   );

@@ -34,6 +34,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/vendors/:vendorId', readVendors, vendors.inspect);
   router.get('/vendors/:vendorId/activity', can('activity:read'), vendors.activity);
   router.patch('/vendors/:vendorId/status', manageVendors, vendorChanges, vendors.status);
+  // Phase 10: trusted sellers publish without review; the reason is recorded in the seller's activity.
+  router.patch('/vendors/:vendorId/trust', manageVendors, vendorChanges, vendors.trust);
   router.put('/vendors/:vendorId/members/:userId', manageVendors, vendorChanges, vendors.membership);
   router.patch('/vendors/:vendorId/products/:id/moderation', can('catalog:write'), vendorChanges, moderateVendorProduct);
   router.patch('/account/profile', settings.profile);

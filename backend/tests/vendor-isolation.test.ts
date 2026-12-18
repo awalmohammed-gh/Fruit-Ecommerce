@@ -12,6 +12,7 @@ import { openDatabase, prepareDatabase } from '../config/database.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
+import Category from '../models/Category.js';
 import Vendor from '../models/Vendor.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { restoreStock } from '../services/orders.js';
@@ -34,6 +35,8 @@ before(async () => {
   assert.ok((await Vendor.listIndexes()).some(index => index.unique && index.key.slug === 1));
   assert.ok((await VendorMembership.listIndexes()).some(index => index.unique && index.key.vendorId === 1 && index.key.userId === 1));
   await prepareDatabase();
+  // Seller listings must use an existing global category (Phase 10).
+  await Category.create({ name: 'Fruit', slug: 'fruit' });
 });
 after(async () => { await mongoose.disconnect(); await db?.stop(); });
 

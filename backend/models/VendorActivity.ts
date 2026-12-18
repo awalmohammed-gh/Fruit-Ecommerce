@@ -19,7 +19,7 @@ const schema = new mongoose.Schema({
     type: String, required: true,
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
-      'platform-vendor-inspected', ...platformOrderActions],
+      'platform-vendor-inspected', 'trust-changed', ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   targetProductId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
@@ -27,7 +27,10 @@ const schema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'approved', 'rejected', 'suspended'] },
   operationalStatus: { type: String, enum: ['active', 'paused'] },
   verificationStatus: { type: String, enum: ['unverified', 'verified', 'rejected'], select: false },
-  moderationStatus: { type: String, enum: ['pending', 'approved', 'rejected'] },
+  moderationStatus: { type: String, enum: ['pending', 'approved', 'rejected', 'removed'] },
+  // Phase 10: the platform's stated reason for a moderation decision or trust change, and the new trust value.
+  reason: { type: String, trim: true, maxlength: 500 },
+  trusted: { type: Boolean },
 }, { timestamps: { updatedAt: false }, versionKey: false });
 
 schema.index({ vendorId: 1, createdAt: -1, _id: -1 });

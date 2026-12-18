@@ -16,6 +16,7 @@ import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { useNearViewport } from "../hooks/useNearViewport";
+import { mainCategorySlugs } from "../utils/categoryPhotos";
 import { responsiveImage } from "../utils/links";
 import "./deals.css";
 
@@ -23,7 +24,7 @@ import "./deals.css";
 // photo, so there it is about three times the banner's height (measured: ~1,010px). On wider screens it is the banner's width.
 const OFFERS_HERO_SIZES = "(max-width: 1023px) 65rem, (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 
-const categoryOrder = ["fruits-vegetables","bakery","beverages","dairy-eggs","pantry-staples"];
+const categoryOrder = mainCategorySlugs;
 const promises = [
   {Icon:Leaf,text:"Real savings on daily essentials"},
   {Icon:Truck,text:"Freshness, guaranteed"},
@@ -128,7 +129,7 @@ export default function FlashDeals() {
               <span className="offers-card-tag">Produce Deals</span>
               <h3>Fresh harvest for less</h3>
               <p>Crisp fruits, leafy greens, and garden vegetables at reduced prices.</p>
-              <Link to="/deals?category=fruits-vegetables" className="offers-featured-button" onClick={() => document.getElementById("offers-selection")?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"})}>Shop produce <ArrowRight size={15} aria-hidden="true" /></Link>
+              <Link to="/deals?category=vegetables-herbs" className="offers-featured-button" onClick={() => document.getElementById("offers-selection")?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"})}>Shop produce <ArrowRight size={15} aria-hidden="true" /></Link>
             </div>
           </article>
           <article className="offers-featured-card offers-featured-pantry">
@@ -136,7 +137,7 @@ export default function FlashDeals() {
               <span className="offers-card-tag">Kitchen Staples</span>
               <h3>Everyday pantry value</h3>
               <p>Stock up on grains, cooking oils, bakery, and household essentials.</p>
-              <Link to="/deals?category=pantry-staples" className="offers-featured-button" onClick={() => document.getElementById("offers-selection")?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"})}>Shop pantry <ArrowRight size={15} aria-hidden="true" /></Link>
+              <Link to="/deals?category=grains-cereals-legumes" className="offers-featured-button" onClick={() => document.getElementById("offers-selection")?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"})}>Shop pantry <ArrowRight size={15} aria-hidden="true" /></Link>
             </div>
           </article>
         </div>
@@ -144,7 +145,7 @@ export default function FlashDeals() {
       <section id="offers-selection" className="offers-selection" aria-labelledby="offers-heading">
         <div className="offers-selection-heading"><p className="offers-eyebrow">Small savings, everyday joy</p><h2 id="offers-heading">Find your next good deal.</h2></div>
         <div className="offers-toolbar">
-          <div className="offers-tabs" role="group" aria-label="Offer categories"><button type="button" aria-pressed={!category} onClick={() => change("category","")}>All offers {summary.data && <span>({liveOffers})</span>}</button>{departments.map(department => <button key={department.slug} type="button" aria-pressed={category===department.slug} onClick={() => change("category",department.slug)}>{department.slug==="fruits-vegetables" ? "Fresh produce" : department.name}<span>({counts.get(department.slug)})</span></button>)}</div>
+          <div className="offers-tabs" role="group" aria-label="Offer categories"><button type="button" aria-pressed={!category} onClick={() => change("category","")}>All offers {summary.data && <span>({liveOffers})</span>}</button>{departments.map(department => <button key={department.slug} type="button" aria-pressed={category===department.slug} onClick={() => change("category",department.slug)}>{department.name}<span>({counts.get(department.slug)})</span></button>)}</div>
           <div className="offers-sort"><label htmlFor="offers-sort">Sort by</label><select id="offers-sort" value={sort} onChange={event => change("sort",event.target.value)}><option value="">Biggest discount</option><option value="saving">Highest GHS saving</option><option value="price">Lowest price</option></select><ChevronDown size={15} aria-hidden="true" /></div>
         </div>
         <p className="sr-only" role="status" aria-live="polite">{offers.loading ? "Loading offers" : `${total} offers${category ? ` in ${nameOf(category)}` : ""}. Showing ${start} to ${end}.`}</p>

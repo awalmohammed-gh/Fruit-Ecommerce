@@ -17,7 +17,7 @@ import { productPath, sizedImage } from "../../utils/links";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-export default function CatalogProductCard({ product }: { product: Product }) {
+export default function CatalogProductCard({ product, showSeller = true }: { product: Product; showSeller?: boolean }) {
   const { items, addToCart, updateQuantity, saving } = useCart();
   const item = items.find(line => line.product._id === product._id);
   const available = product.stock > 0;
@@ -32,7 +32,7 @@ export default function CatalogProductCard({ product }: { product: Product }) {
     </Link>
     <div className="catalog-card-content">
       <Link to={productPath(product)} className="catalog-product-name"><h2>{product.name}</h2></Link>
-      {product.seller && <VendorLink seller={product.seller} />}
+      {showSeller && product.seller && <VendorLink seller={product.seller} />}
       {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
       <div className="catalog-prices"><p>{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
       {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>

@@ -13,6 +13,7 @@ import { createApp } from '../app.js';
 import { openDatabase, prepareDatabase } from '../config/database.js';
 import Order, { type OrderStatus } from '../models/Order.js';
 import Product from '../models/Product.js';
+import Category from '../models/Category.js';
 import { browser } from './agent.js';
 
 const credentials = { email: 'platform@example.test', password: 'Vendor-admin-123' };
@@ -29,6 +30,8 @@ before(async () => {
   db = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await openDatabase(db.getUri('greenfarm_dashboard_test'), undefined, { autoIndex: false });
   await prepareDatabase();
+  // Seller listings must use an existing global category (Phase 10).
+  await Category.create({ name: 'Fruit', slug: 'fruit' });
 });
 after(async () => { await mongoose.disconnect(); await db?.stop(); });
 

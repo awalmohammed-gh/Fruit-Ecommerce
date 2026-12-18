@@ -4,7 +4,6 @@ import { ApiError } from "../frontApisRoute/client";
 import { deliveryApi, PARTNER_BLOCKED_EVENT, type PartnerApplication, type PartnerProfileInput } from "../frontApisRoute/delivery";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { RECONNECTED_EVENT } from "../pwa/connection";
-import { stopPartnerInvite } from "../utils/partnerInvite";
 import { errorMessage } from "../components/toast/toast";
 
 /** The delivery partner signed in via /delivery-partner/login (the deliveryPartnerToken cookie). Never a customer or the admin. */
@@ -32,7 +31,7 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!inWorkspace || checkedAttempt === attempt) return;
     let active = true;
-    deliveryApi.me().then(({ partner }) => { if (partner) stopPartnerInvite(); if (active) { setPartner(partner); setError(null); } })
+    deliveryApi.me().then(({ partner }) => { if (active) { setPartner(partner); setError(null); } })
       .catch((failure: unknown) => {
         if (!active) return;
         setPartner(null);
@@ -68,7 +67,6 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const signedIn = (result: { partner: PartnerApplication }) => {
-    stopPartnerInvite(); // a delivery partner uses this device: no invitations to become one
     setPartner(result.partner);
     setError(null);
     setCheckedAttempt(attempt);

@@ -9,6 +9,7 @@ import { connectDatabase } from '../config/database.js';
 import Notification from '../models/Notification.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
+import Category from '../models/Category.js';
 import Vendor from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
@@ -32,6 +33,8 @@ let vendorId: string;
 before(async () => {
   db = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await connectDatabase(db.getUri('greenfarm_vendor_onboarding'));
+  // Seller listings must use an existing global category (Phase 10).
+  await Category.create({ name: 'Fruit', slug: 'fruit' });
   await admin.post('/api/auth/admin/login').set(headers).send(credentials).expect(200);
   async function register(agent: typeof owner, name: string) {
     const { body } = await agent.post('/api/auth/register').set(headers)
