@@ -2,7 +2,8 @@
  * Compact product card for the home page shelves (through landing/ProductShelf.tsx) and related products on
  * the product page (common/RelatedProduct.tsx). Feature: storefront. Reusable.
  * Props: product (a public listing with its seller and checkoutAvailable) and an optional homepage shelf variant.
- * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. Listings whose seller
+ * Uses useCart() for the full-width "Add to cart" button, which becomes a quantity stepper once the product is in
+ * the basket. Shows the seller with VendorLink. Listings whose seller
  * can't take online orders yet show a note instead of cart controls. No loading state of its own: the shelf
  * shows placeholders until data arrives.
  */
@@ -78,7 +79,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
         </Link>
         {product.seller && <VendorLink seller={product.seller} />}
 
-        <div className="mt-auto pt-3 flex items-end justify-between gap-2">
+        <div className="product-card-buy mt-auto pt-3 flex flex-col gap-2.5">
           <div className="product-card-prices min-w-0">
             <p className="product-card-price text-ui-card font-semibold text-app-green leading-none wrap-anywhere">
               {formatPrice(product.price)}
@@ -96,7 +97,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
             <div
               role="group"
               aria-label={`${product.name} quantity in cart`}
-              className="flex items-center rounded-full bg-app-green text-white shrink-0"
+              className="product-card-stepper flex h-10 w-full items-center justify-between rounded-full bg-app-green px-1 text-white"
             >
               <button
                 type="button"
@@ -125,9 +126,10 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
               onClick={() => addToCart(product)}
               disabled={!available}
               aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}
-              className="size-9 sm:size-10 shrink-0 flex-center rounded-full border border-app-green/20 bg-green-50 text-app-green hover:bg-app-green hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-transparent disabled:cursor-not-allowed transition-colors"
+              className="product-card-add inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-app-green px-3 text-ui-button font-semibold text-white hover:bg-app-green-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed transition-colors"
             >
-              <ShoppingCart className="size-4" aria-hidden="true" />
+              <ShoppingCart className="size-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{available ? "Add to cart" : "Out of stock"}</span>
             </button>
           )}
         </div>
