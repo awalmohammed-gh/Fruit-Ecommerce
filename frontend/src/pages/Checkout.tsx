@@ -17,6 +17,8 @@
  *
  * Props: none (the seller comes from the URL). State: step, chosen address, payment method, instructions, the order
  * error and a once-only checkout key. Hooks: useParams, useCart, usePricing, useAddresses, useResource (the quote).
+ * Totals: without a delivery address the delivery fee isn't known yet, so "Total to pay" shows the subtotal and tax
+ * with "+ delivery" (the server's quote already counts a default fee, which must not be shown as the amount to pay).
  * Loading: "Loading your basket..." and "Calculating..." for totals. Errors: the cart's error with Retry, the quote's
  * error with Try again (also a closed seller), an address GreenFarm can't deliver to, and the order error.
  * Empty: an empty basket, or nothing from this seller in it.
@@ -94,6 +96,8 @@ function SellerCheckout({slug}:{slug:string}) {
   const freeOver=pricing?.freeDeliveryOver ?? 0;
   const progress=deliveryProgress(subtotal,freeOver);
   const calculating=!quote || quoteResult.loading;
+  // No address yet: the delivery fee is unknown, so the total can't include it.
+  const noAddress=!address && !addressesLoading;
   const reviewItems=(quote?.items ?? []).map(line=>({product:{_id:line.product,name:line.name,image:line.image,price:line.price},quantity:line.quantity}));
   const currentStep=!address && !addressesLoading ? "address" : step;
   const currentIndex=steps.findIndex(item=>item.key===currentStep);
@@ -147,9 +151,9 @@ function SellerCheckout({slug}:{slug:string}) {
           const line=quote?.items.find(entry=>entry.product===item.product._id);
           return <div className="checkout-basket-item" key={item.product._id}><img src={sizedImage(item.product.image,200)} alt="" width="100" height="70" /><p><strong>{item.product.name}</strong><span>{item.quantity} × {money(line?.price ?? item.product.price)}</span></p><b>{money(line?.lineTotal ?? (line?.price ?? item.product.price)*item.quantity)}</b></div>;
         })}</div>
-        <dl className="checkout-totals"><div><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div><div><dt>Delivery fee <span title={`GreenFarm's fee to deliver ${sellerName}'s order to your address.${freeOver ? ` Free on orders over ${money(freeOver)}.` : ""}`}><Info size={16} aria-label="Delivery fee information" /></span></dt><dd>{!address && !addressesLoading ? "Choose an address" : calculating ? "Calculating..." : undeliverable ? "Not available" : quote.deliveryFee===0 ? "Free" : money(quote.deliveryFee)}</dd></div><div><dt>Tax {pricing ? `(${Math.round(pricing.taxRate*100)}%)` : ""}</dt><dd>{calculating ? "Calculating..." : money(quote.tax)}</dd></div></dl>
+        <dl className="checkout-totals"><div><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div><div><dt>Delivery fee <span title={`GreenFarm's fee to deliver ${sellerName}'s order to your address.${freeOver ? ` Free on orders over ${money(freeOver)}.` : ""}`}><Info size={16} aria-label="Delivery fee information" /></span></dt><dd>{noAddress ? "Choose an address" : calculating ? "Calculating..." : undeliverable ? "Not available" : quote.deliveryFee===0 ? "Free" : money(quote.deliveryFee)}</dd></div><div><dt>Tax {pricing ? `(${Math.round(pricing.taxRate*100)}%)` : ""}</dt><dd>{calculating ? "Calculating..." : money(quote.tax)}</dd></div></dl>
         {pricing && freeOver>0 && !undeliverable && <div className="checkout-delivery-progress"><p><Truck aria-hidden="true" /><strong>{quote && !quoteResult.loading && quote.deliveryFee===0 ? "You've unlocked free delivery!" : `Add ${money(progress.remaining)} more from ${sellerName} for free delivery!`}</strong></p><div className="checkout-delivery-track" role="progressbar" aria-label="Progress towards free delivery" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.percent)}><span style={{width:`${progress.percent}%`}} /></div><div className="checkout-delivery-scale"><span>{money(subtotal)}</span><span>{money(freeOver)}</span></div></div>}
-        <div className="checkout-total"><strong>Total to pay</strong><b>{calculating ? "Calculating..." : money(total)}</b></div>
+        <div className="checkout-total"><strong>Total to pay</strong><b>{calculating ? "Calculating..." : noAddress ? <>{money(quote.subtotal+quote.tax)}<small className="checkout-total-note"> + delivery</small></> : money(total)}</b></div>
         <div className="checkout-summary-security"><span><ShieldCheck aria-hidden="true" />Safe and secure checkout</span><span className="checkout-payment-label">Cash on delivery</span></div>
       </aside>
     </div>
