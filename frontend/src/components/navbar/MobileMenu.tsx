@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { navLinks } from "./navConfig";
 import { sizedImage } from "../../utils/links";
+import { signInReturnPath } from "../../utils/customerRedirect";
 import { useActiveCategory, useMenuCategories } from "./useMenuCategories";
 
 interface MobileMenuProps {
@@ -22,7 +23,7 @@ const icons: Record<string, typeof HomeIcon> = { "/": HomeIcon, "/products": Lay
 // guests, sign-in buttons.
 const MobileMenu = ({ open, onClose, isAuthenticated }: MobileMenuProps) => {
   const activeSlug = useActiveCategory();
-  const { pathname, search } = useLocation();
+  const signInState = { from: signInReturnPath(useLocation()) };
   // The closed menu is only collapsed, so its photos would otherwise download with every page.
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
@@ -61,8 +62,8 @@ const MobileMenu = ({ open, onClose, isAuthenticated }: MobileMenuProps) => {
 
           {!isAuthenticated && (
             <div className="nav-menu-account">
-              <Link to="/login" state={{ from: pathname + search }} onClick={onClose}>Sign in</Link>
-              <Link to="/login?mode=signup" state={{ from: pathname + search }} onClick={onClose}>Create account</Link>
+              <Link to="/login" state={signInState} onClick={onClose}>Sign in</Link>
+              <Link to="/login?mode=signup" state={signInState} onClick={onClose}>Create account</Link>
             </div>
           )}
         </div>

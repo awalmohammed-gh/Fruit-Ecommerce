@@ -8,11 +8,12 @@
  * Hooks: useCustomerAuth (login, sign-up and verification, which set the HTTP-only session cookie on the server).
  */
 import React, { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, EyeIcon, EyeOffIcon, Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";
 import toast, { errorMessage } from "../toast/toast";
 import { useCustomerAuth, type SignUpVerification } from "../../context/CustomerAuthContext";
 import { ApiError } from "../../frontApisRoute/client";
+import { signInReturnPath } from "../../utils/customerRedirect";
 
 interface Props {
   initialMode?: "login" | "signup";
@@ -43,6 +44,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const { login, register, verifySignUp, resendSignUpCode } = useCustomerAuth();
+  const from = signInReturnPath(useLocation());
 
   const busy = (value: boolean) => { setLoading(value); onBusyChange?.(value); };
   const awaitCode = (next: SignUpVerification) => {
@@ -295,8 +297,8 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
 
       {isLoginState && (
         <div className="mt-6 text-center">
-          {/* The email typed so far goes along, so the shopper doesn't type it twice. */}
-          <Link to="/forgot-password" state={{ email: email.trim() }} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline transition-colors duration-300">
+          {/* The email typed so far goes along, so the shopper doesn't type it twice, and so does the page to come back to. */}
+          <Link to="/forgot-password" state={{ email: email.trim(), from }} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline transition-colors duration-300">
             Forgot your password?
           </Link>
         </div>

@@ -16,13 +16,13 @@ import CategoriesDropdown from "../components/navbar/CategoriesDropdown";
 import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
 import { useSellerLink } from "../components/navbar/useSellerLink";
+import { signInReturnPath } from "../utils/customerRedirect";
 import { phoneViewport } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
 import StoreIcon from "../components/brand/StoreIcon";
 import "./navbar.css";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
-const accountPage = "/account/account";
 
 function NavSearch({ onSearched, query, setQuery, showSubmit = false }: {
   onSearched: () => void;
@@ -67,7 +67,10 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
   const searchPopupRef = useRef<HTMLDivElement>(null);
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const searchId = useId();
-  const { search, pathname, key } = useLocation();
+  const location = useLocation();
+  const { pathname, key } = location;
+  // Signing in or up brings the shopper back to the page they are on.
+  const signInState = { from: signInReturnPath(location) };
   if (searchLocation !== null && searchLocation !== key) setSearchLocation(null);
   const searchPopup = mobileNavigation && searchPassed && searchLocation === key;
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
@@ -212,7 +215,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
           {authLoading ? <span role="status" aria-label="Loading account" className="nav-account-loading" />
             : authError ? <button type="button" onClick={retrySession} className="nav-link" title={authError}>Retry account</button>
             : user ? <UserMenu key={user._id} user={user} selling={selling.link} onOpen={selling.refresh} />
-            : <Link to="/login" state={{ from: pathname + search }} className="nav-signin"><LogInIcon aria-hidden="true" /><span>Sign in</span></Link>}
+            : <Link to="/login" state={signInState} className="nav-signin"><LogInIcon aria-hidden="true" /><span>Sign in</span></Link>}
           <Link to="/cart" onClick={closeMobileMenu} className={`nav-cart${cartCount > 0 ? " has-items" : ""}`}
             aria-label={cartCount > 0 ? `Basket, ${cartCount} item${cartCount === 1 ? "" : "s"}, ${money(subtotal)}` : "Basket, empty"}>
             <span className="nav-cart-icon">
@@ -234,7 +237,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
               <RefreshCwIcon aria-hidden="true" />
             </button>
             : user ? <UserMenu key={user._id} user={user} variant="phone" selling={selling.link} onOpen={selling.refresh} />
-            : <NavLink to="/login" end state={{ from: accountPage }} className="nav-mobile-account nav-icon-btn" aria-label="Sign in to your account">
+            : <NavLink to="/login" end state={signInState} className="nav-mobile-account nav-icon-btn" aria-label="Sign in to your account">
               <UserIcon aria-hidden="true" />
             </NavLink>}
         </div>
