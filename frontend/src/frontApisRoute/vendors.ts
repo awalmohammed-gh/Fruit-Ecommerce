@@ -246,7 +246,8 @@ export interface SellerReview {
   } | null;
 }
 export interface SellerReviewDocument {
-  kind: "ghana-card" | "business-certificate";
+  /** ghana-card: the older form; id-front, id-back and other come from sellers approved through the new onboarding. */
+  kind: "ghana-card" | "business-certificate" | "id-front" | "id-back" | "other";
   format: "jpg" | "png" | "pdf";
   name: string;
   bytes: number;
@@ -306,7 +307,8 @@ export const sellerApi = {
   archiveProduct: (slug: string, id: string) =>
     apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** Uploads a listing photo ("product") or a logo or cover ("profile") to this business's image folder. */
-  uploadImage: (slug: string, kind: "product" | "profile", file: File) => {
+  /** kind "cover": the shop's cover image, which may be up to 5 MB (seller onboarding redesign); the others up to 2 MB. */
+  uploadImage: (slug: string, kind: "product" | "profile" | "cover", file: File) => {
     const body = new FormData();
     body.append("image", file);
     return apiRequest<{ url: string }>(`${workspace(slug)}/uploads/${kind}-image`, { method: "POST", body });

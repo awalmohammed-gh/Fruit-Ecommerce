@@ -8,6 +8,12 @@
  * business registered with; inactive accounts get nothing. Emails go out in the background, so a mail problem never
  * blocks or undoes the decision, and nothing about the decision is logged beyond the failure message. Links point at
  * the configured public site address (storefrontLink), never the request's Host header.
+ *
+ * Seller onboarding redesign: sendApplicationEmail tells an applicant that their application was received or
+ * resubmitted, that corrections are needed (with the sections), that it was rejected (with the reason), or that it
+ * was approved ("Access Seller Dashboard"). Callers send these only after their transaction commits, so a mail
+ * failure never undoes a submission or a decision. sellerEmailSettings lets the application controller send the
+ * email-confirmation code and tells it whether email can be sent at all.
  */
 import type { Types } from 'mongoose';
 import User from '../models/User.js';
@@ -18,6 +24,9 @@ import type { AppConfig } from '../types.js';
 
 interface Settings { email: EmailSettings | null; siteUrl: string; production: boolean }
 let settings: Settings = { email: null, siteUrl: '', production: false };
+
+/** The current email settings (null email when delivery isn't configured). */
+export const sellerEmailSettings = () => settings;
 
 /** Called by createApp: where emails go out from, and the site address their links point at. */
 export function useSellerEmails(config: Pick<AppConfig, 'email' | 'siteUrl' | 'secureCookies'>) {
@@ -46,9 +55,41 @@ export function sendSellerDecision(vendor: DecidedVendor, decision: SellerDecisi
     if (owner && owner.isActive === false) return;
     const to = owner?.email ?? vendor.registrationEmail;
     if (!to) return;
-    const path = decision === 'rejected' ? '/sell/apply' : `/seller/${encodeURIComponent(vendor.slug)}`;
+    // A turned-down business reads GreenFarm's note on the Seller Center status page.
+    const path = decision === 'rejected' ? '/sell/status' : `/seller/${encodeURIComponent(vendor.slug)}`;
     await sendEmail(email, sellerDecisionEmail({
       to, name: owner?.fullName?.trim().split(/\s+/)[0] ?? '', business: vendor.name, decision, reason,
+      link: storefrontLink(settings.siteUrl, settings.production, path),
+    }));
+  });
+}
+
+interface ApplicationForEmail {
+  userId: Types.ObjectId;
+  reference?: string | null;
+  account?: { email?: string | null } | null;
+  business?: { name?: string | null } | null;
+}
+
+/**
+ * Emails the applicant about their application, in the background (after the caller's transaction has committed).
+ * The address is the applicant's current account email; inactive accounts get nothing.
+ * @param decision received | resubmitted | changes-requested | rejected | approved
+ * @param extra reason (rejection or the change request's message), sections (labels to correct), vendorSlug (approval
+ *   links to the new seller dashboard; everything else links to /sell/status).
+ * @returns the background task (tests await it), or undefined when email isn't set up.
+ */
+export function sendApplicationEmail(application: ApplicationForEmail, decision: SellerDecision,
+  extra: { reason?: string; sections?: string[]; vendorSlug?: string } = {}) {
+  const email = settings.email;
+  if (!email) return;
+  return inBackground(`Seller application email (${decision})`, async () => {
+    const user = await User.findById(application.userId).select('email fullName isActive').lean();
+    if (!user || user.isActive === false) return;
+    const path = decision === 'approved' && extra.vendorSlug ? `/seller/${encodeURIComponent(extra.vendorSlug)}` : '/sell/status';
+    await sendEmail(email, sellerDecisionEmail({
+      to: user.email, name: user.fullName?.trim().split(/\s+/)[0] ?? '', business: application.business?.name || 'your business',
+      decision, reason: extra.reason, sections: extra.sections, reference: application.reference ?? undefined,
       link: storefrontLink(settings.siteUrl, settings.production, path),
     }));
   });

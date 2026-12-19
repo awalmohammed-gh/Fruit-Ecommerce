@@ -7,6 +7,9 @@
  * increased on address changes so two concurrent requests can't both set a default address.
  * The "admin" role value is legacy and grants nothing: admin access uses AdminSettings and its own cookie
  * (middleware/auth.ts). safeUser() is the only shape of a user that is sent to the browser.
+ * Seller onboarding redesign: emailVerifiedAt is when the account proved it can read mail at its address, either by
+ * the sign-up code (controllers/signUpController.ts) or by the code the seller application sends to older accounts
+ * (controllers/sellerApplicationController.ts). It is never set from a request body.
  */
 import mongoose, {
   type HydratedDocument,
@@ -45,6 +48,7 @@ const schema = new mongoose.Schema(
       maxlength: 254,
     },
     phone: { type: String, trim: true, default: "", maxlength: 25 },
+    emailVerifiedAt: Date,
     password: { type: String, required: true, select: false },
     avatar: { type: String, default: "", maxlength: 2048 },
     preferences: { type: preferences, default: () => ({}) },

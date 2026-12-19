@@ -34,7 +34,7 @@ import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
 import { sellerDecision, sendSellerDecision } from "../services/sellerEmails.js";
-import { documentKind, privateDocumentLink } from "../services/sellerApplication.js";
+import { vendorDocumentKind as documentKind, privateDocumentLink } from "../services/sellerApplication.js";
 import { browsePublicVendors, publicVendorPage, type VendorDirectoryFilters } from "../services/publicVendors.js";
 import { categorySlug } from "../models/Product.js";
 import { OPEN_ORDER_STATUSES } from "./vendorOverviewController.js";

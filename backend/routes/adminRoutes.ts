@@ -26,6 +26,7 @@ import { featuredController as featured } from '../controllers/featuredControlle
 import { promotionController as promotions } from '../controllers/promotionController.js';
 import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
+import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
@@ -43,6 +44,16 @@ export function adminRoutes(config: AppConfig) {
   router.post('/administrators/:operatorId/revoke-sessions', requireSuperAdmin, operatorChanges, administrators.revoke);
   const readVendors = can('vendors:read', 'vendors:manage');
   const manageVendors = can('vendors:manage');
+  // Seller onboarding redesign: the application review queue. Reading needs vendors:read; every decision and every
+  // document link needs vendors:manage.
+  router.get('/seller-applications', readVendors, applications.list);
+  router.get('/seller-applications/:id', readVendors, applications.detail);
+  router.get('/seller-applications/:id/documents/:kind', manageVendors, applications.document);
+  router.post('/seller-applications/:id/start-review', manageVendors, vendorChanges, applications.startReview);
+  router.post('/seller-applications/:id/request-changes', manageVendors, vendorChanges, applications.requestChanges);
+  router.post('/seller-applications/:id/reject', manageVendors, vendorChanges, applications.reject);
+  router.post('/seller-applications/:id/reopen', manageVendors, vendorChanges, applications.reopen);
+  router.post('/seller-applications/:id/approve', manageVendors, vendorChanges, applications.approve);
   router.post('/vendors', manageVendors, vendorChanges, vendors.create);
   router.get('/vendors', readVendors, onboarding.queue);
   router.get('/vendors/:vendorId', readVendors, vendors.inspect);

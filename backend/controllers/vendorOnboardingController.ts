@@ -1,20 +1,12 @@
 /**
- * Seller applications and onboarding. The authenticated customer is the owner, and the
- * registry, grant, audit event and private administrator notice commit together.
- *
- * Seller Center Phase B: POST /api/vendors/apply takes the guided application (services/sellerApplication.ts
- * applicationFields "submit"): business details, the Ghana location, an optional logo and registration number, and
- * acceptTerms: true for the current seller terms (config/sellerTerms.ts). The public profile (description, logo,
- * "City, Region") is filled in from it and marked complete, so an approved seller can list products straight away.
- * The private location, WhatsApp number, terms acceptance and any verification documents (taken from the
- * applicant's own saved draft, never from the request) go in the excluded administration subdocument, and the draft
- * is deleted in the same transaction. Selling rights still come only from the owner membership created here and
- * the admin's approval; the user's account role is not changed.
- *
- * Seller Center Phase C: the owner of a rejected self-service application resubmits through the same endpoint. The
- * existing business is updated in place (same record, owner membership and registration email), returns to pending
- * with GreenFarm's earlier note cleared, records a "resubmitted" activity event and tells the platform admins. Its
- * documents become the draft's; files no longer listed anywhere are deleted from storage after the commit.
+ * Seller registry endpoints for the signed-in seller and the platform queue. Module: seller onboarding.
+ * - mine (GET /api/vendors/mine): the businesses the user is an active member of, with their permissions.
+ * - updateProfile (PATCH /api/vendors/:slug/profile, settings:write): the public profile, including the logo and the
+ *   cover picture an approved seller can add or change later. The approved business name can't be changed here.
+ * - queue (GET /api/admin/vendors): the platform list of seller businesses by status, for the Sellers page.
+ * Applying to sell moved to the seller onboarding redesign: controllers/sellerApplicationController.ts (applicant)
+ * and services/sellerApproval.ts, which creates the vendor and its owner membership when GreenFarm approves. The
+ * registration helpers below are still used when a platform operator creates a vendor directly.
  */
 import mongoose, { type ClientSession } from 'mongoose';
 import type { Request, Response } from 'express';
@@ -22,15 +14,9 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { authorizedVendor, membershipPermissions } from '../middleware/vendorAuth.js';
 import { bodyObject, id, text } from '../middleware/validate.js';
-import { SELLER_TERMS_VERSION } from '../config/sellerTerms.js';
-import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
 import Vendor, { publicVendorFields, vendorStatuses } from '../models/Vendor.js';
-import { applicationFields } from '../services/sellerApplication.js';
-import { inBackground } from '../services/background.js';
-import { deleteUnreferenced } from './sellerApplicationController.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
-import { createNotification } from '../services/notifications.js';
 
 /** A new claim must also respect pre-existing registry contacts without a claim field. */
 export async function ensureVendorEmailAvailable(email: string, session: ClientSession) {
@@ -58,82 +44,6 @@ function imageAddress(body: Record<string, unknown>, key: string) {
 }
 
 export const vendorOnboardingController = {
-  /**
-   * Submits the guided application. The account email is bound to the signed-in identity; the owner, status and
-   * documents never come from the request.
-   * @returns 201 { vendor: { slug, name, status } } for a new application, 200 for a resubmitted one. Errors: 400 a
-   *   field needs attention or the terms weren't accepted, 409 already applied or the shop address is taken.
-   */
-  apply: async (req: Request, res: Response) => {
-    bodyObject(req.body);
-    const fields = applicationFields(req.body, 'submit');
-    if (req.body.acceptTerms !== true) throw new HttpError(400, 'Read and accept the GreenFarm seller terms to apply');
-    const { businessName: name, slug, businessCategory, description, logo } = fields;
-    const registrationEmail = req.user.email;
-    let replacedDocuments: string[] = [];
-    let resubmitted = false;
-    const vendor = await mongoose.connection.transaction(async session => {
-      replacedDocuments = [];
-      resubmitted = false;
-      const draft = await SellerApplicationDraft.findOne({ userId: req.user._id }).session(session).lean();
-      const now = new Date();
-      const rejected = await Vendor.findOne({ ownerId: req.user._id, status: 'rejected', selfService: true })
-        .select('+administration +reviewReason').session(session);
-      if (rejected) {
-        resubmitted = true;
-        const kept = new Set((draft?.documents ?? []).map((item) => item.publicId));
-        replacedDocuments = (rejected.administration?.documents ?? []).map((item) => item.publicId).filter((publicId) => !kept.has(publicId));
-        rejected.set({
-          name, slug, description, logo, location: `${fields.city}, ${fields.region}`, businessCategory,
-          status: 'pending', reviewReason: undefined, profileCompletedAt: now,
-        });
-        // Path by path, so the registry contact, verification status and review history stay as they are.
-        const privateFields = {
-          phone: fields.businessPhone, whatsapp: fields.whatsapp || undefined,
-          registrationNumber: fields.registrationNumber || undefined, registrationCountry: fields.registrationNumber ? 'GH' : undefined,
-          region: fields.region, city: fields.city, address: fields.address,
-          digitalAddress: fields.digitalAddress || undefined, pickupNotes: fields.pickupNotes || undefined,
-          termsAcceptedAt: now, termsVersion: SELLER_TERMS_VERSION,
-          documents: draft?.documents?.length ? draft.documents : undefined,
-        };
-        for (const [key, value] of Object.entries(privateFields)) rejected.set(`administration.${key}`, value);
-        await rejected.save({ session });
-        await SellerApplicationDraft.deleteOne({ userId: req.user._id }).session(session);
-        await VendorActivity.create([{ vendorId: rejected._id, actor: String(req.user._id), action: 'resubmitted', status: 'pending' }], { session });
-        await createNotification({
-          audience: 'individual', recipientAccount: 'admin', recipient: 'admin', type: 'vendor-application',
-          title: 'Seller application resubmitted', message: `${name} updated its application and sent it back for review.`,
-          link: `/admin/vendors?review=${rejected._id}`,
-        }, session);
-        return rejected;
-      }
-      await ensureVendorEmailAvailable(registrationEmail, session);
-      const created = await new Vendor({
-        slug, name, description, logo, location: `${fields.city}, ${fields.region}`, businessCategory,
-        ownerId: req.user._id, registrationEmail, selfService: true, profileCompletedAt: now, status: 'pending',
-        administration: {
-          email: registrationEmail, phone: fields.businessPhone, whatsapp: fields.whatsapp || undefined,
-          registrationNumber: fields.registrationNumber || undefined, registrationCountry: fields.registrationNumber ? 'GH' : undefined,
-          region: fields.region, city: fields.city, address: fields.address,
-          digitalAddress: fields.digitalAddress || undefined, pickupNotes: fields.pickupNotes || undefined,
-          termsAcceptedAt: now, termsVersion: SELLER_TERMS_VERSION,
-          documents: draft?.documents?.length ? draft.documents : undefined,
-        },
-      }).save({ session });
-      await SellerApplicationDraft.deleteOne({ userId: req.user._id }).session(session);
-      await VendorMembership.create([{ vendorId: created._id, userId: req.user._id, role: 'owner', status: 'active' }], { session });
-      await VendorActivity.create([{ vendorId: created._id, actor: String(req.user._id), action: 'created', status: 'pending' }], { session });
-      await createNotification({
-        audience: 'individual', recipientAccount: 'admin', recipient: 'admin', type: 'vendor-application',
-        title: 'New seller application', message: `${name} applied to sell on GreenFarm.`,
-        link: `/admin/vendors?review=${created._id}`,
-      }, session);
-      return created;
-    }).catch(vendorRegistrationConflict);
-    if (replacedDocuments.length) inBackground('Replaced seller documents', () => deleteUnreferenced(replacedDocuments));
-    res.status(resubmitted ? 200 : 201).json({ vendor: { slug: vendor.slug, name: vendor.name, status: vendor.status } });
-  },
-
   /** Returns only vendors that the signed-in user has an active membership in. */
   mine: async (req: Request, res: Response) => {
     const memberships = await VendorMembership.find({

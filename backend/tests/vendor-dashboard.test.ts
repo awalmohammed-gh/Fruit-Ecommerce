@@ -176,6 +176,14 @@ test('sellers filter listings by state and archive instead of deleting, only wit
     .attach('image', Buffer.from('not really a picture'), { filename: 'photo.png', contentType: 'image/png' }).expect(400);
   assert.match(fake.body.message, /valid JPG, PNG or WebP/);
   await seller.post('/api/vendors/esi-greens/uploads/product-image').set(header).expect(400);
+  // Seller onboarding redesign: the cover image has its own route with a 5 MB limit, under the same permission.
+  await helper.post('/api/vendors/esi-greens/uploads/cover-image').set(header).attach('image', Buffer.from('x'), 'a.png').expect(403);
+  const bigButAllowed = await seller.post('/api/vendors/esi-greens/uploads/cover-image').set(header)
+    .attach('image', Buffer.alloc(3 * 1024 * 1024), { filename: 'cover.png', contentType: 'image/png' }).expect(400);
+  assert.match(bigButAllowed.body.message, /valid JPG, PNG or WebP/, 'over 2 MB is accepted for a cover, then checked as a picture');
+  const tooBig = await seller.post('/api/vendors/esi-greens/uploads/cover-image').set(header)
+    .attach('image', Buffer.alloc(5 * 1024 * 1024 + 1), { filename: 'cover.png', contentType: 'image/png' }).expect(413);
+  assert.match(tooBig.body.message, /5 MB or smaller/);
 });
 
 test('sellers see their own orders by stage and order details with only the customer\'s first name and area', async () => {

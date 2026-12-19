@@ -6,6 +6,10 @@
  * Seller Center Phase B adds the guided application's endpoints under /application (draft, shop address check, logo
  * and private verification documents; sellerApplicationController). They are registered before the /:vendorSlug
  * routes so "application" is never read as a business address, and every one uses the session's user only.
+ * Seller onboarding redesign: the application is saved section by section (PUT /application/sections/:section),
+ * confirms older accounts' email by code, takes a logo and a cover picture (5 MB) and is sent with
+ * POST /application/submit. The previous POST /apply and /application/draft endpoints are replaced by these; the
+ * old form was replaced at the same time, so nothing calls them any more.
  */
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
@@ -13,8 +17,8 @@ import { authorizedVendor, vendorAuth as can } from '../middleware/vendorAuth.js
 import { ipLimit, perAccount } from '../middleware/rateLimit.js';
 import { productsFor } from '../controllers/productController.js';
 import { uploadController } from '../controllers/uploadController.js';
-import { upload } from '../middleware/multer.js';
-import { documentFile, sellerApplicationController as application } from '../controllers/sellerApplicationController.js';
+import { coverUpload, documentUpload, singleFile, upload } from '../middleware/multer.js';
+import { sellerApplicationController } from '../controllers/sellerApplicationController.js';
 import { vendorController } from '../controllers/vendorController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { vendorStaff } from '../controllers/vendorStaffController.js';
@@ -35,19 +39,27 @@ export function vendorRoutes(config: AppConfig) {
       (view === 'directory' && (category || minRating || sort === 'rating'));
     return filtered ? directorySearch(req, res, next) : next();
   }, vendorController.browse);
-  router.post('/apply', customerAuth(config), perAccount('vendor-apply', { max: 8, windowMs: 60 * 60_000 }), onboarding.apply);
   router.get('/mine', customerAuth(config), onboarding.mine);
-  const drafts = perAccount('seller-draft', { max: 120, windowMs: 15 * 60_000 });
+  const application = sellerApplicationController(config);
+  const signedIn = customerAuth(config);
+  const saves = perAccount('seller-draft', { max: 120, windowMs: 15 * 60_000 });
   const applicationUploads = perAccount('seller-application-upload', config.requestLimits.vendorUpload);
-  router.get('/application/draft', customerAuth(config), application.draft);
-  router.get('/application/status', customerAuth(config), application.status);
-  router.put('/application/draft', customerAuth(config), drafts, application.saveDraft);
-  router.delete('/application/draft', customerAuth(config), drafts, application.discardDraft);
-  router.get('/application/slug', customerAuth(config), perAccount('seller-slug-check', { max: 120, windowMs: 15 * 60_000 }), application.slug);
-  // Counted before the file is read; the logo is a 2 MB picture, a document up to 4 MB.
-  router.post('/application/logo', customerAuth(config), applicationUploads, upload.single('image'), application.logo);
-  router.post('/application/documents', customerAuth(config), applicationUploads, documentFile, application.uploadDocument);
-  router.delete('/application/documents/:kind', customerAuth(config), drafts, application.removeDocument);
+  const emailCodes = perAccount('seller-email-code', { max: 6, windowMs: 60 * 60_000 });
+  router.get('/application/agreements', application.agreements);
+  router.get('/application', signedIn, application.show);
+  router.delete('/application', signedIn, saves, application.discard);
+  router.put('/application/sections/:section', signedIn, saves, application.saveSection);
+  router.post('/application/email-code', signedIn, emailCodes, application.sendEmailCode);
+  router.post('/application/verify-email', signedIn, perAccount('seller-email-verify', { max: 20, windowMs: 15 * 60_000 }), application.verifyEmail);
+  router.get('/application/slug', signedIn, perAccount('seller-slug-check', { max: 120, windowMs: 15 * 60_000 }), application.slug);
+  // Counted before the file is read: the logo is a 2 MB picture, the cover 5 MB, a document up to 4 MB.
+  router.post('/application/logo', signedIn, applicationUploads, upload.single('image'), application.logo);
+  router.delete('/application/logo', signedIn, saves, application.removeLogo);
+  router.post('/application/cover', signedIn, applicationUploads, singleFile(coverUpload, 'image', 'The cover image must be 5 MB or smaller'), application.cover);
+  router.delete('/application/cover', signedIn, saves, application.removeCover);
+  router.post('/application/documents', signedIn, applicationUploads, singleFile(documentUpload, 'document', 'The file must be 4 MB or smaller'), application.uploadDocument);
+  router.delete('/application/documents/:kind', signedIn, saves, application.removeDocument);
+  router.post('/application/submit', signedIn, perAccount('vendor-apply', { max: 8, windowMs: 60 * 60_000 }), application.submit);
   router.get('/invitations', customerAuth(config), vendorStaff.invitations);
   router.post('/invitations/:invitationId/accept', customerAuth(config), changes, vendorStaff.accept);
   router.get('/:vendorSlug/history', customerAuth(config), can('orders:read', 'history'), vendorController.orders);
@@ -67,6 +79,8 @@ export function vendorRoutes(config: AppConfig) {
   const uploads = perAccount('vendor-upload', config.requestLimits.vendorUpload);
   workspace.post('/uploads/product-image', can('catalog:write', 'selling'), uploads, upload.single('image'), uploadController.vendorImage('products'));
   workspace.post('/uploads/profile-image', can('settings:write'), uploads, upload.single('image'), uploadController.vendorImage('profile'));
+  // Seller onboarding redesign: the shop's cover image may be up to 5 MB (other pictures stay at 2 MB).
+  workspace.post('/uploads/cover-image', can('settings:write'), uploads, singleFile(coverUpload, 'image', 'The cover image must be 5 MB or smaller'), uploadController.vendorImage('profile'));
   workspace.get('/orders', can('orders:read'), vendorController.orders);
   workspace.patch('/orders/:orderId/status', can('orders:write'), changes, vendorOrders.status);
   workspace.get('/analytics', can('analytics:read'), vendorOrders.analytics);

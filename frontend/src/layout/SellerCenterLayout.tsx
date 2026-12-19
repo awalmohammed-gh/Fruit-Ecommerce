@@ -1,8 +1,9 @@
 /**
  * GreenFarm Seller Center shell: the layout for everything a prospective or current seller does before entering
  * a business workspace. Module: seller onboarding (Seller Center, Phase A).
- * Routes (App.tsx): /sell (welcome), /sell/apply (application), /sell/sign-in (seller sign-in) and /seller (your
- * businesses and application status). The approved business workspace (/seller/:slug) has its own shell
+ * Routes (App.tsx): /sell (welcome), /sell/terms, /sell/sign-in (seller sign-in), /sell/status and /seller (your
+ * businesses and application status). Since the seller onboarding redesign the application itself (/sell/apply)
+ * has its own focused shell, layout/SellerOnboardingLayout.tsx. The approved business workspace (/seller/:slug) has its own shell
  * (pages/seller/SellerLayout.tsx) and does not use this one.
  *
  * Deliberately not the store layout: no marketplace navbar, product search, category menu, cart or store footer, so

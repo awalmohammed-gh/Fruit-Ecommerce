@@ -1,84 +1,61 @@
 /**
- * Seller Center Phase C: GreenFarm's review of guided applications, through the real API and a temporary MongoDB
- * replica set. Covers the admin's view of the application (documents listed without storage IDs), short-lived links
- * to private documents (manage permission only, each opening recorded), decision emails to the owner, and a rejected
- * owner updating and resubmitting the same application. Cloudinary and email are replaced by stand-ins.
+ * Seller onboarding redesign, GreenFarm's side, through the real API and a temporary MongoDB replica set.
+ * Covers the email confirmation step for older accounts, the admin queue (counts, search, filters, sorting, no drafts,
+ * read-only operators see masked ID numbers and no actions), short-lived recorded links to private documents,
+ * starting a review, requesting changes (only flagged sections become editable, emails name them, resubmission
+ * returns to pending), rejection with a required reason, reopening, and approval: one transaction that creates the
+ * vendor and owner membership, is idempotent and safe under concurrency, rolls back completely on failure, emails
+ * "Your GreenFarm Seller Application Has Been Approved" afterwards and gives immediate dashboard access.
+ * Cloudinary and email are replaced by stand-ins.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { Writable } from 'node:stream';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import cloudinary from '../config/cloudinary.js';
 import { connectDatabase } from '../config/database.js';
+import Category from '../models/Category.js';
 import Notification from '../models/Notification.js';
-import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
+import SellerApplication from '../models/SellerApplication.js';
+import User from '../models/User.js';
 import Vendor from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
+import { fakeCloudinary, fillApplication, headers, png, save, sectionData } from './sellerApplicationKit.js';
 
 const outbox: OutgoingEmail[] = [];
 const email = { from: 'GreenFarm <sellers@greenfarm.test>', transport: { name: 'memory', send: async (message: OutgoingEmail) => { outbox.push(message); } } };
-const rootLogin = { email: 'platform@example.test', password: 'Admin-phasec-123' };
+const rootLogin = { email: 'platform@example.test', password: 'Admin-review-123' };
 const app = createApp({
   jwtSecret: randomBytes(48).toString('hex'), email, admin: rootLogin, authLimit: 1000, verifySignUps: false,
   origins: ['https://shop.greenfarm.test'], secureCookies: false, sameSite: 'lax',
 });
-const headers = { 'X-GreenFarm-Request': 'true' };
 const admin = browser(app);
 const reader = browser(app);
-const owner = browser(app);
-const other = browser(app);
-const pdf = Buffer.from('%PDF-1.7\n% test document\n');
-const application = {
-  businessName: 'Volta Greens', slug: 'volta-greens', businessCategory: 'Produce',
-  description: 'Leafy greens and peppers grown near Ho.', businessPhone: '+233 24 123 4567', whatsapp: '0241234567',
-  region: 'Volta', city: 'Ho', address: 'Plot 4, Bankoe Road', acceptTerms: true,
-};
+const kofi = browser(app);
+const esi = browser(app);
+const yaw = browser(app);
 let db: MongoMemoryReplSet | undefined;
-let ownerId: string;
-let vendorId: string;
-
-/** Stands in for Cloudinary: private uploads get an ID, signed links are recorded, deletions are listed. */
-function fakeCloudinary(t: { mock: typeof test.mock }) {
-  const deleted: string[] = [];
-  const links: { publicId: string; format: string; options: Record<string, unknown> }[] = [];
-  let count = 0;
-  t.mock.method(cloudinary, 'config', () => ({ cloud_name: 'test-only' }));
-  t.mock.method(cloudinary.uploader, 'upload_stream', (...args: unknown[]) => {
-    const options = args[0] as Record<string, unknown>;
-    const done = args.at(-1) as (error: null, result: { public_id: string; secure_url: string }) => void;
-    const publicId = `${options.folder}/${options.public_id}-${++count}`;
-    return new Writable({
-      write(_chunk, _encoding, callback) { callback(); },
-      final(callback) { done(null, { public_id: publicId, secure_url: `https://res.example.test/${publicId}` }); callback(); },
-    });
-  });
-  t.mock.method(cloudinary.uploader, 'destroy', async (publicId: string) => { deleted.push(publicId); return { result: 'ok' }; });
-  t.mock.method(cloudinary.utils, 'private_download_url', (publicId: string, format: string, options: Record<string, unknown>) => {
-    links.push({ publicId, format, options });
-    return `https://api.example.test/download?signed=${links.length}`;
-  });
-  return { deleted, links };
-}
+const ids = { kofi: '', esi: '', yaw: '', kofiApplication: '', esiApplication: '' };
 const until = async (check: () => boolean) => { for (let i = 0; i < 50 && !check(); i++) await new Promise((r) => setTimeout(r, 20)); };
+const lastCode = (to: string) => outbox.filter((message) => message.to === to && /verification code/.test(message.subject)).at(-1)!.subject.slice(0, 6);
+const route = (id: string, action = '') => `/api/admin/seller-applications/${id}${action ? `/${action}` : ''}`;
 
 before(async () => {
   db = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await connectDatabase(db.getUri('greenfarm_seller_review'));
+  await Category.create([{ name: 'Fruit', slug: 'fruit' }, { name: 'Vegetables', slug: 'vegetables' }]);
   await admin.post('/api/auth/admin/login').set(headers).send(rootLogin).expect(200);
-  async function register(agent: typeof owner, name: string) {
+  for (const [agent, name] of [[kofi, 'kofi'], [esi, 'esi'], [yaw, 'yaw']] as const) {
     const { body } = await agent.post('/api/auth/register').set(headers)
-      .send({ fullName: `${name} Mensah`, email: `${name}@example.test`, password: 'Test-phasec-123' }).expect(201);
-    return body.user._id as string;
+      .send({ fullName: `${name} Mensah`, email: `${name}@example.test`, password: 'Test-review-123' }).expect(201);
+    ids[name] = body.user._id;
   }
-  ownerId = await register(owner, 'kofi');
-  await register(other, 'esi');
-  // A platform operator who may read the registry but not manage it.
+  // A platform operator who may read applications but not decide them.
   const login = { email: 'reader@example.test', password: 'Temporary-reader-123' };
   await admin.post('/api/admin/administrators').set(headers)
     .send({ fullName: 'Registry Reader', email: login.email, temporaryPassword: login.password, permissions: ['vendors:read'] }).expect(201);
@@ -88,143 +65,194 @@ before(async () => {
 });
 after(async () => { await mongoose.disconnect(); await db?.stop(); });
 
-test('admins see the whole application, and open private documents only through short, recorded links', async (t) => {
-  const cloud = fakeCloudinary(t);
-  await owner.post('/api/vendors/application/documents?kind=ghana-card').set(headers)
-    .attach('document', pdf, { filename: 'card.pdf', contentType: 'application/pdf' }).expect(201);
-  vendorId = (await Vendor.findOne({ slug: (await owner.post('/api/vendors/apply').set(headers).send(application).expect(201)).body.vendor.slug }).lean())!._id.toString();
+/** Confirms the applicant's email with the emailed code (accounts here were created without a sign-up code). */
+async function confirmEmail(agent: typeof kofi, address: string) {
+  await agent.post('/api/vendors/application/email-code').set(headers).expect(200);
+  await agent.post('/api/vendors/application/verify-email').set(headers).send({ code: lastCode(address) }).expect(200);
+}
 
-  const detail = (await admin.get(`/api/admin/vendors/${vendorId}`).expect(200)).body;
-  assert.equal(detail.vendor.description, application.description);
-  assert.equal(detail.administration.region, 'Volta');
-  assert.equal(detail.administration.address, 'Plot 4, Bankoe Road');
-  assert.equal(detail.administration.whatsapp, '0241234567');
-  assert.ok(detail.administration.termsAcceptedAt);
-  assert.equal(detail.administration.documents.length, 1);
-  assert.deepEqual(Object.keys(detail.administration.documents[0]).sort(), ['bytes', 'format', 'kind', 'name', 'uploadedAt']);
-  assert.ok(!JSON.stringify(detail).includes('seller-applications'), 'no storage ID reaches the browser');
-
-  const documentPath = `/api/admin/vendors/${vendorId}/documents/ghana-card`;
-  await owner.get(documentPath).expect(401);
-  await reader.get(documentPath).expect(403);
-  await admin.get(`/api/admin/vendors/${vendorId}/documents/business-certificate`).expect(404);
-  await admin.get(`/api/admin/vendors/${vendorId}/documents/passport`).expect(400);
-  const link = (await admin.get(documentPath).expect(200)).body;
-  assert.match(link.url, /^https:\/\/api\.example\.test\//);
-  const expiresIn = new Date(link.expiresAt).getTime() - Date.now();
-  assert.ok(expiresIn > 0 && expiresIn <= 5 * 60 * 1000, 'the link works for five minutes at most');
-  assert.equal(cloud.links[0]!.options.type, 'authenticated');
-  assert.equal(cloud.links[0]!.format, 'pdf');
-  const viewed = await VendorActivity.findOne({ vendorId, action: 'platform-document-viewed' }).lean();
-  assert.equal(viewed?.actor, rootLogin.email);
-  assert.equal(viewed?.documentKind, 'ghana-card');
+test('an account without a confirmed email confirms it with a code before continuing', async () => {
+  const { account } = sectionData();
+  const first = (await save(kofi, 'account', account, false).expect(200)).body.application;
+  assert.equal(first.account.emailVerificationRequired, true);
+  assert.equal(first.account.emailVerified, false);
+  assert.match((await save(kofi, 'account', account).expect(400)).body.message, /Confirm your email/);
+  await kofi.post('/api/vendors/application/verify-email').set(headers).send({ code: '123456' }).expect(400);
+  await kofi.post('/api/vendors/application/email-code').set(headers).expect(200);
+  await kofi.post('/api/vendors/application/email-code').set(headers).expect(429);
+  const code = lastCode('kofi@example.test');
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.match((await kofi.post('/api/vendors/application/verify-email').set(headers).send({ code: wrong }).expect(400)).body.message, /4 tries left/);
+  const verified = (await kofi.post('/api/vendors/application/verify-email').set(headers).send({ code }).expect(200)).body.application;
+  assert.equal(verified.account.emailVerified, true);
+  assert.ok((await User.findById(ids.kofi).lean())?.emailVerifiedAt);
+  await save(kofi, 'account', account).expect(200);
+  // Asking again once verified sends nothing.
+  const sent = outbox.length;
+  assert.equal((await kofi.post('/api/vendors/application/email-code').set(headers).expect(200)).body.verified, true);
+  assert.equal(outbox.length, sent);
 });
 
-test('document links need file storage to be configured', async () => {
-  await admin.get(`/api/admin/vendors/${vendorId}/documents/ghana-card`).expect(503);
+test('the queue lists submitted applications only, with counts, search, sorting and masked IDs for readers', async (t) => {
+  fakeCloudinary(t);
+  await fillApplication(kofi, sectionData('Volta Greens', 'volta-greens'));
+  await kofi.post('/api/vendors/application/submit').set(headers).expect(200);
+  await until(() => outbox.some((message) => /We received your GreenFarm seller application/.test(message.subject)));
+  const received = outbox.find((message) => /We received your GreenFarm seller application/.test(message.subject))!;
+  assert.equal(received.to, 'kofi@example.test');
+  assert.match(received.text, /Thank you for applying to become a GreenFarm seller/);
+  assert.match(received.text, /https:\/\/shop\.greenfarm\.test\/sell\/status/);
+  await confirmEmail(esi, 'esi@example.test');
+  await fillApplication(esi, sectionData('Esi Orchards', 'esi-orchards'));
+  await esi.post('/api/vendors/application/submit').set(headers).expect(200);
+  await confirmEmail(yaw, 'yaw@example.test'); // yaw keeps a draft
+
+  await esi.get('/api/admin/seller-applications').expect(401);
+  const all = (await admin.get('/api/admin/seller-applications').expect(200)).body;
+  assert.equal(all.total, 2);
+  assert.deepEqual(all.counts, { pending: 2, under_review: 0, changes_requested: 0, approved: 0, rejected: 0, total: 2 });
+  assert.equal(all.applications[0].businessName, 'Esi Orchards', 'newest first');
+  const oldest = (await admin.get('/api/admin/seller-applications?sort=oldest').expect(200)).body;
+  assert.equal(oldest.applications[0].businessName, 'Volta Greens');
+  const search = (await admin.get('/api/admin/seller-applications?q=volta').expect(200)).body;
+  assert.deepEqual(search.applications.map((row: { businessName: string }) => row.businessName), ['Volta Greens']);
+  const byReference = (await admin.get(`/api/admin/seller-applications?q=${search.applications[0].reference}`).expect(200)).body;
+  assert.equal(byReference.total, 1);
+  await admin.get('/api/admin/seller-applications?status=draft').expect(400);
+  ids.kofiApplication = search.applications[0]._id;
+  ids.esiApplication = all.applications[0]._id;
+  const draftId = String((await SellerApplication.findOne({ userId: ids.yaw }).lean())!._id);
+  await admin.get(route(draftId)).expect(404);
+
+  const full = (await admin.get(route(ids.kofiApplication)).expect(200)).body.application;
+  assert.equal(full.verification.idNumber, 'GHA-123456789-0');
+  assert.deepEqual(full.actions, ['start-review', 'approve', 'request-changes', 'reject']);
+  assert.ok(Object.values(full.sections).every((section) => (section as { complete: boolean }).complete));
+  assert.equal(full.agreements.length, 8);
+  assert.ok(!JSON.stringify(full).includes('documents/id-front-'), 'no storage IDs');
+  const masked = (await reader.get(route(ids.kofiApplication)).expect(200)).body.application;
+  assert.equal(masked.verification.idNumber, `${'•'.repeat(11)}89-0`);
+  assert.deepEqual(masked.actions, []);
+  await reader.post(route(ids.kofiApplication, 'start-review')).set(headers).expect(403);
 });
 
-test('the owner is emailed about a rejection with the note and a link to update the application', async () => {
-  outbox.length = 0;
-  const statusPath = `/api/admin/vendors/${vendorId}/status`;
-  await admin.patch(statusPath).set(headers).send({ status: 'rejected', reason: 'Please add a clearer <b>shop</b> address' }).expect(200);
-  await until(() => outbox.length > 0);
-  assert.equal(outbox.length, 1);
-  const message = outbox[0]!;
-  assert.equal(message.to, 'kofi@example.test');
-  assert.match(message.subject, /Volta Greens/);
-  assert.match(message.text, /Note from GreenFarm: Please add a clearer <b>shop<\/b> address/);
-  assert.match(message.text, /https:\/\/shop\.greenfarm\.test\/sell\/apply/);
-  assert.ok(message.html.includes('&lt;b&gt;shop&lt;/b&gt;'), 'the note is escaped in the HTML version');
-  const notice = await Notification.findOne({ recipient: ownerId, type: 'vendor-application' }).sort({ _id: -1 }).lean();
-  assert.equal(notice?.link, '/sell/status');
-  assert.match(notice?.message ?? '', /Please add a clearer/);
+test('private documents open only through short links for managers, and every opening is recorded', async (t) => {
+  fakeCloudinary(t);
+  t.mock.method(cloudinary.utils, 'private_download_url', () => 'https://api.example.test/download?signed=1');
+  await reader.get(route(ids.kofiApplication, 'documents/id-front')).expect(403);
+  await admin.get(route(ids.kofiApplication, 'documents/business-certificate')).expect(404);
+  const link = (await admin.get(route(ids.kofiApplication, 'documents/id-front')).expect(200).expect('Cache-Control', 'no-store')).body;
+  assert.equal(link.url, 'https://api.example.test/download?signed=1');
+  const history = (await SellerApplication.findById(ids.kofiApplication).lean())!.history;
+  assert.equal(history.at(-1)?.action, 'document-viewed');
+  assert.equal(history.at(-1)?.actorEmail, rootLogin.email);
 });
 
-test('a rejected owner updates and resubmits the same application', async (t) => {
-  const cloud = fakeCloudinary(t);
-  const before = await Vendor.findById(vendorId).select('+administration').lean();
-  const firstCard = before!.administration!.documents![0]!.publicId;
+test('requesting changes unlocks only the flagged sections, and the corrected application returns to review', async () => {
+  await admin.post(route(ids.kofiApplication, 'start-review')).set(headers).expect(200);
+  // Starting the review again changes nothing.
+  assert.equal((await admin.post(route(ids.kofiApplication, 'start-review')).set(headers).expect(200)).body.application.status, 'under_review');
+  await admin.post(route(ids.kofiApplication, 'request-changes')).set(headers).send({ sections: [], message: 'Please fix things' }).expect(400);
+  await admin.post(route(ids.kofiApplication, 'request-changes')).set(headers).send({ sections: ['location'], message: 'Short' }).expect(400);
+  await admin.post(route(ids.kofiApplication, 'request-changes')).set(headers).send({ sections: ['location', 'payments'], message: 'Please fix the address' }).expect(400);
+  const requested = (await admin.post(route(ids.kofiApplication, 'request-changes')).set(headers)
+    .send({ sections: ['location'], message: 'Please add the GhanaPost GPS address of your farm gate.' }).expect(200)).body.application;
+  assert.equal(requested.status, 'changes_requested');
+  await admin.post(route(ids.kofiApplication, 'approve')).set(headers).expect(409);
+  await until(() => outbox.some((message) => /Action needed/.test(message.subject)));
+  const notice = outbox.find((message) => /Action needed/.test(message.subject))!;
+  assert.match(notice.text, /- Business address and contact/);
+  assert.match(notice.text, /GhanaPost GPS address of your farm gate/);
 
-  // Someone else can't resubmit it.
-  const otherView = (await other.get('/api/vendors/application/draft').expect(200)).body;
-  assert.equal(otherView.application, null);
-
-  const opened = (await owner.get('/api/vendors/application/draft').expect(200)).body;
-  assert.deepEqual(opened.application, {
-    slug: 'volta-greens', name: 'Volta Greens', status: 'rejected', reviewReason: 'Please add a clearer <b>shop</b> address', canResubmit: true,
-  });
-  assert.equal(opened.draft.step, 2);
-  assert.equal(opened.draft.data.businessName, 'Volta Greens');
-  assert.equal(opened.draft.data.city, 'Ho');
-  assert.equal(opened.draft.data.businessPhone, application.businessPhone);
-  assert.deepEqual(opened.draft.documents.map((item: { kind: string }) => item.kind), ['ghana-card']);
-  // Its own address is still available to it, and to nobody else.
-  assert.equal((await owner.get('/api/vendors/application/slug?slug=volta-greens').expect(200)).body.available, true);
-  assert.equal((await other.get('/api/vendors/application/slug?slug=volta-greens').expect(200)).body.available, false);
-
-  // Replacing the submitted card in the draft keeps the stored original until the resubmission replaces it.
-  await owner.post('/api/vendors/application/documents?kind=ghana-card').set(headers)
-    .attach('document', pdf, { filename: 'new-card.pdf', contentType: 'application/pdf' }).expect(201);
-  assert.deepEqual(cloud.deleted, []);
-  await owner.put('/api/vendors/application/draft').set(headers).send({ ...application, step: 5, address: '12 Hospital Road, Bankoe' }).expect(200);
-
-  const resubmitted = await owner.post('/api/vendors/apply').set(headers).send({ ...application, address: '12 Hospital Road, Bankoe', businessName: 'Volta Greens Farm' }).expect(200);
-  assert.deepEqual(resubmitted.body.vendor, { slug: 'volta-greens', name: 'Volta Greens Farm', status: 'pending' });
-  const vendor = await Vendor.findById(vendorId).select('+administration +reviewReason +registrationEmail').lean();
-  assert.equal(vendor?.status, 'pending');
-  assert.equal(vendor?.reviewReason, undefined);
-  assert.equal(vendor?.registrationEmail, 'kofi@example.test');
-  assert.equal(vendor?.administration?.email, 'kofi@example.test', 'the registry contact is kept');
-  assert.equal(vendor?.administration?.address, '12 Hospital Road, Bankoe');
-  assert.equal(vendor?.administration?.documents?.length, 1);
-  assert.notEqual(vendor?.administration?.documents?.[0]?.publicId, firstCard);
-  assert.equal(await Vendor.countDocuments({ ownerId }), 1, 'the same business, not a second one');
-  assert.equal(await VendorMembership.countDocuments({ userId: ownerId, role: 'owner' }), 1);
-  assert.equal(await SellerApplicationDraft.countDocuments({ userId: ownerId }), 0);
-  assert.equal(await VendorActivity.countDocuments({ vendorId, action: 'resubmitted' }), 1);
-  assert.equal(await Notification.countDocuments({ recipient: 'admin', title: 'Seller application resubmitted' }), 1);
-  await until(() => cloud.deleted.length > 0);
-  assert.deepEqual(cloud.deleted, [firstCard], 'the replaced original is deleted after the resubmission');
-
-  // Pending again: no more changes until GreenFarm decides.
-  const after = (await owner.get('/api/vendors/application/draft').expect(200)).body;
-  assert.equal(after.draft, null);
-  assert.equal(after.application.canResubmit, false);
-  await owner.put('/api/vendors/application/draft').set(headers).send({ businessName: 'Again' }).expect(409);
-  await owner.post('/api/vendors/apply').set(headers).send(application).expect(409);
+  const view = (await kofi.get('/api/vendors/application').expect(200)).body.application;
+  assert.deepEqual(view.editableSections, ['location']);
+  assert.equal(view.changeRequest.message, 'Please add the GhanaPost GPS address of your farm gate.');
+  await save(kofi, 'business', sectionData().business).expect(409);
+  await kofi.post('/api/vendors/application/logo').set(headers).attach('image', png, { filename: 'logo.png', contentType: 'image/png' }).expect(409);
+  await save(kofi, 'location', { ...sectionData().location, digitalAddress: 'VH-0999-1234' }).expect(200);
+  const resubmitted = (await kofi.post('/api/vendors/application/submit').set(headers).expect(200)).body.application;
+  assert.equal(resubmitted.status, 'pending');
+  assert.equal(resubmitted.changeRequest, null);
+  assert.deepEqual(resubmitted.history.map((item: { action: string }) => item.action), ['submitted', 'review-started', 'changes-requested', 'resubmitted']);
+  await until(() => outbox.some((message) => /updated GreenFarm seller application/.test(message.subject)));
 });
 
-test('approval, suspension and reinstatement each email the owner', async () => {
-  const statusPath = `/api/admin/vendors/${vendorId}/status`;
-  outbox.length = 0;
-  await admin.patch(statusPath).set(headers).send({ status: 'approved' }).expect(200);
-  await until(() => outbox.length > 0);
-  assert.match(outbox[0]!.subject, /approved/);
-  assert.match(outbox[0]!.text, /https:\/\/shop\.greenfarm\.test\/seller\/volta-greens/);
-  await admin.patch(statusPath).set(headers).send({ status: 'suspended', reason: 'Checking complaints' }).expect(200);
-  await admin.patch(statusPath).set(headers).send({ status: 'approved' }).expect(200);
-  await until(() => outbox.length >= 3);
-  assert.deepEqual(outbox.map((message) => message.subject.match(/approved|suspended|again/)?.[0]), ['approved', 'suspended', 'again']);
+test('rejection needs a reason, frees the shop address and can be reopened', async () => {
+  await admin.post(route(ids.esiApplication, 'reject')).set(headers).send({ reason: '' }).expect(400);
+  const rejected = (await admin.post(route(ids.esiApplication, 'reject')).set(headers).send({ reason: 'We could not verify the ID you uploaded.' }).expect(200)).body.application;
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.decision.reason, 'We could not verify the ID you uploaded.');
+  assert.equal((await SellerApplication.findById(ids.esiApplication).lean())?.slugClaim, undefined);
+  await until(() => outbox.some((message) => message.to === 'esi@example.test' && /seller application for Esi Orchards/.test(message.subject)));
+  const status = (await esi.get('/api/vendors/application').expect(200)).body.application;
+  assert.equal(status.decision.reason, 'We could not verify the ID you uploaded.');
+  await save(esi, 'verification', sectionData().verification).expect(409);
+  await admin.post(route(ids.esiApplication, 'approve')).set(headers).expect(409);
+  const reopened = (await admin.post(route(ids.esiApplication, 'reopen')).set(headers).expect(200)).body.application;
+  assert.equal(reopened.status, 'under_review');
+  assert.equal((await SellerApplication.findById(ids.esiApplication).lean())?.slugClaim, 'esi-orchards');
 });
 
-test('the status page shows where the application stands and its whole history, to its owner only', async () => {
-  await browser(app).get('/api/vendors/application/status').expect(401);
-  const { application, draft } = (await owner.get('/api/vendors/application/status').expect(200)).body;
-  assert.equal(draft, null);
-  assert.equal(application.status, 'approved');
-  assert.equal(application.operationalStatus, 'active');
-  assert.equal(application.canResubmit, false);
-  assert.ok(application.submittedAt);
-  assert.deepEqual(application.history.map((item: { event: string }) => item.event),
-    ['submitted', 'rejected', 'resubmitted', 'approved', 'suspended', 'reinstated']);
-  assert.ok(application.history.every((item: { at: string }) => !Number.isNaN(Date.parse(item.at))));
+test('a failed approval leaves nothing behind', async (t) => {
+  const failure = t.mock.method(Notification, 'create', async () => { throw new Error('Test notice failure'); });
+  try { await admin.post(route(ids.kofiApplication, 'approve')).set(headers).expect(500); } finally { failure.mock.restore(); }
+  assert.equal(await Vendor.exists({ slug: 'volta-greens' }), null);
+  assert.equal(await VendorMembership.countDocuments({ userId: ids.kofi }), 0);
+  assert.equal((await SellerApplication.findById(ids.kofiApplication).lean())?.status, 'pending');
+});
 
-  // Someone without an application sees their unfinished draft, if any.
-  assert.deepEqual((await other.get('/api/vendors/application/status').expect(200)).body, { application: null, draft: null });
-  await other.put('/api/vendors/application/draft').set(headers).send({ step: 3, businessName: 'Esi Fruits' }).expect(200);
-  const unfinished = (await other.get('/api/vendors/application/status').expect(200)).body;
-  assert.equal(unfinished.application, null);
-  assert.equal(unfinished.draft.step, 3);
-  assert.ok(unfinished.draft.expiresAt);
+test('approval creates the vendor and owner once, emails afterwards and opens the dashboard at once', async () => {
+  const slug = 'volta-greens';
+  await kofi.get(`/api/vendors/${slug}/products`).expect(404);
+  const attempts = await Promise.all([1, 2].map(() => admin.post(route(ids.kofiApplication, 'approve')).set(headers)));
+  assert.deepEqual(attempts.map((response) => response.status), [200, 200]);
+  assert.deepEqual(attempts.map((response) => response.body.alreadyApproved).sort(), [false, true]);
+  assert.equal(await Vendor.countDocuments({ slug }), 1);
+  const vendor = await Vendor.findOne({ slug }).select('+ownerId +registrationEmail +administration +applicationId +brandAssets').lean();
+  assert.equal(String(vendor?.ownerId), ids.kofi);
+  assert.equal(vendor?.status, 'approved');
+  assert.equal(vendor?.operationalStatus, 'active');
+  assert.ok(vendor?.profileCompletedAt);
+  assert.equal(vendor?.businessCategory, 'Fruit');
+  assert.deepEqual(vendor?.categories, ['fruit']);
+  assert.equal(vendor?.businessType, 'sole_proprietorship');
+  assert.equal(vendor?.location, 'Ho, Volta');
+  assert.equal(vendor?.administration?.digitalAddress, 'VH-0999-1234');
+  assert.equal(vendor?.administration?.verificationStatus, 'verified');
+  assert.equal(vendor?.administration?.agreements?.length, 8);
+  assert.equal(vendor?.administration?.documents?.[0]?.kind, 'id-front');
+  assert.equal(String(vendor?.applicationId), ids.kofiApplication);
+  assert.equal(await VendorMembership.countDocuments({ vendorId: vendor!._id, userId: ids.kofi, role: 'owner', active: true }), 1);
+  assert.equal(await VendorActivity.countDocuments({ vendorId: vendor!._id, action: 'created', status: 'approved' }), 1);
+  const application = await SellerApplication.findById(ids.kofiApplication).lean();
+  assert.equal(application?.status, 'approved');
+  assert.equal(String(application?.vendorId), String(vendor!._id));
+  assert.equal(application?.decision?.decidedByEmail, rootLogin.email);
+  assert.equal(application?.slugClaim, undefined);
+  assert.equal(await Notification.countDocuments({ recipient: ids.kofi, title: 'Your seller application has been approved' }), 1);
+
+  await until(() => outbox.some((message) => message.subject === 'Your GreenFarm Seller Application Has Been Approved'));
+  const approved = outbox.filter((message) => message.subject === 'Your GreenFarm Seller Application Has Been Approved');
+  assert.equal(approved.length, 1, 'one email, even though approval was clicked twice');
+  assert.match(approved[0]!.text, /^Hi kofi,\n\nYour GreenFarm seller application for Volta Greens has been successfully reviewed and approved\./);
+  assert.match(approved[0]!.text, /Welcome to GreenFarm!/);
+  assert.match(approved[0]!.text, /Access Seller Dashboard: https:\/\/shop\.greenfarm\.test\/seller\/volta-greens/);
+  assert.match(approved[0]!.html, /Congratulations!/);
+
+  // No further onboarding: the seller's workspace works straight away.
+  await kofi.get(`/api/vendors/${slug}/products`).expect(200);
+  const mine = (await kofi.get('/api/vendors/mine').expect(200)).body.vendors;
+  assert.equal(mine[0].slug, slug);
+  assert.ok(mine[0].profileCompletedAt);
+  const status = (await kofi.get('/api/vendors/application').expect(200)).body.application;
+  assert.deepEqual(status.vendor, { slug, name: 'Volta Greens' });
+  // Approved is final.
+  await admin.post(route(ids.kofiApplication, 'reject')).set(headers).send({ reason: 'Changed our mind about this one' }).expect(409);
+  // A pending applicant still can't reach any seller workspace.
+  await esi.get('/api/vendors/esi-orchards/products').expect(404);
+});
+
+test('counts follow the decisions', async () => {
+  const { counts } = (await admin.get('/api/admin/seller-applications').expect(200)).body;
+  assert.deepEqual(counts, { pending: 0, under_review: 1, changes_requested: 0, approved: 1, rejected: 0, total: 2 });
 });
