@@ -225,6 +225,8 @@
 .home-vendor-heading { display: flex; gap: .45rem; align-items: flex-start; }
 .home-vendor-heading > svg { width: 1.4rem; height: 1.4rem; color: #087534; flex-shrink: 0; }
 .home-vendor-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
+/* Dots for the swipeable row on phones (see the max-width: 767px block); the grid needs none. */
+.home-vendor-dots { display: none; }
 .home-vendor-card {
   display: grid;
   grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
@@ -423,6 +425,8 @@
 }
 .greenfarm-home #delivery-partner-banner > div:first-child { grid-column: 2; grid-row: 1; padding: .95rem clamp(.75rem, 2vw, 2rem); }
 .greenfarm-home #delivery-partner-banner > div:last-child { grid-column: 1; grid-row: 1; }
+/* The narrow photo column on tablets: keep the rider in the picture rather than the van beside them. */
+@media (max-width: 1023px) { .greenfarm-home #delivery-partner-banner img { object-position: 76% center; } }
 .greenfarm-home #delivery-partner-banner a { border-radius: 99px; background: #ffd538; color: #102318; }
 .greenfarm-home #delivery-partner-banner a:hover { background: #ffe474; }
 
@@ -470,12 +474,56 @@
 }
 @media (max-width: 767px) {
   .greenfarm-home section[id] { scroll-margin-top: 136px; }
-  .home-hero-wrap > .home-hero { min-height: clamp(16rem, 61vw, 21rem); }
-  .home-hero-wrap .home-hero-inner { padding: 1.1rem .9rem 3.45rem; }
-  .home-hero-wrap .home-hero-copy { max-width: min(100%, 24rem); }
-  .home-hero-wrap .home-hero-overlay { background: linear-gradient(90deg, #0c3b21f5 0%, #0c3b21df 54%, #0c3b215c); }
-  .home-hero-wrap .home-hero-arrows { inset: auto 0 .45rem auto; transform: none; }
-  .home-hero-wrap .home-hero-dots { position: absolute; }
+  /* Phones: each slide is its own rounded card, the next card peeks in at the screen's right edge, and the dots sit
+     under the banner (no arrows: phones swipe). The banner runs to the right edge of the screen so the peek does;
+     the gap between cards equals the page margin on the left, so the previous card stays out of sight. Cards are
+     short and wide, so they keep the label, heading and main button, and leave the description to wider screens. */
+  .home-hero-wrap > .home-hero {
+    --hero-gap: var(--gf-store-gutter);
+    --hero-next: 1.25rem;
+    width: calc(100% + var(--gf-store-gutter));
+    min-height: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #fffdf8;
+  }
+  .home-hero-wrap .home-hero-track { min-height: clamp(11.75rem, 52vw, 14rem); }
+  .home-hero-wrap .home-hero-slide { border-radius: .85rem; }
+  .home-hero-wrap .home-hero-photo { object-position: 75% center; }
+  .home-hero-wrap .home-hero-inner { padding: 1rem 1.1rem 1.1rem; }
+  .home-hero-wrap .home-hero-copy { max-width: min(100%, 17.5rem); }
+  .home-hero-wrap .home-hero-overlay { background: linear-gradient(90deg, #0c3b21f5 0%, #0c3b21e0 48%, #0c3b2152 82%, #0c3b2100); }
+  .home-hero-wrap .home-hero-heading { font-size: clamp(1.35rem, 6vw, 1.75rem); }
+  .home-hero-wrap .home-hero-description,
+  .home-hero-wrap .home-hero-secondary { display: none; }
+  .home-hero-wrap .home-hero-actions { margin-block-start: .7rem; }
+  .home-hero-wrap .home-hero-actions a { min-height: 2.1rem; padding: .35rem 1rem; }
+  .home-hero-wrap .home-hero-controls {
+    position: static;
+    margin-block-start: .65rem;
+    /* Centred under the card, not under the card and its peek. */
+    padding-inline-end: calc(var(--hero-gap) + var(--hero-next));
+    justify-content: center;
+    pointer-events: auto;
+  }
+  .home-hero-wrap .home-hero-arrows { display: none; }
+  .home-hero-wrap .home-hero-dots { position: static; gap: .3rem; }
+  .home-hero-wrap .home-hero-dot { padding: .3rem .1rem; }
+  .home-hero-wrap .home-hero-dot span {
+    box-sizing: border-box;
+    width: .6rem;
+    height: .6rem;
+    border: 2px solid #1d2a22;
+    background: transparent;
+  }
+  .home-hero-wrap .home-hero-dot[aria-current="true"] span { width: 1.9rem; background: #1d2a22; }
+  /* Delivery partners: the photo across the top and the text under it. Side by side, the photo was a narrow strip
+     that showed the van's mirror and not the rider. */
+  .greenfarm-home #delivery-partner-banner { grid-template-columns: minmax(0, 1fr); }
+  .greenfarm-home #delivery-partner-banner > div:first-child { grid-column: 1; grid-row: 2; padding: 1.1rem 1.1rem 1.25rem; }
+  .greenfarm-home #delivery-partner-banner > div:last-child { height: clamp(10rem, 46vw, 13rem); min-height: 0; }
+  .greenfarm-home #delivery-partner-banner img { object-position: right 20%; }
+  .greenfarm-home #delivery-partner-banner a { width: min(100%, 22rem); justify-content: center; }
   .home-promo img { width: 65%; }
   .home-promo > div { max-width: 70%; }
   .home-promo::before { background: linear-gradient(90deg, #fcf0dd 40%, #fcf0ddeb 64%, #fcf0dd00); }
@@ -490,8 +538,36 @@
   .home-aisles-grid:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-aisles-grid:has(> li:nth-child(3)) > li:first-child { grid-row: auto; grid-column: 1 / -1; }
   .home-aisles-grid:has(> li:nth-child(3)) > li:first-child .home-aisle { min-height: clamp(9.5rem, 36vw, 13rem); }
-  .home-vendor-grid { grid-template-columns: minmax(0, 1fr); }
+  /* Vendors: a row the shopper swipes, one card at a time, snapping into place, with the next card peeking in at the
+     screen's right edge (like the hero). No timer: it only moves when the shopper swipes or taps a dot. */
+  .home-vendor-grid {
+    position: relative; /* the cards' offsetLeft is measured from the row (VendorDiscovery.tsx) */
+    display: flex;
+    gap: var(--gf-store-gutter);
+    margin-inline-end: calc(-1 * var(--gf-store-gutter));
+    /* Room after the last card, so it too can snap to the left edge (where the peek was, there is then space). */
+    padding-inline-end: calc(var(--gf-store-gutter) + 1.25rem);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .home-vendor-grid::-webkit-scrollbar { display: none; }
+  .home-vendor-grid > li { flex: 0 0 calc(100% - 1.25rem); scroll-snap-align: start; scroll-snap-stop: always; }
   .home-vendor-card { grid-template-columns: minmax(0, 29%) minmax(0, 1fr); }
+  .home-vendor-dots { display: flex; justify-content: center; gap: .3rem; margin-block-start: .6rem; }
+  .home-vendor-dots button { display: inline-flex; padding: .3rem .1rem; border: 0; background: transparent; }
+  .home-vendor-dots span {
+    display: block;
+    box-sizing: border-box;
+    width: .6rem;
+    height: .6rem;
+    border: 2px solid #1d2a22;
+    border-radius: 999px;
+    transition: width .3s cubic-bezier(.22, 1, .36, 1), background-color .3s ease;
+  }
+  .home-vendor-dots [aria-current="true"] span { width: 1.9rem; background: #1d2a22; }
+  .home-vendor-dots button:focus-visible { outline: 2px solid var(--home-green); outline-offset: 2px; border-radius: 999px; }
 }
 @media (max-width: 360px) {
   .home-section-heading { flex-wrap: wrap; }

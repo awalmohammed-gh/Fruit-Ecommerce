@@ -25,6 +25,12 @@ export const STATIC_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/content/hero-orchard-fruits.jpg": [...HERO, 1376],
   "/content/hero-garden-vegetables.jpg": [...HERO, 1376],
   "/content/hero-banner.jpg": BANNER,
+  // The home page carousel's photos (December 2026).
+  "/content/hero-grocery-bags.jpg": BANNER,
+  "/content/hero-tropical-fruits.jpg": BANNER,
+  "/content/hero-market-family.jpg": BANNER,
+  "/content/hero-plantain-yam.jpg": [...HERO, 1600, 1774],
+  "/content/hero-seller-market.jpg": [...HERO, 1600, 1672],
   "/content/market-hero.jpg": BANNER,
   "/content/offers-hero.jpg": BANNER,
   "/content/delivery-banner.jpg": BANNER,

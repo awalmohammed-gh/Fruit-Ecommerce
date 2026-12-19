@@ -2,7 +2,8 @@
    components/common/VendorCard and components/vendor/VendorPagination.
    Top to bottom: the dark green banner (photo fading in from the right), one toolbar (search, category, location,
    sort), a three-column card grid (two on tablets, one on phones), numbered pages and the "start selling" strip.
-   On phones the toolbar stacks one control per row, so no menu label is cut short.
+   On phones the banner is as short as the home page's, and the toolbar is the search, then category and location
+   side by side, then sort. The menus (components/vendor/VendorMenu) open under their button, or as a sheet on phones.
    The orange is a shade of the store's orange dark enough for white text (about 4.9:1). */
 .vendor-directory {
   --vendor-green: #0b3d22;
@@ -13,10 +14,12 @@
   --vendor-orange: #d85a12;
   --vendor-orange-hover: #bf4d0c;
   --vendor-lime: #b5e07a;
+  /* The space between the page's parts: banner, toolbar, featured sellers, results. */
+  --vendor-space: clamp(1.5rem, 2.6vw, 2.25rem);
   background: #faf8ee;
   color: var(--vendor-ink);
   min-height: 55vh;
-  padding-block: clamp(.9rem, 1.6vw, 1.25rem) clamp(2rem, 4vw, 3.25rem);
+  padding-block: clamp(1rem, 2vw, 1.75rem) clamp(2.75rem, 5.5vw, 4.5rem);
 }
 .vendor-directory-inner {
   width: min(92rem, 88.5%);
@@ -101,9 +104,9 @@
 .vendor-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.12fr);
-  gap: clamp(.5rem, 1.4vw, 1.4rem);
-  margin-block: clamp(.85rem, 1.4vw, 1.15rem) clamp(1rem, 1.8vw, 1.35rem);
-  padding: .55rem;
+  gap: clamp(.6rem, 1vw, 1rem);
+  margin-block: var(--vendor-space);
+  padding: .6rem;
   border: 1px solid var(--vendor-border);
   border-radius: .9rem;
   background: #fffdf8;
@@ -113,9 +116,9 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 42px;
+  min-height: 52px;
   border: 1px solid var(--vendor-border);
-  border-radius: .65rem;
+  border-radius: .7rem;
   background: #fff;
 }
 .vendor-search:focus-within { outline: 2px solid #167149; outline-offset: 2px; }
@@ -124,35 +127,82 @@
 .vendor-search input { width: 100%; min-width: 0; min-height: 40px; padding-right: .75rem; font-size: var(--gf-type-field); }
 .vendor-search input::placeholder { color: #6b746e; }
 .vendor-search > input:focus-visible { outline: none; }
-.vendor-select {
-  position: relative;
-  display: grid;
+
+/* A toolbar menu: the button with its name and current choice, and the panel of choices under it */
+.vendor-menu { position: relative; min-width: 0; }
+.vendor-menu-button {
+  display: flex;
   align-items: center;
-  min-width: 0;
-  font-size: var(--gf-type-label);
-  font-weight: 600;
-}
-.vendor-select svg { position: absolute; pointer-events: none; color: #2f3b34; }
-.vendor-select svg:first-child { left: .8rem; width: 1.15rem; height: 1.15rem; }
-.vendor-select svg:last-child { right: .75rem; }
-.vendor-select select {
-  appearance: none;
+  gap: .65rem;
   width: 100%;
-  min-width: 0;
-  min-height: 42px;
-  padding: .35rem 2.1rem .35rem 2.5rem;
+  height: 100%;
+  min-height: 52px;
+  padding: .35rem .8rem;
   border: 1px solid var(--vendor-border);
-  border-radius: .65rem;
+  border-radius: .7rem;
   background: #fff;
+  text-align: left;
   cursor: pointer;
-  text-overflow: ellipsis;
+  transition: border-color .15s, background-color .15s;
 }
-.vendor-select select:hover { border-color: #a4b8a9; }
+.vendor-menu-button:hover { border-color: #a4b8a9; }
+.vendor-menu-button[data-active] { border-color: #9cc4a9; background: #f0f7f0; }
+.vendor-menu-button[aria-expanded="true"] { border-color: #167149; box-shadow: 0 0 0 1px #167149; }
+.vendor-menu-button > svg { width: 1.15rem; height: 1.15rem; color: #167149; }
+.vendor-menu-text { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.vendor-menu-label { color: var(--vendor-muted); font-size: .72rem; font-weight: 500; }
+.vendor-menu-value { overflow: hidden; font-size: var(--gf-type-label); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.vendor-menu-button > .vendor-menu-chevron { width: 1rem; height: 1rem; color: var(--vendor-muted); transition: transform .18s; }
+.vendor-menu-button[aria-expanded="true"] > .vendor-menu-chevron { transform: rotate(180deg); }
+.vendor-menu-panel {
+  position: absolute;
+  inset: calc(100% + .5rem) auto auto 0;
+  z-index: 20;
+  width: max-content;
+  min-width: 100%;
+  max-width: 21rem;
+  margin: 0;
+  padding: .4rem;
+  overflow: hidden;
+  border: 1px solid var(--vendor-border);
+  border-radius: .9rem;
+  background: #fff;
+  color: var(--vendor-ink);
+  box-shadow: 0 18px 44px #1b30222b;
+}
+.vendor-menu-panel[open] { animation: vendor-menu-in .16s ease-out; }
+/* The last menu sits at the toolbar's right edge, so its panel grows to the left. */
+.vendor-menu:last-child > .vendor-menu-panel { inset-inline: auto 0; }
+.vendor-menu-head { display: none; }
+.vendor-menu-list { position: relative; display: grid; gap: .1rem; max-height: min(23rem, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.vendor-menu-list > li {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-height: 2.6rem;
+  padding: .3rem .6rem;
+  border-radius: .6rem;
+  font-size: var(--gf-type-label);
+  font-weight: 500;
+  cursor: pointer;
+}
+.vendor-menu-list > li:hover { background: #f4f5ec; }
+.vendor-menu-list > li[aria-selected="true"] { background: #e8f3e9; color: var(--vendor-green); font-weight: 650; }
+.vendor-menu-list > li:focus { outline: none; }
+.vendor-menu-list > li:focus-visible { outline: 2px solid #167149; outline-offset: -2px; }
+.vendor-menu-photo { display: grid; flex: none; place-items: center; width: 2.1rem; height: 2.1rem; overflow: hidden; border-radius: .5rem; background: #f0f3ea; color: #447256; }
+.vendor-menu-photo img { width: 100%; height: 100%; object-fit: cover; }
+.vendor-menu-option { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vendor-menu-tick { display: grid; flex: none; width: 1.1rem; color: #167149; }
+@keyframes vendor-menu-in { from { opacity: 0; transform: translateY(-.35rem); } }
+@keyframes vendor-sheet-in { from { transform: translateY(100%); } }
+@keyframes vendor-backdrop-in { from { opacity: 0; } }
+
 .vendor-active-filter {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
-  margin: -.35rem 0 1rem;
+  margin: calc(var(--vendor-space) * -.4) 0 var(--vendor-space);
   padding: .2rem .3rem .2rem .75rem;
   border: 1px solid #b9d3c1;
   border-radius: 999px;
@@ -165,13 +215,13 @@
 .vendor-active-filter button:hover { background: #d9ebdc; }
 
 /* Featured sellers (admin-chosen; only on the plain first page) */
-.vendor-featured { margin-bottom: clamp(1.25rem, 2.4vw, 1.9rem); padding: clamp(.85rem, 1.5vw, 1.2rem); border: 1px solid #d8e8dc; border-radius: 1rem; background: #f0f6ee; }
+.vendor-featured { margin-bottom: var(--vendor-space); padding: clamp(1rem, 1.7vw, 1.5rem); border: 1px solid #d8e8dc; border-radius: 1rem; background: #f0f6ee; }
 .vendor-featured h2 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .9rem; color: var(--vendor-green); font-size: 1.1rem; font-weight: 750; }
 .vendor-featured h2 svg { color: #167149; }
 
 /* Results */
 .vendor-results { scroll-margin-top: 7rem; }
-.vendor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.85rem, 1.25vw, 1.1rem) clamp(.85rem, 1.7vw, 1.6rem); }
+.vendor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.1rem, 1.9vw, 1.75rem) clamp(.85rem, 1.7vw, 1.6rem); }
 .vendor-grid > li { min-width: 0; }
 
 /* Vendor card */
@@ -317,7 +367,7 @@
 .vendor-card-action:hover { background: var(--vendor-green-hover); }
 
 /* Pages */
-.vendor-pagination { display: flex; justify-content: center; align-items: center; gap: .35rem; margin-top: clamp(1.25rem, 2.4vw, 1.75rem); }
+.vendor-pagination { display: flex; justify-content: center; align-items: center; gap: .35rem; margin-top: clamp(1.75rem, 3vw, 2.5rem); }
 .vendor-pagination ol { display: flex; align-items: center; gap: .3rem; }
 .vendor-pagination a, .vendor-pagination li > span, .vendor-page-off {
   display: grid;
@@ -354,7 +404,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 20rem);
   align-items: center;
   gap: .8rem clamp(1rem, 2.2vw, 2rem);
-  margin-top: clamp(1.75rem, 3.4vw, 2.5rem);
+  margin-top: clamp(2.5rem, 4.6vw, 4rem);
   padding-left: clamp(1rem, 2.6vw, 2rem);
   min-height: 5.75rem;
   overflow: hidden;
@@ -394,27 +444,60 @@
   .vendor-recruit-photo { display: none; }
 }
 @media (max-width: 767px) {
-  .vendor-hero { flex-direction: column; align-items: stretch; }
-  .vendor-hero-copy { max-width: none; }
-  .vendor-hero-photo {
-    position: static;
-    order: 2;
-    width: 100%;
-    height: 8.5rem;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 40%);
-    mask-image: linear-gradient(to bottom, transparent, #000 40%);
-    margin-top: -1.5rem;
+  /* The home page banner's phone size (pages/home.css): the photo fills it behind the text, under a green shade, and
+     it keeps the breadcrumb, heading and main button. "Become a seller" is also in the strip at the end of the page. */
+  .vendor-hero { min-height: clamp(11.75rem, 52vw, 14rem); border-radius: .85rem; }
+  .vendor-hero-photo { inset: 0; width: 100%; -webkit-mask-image: none; mask-image: none; }
+  .vendor-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, #0c3b21f5 0%, #0c3b21e0 48%, #0c3b2152 82%, #0c3b2100);
   }
+  .vendor-hero-copy { max-width: min(100%, 17.5rem); padding: 1rem 1.1rem 1.1rem; }
+  .vendor-hero h1 { font-size: clamp(1.35rem, 6vw, 1.75rem); }
+  .vendor-hero-eyebrow, .vendor-hero-text, .vendor-hero-actions .vendor-outline { display: none; }
+  .vendor-hero-actions { margin-top: .8rem; }
+  .vendor-hero-actions > a { min-height: 2.25rem; padding: .35rem 1rem; }
+
+  .vendor-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vendor-menu:last-child { grid-column: 1 / -1; }
+  .vendor-menu-button { padding-inline: .8rem .7rem; gap: .4rem; }
+  /* Two to a row, the choice needs the icon's room: "All categories" then fits on one line. */
+  .vendor-menu-button > svg:first-child { display: none; }
+  /* A long choice takes a second line instead of being cut short. */
+  .vendor-menu-value { white-space: normal; overflow-wrap: anywhere; }
+
+  /* The menus as a sheet from the bottom of the screen */
+  .vendor-menu-panel, .vendor-menu:last-child > .vendor-menu-panel {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: min(80dvh, 36rem);
+    padding: 0;
+    border: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    box-shadow: 0 -12px 40px #0c1f1433;
+  }
+  .vendor-menu-panel[open] { display: flex; flex-direction: column; animation: vendor-sheet-in .26s cubic-bezier(.22, 1, .36, 1); }
+  .vendor-menu-panel::backdrop { background: #0c1f1480; animation: vendor-backdrop-in .2s ease-out; }
+  .vendor-menu-head { display: flex; flex: none; align-items: center; justify-content: space-between; padding: .8rem .9rem .7rem 1.25rem; border-bottom: 1px solid var(--vendor-border); }
+  .vendor-menu-head p { font-size: 1.1rem; font-weight: 750; letter-spacing: -.02em; }
+  .vendor-menu-head button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #f3f2e8; }
+  .vendor-menu-head button svg { width: 1.2rem; height: 1.2rem; }
+  .vendor-menu-list { flex: 1; min-height: 0; max-height: none; gap: .2rem; padding: .6rem .75rem calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .vendor-menu-list > li { min-height: 3.25rem; padding: .4rem .75rem; border-radius: .75rem; font-size: 1rem; }
+  .vendor-menu-photo { width: 2.5rem; height: 2.5rem; }
+  .vendor-menu-tick, .vendor-menu-tick svg { width: 1.3rem; height: 1.3rem; }
 }
 @media (max-width: 639px) {
   .vendor-grid { grid-template-columns: minmax(0, 1fr); }
-  /* One control per row: side by side, "All categories" and "All locations" were cut short on phones. */
-  .vendor-toolbar { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
-  .vendor-select select { font-size: var(--gf-type-field); }
-  .vendor-hero-actions > a { flex: 1 1 12rem; }
   .vendor-recruit { grid-template-columns: auto minmax(0, 1fr); padding-bottom: 1rem; }
   .vendor-recruit .vendor-orange { grid-column: 2; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vendor-card { transition: none; }
+  .vendor-card, .vendor-menu-button, .vendor-menu-button > .vendor-menu-chevron { transition: none; }
+  .vendor-menu-panel[open], .vendor-menu-panel::backdrop { animation: none; }
 }

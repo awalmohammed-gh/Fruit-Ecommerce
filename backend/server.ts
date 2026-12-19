@@ -6,6 +6,7 @@ import { connectDatabase } from "./config/database.js";
 import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
+import { safeMessage } from "./services/securityLog.js";
 
 
 async function start() {
@@ -29,7 +30,9 @@ async function start() {
 }
 start().catch(async (error: unknown) => {
   const message = error instanceof Error && /^(JWT_|ADMIN_EMAIL|ADMIN_LOGIN_PATH|MONGODB_URI|MONGODB_MAX_POOL_SIZE|SLOW_REQUEST_MS|Use MongoDB|Invalid COOKIE|COOKIE_SAME_SITE|CLIENT_ORIGIN|TRUST_PROXY)/.test(error.message)
-    ? error.message : "Check your database connection and environment configuration";
+    // Anything else (most often the database: unreachable, a wrong password, or this computer's address missing from
+    // Atlas's IP access list) is shown with its cause, redacted: no credentials, emails or keys (safeMessage).
+    ? error.message : `Check your database connection and environment configuration. Cause: ${error instanceof Error ? error.name : "Error"}: ${safeMessage(error)}`;
   console.error("Unable to start GreenFarm API:", message);
   await mongoose.disconnect();
   process.exitCode = 1;

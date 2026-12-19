@@ -3,7 +3,7 @@
  * without an install prompt. Module: components/pwa. Unlike the automatic offer in AppNotices, the button is always
  * there until the store runs as the installed app. Hooks: useInstallState (pwa/install.ts), useSiteContent.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Download, EllipsisVertical, Share, SquarePlus, XIcon } from "lucide-react";
 import { dismissInstallOffer, promptInstall, useInstallState, type InstallWay } from "../../pwa/install";
@@ -23,8 +23,9 @@ export function InstallSteps({ way, name }: { way: ManualWay; name: string }) {
  * The always-available "Install GreenFarm" button (in the footer), unlike the automatic offer, which appears once
  * and respects "Not now". Where the browser has its own install prompt, the button opens it; everywhere else it
  * explains the steps for that browser. Hidden once the store is running as the installed app.
+ * children: the button's own icon and words, in place of "Install GreenFarm".
  */
-export default function InstallAppButton({ className = "" }: { className?: string }) {
+export default function InstallAppButton({ className = "", children }: { className?: string; children?: ReactNode }) {
   const { way } = useInstallState();
   const { data } = useSiteContent();
   const name = data?.seo?.siteName?.trim() || "GreenFarm";
@@ -57,8 +58,7 @@ export default function InstallAppButton({ className = "" }: { className?: strin
   return (
     <>
       <button type="button" onClick={install} className={className}>
-        <Download size={15} aria-hidden="true" />
-        Install {name}
+        {children ?? <><Download size={15} aria-hidden="true" /> Install {name}</>}
       </button>
       {/* On the page itself, not inside the footer, so the footer's own styles never reach it. */}
       {createPortal(<dialog

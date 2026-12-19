@@ -40,7 +40,7 @@
 .nav-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;color:var(--nav-green)}
 .nav-desktop-account{display:contents}
 .nav-icon-btn{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--nav-green);transition:background .2s}
-.nav-mobile-account{display:none}
+.nav-mobile-account,.nav-mobile-cart{display:none}
 .nav-icon-btn:hover{background:#f1ece2}
 .nav-icon-btn:focus-visible,.nav-cart:focus-visible,.nav-signin:focus-visible,.nav-seller:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
 .nav-icon-btn svg{width:22px;height:22px;stroke-width:1.8}
@@ -61,12 +61,16 @@
 .nav-account-loading{width:40px;height:40px;border-radius:50%;background:#efe9de;animation:nav-pulse 1.6s ease-in-out infinite}
 @keyframes nav-pulse{50%{opacity:.45}}
 
-/* Categories: a two-column panel with each category's photo and how many products it has. */
-.nav-categories{position:relative}
-.nav-mega{position:absolute;top:calc(100% + 14px);left:50%;z-index:50;width:32rem;padding:16px;border-radius:20px;border:1px solid var(--nav-line);background:#fff;box-shadow:0 24px 60px #4a35141f;transform:translate(-50%,-6px);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility .18s}
-.nav-mega.is-open{opacity:1;visibility:visible;transform:translate(-50%,0)}
+/* Categories: a panel as wide as the page's content, with each category's photo and how many products it has.
+   It hangs from the row of links (.nav-links), which has that width. */
+.nav-links{position:relative}
+.nav-mega{position:absolute;top:calc(100% + 10px);inset-inline:0;z-index:50;max-height:calc(100dvh - 10rem);overflow-y:auto;overscroll-behavior:contain;padding:20px;border-radius:20px;border:1px solid var(--nav-line);background:#fff;box-shadow:0 24px 60px #4a35141f;transform:translateY(-6px);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility .18s}
+.nav-mega.is-open{opacity:1;visibility:visible;transform:none}
+/* The page behind the open menu, blurred; just under the header (z-index 40), which stays clear. */
+.nav-backdrop{position:fixed;inset:0;z-index:39;background:#0c1f1440;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+.nav-backdrop.is-open{opacity:1;visibility:visible}
 .nav-mega-title{font-size:var(--gf-type-caption);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--nav-orange);padding:0 8px 10px}
-.nav-mega-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+.nav-mega-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px}
 .nav-mega-item{display:flex;align-items:center;gap:12px;padding:8px;border-radius:14px;transition:background .15s}
 .nav-mega-item:hover,.nav-mega-item:focus-visible{background:#f7f2ea;outline:none}
 .nav-mega-item.is-current{background:#eef3e8}
@@ -109,7 +113,7 @@
 
 /* Tablet: links move into the menu. */
 @media(max-width:1023px){
-  .nav-links{display:none}
+  .nav-links,.nav-backdrop{display:none}
   .nav-burger{display:grid}
   .nav-bar{gap:16px}
   .nav-cart.has-items{background:transparent;padding-right:9px}
@@ -127,6 +131,9 @@
   .nav-actions{margin-left:auto;gap:2px}
   [data-mobile-navigation] .nav-actions{position:relative;gap:12px}
   [data-mobile-navigation] .nav-mobile-account{display:grid;width:44px;height:44px}
+  [data-mobile-navigation] .nav-mobile-cart{display:grid;width:44px;height:44px}
+  .nav-mobile-cart .nav-badge{top:2px;right:0}
+  .nav-mobile-cart[aria-current=page]{background:var(--color-app-cream-dark)}
   [data-mobile-navigation] .nav-search-toggle{display:grid;width:44px;height:44px;margin-inline-end:-8px}
   .nav-search-toggle[aria-expanded=true]{background:var(--color-app-cream-dark)}
   .nav-mobile-account[aria-current=page],.nav-account-toggle[aria-expanded=true]{background:var(--color-app-cream-dark)}
@@ -157,7 +164,7 @@
   [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand{gap:6px}
   [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand>span:first-child{max-width:32px;max-height:32px}
 }
-@media(prefers-reduced-motion:reduce){.store-navbar,.nav-mega,.nav-menu,.nav-search-row,.nav-link svg{transition:none}}
+@media(prefers-reduced-motion:reduce){.store-navbar,.nav-mega,.nav-backdrop,.nav-menu,.nav-search-row,.nav-link svg{transition:none}}
 
 .store-shell > .store-announcement { background: #093c21; }
 .nav-search-submit svg { display: none; }
@@ -172,8 +179,6 @@
     color: #fff;
   }
   .nav-links .nav-categories > button svg:first-child { transform: none; }
-  .nav-mega { left: 0; transform: translateY(-6px); }
-  .nav-mega.is-open { transform: none; }
   .nav-bar > .nav-search { max-width: 34rem; margin-inline: auto; }
   .nav-bar > .nav-search input { height: 38px; padding: 0 76px 0 14px; border-color: #d9ded8; border-radius: .75rem; }
   .nav-bar > .nav-search > svg,

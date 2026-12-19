@@ -1,6 +1,7 @@
 /**
  * PartnerCallout: the home page banner recruiting delivery partners, set in Admin → Settings → Advertisements.
  * PartnerCalloutView is the banner itself, shared with the admin preview. Module: components/landing.
+ * On the home page (pages/home.css) the photo is beside the text, or above it on phones.
  */
 import { ArrowRight, Bike, CircleCheck } from "lucide-react";
 import ContentLink from "../common/ContentLink";
@@ -21,7 +22,8 @@ const defaultPartner: Advert = {
 
 // The storefront and admin preview both render the saved recruitment banner with this view.
 export function PartnerCalloutView({ ad }: { ad: Advert }) {
-  const photo = responsiveImage(ad.image || "/content/delivery-banner.jpg", 960, "(max-width: 767px) 94vw, 42vw");
+  // The photo is cropped to fill its space, so it is drawn wider than that space: about three times its height.
+  const photo = responsiveImage(ad.image || "/content/delivery-banner.jpg", 960, "(max-width: 767px) 39rem, 43rem");
 
   return (
     <section id="delivery-partner-banner" aria-labelledby="partner-heading"

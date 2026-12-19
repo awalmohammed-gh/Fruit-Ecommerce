@@ -221,6 +221,14 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
             </span>
           </Link>
           </div>
+          {/* Phones: the basket lives in the header, beside the account (the bottom tabs have Vendors instead). */}
+          {mobileNavigation && (
+            <NavLink to="/cart" onClick={closeMobileMenu} className="nav-icon-btn nav-mobile-cart"
+              aria-label={cartCount > 0 ? `Basket, ${cartCount} item${cartCount === 1 ? "" : "s"}` : "Basket, empty"}>
+              <ShoppingCartIcon aria-hidden="true" />
+              {cartCount > 0 && <span className="nav-badge" aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span>}
+            </NavLink>
+          )}
           {authLoading ? <span role="status" aria-label="Loading account" className="nav-mobile-account nav-account-loading" />
             : authError ? <button type="button" onClick={retrySession} className="nav-mobile-account nav-icon-btn" aria-label="Retry account" title={authError}>
               <RefreshCwIcon aria-hidden="true" />
