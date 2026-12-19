@@ -236,10 +236,10 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                 </div>
               </Panel>
 
-              <Panel title="Photo" description="JPG, PNG or WebP, up to 2 MB.">
+              <Panel title="Photo" description="JPG, PNG or WebP. GreenFarm checks every photo and removes hidden details such as location.">
                 <ImageField label="Main photo" value={form.image} onChange={url => set("image", url)} recommended={{ width: 800, height: 800 }}
                   error={errors.image} onBusy={setUploading} uploadedHint="Save the listing to use it."
-                  upload={file => sellerApi.uploadImage(seller.slug, "product", file)} />
+                  category="product-image" upload={(file, onProgress) => sellerApi.uploadImage(seller.slug, "product", file, onProgress)} />
               </Panel>
 
               <Panel title="Pricing" description="Add an original price to show a discount. Price changes don't need a new review.">

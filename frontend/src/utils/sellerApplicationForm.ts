@@ -92,9 +92,7 @@ export const ghanaRegions = [
 ];
 export const MIN_DESCRIPTION = 20;
 export const MAX_ADDITIONAL_CATEGORIES = 10;
-export const DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
-export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
-export const COVER_MAX_BYTES = 5 * 1024 * 1024;
+// Upload formats and size limits: utils/uploadRules.ts (from the server's upload policies).
 export const ghanaDigitalAddress = /^[A-Z]{2}-\d{3,4}-\d{4}$/;
 export const ghanaTin = /^(?:[PCGQV]\d{10}|GHA-\d{9}-\d)$/;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

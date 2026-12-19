@@ -39,5 +39,6 @@ export interface AppConfig {
   marketplaceCheckout: boolean;
 }
 declare global {
-  namespace Express { interface Request { user: UserDocument; admin: AdminProfile; deliveryPartner: DeliveryPartnerDocument } }
+  // requestId: set for every request by createApp (app.ts), returned as X-Request-Id and written to the security log.
+  namespace Express { interface Request { user: UserDocument; admin: AdminProfile; deliveryPartner: DeliveryPartnerDocument; requestId: string } }
 }

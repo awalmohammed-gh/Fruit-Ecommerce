@@ -10,8 +10,9 @@ import cloudinary from '../config/cloudinary.js';
 import { agreementKeys } from '../config/sellerAgreements.js';
 
 export const headers = { 'X-GreenFarm-Request': 'true' };
-export const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.alloc(48, 1)]);
-export const pdf = Buffer.from('%PDF-1.7\n% test document\n');
+// Real pictures and PDFs: uploads are decoded and checked (services/uploadSecurity.ts).
+import { pdf, png } from './uploadFixtures.js';
+export { pdf, png };
 
 /** Valid data for every section, for a sole proprietor in Ho selling fruit (category slug "fruit"). */
 export function sectionData(name = 'Volta Greens', slug = 'volta-greens') {

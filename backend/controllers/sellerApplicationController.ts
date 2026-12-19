@@ -52,10 +52,12 @@ import Vendor from '../models/Vendor.js';
 import { inBackground } from '../services/background.js';
 import { sendEmail } from '../services/email.js';
 import { sellerEmailCodeEmail } from '../services/emailTemplates.js';
-import { isDeclaredImage, uploadImage } from '../services/images.js';
+import type { DocumentCheck } from '../services/uploadedFiles.js';
+import { storeUpload } from '../services/uploadedFiles.js';
+import { checkUpload } from '../services/uploadSecurity.js';
 import { createNotification } from '../services/notifications.js';
 import {
-  applicationProblems, checkedDocument, currentAgreements, deletePrivateDocument, deletePublicImage, documentKind,
+  applicationProblems, currentAgreements, deletePrivateDocument, deletePublicImage, documentChecks, documentKind,
   firstIncompleteStep, readAgreements, readSection, uploadPrivateDocument, usableSlug,
 } from '../services/sellerApplication.js';
 import { sellerEmailSettings, sendApplicationEmail } from '../services/sellerEmails.js';
@@ -184,8 +186,10 @@ async function ensureApplication(user: User) {
   return (await findApplication(user._id))!;
 }
 
-const documentView = ({ kind, format, name, bytes, uploadedAt }: { kind: string; format: string; name?: string | null; bytes?: number | null; uploadedAt: Date }) =>
-  ({ kind, format, name: name ?? '', bytes: bytes ?? 0, uploadedAt });
+type StoredDocument = { kind: string; publicId: string; format: string; name?: string | null; bytes?: number | null; uploadedAt: Date };
+/** A document as the applicant sees it: never the storage ID. `check` is the malware scan state (approved or pending). */
+const documentView = ({ kind, format, name, bytes, uploadedAt }: StoredDocument, check: DocumentCheck) =>
+  ({ kind, format, name: name ?? '', bytes: bytes ?? 0, uploadedAt, check });
 // What the applicant sees of their history: GreenFarm's steps and notes, never which operator acted.
 const PUBLIC_EVENTS = new Set(['submitted', 'resubmitted', 'review-started', 'changes-requested', 'approved', 'rejected', 'reopened']);
 
@@ -195,6 +199,7 @@ async function applicantView(application: Application, user: User, categories?: 
   const problems = applicationProblems(application, { emailVerified: isEmailVerified(user), categories: new Set(names.keys()) });
   const vendor = application.vendorId ? await Vendor.findById(application.vendorId).select('slug name').lean() : null;
   const { business, location, categories: chosen, verification } = application;
+  const checks = await documentChecks((verification?.documents ?? []).map((item) => item.publicId));
   return {
     id: application._id, reference: application.reference ?? null, status: application.status, step: application.step ?? 1,
     nextStep: firstIncompleteStep(problems), editableSections: editableSections(application),
@@ -221,7 +226,7 @@ async function applicantView(application: Application, user: User, categories?: 
     },
     verification: {
       legalName: verification?.legalName ?? '', idType: verification?.idType ?? '', idNumber: verification?.idNumber ?? '',
-      documents: (verification?.documents ?? []).map(documentView),
+      documents: (verification?.documents ?? []).map((item) => documentView(item, checks.get(item.publicId) ?? 'pending')),
     },
     agreements: { accepted: currentAgreements(application.agreements), records: application.agreements ?? [] },
     changeRequest: application.changeRequest ? {
@@ -270,16 +275,14 @@ export function newReference(now = new Date()) {
 
 export function sellerApplicationController(config: AppConfig) {
   const image = (field: 'logo' | 'cover') => async (req: Request, res: Response) => {
-    const file = req.file;
-    if (!file) throw new HttpError(400, 'Choose an image to upload');
-    if (!isDeclaredImage(file) || file.mimetype === 'image/x-icon' || file.mimetype === 'image/vnd.microsoft.icon')
-      throw new HttpError(400, 'Upload a JPG, PNG or WebP image');
     const application = await ensureApplication(req.user);
     assertEditable(application, 'business');
     if (!cloudinary.config().cloud_name) throw new HttpError(503, "Picture uploads aren't available right now. You can add them later from your seller dashboard.");
-    const result = await uploadImage(file.buffer, { folder: `greenfarm/seller-applications/${String(req.user._id)}/branding`, public_id: `${field}-${Date.now()}` });
-    const updated = await conditionalUpdate(application, { $set: { [`business.${field}`]: { url: result.secure_url, publicId: result.public_id } } })
-      .catch(async (error: unknown) => { await deletePublicImage(result.public_id); throw error; });
+    const checked = await checkUpload(req, req.file, field === 'logo' ? 'vendor-logo' : 'vendor-cover');
+    const userId = String(req.user._id);
+    const result = await storeUpload(req, checked, { owner: { kind: 'user', id: userId }, folder: `greenfarm/seller-applications/${userId}/branding`, delivery: 'public' });
+    const updated = await conditionalUpdate(application, { $set: { [`business.${field}`]: { url: result.url, publicId: result.publicId } } })
+      .catch(async (error: unknown) => { await deletePublicImage(result.publicId); throw error; });
     inBackground(`Replaced seller ${field}`, () => deletePublicImage(application.business?.[field]?.publicId));
     res.status(201).json({ message: field === 'logo' ? 'Logo uploaded' : 'Cover image uploaded', application: await applicantView(updated, req.user) });
   };
@@ -423,12 +426,11 @@ export function sellerApplicationController(config: AppConfig) {
      */
     uploadDocument: async (req: Request, res: Response) => {
       const kind = documentKind(req.query.kind);
-      const format = checkedDocument(req.file);
       const application = await ensureApplication(req.user);
       assertEditable(application, 'verification');
-      const file = req.file!;
-      const stored = await uploadPrivateDocument(file.buffer, String(req.user._id), kind);
-      const document = { kind, publicId: stored.public_id, format, name: displayName(file.originalname), bytes: file.size, uploadedAt: new Date() };
+      const name = displayName(req.file?.originalname ?? '');
+      const stored = await uploadPrivateDocument(req, req.file, String(req.user._id));
+      const document = { kind, publicId: stored.publicId, format: stored.format, name, bytes: stored.bytes, uploadedAt: new Date() };
       // Swap this kind's entry in one atomic update, so two uploads at once can't leave two files of the same kind.
       const before = await SellerApplication.findOneAndUpdate({ _id: application._id, status: application.status }, [{
         $set: {
@@ -437,13 +439,16 @@ export function sellerApplicationController(config: AppConfig) {
         },
       }], { returnDocument: 'before', updatePipeline: true, timestamps: false }).lean();
       if (!before) {
-        await deletePrivateDocument(stored.public_id);
+        await deletePrivateDocument(stored.publicId);
         throw new HttpError(409, 'Your application changed while you were uploading. Reload the page and try again.');
       }
       const replaced = before.verification?.documents?.find((item) => item.kind === kind);
       if (replaced) inBackground('Replaced seller document', () => deleteUnreferenced([replaced.publicId]));
       const updated = (await findApplication(req.user._id))!;
-      res.status(201).json({ message: 'Document uploaded', document: documentView(document), application: await applicantView(updated, req.user) });
+      res.status(201).json({
+        message: stored.status === 'approved' ? 'Document uploaded' : 'Document uploaded. It will be checked for malware before GreenFarm reviews it.',
+        document: documentView(document, stored.status), application: await applicantView(updated, req.user),
+      });
     },
 
     /** Removes a verification document and deletes the stored file. @returns 200 { application }. */

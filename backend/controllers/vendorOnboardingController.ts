@@ -75,8 +75,8 @@ export const vendorOnboardingController = {
       if (!vendor) throw new HttpError(404, 'Vendor not found');
       if (vendor.name !== fields.name) throw new HttpError(409, 'Contact GreenFarm to change the approved business name');
       // Uploaded through the seller workspace, unless it is the picture already saved (Phase 17, validate.sellerImage).
-      sellerImage(fields.logo, 'The logo', [vendor.logo]);
-      sellerImage(fields.coverImage, 'The cover image', [vendor.coverImage]);
+      sellerImage(fields.logo, 'The logo', [vendor.logo], String(vendorId));
+      sellerImage(fields.coverImage, 'The cover image', [vendor.coverImage], String(vendorId));
       Object.assign(vendor, fields);
       vendor.profileCompletedAt ??= new Date();
       if (!vendor.isModified()) return;

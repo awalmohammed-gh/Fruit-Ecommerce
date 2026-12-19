@@ -34,7 +34,7 @@ import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
 import { sellerDecision, sendSellerDecision } from "../services/sellerEmails.js";
-import { vendorDocumentKind as documentKind, privateDocumentLink } from "../services/sellerApplication.js";
+import { documentChecks, vendorDocumentKind as documentKind, reviewDocumentLink, UNSCANNED_VIEW_REASON } from "../services/sellerApplication.js";
 import { browsePublicVendors, publicVendorPage, type VendorDirectoryFilters } from "../services/publicVendors.js";
 import { categorySlug } from "../models/Product.js";
 import { OPEN_ORDER_STATUSES } from "./vendorOverviewController.js";
@@ -92,12 +92,14 @@ export const vendorAdminController = {
     if (!vendor) throw new HttpError(404, "Vendor not found");
     await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-inspected' });
     const administration = vendor.toObject().administration ?? null;
+    // The malware scan state of each document (approved, pending or rejected).
+    const checks = await documentChecks((administration?.documents ?? []).map((item) => item.publicId));
     res.json({
       vendor: registrySummary(vendor),
       administration: administration && {
         ...administration,
         // Kind, name and size only: a document is opened through the signed-link route below.
-        documents: (administration.documents ?? []).map(({ kind, format, name, bytes, uploadedAt }) => ({ kind, format, name, bytes, uploadedAt })),
+        documents: (administration.documents ?? []).map(({ kind, publicId, format, name, bytes, uploadedAt }) => ({ kind, format, name, bytes, uploadedAt, check: checks.get(publicId) ?? 'pending' })),
       },
     });
   },
@@ -114,9 +116,12 @@ export const vendorAdminController = {
     if (!vendor) throw new HttpError(404, 'Vendor not found');
     const document = vendor.administration?.documents?.find((item) => item.kind === kind);
     if (!document) throw new HttpError(404, 'This application has no such document');
-    const link = privateDocumentLink(document);
-    await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-document-viewed', documentKind: kind });
-    res.json(link);
+    const link = await reviewDocumentLink(document, req.query.unscanned === 'accept');
+    await VendorActivity.create({
+      vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-document-viewed', documentKind: kind,
+      ...(link.scan === 'pending' && { reason: UNSCANNED_VIEW_REASON }),
+    });
+    res.set('Cache-Control', 'no-store').json(link);
   },
 
   /** Creates a pending vendor and its audit event together. Approval is a separate action. */

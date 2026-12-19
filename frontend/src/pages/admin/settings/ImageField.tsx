@@ -2,11 +2,12 @@
  * Image upload field: choose, preview, replace or remove an image, or paste a URL.
  * Feature: admin settings and content, and the seller workspace (Phase 9). Reusable across admin settings, banner, SEO
  * and category forms, and the seller product and business profile forms.
- * Props: label, value (the image URL), onChange, recommended size, and optional fit, formats, size limit, upload
- * folder, upload (a different upload call, e.g. the seller workspace's own route) and onBusy (tells the parent form
- * when an upload is in progress).
- * Checks the file type and size in the browser before uploading through uploadsApi; the server checks again.
- * Shows an uploading state and reports problems with a toast or an inline error.
+ * Props: label, value (the image URL), onChange, recommended size, and optional fit, upload category (its formats and
+ * size limit come from hooks/useUploadRule.ts), upload folder, upload (a different upload call, e.g. the seller
+ * workspace's own route) and onBusy (tells the parent form when an upload is in progress).
+ * Checks the file type and size in the browser before uploading through uploadsApi; the server checks the file again,
+ * thoroughly, and rebuilds it. Shows the upload's progress, then "Checking file…" until the server answers: the new
+ * picture appears only once the server has accepted it. Problems are reported with a toast.
  */
 import { useId, useRef, useState, type ChangeEvent } from "react";
 import {
@@ -16,6 +17,8 @@ import {
   UploadIcon,
 } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";
+import { useUploadRule } from "../../../hooks/useUploadRule";
+import { acceptOf, formatBytes, formatsLabel, uploadProblem, uploadStage, type UploadCategory } from "../../../utils/uploadRules";
 import {
   uploadsApi,
   type UploadFolder,
@@ -23,19 +26,8 @@ import {
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
-/** What a field accepts: MIME types, plus extensions for files the browser may not type (e.g. .ico). */
-export interface ImageFormats {
-  types: string[];
-  extensions?: string[];
-  label: string;
-}
-const PHOTOS: ImageFormats = {
-  types: ["image/jpeg", "image/png", "image/webp"],
-  label: "JPG, PNG or WebP",
-};
-const MAX_BYTES = 2 * 1024 * 1024; // the server's upload limit
-const megabytes = (bytes: number) =>
-  `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
+// The upload category of each admin folder, when the field doesn't name one.
+const FOLDER_CATEGORY: Record<UploadFolder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon" };
 
 interface ImageFieldProps {
   label: string;
@@ -50,12 +42,11 @@ interface ImageFieldProps {
   error?: string | undefined;
   uploadedHint?: string;
   onBusy?: (busy: boolean) => void;
-  formats?: ImageFormats;
-  /** At most the server's limit for the folder. */
-  maxBytes?: number;
+  /** Which upload this is: its formats and size limit. Defaults to the folder's. */
+  category?: UploadCategory;
   folder?: UploadFolder;
   /** Replaces the admin upload call. The seller workspace passes its own, vendor-scoped upload route. */
-  upload?: (file: File) => Promise<{ url: string }>;
+  upload?: (file: File, onProgress: (percent: number) => void) => Promise<{ url: string }>;
 }
 
 async function imageSize(file: File) {
@@ -81,32 +72,25 @@ export default function ImageField({
   error,
   onBusy,
   uploadedHint = "Save to publish it on the store.",
-  formats = PHOTOS,
-  maxBytes = MAX_BYTES,
+  category,
   folder = "content",
   upload: uploadFile,
 }: ImageFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const rule = useUploadRule(category ?? FOLDER_CATEGORY[folder]);
+  // null when idle; otherwise how much has been sent (100: the server is checking the file).
+  const [progress, setProgress] = useState<number | null>(null);
+  const uploading = progress !== null;
   const [url, setUrl] = useState("");
   const [broken, setBroken] = useState<string | null>(null);
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-    if (
-      !formats.types.includes(file.type) &&
-      !formats.extensions?.includes(extension)
-    )
-      return void toast.error(`Choose a ${formats.label} image`);
-    if (file.size > maxBytes)
-      return void toast.error(
-        `This image is larger than ${megabytes(maxBytes)}`,
-        { description: "Resize or compress it, then try again." },
-      );
+    if (!file || uploading) return;
+    const problem = uploadProblem(file, rule);
+    if (problem) return void toast.error(problem);
     const size = await imageSize(file);
     if (
       size &&
@@ -125,15 +109,16 @@ export default function ImageField({
         description: `It is ${size.width} × ${size.height} px, so browsers will squeeze it. A square image looks best.`,
       });
     }
-    setUploading(true);
+    setProgress(0);
     onBusy?.(true);
     try {
-      onChange((await (uploadFile ? uploadFile(file) : uploadsApi.image(file, folder))).url);
+      const sent = uploadFile ? uploadFile(file, setProgress) : uploadsApi.image(file, folder, setProgress);
+      onChange((await sent).url);
       toast.success("Image uploaded", { description: uploadedHint });
     } catch (failure) {
       toast.error(errorMessage(failure, "The image could not be uploaded"));
     } finally {
-      setUploading(false);
+      setProgress(null);
       onBusy?.(false);
     }
   };
@@ -181,16 +166,14 @@ export default function ImageField({
             <strong>
               Recommended: {recommended.width} × {recommended.height} px.
             </strong>{" "}
-            {formats.label}, up to {megabytes(maxBytes)}.
+            {formatsLabel(rule)}, up to {formatBytes(rule.maxBytes)}.
             {note ? ` ${note}` : ""}
           </span>
           <div className={s.imageButtons}>
             <input
               ref={input}
               type="file"
-              accept={[...formats.types, ...(formats.extensions ?? [])].join(
-                ",",
-              )}
+              accept={acceptOf(rule)}
               className={s.fileInput}
               onChange={upload}
               tabIndex={-1}
@@ -208,7 +191,7 @@ export default function ImageField({
                 <UploadIcon aria-hidden="true" />
               )}
               {uploading
-                ? "Uploading…"
+                ? uploadStage(progress)
                 : value
                   ? "Replace image"
                   : "Upload image"}

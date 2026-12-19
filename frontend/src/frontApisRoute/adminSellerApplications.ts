@@ -12,6 +12,7 @@
 import { apiRequest } from "./client";
 import type { ApplicationStatusValue } from "./sellerApplication";
 import type { Section } from "../utils/sellerApplicationForm";
+import type { DocumentCheck } from "./vendors";
 
 export type AdminApplicationAction = "start-review" | "request-changes" | "reject" | "reopen" | "approve";
 export interface AdminApplicationRow {
@@ -41,7 +42,7 @@ export interface AdminSellerApplication {
   categories: { primary: { slug: string; name: string } | null; additional: { slug: string; name: string }[] };
   verification: {
     legalName?: string; idType?: string; idNumber?: string;
-    documents: { kind: string; format: string; name: string; bytes: number; uploadedAt: string }[];
+    documents: { kind: string; format: string; name: string; bytes: number; uploadedAt: string; check?: DocumentCheck }[];
   };
   agreements: { key: string; version: string; acceptedAt: string; title: string; current: boolean }[];
   changeRequest: { sections: Section[]; message: string; requestedAt: string; requestedByEmail?: string } | null;
@@ -64,7 +65,9 @@ export const adminSellerApplicationsApi = {
   },
   get: (id: string) => apiRequest<DetailResponse>(base(id)),
   /** A short-lived link to one private document; the server records that it was opened. */
-  document: (id: string, kind: string) => apiRequest<{ url: string; expiresAt: string }>(`${base(id)}/documents/${encodeURIComponent(kind)}`),
+  /** acceptUnscanned: the operator confirmed opening a document that hasn't passed a malware scan (recorded). */
+  document: (id: string, kind: string, acceptUnscanned = false) =>
+    apiRequest<{ url: string; expiresAt: string; scan: DocumentCheck }>(`${base(id)}/documents/${encodeURIComponent(kind)}${acceptUnscanned ? "?unscanned=accept" : ""}`),
   startReview: (id: string) => apiRequest<DetailResponse>(`${base(id)}/start-review`, post()),
   requestChanges: (id: string, sections: Section[], message: string) => apiRequest<DetailResponse>(`${base(id)}/request-changes`, post({ sections, message })),
   reject: (id: string, reason: string) => apiRequest<DetailResponse>(`${base(id)}/reject`, post({ reason })),

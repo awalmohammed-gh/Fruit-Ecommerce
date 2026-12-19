@@ -200,9 +200,9 @@ async function requireCategory(slug: string, session?: ClientSession) {
  * A seller's photos must be uploaded to the store (validate.sellerImage), so a listing can't load pictures from the
  * seller's own server and see who looks at it (Phase 17). `kept` are the listing's saved photos, which may stay.
  */
-function checkSellerPhotos(fields: validate.ProductFields, kept: readonly string[] = []) {
-  validate.sellerImage(fields.image, "The main photo", kept);
-  fields.gallery?.forEach((photo, index) => validate.sellerImage(photo, `Extra photo ${index + 1}`, kept));
+function checkSellerPhotos(fields: validate.ProductFields, vendorId: string, kept: readonly string[] = []) {
+  validate.sellerImage(fields.image, "The main photo", kept, vendorId);
+  fields.gallery?.forEach((photo, index) => validate.sellerImage(photo, `Extra photo ${index + 1}`, kept, vendorId));
 }
 
 /** The 409 a seller gets for a listing GreenFarm removed, with GreenFarm's reason. */
@@ -293,7 +293,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
     },
     create: async (req: Request, res: Response) => {
       const { originalPrice, ...fields } = validate.product(req.body);
-      if (req.vendorAccess) checkSellerPhotos(fields);
+      if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id));
       const { id: vendorId, data } = scopeFor(req);
       const publicationStatus = requestedPublication(req);
       const input = data.insert({
@@ -317,7 +317,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
         if (!current) throw new HttpError(404, "Product not found");
         if (req.vendorAccess && current.moderationStatus === 'removed') throw removedListing(current.moderationNote);
-        if (req.vendorAccess) checkSellerPhotos(fields, [current.image, ...(current.gallery ?? [])]);
+        if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id), [current.image, ...(current.gallery ?? [])]);
         const price = fields.price ?? current.price;
         Object.assign(current, fields, { originalPrice: originalPriceFor(price, originalPrice, current) });
         if (publicationStatus) current.publicationStatus = publicationStatus;

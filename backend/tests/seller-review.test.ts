@@ -19,6 +19,7 @@ import { connectDatabase } from '../config/database.js';
 import Category from '../models/Category.js';
 import Notification from '../models/Notification.js';
 import SellerApplication from '../models/SellerApplication.js';
+import UploadedFile from '../models/UploadedFile.js';
 import User from '../models/User.js';
 import Vendor from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
@@ -141,6 +142,9 @@ test('private documents open only through short links for managers, and every op
   t.mock.method(cloudinary.utils, 'private_download_url', () => 'https://api.example.test/download?signed=1');
   await reader.get(route(ids.kofiApplication, 'documents/id-front')).expect(403);
   await admin.get(route(ids.kofiApplication, 'documents/business-certificate')).expect(404);
+  // Without a scanner the document waits for a malware scan: opening it then needs a confirmation (upload-security tests).
+  assert.equal((await admin.get(route(ids.kofiApplication, 'documents/id-front')).expect(409)).body.scan, 'pending');
+  await UploadedFile.updateMany({ category: 'verification-document' }, { $set: { status: 'approved' } });
   const link = (await admin.get(route(ids.kofiApplication, 'documents/id-front')).expect(200).expect('Cache-Control', 'no-store')).body;
   assert.equal(link.url, 'https://api.example.test/download?signed=1');
   const history = (await SellerApplication.findById(ids.kofiApplication).lean())!.history;

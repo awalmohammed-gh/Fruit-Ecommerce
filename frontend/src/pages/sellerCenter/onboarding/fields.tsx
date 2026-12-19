@@ -7,10 +7,12 @@
  *     children render the control with those props.
  *   - TextInput, TextArea (with a character counter), SelectInput: Field plus the control.
  *   - ChoiceCards: a radio group shown as cards (business type, where the business operates from).
- *   - ImageUpload: the logo or cover picture. Checks type and size before sending, shows upload progress, a preview
- *     (the cover with GreenFarm's default banner when there is none), replace and remove.
+ *   - ImageUpload: the logo or cover picture. Checks type and size before sending (utils/uploadRules.ts), shows upload
+ *     progress and then "Checking file…" until the server answers, a preview (the cover with GreenFarm's default
+ *     banner when there is none), replace and remove.
  *   - DocumentUpload: one private verification document. Same checks and progress; a picture chosen in this visit
- *     is previewed from the browser's own copy (the server never sends documents back), a PDF shows its name.
+ *     is previewed from the browser's own copy (the server never sends documents back), a PDF shows its name. A
+ *     document still waiting for the server's malware scan says so.
  * Every control has a visible label; errors are announced (role="alert") and mark the control aria-invalid.
  * Reusable: within the onboarding steps. Security: none here; the server checks every file again (type by content,
  * size) and stores documents privately.
@@ -19,7 +21,9 @@ import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
 import { CheckIcon, FileTextIcon, ImageIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import { errorMessage } from "../../../components/toast/toast";
 import type { ApplicationDocument } from "../../../frontApisRoute/sellerApplication";
-import { fileProblem, fileSize } from "../../../utils/sellerApplicationForm";
+import { useUploadRule } from "../../../hooks/useUploadRule";
+import { fileSize } from "../../../utils/sellerApplicationForm";
+import { acceptOf, limitLabel, uploadProblem, uploadStage } from "../../../utils/uploadRules";
 
 export type ControlProps = { id: string; name: string; "aria-invalid": boolean; "aria-describedby"?: string };
 
@@ -135,12 +139,11 @@ function Progress({ percent, label }: { percent: number; label: string }) {
   return (
     <div className="ob-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
       <span className="ob-progress-track"><span style={{ width: `${percent}%` }} /></span>
-      <small>{percent < 100 ? `${percent}%` : "Processing…"}</small>
+      <small>{percent < 100 ? `${percent}%` : "Checking file…"}</small>
     </div>
   );
 }
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 /** The banner a shop page shows without a cover image of its own (same as pages/VendorStore.tsx). */
 const DEFAULT_SHOP_COVER = "/content/market-hero.jpg";
 
@@ -149,8 +152,8 @@ const DEFAULT_SHOP_COVER = "/content/market-hero.jpg";
  * @param upload sends the file (with progress) and resolves once the server has stored it.
  * @param remove deletes the stored picture.
  */
-export function ImageUpload({ kind, url, maxBytes, title, hint, upload, remove, businessName }: {
-  kind: "logo" | "cover"; url: string | null; maxBytes: number; title: string; hint: ReactNode; businessName: string;
+export function ImageUpload({ kind, url, title, hint, upload, remove, businessName }: {
+  kind: "logo" | "cover"; url: string | null; title: string; hint: ReactNode; businessName: string;
   upload: (file: File, onProgress: (percent: number) => void) => Promise<unknown>; remove: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState<"" | "upload" | "remove">("");
@@ -158,12 +161,13 @@ export function ImageUpload({ kind, url, maxBytes, title, hint, upload, remove, 
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const inputId = `ob-${kind}-file`;
+  const rule = useUploadRule(kind === "logo" ? "vendor-logo" : "vendor-cover");
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    const problem = fileProblem(file, IMAGE_TYPES, maxBytes, "JPG, PNG or WebP");
+    if (!file || busy) return;
+    const problem = uploadProblem(file, rule);
     if (problem) { setError(problem); return; }
     setError("");
     setNote("");
@@ -204,15 +208,15 @@ export function ImageUpload({ kind, url, maxBytes, title, hint, upload, remove, 
           {url ? <img src={url} alt="Your logo" /> : <ImageIcon aria-hidden="true" />}
         </div>
       )}
-      <p className="sc-hint" id={`${inputId}-hint`}>{hint}</p>
+      <p className="sc-hint" id={`${inputId}-hint`}>{hint} {limitLabel(rule)}.</p>
       {busy === "upload" && <Progress percent={percent} label={`Uploading ${title.toLowerCase()}`} />}
       {note && <p className="ob-note" role="status">{note}</p>}
       {error && <p className="sc-error" id={`${inputId}-error`} role="alert">{error}</p>}
       <div className="ob-image-actions">
         <label className={`sc-button sc-button-ghost sc-button-small${busy ? " is-busy" : ""}`}>
           {url ? <RefreshCwIcon aria-hidden="true" /> : <UploadIcon aria-hidden="true" />}
-          {busy === "upload" ? "Uploading…" : url ? "Replace" : `Upload ${kind}`}
-          <input id={inputId} type="file" className="sc-file-input" accept={IMAGE_TYPES.join(",")} disabled={Boolean(busy)}
+          {busy === "upload" ? uploadStage(percent) : url ? "Replace" : `Upload ${kind}`}
+          <input id={inputId} type="file" className="sc-file-input" accept={acceptOf(rule)} disabled={Boolean(busy)}
             aria-labelledby={`${inputId}-title`} aria-describedby={describedBy} onChange={choose} />
         </label>
         {url && (
@@ -241,28 +245,27 @@ function coverSizeNote(file: File) {
   });
 }
 
-const DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-
 /**
  * One verification document: upload with progress, a preview of a picture chosen in this visit, replace and remove.
  * @param document the stored document, if any (name, size and format only).
  */
-export function DocumentUpload({ id, title, text, requirement, document, maxBytes, error: required, upload, remove }: {
+export function DocumentUpload({ id, title, text, requirement, document, error: required, upload, remove }: {
   id: string; title: string; text: string; requirement: "Required" | "Optional" | "Recommended"; document?: ApplicationDocument;
-  maxBytes: number; error?: string;
+  error?: string;
   upload: (file: File, onProgress: (percent: number) => void) => Promise<unknown>; remove: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState<"" | "upload" | "remove">("");
   const [percent, setPercent] = useState(0);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
+  const rule = useUploadRule("verification-document");
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    const problem = fileProblem(file, DOCUMENT_TYPES, maxBytes, "PDF, JPG or PNG");
+    if (!file || busy) return;
+    const problem = uploadProblem(file, rule);
     if (problem) { setError(problem); return; }
     setBusy("upload");
     setPercent(0);
@@ -292,11 +295,14 @@ export function DocumentUpload({ id, title, text, requirement, document, maxByte
         <h3 id={`${inputId}-title`}>
           {title} <span className={`ob-tag ob-tag-${requirement.toLowerCase()}`}>{requirement}</span>
         </h3>
-        <p className="sc-hint" id={`${inputId}-hint`}>{text} PDF, JPG or PNG, up to {fileSize(maxBytes)}.</p>
+        <p className="sc-hint" id={`${inputId}-hint`}>{text} {limitLabel(rule)}.</p>
         {document && (
           <p className="sc-doc-file">
             <CheckIcon aria-hidden="true" /> <span>{document.name || `${title}.${document.format}`}</span> · {fileSize(document.bytes)}
           </p>
+        )}
+        {document?.check === "pending" && (
+          <p className="sc-hint" role="status">Received. GreenFarm checks every document for malware before reviewing it; you don't need to do anything.</p>
         )}
         {busy === "upload" && <Progress percent={percent} label={`Uploading ${title}`} />}
         {message && <p className="sc-error" id={`${inputId}-error`} role="alert">{message}</p>}
@@ -304,8 +310,8 @@ export function DocumentUpload({ id, title, text, requirement, document, maxByte
       <div className="ob-doc-actions">
         <label className={`sc-button sc-button-ghost sc-button-small${busy ? " is-busy" : ""}`}>
           {document ? <RefreshCwIcon aria-hidden="true" /> : <UploadIcon aria-hidden="true" />}
-          {busy === "upload" ? "Uploading…" : document ? "Replace" : "Upload"}
-          <input id={inputId} type="file" className="sc-file-input" accept={DOCUMENT_TYPES.join(",")} disabled={Boolean(busy)}
+          {busy === "upload" ? uploadStage(percent) : document ? "Replace" : "Upload"}
+          <input id={inputId} type="file" className="sc-file-input" accept={acceptOf(rule)} disabled={Boolean(busy)}
             aria-labelledby={`${inputId}-title`} aria-describedby={`${inputId}-hint${message ? ` ${inputId}-error` : ""}`} onChange={choose} />
         </label>
         {document && (

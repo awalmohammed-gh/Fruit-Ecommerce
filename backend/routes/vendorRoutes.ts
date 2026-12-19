@@ -17,7 +17,7 @@ import { authorizedVendor, vendorAuth as can } from '../middleware/vendorAuth.js
 import { ipLimit, perAccount } from '../middleware/rateLimit.js';
 import { productsFor } from '../controllers/productController.js';
 import { uploadController } from '../controllers/uploadController.js';
-import { coverUpload, documentUpload, singleFile, upload } from '../middleware/multer.js';
+import { acceptUpload } from '../middleware/uploads.js';
 import { sellerApplicationController } from '../controllers/sellerApplicationController.js';
 import { vendorController } from '../controllers/vendorController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
@@ -52,12 +52,12 @@ export function vendorRoutes(config: AppConfig) {
   router.post('/application/email-code', signedIn, emailCodes, application.sendEmailCode);
   router.post('/application/verify-email', signedIn, perAccount('seller-email-verify', { max: 20, windowMs: 15 * 60_000 }), application.verifyEmail);
   router.get('/application/slug', signedIn, perAccount('seller-slug-check', { max: 120, windowMs: 15 * 60_000 }), application.slug);
-  // Counted before the file is read: the logo is a 2 MB picture, the cover 5 MB, a document up to 4 MB.
-  router.post('/application/logo', signedIn, applicationUploads, upload.single('image'), application.logo);
+  // Counted before the file is read. Size limits and formats per category: config/uploadPolicies.ts.
+  router.post('/application/logo', signedIn, applicationUploads, acceptUpload('vendor-logo', 'image'), application.logo);
   router.delete('/application/logo', signedIn, saves, application.removeLogo);
-  router.post('/application/cover', signedIn, applicationUploads, singleFile(coverUpload, 'image', 'The cover image must be 5 MB or smaller'), application.cover);
+  router.post('/application/cover', signedIn, applicationUploads, acceptUpload('vendor-cover', 'image'), application.cover);
   router.delete('/application/cover', signedIn, saves, application.removeCover);
-  router.post('/application/documents', signedIn, applicationUploads, singleFile(documentUpload, 'document', 'The file must be 4 MB or smaller'), application.uploadDocument);
+  router.post('/application/documents', signedIn, applicationUploads, acceptUpload('verification-document', 'document'), application.uploadDocument);
   router.delete('/application/documents/:kind', signedIn, saves, application.removeDocument);
   router.post('/application/submit', signedIn, perAccount('vendor-apply', { max: 8, windowMs: 60 * 60_000 }), application.submit);
   router.get('/invitations', customerAuth(config), vendorStaff.invitations);
@@ -77,10 +77,10 @@ export function vendorRoutes(config: AppConfig) {
   workspace.delete('/products/:id', can('catalog:write', 'selling'), changes, products.archive);
   // Photos go to a Cloudinary folder named after the resolved vendor; counted before the file is read.
   const uploads = perAccount('vendor-upload', config.requestLimits.vendorUpload);
-  workspace.post('/uploads/product-image', can('catalog:write', 'selling'), uploads, upload.single('image'), uploadController.vendorImage('products'));
-  workspace.post('/uploads/profile-image', can('settings:write'), uploads, upload.single('image'), uploadController.vendorImage('profile'));
-  // Seller onboarding redesign: the shop's cover image may be up to 5 MB (other pictures stay at 2 MB).
-  workspace.post('/uploads/cover-image', can('settings:write'), uploads, singleFile(coverUpload, 'image', 'The cover image must be 5 MB or smaller'), uploadController.vendorImage('profile'));
+  workspace.post('/uploads/product-image', can('catalog:write', 'selling'), uploads, acceptUpload('product-image', 'image'), uploadController.vendorImage('products'));
+  workspace.post('/uploads/profile-image', can('settings:write'), uploads, acceptUpload('vendor-logo', 'image'), uploadController.vendorImage('profile'));
+  // The shop's cover image has a larger limit than the logo (config/uploadPolicies.ts).
+  workspace.post('/uploads/cover-image', can('settings:write'), uploads, acceptUpload('vendor-cover', 'image'), uploadController.vendorImage('cover'));
   workspace.get('/orders', can('orders:read'), vendorController.orders);
   workspace.patch('/orders/:orderId/status', can('orders:write'), changes, vendorOrders.status);
   workspace.get('/analytics', can('analytics:read'), vendorOrders.analytics);

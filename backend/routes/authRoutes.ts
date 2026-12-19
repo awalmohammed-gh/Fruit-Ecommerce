@@ -5,14 +5,9 @@ import { authController } from '../controllers/authController.js';
 import { passwordResetController } from '../controllers/passwordResetController.js';
 import { signUpController } from '../controllers/signUpController.js';
 import type { AppConfig } from '../types.js';
-import multer from 'multer';
 import { customerSettingsController } from '../controllers/customerSettingsController.js';
 import { HttpError } from '../middleware/errors.js';
-import { formLimits } from '../middleware/multer.js';
-const photo = multer({ storage: multer.memoryStorage(), limits: { ...formLimits, fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, next) => {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return next(new HttpError(400, 'Choose a JPG, PNG or WebP image'));
-  next(null, true);
-} });
+import { acceptUpload } from '../middleware/uploads.js';
 // Customer and admin sign-in are separate endpoints with separate cookies. Delivery partners sign in under /api/delivery.
 // Each sign-in endpoint has its own per-IP budget (perIp); logins also lock an account after repeated failures.
 export function authRoutes(config: AppConfig) {
@@ -36,12 +31,7 @@ export function authRoutes(config: AppConfig) {
   const profileChanges = perAccount('profile-change', config.requestLimits.accountChange);
   router.patch('/profile', customer, owner, profileChanges, controller.updateProfile);
   // Counted before the upload is read, so a blocked request never streams a photo to Cloudinary.
-  router.patch('/profile/avatar', customer, owner, perAccount('avatar', config.requestLimits.avatar), (req, res, next) => {
-    photo.single('image')(req, res, (error: unknown) => {
-      if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') return next(new HttpError(413, 'Photos must be 5 MB or smaller'));
-      next(error);
-    });
-  }, customerSettingsController.avatar);
+  router.patch('/profile/avatar', customer, owner, perAccount('avatar', config.requestLimits.avatar), acceptUpload('profile-image', 'image'), customerSettingsController.avatar);
   router.delete('/profile/avatar', customer, owner, profileChanges, customerSettingsController.removeAvatar);
   router.patch('/preferences', customer, owner, profileChanges, customerSettingsController.preferences);
   router.patch('/password', perIp('password', config.authLimit), customer, owner, controller.changePassword);

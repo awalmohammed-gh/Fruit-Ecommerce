@@ -26,7 +26,8 @@ export type SecurityEvent =
   | 'platform-records-read' // a platform operator opened a page of cross-vendor order or dispatch records
   | 'unauthenticated'       // a signed-in area was called without a valid sign-in
   | 'forbidden'             // refused: wrong origin, missing CSRF header, inactive or suspended account, etc.
-  | 'rate-limited';         // a rate limit or sign-in lockout answered 429
+  | 'rate-limited'          // a rate limit or sign-in lockout answered 429
+  | 'upload-rejected';      // an uploaded file was refused; reason is "<category>:<reason code>" (services/uploadSecurity.ts)
 
 // Replaced by createApp with a key derived from JWT_SECRET_KEY, so every instance gives the same fingerprints.
 let fingerprintKey = randomBytes(32);
@@ -35,12 +36,19 @@ export function useSecurityLogKey(secret: string) {
 }
 export const fingerprint = (value: string) => createHmac('sha256', fingerprintKey).update(value.trim().toLowerCase()).digest('hex').slice(0, 16);
 
+// The signed-in account's type and ID, when the event itself doesn't name one (IDs are not personal details).
+const accountOf = (req: Request) => req.admin ? { account: 'admin', accountId: String(req.admin._id ?? 'admin') }
+  : req.user ? { account: 'customer', accountId: String(req.user._id), ...(req.vendorAccess && { vendorId: String(req.vendorAccess.id) }) }
+    : req.deliveryPartner ? { account: 'partner', accountId: String(req.deliveryPartner._id) } : {};
+
 // The path only: query strings can hold search text and other personal input.
 const pathOf = (req: Request) => (req.originalUrl || req.url || '').split('?')[0]!.slice(0, 200);
 
 export function securityLog(req: Request, event: SecurityEvent, details: { account?: string; subject?: string; status?: number; reason?: string } = {}) {
   console.warn(JSON.stringify({
     type: 'security', event, at: new Date().toISOString(), ip: req.ip || 'unknown', method: req.method, path: pathOf(req),
+    ...(req.requestId && { requestId: req.requestId }),
+    ...(details.account === undefined && accountOf(req)),
     ...(details.account && { account: details.account }),
     ...(details.subject && { subject: fingerprint(details.subject) }),
     ...(details.status && { status: details.status }),

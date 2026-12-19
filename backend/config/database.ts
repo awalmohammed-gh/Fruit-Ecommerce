@@ -1,34 +1,38 @@
 /** Opens the shared application database and prepares the marketplace models and indexes. */
-import mongoose from 'mongoose';
-import Vendor, { ensureGreenFarmVendor } from '../models/Vendor.js';
-import VendorMembership from '../models/VendorMembership.js';
-import VendorActivity from '../models/VendorActivity.js';
-import AdminSettings from '../models/AdminSettings.js';
-import PlatformAccessEvent from '../models/PlatformAccessEvent.js';
-import PlatformOperation from '../models/PlatformOperation.js';
-import { greenFarmOwnership } from './vendorOwnership.js';
-import User from '../models/User.js';
-import Address from '../models/Address.js';
-import Product from '../models/Product.js';
-import Category from '../models/Category.js';
-import Order from '../models/Order.js';
-import CustomerOrder from '../models/CustomerOrder.js';
-import DeliveryRate from '../models/DeliveryRate.js';
-import DeliveryPartner from '../models/DeliveryPartner.js';
-import DeliveryAssignment from '../models/DeliveryAssignment.js';
-import Review from '../models/Review.js';
-import Session from '../models/Session.js';
-import RateLimit from '../models/RateLimit.js';
-import PasswordReset from '../models/PasswordReset.js';
-import Notification, { NotificationCounter } from '../models/Notification.js';
-import NotificationReceipt from '../models/NotificationReceipt.js';
-import ListingReport from '../models/ListingReport.js';
-import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
-import PromotionCampaign from '../models/PromotionCampaign.js';
+import mongoose from "mongoose";
+import Vendor, { ensureGreenFarmVendor } from "../models/Vendor.js";
+import VendorMembership from "../models/VendorMembership.js";
+import VendorActivity from "../models/VendorActivity.js";
+import AdminSettings from "../models/AdminSettings.js";
+import PlatformAccessEvent from "../models/PlatformAccessEvent.js";
+import PlatformOperation from "../models/PlatformOperation.js";
+import UploadedFile from "../models/UploadedFile.js";
+import { greenFarmOwnership } from "./vendorOwnership.js";
+import User from "../models/User.js";
+import Address from "../models/Address.js";
+import Product from "../models/Product.js";
+import Category from "../models/Category.js";
+import Order from "../models/Order.js";
+import CustomerOrder from "../models/CustomerOrder.js";
+import DeliveryRate from "../models/DeliveryRate.js";
+import DeliveryPartner from "../models/DeliveryPartner.js";
+import DeliveryAssignment from "../models/DeliveryAssignment.js";
+import Review from "../models/Review.js";
+import Session from "../models/Session.js";
+import RateLimit from "../models/RateLimit.js";
+import PasswordReset from "../models/PasswordReset.js";
+import Notification, { NotificationCounter } from "../models/Notification.js";
+import NotificationReceipt from "../models/NotificationReceipt.js";
+import ListingReport from "../models/ListingReport.js";
+import SellerApplicationDraft from "../models/SellerApplicationDraft.js";
+import PromotionCampaign from "../models/PromotionCampaign.js";
 // dbName overrides the database in the URI; without either, MongoDB silently uses "test".
 // The full startup: connect, then make sure indexes and one-off data fixes are in place. The long-running
 // server (server.ts) and the tests wait for all of it before serving.
-export async function connectDatabase(uri: string | undefined, dbName?: string) {
+export async function connectDatabase(
+  uri: string | undefined,
+  dbName?: string,
+) {
   await openDatabase(uri, dbName);
   await prepareDatabase();
 }
@@ -40,18 +44,44 @@ export async function connectDatabase(uri: string | undefined, dbName?: string) 
  * those calls opens another connection to the database, competing with the request's own queries.
  * prepareDatabase builds the remaining indexes explicitly, after the response.
  */
-export async function openDatabase(uri: string | undefined, dbName?: string, { autoIndex = true } = {}) {
-  if (!uri) throw new Error('MONGODB_URI is required');
+export async function openDatabase(
+  uri: string | undefined,
+  dbName?: string,
+  { autoIndex = true } = {},
+) {
+  if (!uri) throw new Error("MONGODB_URI is required");
   // autoCreate follows autoIndex: it too sends one request per model on connect (createIndexes creates them later).
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, autoIndex, autoCreate: autoIndex, ...(dbName && { dbName }) });
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 10000,
+    autoIndex,
+    autoCreate: autoIndex,
+    ...(dbName && { dbName }),
+  });
   // One after the other on the connection just opened: run side by side, the second would wait for a new connection
   // (TLS and sign-in, several round trips) instead of one round trip.
   const topology = await mongoose.connection.db!.admin().command({ hello: 1 });
-  if (!topology.setName && topology.msg !== 'isdbgrid') throw new Error('Use MongoDB Atlas or a replica set for atomic address updates');
-  await NotificationCounter.updateOne({ _id: 'feed' }, { $setOnInsert: { value: 0 } }, { upsert: true });
+  if (!topology.setName && topology.msg !== "isdbgrid")
+    throw new Error(
+      "Use MongoDB Atlas or a replica set for atomic address updates",
+    );
+  await NotificationCounter.updateOne(
+    { _id: "feed" },
+    { $setOnInsert: { value: 0 } },
+    { upsert: true },
+  );
   // Private vendor routes depend on unique slugs and grants, including the first serverless request.
-  if (autoIndex) await Promise.all([Vendor.init(), VendorMembership.init(), AdminSettings.init()]);
-  else await Promise.all([Vendor.createIndexes(), VendorMembership.createIndexes(), AdminSettings.createIndexes()]);
+  if (autoIndex)
+    await Promise.all([
+      Vendor.init(),
+      VendorMembership.init(),
+      AdminSettings.init(),
+    ]);
+  else
+    await Promise.all([
+      Vendor.createIndexes(),
+      VendorMembership.createIndexes(),
+      AdminSettings.createIndexes(),
+    ]);
   await ensureGreenFarmVendor();
 }
 
@@ -63,17 +93,51 @@ export async function openDatabase(uri: string | undefined, dbName?: string, { a
 export async function prepareDatabase() {
   // Independent collections: their index checks run side by side instead of one after another. With autoIndex off
   // (serverless.ts) init() would skip the indexes, so they are built explicitly.
-  const autoIndex = mongoose.connection.get('autoIndex') !== false;
-  await Promise.all([VendorActivity, PlatformAccessEvent, PlatformOperation, SellerApplicationDraft, User, Address, Product, Category, CustomerOrder, Order, DeliveryAssignment, DeliveryRate, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter, ListingReport, PromotionCampaign]
-    .map(async (model) => { await (model as mongoose.Model<unknown>).init(); if (!autoIndex) await (model as mongoose.Model<unknown>).createIndexes(); }));
+  const autoIndex = mongoose.connection.get("autoIndex") !== false;
+  await Promise.all(
+    [
+      VendorActivity,
+      PlatformAccessEvent,
+      PlatformOperation,
+      UploadedFile,
+      SellerApplicationDraft,
+      User,
+      Address,
+      Product,
+      Category,
+      CustomerOrder,
+      Order,
+      DeliveryAssignment,
+      DeliveryRate,
+      Review,
+      Session,
+      RateLimit,
+      PasswordReset,
+      Notification,
+      NotificationReceipt,
+      NotificationCounter,
+      ListingReport,
+      PromotionCampaign,
+    ].map(async (model) => {
+      await (model as mongoose.Model<unknown>).init();
+      if (!autoIndex) await (model as mongoose.Model<unknown>).createIndexes();
+    }),
+  );
   // syncIndexes, not init: earlier versions had indexes that must go (a link to User, and a plain unique email
   // that is now unique among live applications only). Older records count as live until replaced.
-  await DeliveryPartner.updateMany({ replaced: { $exists: false } }, { $set: { replaced: false } });
+  await DeliveryPartner.updateMany(
+    { replaced: { $exists: false } },
+    { $set: { replaced: false } },
+  );
   await DeliveryPartner.syncIndexes();
   await addProductSlugs();
 }
 
 // Products created before readable addresses existed get their slug (from the name) once.
 export async function addProductSlugs() {
-  for (const product of await Product.find({ slug: { $exists: false }, ...greenFarmOwnership })) await product.save();
+  for (const product of await Product.find({
+    slug: { $exists: false },
+    ...greenFarmOwnership,
+  }))
+    await product.save();
 }

@@ -115,9 +115,12 @@ test('identity documents are checked, stored privately and replaced; ID numbers 
     applicant.post(`/api/vendors/application/documents?kind=${kind}`).set(headers).attach('document', file, { filename: name, contentType: type });
   await upload('selfie', png, 'id.png', 'image/png').expect(400);
   await upload('id-front', Buffer.from('not really a png'), 'id.png', 'image/png').expect(400);
-  await upload('id-front', Buffer.alloc(4 * 1024 * 1024 + 1), 'big.pdf', 'application/pdf').expect(413);
+  // Documents: at most 10 MB (config/uploadPolicies.ts).
+  await upload('id-front', Buffer.concat([pdf, Buffer.alloc(10 * 1024 * 1024)]), 'big.pdf', 'application/pdf').expect(413);
   const first = (await upload('id-front', png, 'front.png', 'image/png').expect(201)).body;
-  assert.deepEqual(Object.keys(first.document).sort(), ['bytes', 'format', 'kind', 'name', 'uploadedAt']);
+  // check: the malware scan state; without a scanner the document waits privately for one.
+  assert.deepEqual(Object.keys(first.document).sort(), ['bytes', 'check', 'format', 'kind', 'name', 'uploadedAt']);
+  assert.equal(first.document.check, 'pending');
   assert.equal(storage.uploads[0]!.type, 'authenticated');
   assert.equal(storage.uploads[0]!.folder, `greenfarm/seller-applications/${applicantId}/documents`);
   await upload('id-front', pdf, 'front.pdf', 'application/pdf').expect(201);
@@ -135,8 +138,9 @@ test('the logo and the optional cover picture are uploaded, replaced and removed
   const image = (field: string, file: Buffer, type = 'image/png') =>
     applicant.post(`/api/vendors/application/${field}`).set(headers).attach('image', file, { filename: `${field}.png`, contentType: type });
   await image('cover', Buffer.from('plain text'), 'text/plain').expect(400);
-  const big = Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)]);
-  assert.match((await image('cover', big).expect(413)).body.message, /5 MB/);
+  // Cover pictures: at most 8 MB (config/uploadPolicies.ts).
+  const big = Buffer.concat([png, Buffer.alloc(8 * 1024 * 1024)]);
+  assert.match((await image('cover', big).expect(413)).body.message, /maximum allowed upload size/);
   const cover = (await image('cover', png).expect(201)).body.application;
   assert.match(cover.business.cover, /^https:\/\//);
   assert.equal(cover.sections.business.complete, true, 'pictures are optional');

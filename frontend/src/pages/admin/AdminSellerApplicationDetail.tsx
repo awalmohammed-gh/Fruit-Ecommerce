@@ -33,6 +33,7 @@ import { adminCan } from "../../frontApisRoute/auth";
 import {
   adminSellerApplicationsApi, type AdminApplicationAction, type AdminSellerApplication,
 } from "../../frontApisRoute/adminSellerApplications";
+import { confirmUnscanned, type DocumentCheck } from "../../frontApisRoute/vendors";
 import {
   businessTypes, documentLabels, fileSize, idTypes, labelOf, operationTypes, registrationStatuses, sectionLabels, sections, type Section,
 } from "../../utils/sellerApplicationForm";
@@ -294,10 +295,12 @@ function Documents({ application, canOpen }: { application: AdminSellerApplicati
   const [links, setLinks] = useState<Record<string, { url: string; expiresAt: string }>>({});
   const [busy, setBusy] = useState("");
   const documents = application.verification.documents;
-  async function open(kind: string) {
+  async function open(kind: string, check?: DocumentCheck) {
+    const acceptUnscanned = check === "pending";
+    if (acceptUnscanned && !confirmUnscanned()) return;
     setBusy(kind);
     try {
-      const link = await adminSellerApplicationsApi.document(application._id, kind);
+      const link = await adminSellerApplicationsApi.document(application._id, kind, acceptUnscanned);
       setLinks((current) => ({ ...current, [kind]: link }));
       window.open(link.url, "_blank", "noopener,noreferrer");
     } catch (failure) { toast.error(errorMessage(failure, "The document link couldn't be created")); }
@@ -315,9 +318,11 @@ function Documents({ application, canOpen }: { application: AdminSellerApplicati
             <span style={{ flex: "1 1 14rem" }}>
               <strong>{label}</strong><br />
               <span className={ui.hint}>{document.name || "Unnamed file"} · {document.format.toUpperCase()} · {fileSize(document.bytes)} · uploaded {dateTime(document.uploadedAt)}</span>
+              {document.check === "pending" && <><br /><span className={ui.hint}>Not scanned for malware yet. Opening it asks you to confirm.</span></>}
+              {document.check === "rejected" && <><br /><span className={ui.hint}>Failed the security scan and was removed. Ask the seller to upload it again.</span></>}
             </span>
-            {canOpen && (
-              <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => open(document.kind)} disabled={busy === document.kind}>
+            {canOpen && document.check !== "rejected" && (
+              <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => open(document.kind, document.check)} disabled={busy === document.kind}>
                 {busy === document.kind ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <ExternalLinkIcon aria-hidden="true" />} Open
               </button>
             )}

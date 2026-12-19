@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import { connectDatabase } from "./config/database.js";
 import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
+import { scanPendingDocuments } from "./services/uploadedFiles.js";
 
 
 async function start() {
@@ -16,7 +17,10 @@ async function start() {
   // Every 15 minutes: cancel orders nobody confirmed in time and return their stock (config/orderLimits.ts).
   const sweep = () => cancelUnconfirmedOrders()
     .then((count) => { if (count) console.log(`Cancelled ${count} unconfirmed order${count === 1 ? "" : "s"}`); })
-    .catch(() => console.error("Unable to cancel unconfirmed orders"));
+    .catch(() => console.error("Unable to cancel unconfirmed orders"))
+    // Documents stored while no malware scanner was available are scanned once one is configured.
+    .then(() => scanPendingDocuments())
+    .catch(() => console.error("Unable to scan pending documents"));
   void sweep();
   const sweeper = setInterval(sweep, 15 * 60_000);
   const stop = () => { clearInterval(sweeper); server.close(() => { void mongoose.disconnect().then(() => process.exit(0)); }); };

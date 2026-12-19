@@ -1,12 +1,13 @@
 /**
- * Field rules for the customer's Account settings: photoError (picture type and the 5 MB limit), profileErrors (name and
+ * Field rules for the customer's Account settings: photoError (picture type and the 3 MB limit; the photo field itself
+ * uses utils/uploadRules.ts with the server's live limit), profileErrors (name and
  * phone) and passwordErrors (current, new and confirmation). Module: utils; tested in tests/customer-settings.test.ts.
  * The server checks the same rules again.
  */
-export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
 export function photoError(file: { type: string; size: number }) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return 'Choose a JPG, PNG or WebP image.';
-  if (file.size > PHOTO_MAX_BYTES) return 'Your photo must be 5 MB or smaller.';
+  if (file.size > PHOTO_MAX_BYTES) return 'Your photo must be 3 MB or smaller.';
   if (!file.size) return 'This image is empty. Choose another photo.';
   return '';
 }

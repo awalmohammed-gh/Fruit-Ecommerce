@@ -21,6 +21,8 @@ import { useAdminStats } from "./lib/AdminStats";
 import { discountPreview, useCategories } from "./lib/useCategories";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
+import { useUploadRule } from "../../hooks/useUploadRule";
+import { acceptOf, limitLabel, uploadProblem, uploadStage } from "../../utils/uploadRules";
 import { date, money } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
@@ -92,6 +94,9 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  // How much of the current upload has been sent (100: the server is checking the file).
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const photoRule = useUploadRule("product-image");
 
   const errors = validate(form);
   const shown = (key: keyof FormState) => (submitted ? errors[key] : undefined);
@@ -105,11 +110,13 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return void toast.error("Images must be 2 MB or smaller");
+    if (!file || uploading) return;
+    const problem = uploadProblem(file, photoRule);
+    if (problem) return void toast.error(problem);
     setUploading(true);
+    setUploadProgress(0);
     try {
-      set("image", (await uploadsApi.image(file)).url);
+      set("image", (await uploadsApi.image(file, "products", setUploadProgress)).url);
       toast.success("Image uploaded");
     } catch (error) {
       toast.error(errorMessage(error, "Upload failed"));
@@ -122,11 +129,13 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
   const uploadPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return void toast.error("Images must be 2 MB or smaller");
+    if (!file || uploadingPhoto) return;
+    const problem = uploadProblem(file, photoRule);
+    if (problem) return void toast.error(problem);
     setUploadingPhoto(true);
+    setUploadProgress(0);
     try {
-      const { url } = await uploadsApi.image(file);
+      const { url } = await uploadsApi.image(file, "products", setUploadProgress);
       setForm((current) => ({ ...current, gallery: [...current.gallery, url].slice(0, MAX_GALLERY_PHOTOS) }));
       toast.success("Photo added");
     } catch (error) {
@@ -275,15 +284,15 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
           </div>
 
           <aside className={styles.formAside}>
-            <Panel title="Media" description="JPG, PNG or WebP, up to 2 MB.">
+            <Panel title="Media" description={`${limitLabel(photoRule)}.`}>
               <div className={styles.stack16}>
                 <div className={styles.imagePreview}>
                   {form.image && !errors.image ? <img src={form.image} alt="Product preview" /> : <span><ImageIcon aria-hidden="true" />No image yet</span>}
                 </div>
                 <div className={styles.uploadRow}>
-                  <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} onChange={upload} tabIndex={-1} aria-hidden="true" />
+                  <input ref={fileInput} type="file" accept={acceptOf(photoRule)} className={styles.fileInput} onChange={upload} tabIndex={-1} aria-hidden="true" />
                   <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => fileInput.current?.click()} disabled={uploading}>
-                    {uploading ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <UploadIcon aria-hidden="true" />} {uploading ? "Uploading…" : "Upload image"}
+                    {uploading ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <UploadIcon aria-hidden="true" />} {uploading ? uploadStage(uploadProgress) : "Upload image"}
                   </button>
                 </div>
                 <div className={ui.field}>
@@ -302,11 +311,11 @@ function ProductForm({ product }: { product: AdminProduct | null }) {
                     ))}
                     {form.gallery.length < MAX_GALLERY_PHOTOS && (
                       <button type="button" className={styles.galleryAdd} onClick={() => galleryInput.current?.click()} disabled={uploadingPhoto || saving}>
-                        <span>{uploadingPhoto ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}{uploadingPhoto ? "Uploading…" : "Add photo"}</span>
+                        <span>{uploadingPhoto ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}{uploadingPhoto ? uploadStage(uploadProgress) : "Add photo"}</span>
                       </button>
                     )}
                   </div>
-                  <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} onChange={uploadPhoto} tabIndex={-1} aria-hidden="true" />
+                  <input ref={galleryInput} type="file" accept={acceptOf(photoRule)} className={styles.fileInput} onChange={uploadPhoto} tabIndex={-1} aria-hidden="true" />
                   <span className={ui.hint}>Shown as thumbnails under the main image on the product page.</span>
                 </div>
               </div>
