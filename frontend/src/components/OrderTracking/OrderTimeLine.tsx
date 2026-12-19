@@ -1,20 +1,38 @@
+/**
+ * The order's progress on the tracking page (/my-orders/:id): one step per status from "Order Placed" to "Delivered"
+ * (or "Collected" when the customer's own rider picks it up), each with its time from the order's status history.
+ * A cancelled order shows only the steps it reached, then a red "Cancelled" step with when and why, instead of a full
+ * row of unreached steps. A finished order (delivered or cancelled) has no pulsing "Current" step.
+ * Props: order. Not reusable outside order tracking.
+ */
 import { type LucideIcon,
   ClockIcon,
   CheckIcon,
   TruckIcon,
   PackageIcon,
   CircleIcon,
+  XIcon,
 } from "lucide-react";
 import type { Order } from "../../types";
 
+/**
+ * Timeline for one order.
+ * @param order - The customer's order, with its status history.
+ */
 export const OrderTimeLine = ({ order }: { order: Order }) => {
   // The customer's own rider collects from the store: no GreenFarm rider steps.
   const pickup = order.fulfilment === "pickup";
-  const allStatuses = pickup
+  const fullPath = pickup
     ? ["Order Placed", "Confirmed", "Packed", "Delivered"]
     : ["Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
+  const cancelled = order.status === "Cancelled";
+  // A cancelled order never reaches the later steps: show the ones it did reach, then the cancellation.
+  const reached = fullPath.filter((status, i) => i === 0 || order.statusHistory?.some((h) => h.status === status));
+  const allStatuses = cancelled ? [...reached, "Cancelled"] : fullPath;
   const label = (status: string) => (pickup && status === "Delivered" ? "Collected" : status);
   const currentIdx = allStatuses.indexOf(order.status);
+  // Delivered and cancelled orders are finished: nothing is "current" any more.
+  const finished = cancelled || order.status === "Delivered";
 
   const statusIcons: Record<string, LucideIcon> = {
     "Order Placed": ClockIcon,
@@ -23,6 +41,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
     Packed: PackageIcon,
     "Out for Delivery": TruckIcon,
     Delivered: CheckIcon,
+    Cancelled: XIcon,
   };
 
   const getStatusMessage = (status: string) => {
@@ -39,6 +58,8 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
         return "Your order is on the way!";
       case "Delivered":
         return pickup ? "Your rider collected your order" : "Your order has been delivered";
+      case "Cancelled":
+        return `${order.cancelReason || "This order was cancelled"}. Nothing is due.`;
       default:
         return "";
     }
@@ -51,16 +72,21 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
           <span className="w-1 h-6 bg-app-orange rounded-full"></span>
           {pickup ? "Order Progress" : "Delivery Progress"}
         </h2>
-        <span className="text-ui-caption text-app-text-light">
-          {currentIdx + 1} of {allStatuses.length} steps
-        </span>
+        {cancelled ? (
+          <span className="text-ui-caption font-semibold text-red-700">Cancelled</span>
+        ) : (
+          <span className="text-ui-caption text-app-text-light">
+            {currentIdx + 1} of {allStatuses.length} steps
+          </span>
+        )}
       </div>
 
       <div className="space-y-0">
         {allStatuses.map((status, i) => {
           const Icon = statusIcons[status] || PackageIcon;
           const isCompleted = i <= currentIdx;
-          const isCurrent = i === currentIdx;
+          const isCurrent = i === currentIdx && !finished;
+          const isCancelStep = status === "Cancelled";
 
           const historyEntry = order.statusHistory?.find(
             (h) => h.status === status,
@@ -75,7 +101,9 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                                     size-10 rounded-full flex items-center justify-center shrink-0 
                                     transition-all duration-300
                                     ${
-                                      isCompleted
+                                      isCancelStep
+                                        ? "bg-red-600 text-white shadow-md"
+                                        : isCompleted
                                         ? "bg-app-green text-white shadow-md"
                                         : "bg-app-cream text-app-text-light border-2 border-app-border/50"
                                     }
@@ -83,7 +111,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                                     ${!isCompleted && !isCurrent ? "group-hover:border-app-green/30" : ""}
                                 `}
                 >
-                  {isCompleted && i === currentIdx ? (
+                  {isCurrent ? (
                     <div className="relative">
                       <Icon className="size-4" />
                       <div className="absolute -top-1 -right-1 w-3 h-3 bg-white rounded-full animate-ping opacity-75"></div>
@@ -98,7 +126,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                                         w-0.5 h-14 
                                         transition-all duration-500
                                         ${i < currentIdx ? "bg-app-green" : "bg-app-border"}
-                                        ${i === currentIdx ? "bg-gradient-to-b from-app-green to-app-border" : ""}
+                                        ${isCurrent ? "bg-gradient-to-b from-app-green to-app-border" : ""}
                                     `}
                   />
                 )}
@@ -124,7 +152,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                       Current
                     </span>
                   )}
-                  {isCompleted && !isCurrent && (
+                  {isCompleted && !isCurrent && !isCancelStep && (
                     <span className="inline-flex items-center gap-0.5 text-ui-caption text-green-600 font-medium">
                       <CheckIcon className="size-3" />
                       Done
@@ -134,7 +162,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
 
                 {/* Status message */}
                 {isCompleted && (
-                  <p className="text-ui-caption text-app-text-light mt-0.5">
+                  <p className={`text-ui-caption mt-0.5 ${isCancelStep ? "text-red-700" : "text-app-text-light"}`}>
                     {getStatusMessage(status)}
                   </p>
                 )}
@@ -145,7 +173,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                     <ClockIcon className="size-3 text-app-text-light" />
                     <p className="text-ui-caption text-app-text-light">
                       {new Date(historyEntry.timestamp).toLocaleString(
-                        "en-US",
+                        "en-GH",
                         {
                           month: "short",
                           day: "numeric",
