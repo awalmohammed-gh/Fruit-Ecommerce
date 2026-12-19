@@ -5,7 +5,10 @@
  * checkout's number with a link to its page (/my-orders/checkout/:id), and each card says which seller it is from;
  * an independent seller's order on its own says so too. Orders placed before Phase 11 stand alone, as before.
  * Props: none. State: the active tab. Hooks: useResource (GET /api/orders).
- * Loading: the shared Loading screen. Error: a message with Try again. Empty: "No Orders Yet" with a link to shop.
+ * Tabs: All, Processing (placed, confirmed, packed or with a rider assigned), Out for Delivery, Delivered and
+ * Cancelled, each with its count, so every order is under one tab besides All. Total Spent leaves out cancelled orders.
+ * Loading: the shared Loading screen. Error: a message with Try again. Empty: "No Orders Yet" with a link to shop; a tab
+ * with no orders says so, with a way back to all orders.
  * Not reusable: one page.
  */
 import { useState } from "react";
@@ -21,6 +24,7 @@ import {
   CheckCircleIcon,
   TruckIcon,
   StarIcon,
+  XCircleIcon,
 } from "lucide-react";
 import { statusColors } from "../assets/assets";
 import { ordersApi } from "../frontApisRoute/orders";
@@ -29,23 +33,34 @@ import { sizedImage } from "../utils/links";
 import { orderStatusLabel } from "../utils/delivery";
 import { checkoutNumber, groupOrders, isGreenFarmOrder, sellerName } from "../utils/sellerGroups";
 
+type TabKey = "all" | "processing" | "out" | "delivered" | "cancelled";
+/** The status tabs. Processing gathers every stage before the rider sets off, so no order is left without a tab. */
+const tabs: { key: TabKey; label: string; statuses: string[] }[] = [
+  { key: "all", label: "All Orders", statuses: [] },
+  { key: "processing", label: "Processing", statuses: ["Order Placed", "Confirmed", "Packed", "Assigned"] },
+  { key: "out", label: "Out for Delivery", statuses: ["Out for Delivery"] },
+  { key: "delivered", label: "Delivered", statuses: ["Delivered"] },
+  { key: "cancelled", label: "Cancelled", statuses: ["Cancelled"] },
+];
+
 const MyOrders = () => {
-  const [activeTab, setActiveTab] = useState("all");
-  const tabs = ["all", "Order Placed", "Out for Delivery", "Delivered", "Cancelled"];
+  const [activeTab, setActiveTab] = useState<TabKey>("all");
   const result = useResource("my-orders", () => ordersApi.mine());
   const orders: Order[] = result.data?.orders ?? [];
   const loading = !result.data && !result.error;
 
-  // Filter orders based on active tab
-  const filteredOrders =
-    activeTab === "all"
-      ? orders
-      : orders.filter((order) => order.status === activeTab);
+  const inTab = (key: TabKey) => (key === "all" ? orders : orders.filter((order) => tabs.find((tab) => tab.key === key)!.statuses.includes(order.status)));
+  const filteredOrders = inTab(activeTab);
+  const activeLabel = tabs.find((tab) => tab.key === activeTab)!.label;
+  // What the customer paid or will pay: cancelled orders are left out.
+  const spent = orders.filter((order) => order.status !== "Cancelled").reduce((sum, order) => sum + order.total, 0);
 
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "Order Placed":
         return <ClockIcon className="size-3" />;
+      case "Cancelled":
+        return <XCircleIcon className="size-3" />;
       case "Out for Delivery":
         return <TruckIcon className="size-3" />;
       case "Delivered":
@@ -65,11 +80,12 @@ const MyOrders = () => {
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4">
         <div>
-          <div className="flex items-center gap-3">
-            <p className="text-ui-card font-semibold text-gray-800">
+          {/* On phones the seller goes on its own line under the number and date. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-ui-card font-semibold text-gray-800 whitespace-nowrap">
               Order #{order.number}
             </p>
-            {showSeller && <span className="text-ui-caption text-app-text-light">From <strong className="font-semibold text-gray-700">{sellerName(order)}</strong></span>}
+            {showSeller && <span className="order-last w-full sm:order-none sm:w-auto text-ui-caption text-app-text-light">From <strong className="font-semibold text-gray-700">{sellerName(order)}</strong></span>}
             <span className="hidden sm:inline-block w-1.5 h-1.5 bg-app-border rounded-full"></span>
             <div className="flex items-center gap-1.5 text-ui-caption text-app-text-light">
               <Calendar className="size-3" />
@@ -182,35 +198,34 @@ const MyOrders = () => {
             <span className="text-ui-body bg-white px-4 py-2 rounded-xl shadow-sm border border-app-border/50">
               Total:{" "}
               <span className="font-semibold text-app-green">{orders.length}</span>{" "}
-              orders
+              {orders.length === 1 ? "order" : "orders"}
             </span>
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2 mb-8 overflow-x-auto pb-3 custom-scrollbar">
-          {tabs.map((tab) => (
-            <button
-              onClick={() => setActiveTab(tab)}
-              key={tab}
-              className={`px-5 py-2.5 text-ui-button font-medium rounded-xl whitespace-nowrap transition-all duration-300 ${
-                activeTab === tab
-                  ? "bg-app-green text-white shadow-md scale-[1.02]"
-                  : "bg-white text-app-text-light hover:bg-gray-100 border border-app-border/50"
-              }`}
-            >
-              {tab === "all" ? (
-                <span className="flex items-center gap-2">
-                  All Orders
-                  <span className="bg-white/20 text-white text-ui-caption px-2 py-0.5 rounded-full">
-                    {orders.length}
-                  </span>
+        {/* Tabs, each with its number of orders (readable whether or not the tab is selected). */}
+        <div className="flex gap-2 mb-8 overflow-x-auto pb-3 custom-scrollbar" role="group" aria-label="Show orders">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                key={tab.key}
+                aria-pressed={active}
+                className={`flex items-center gap-2 px-5 py-2.5 text-ui-button font-medium rounded-xl whitespace-nowrap transition-all duration-300 ${
+                  active
+                    ? "bg-app-green text-white shadow-md"
+                    : "bg-white text-app-text-light hover:bg-gray-100 border border-app-border/50"
+                }`}
+              >
+                {tab.label}
+                <span className={`text-ui-caption px-2 py-0.5 rounded-full ${active ? "bg-white/20 text-white" : "bg-app-cream text-gray-700"}`}>
+                  {inTab(tab.key).length}
                 </span>
-              ) : (
-                tab
-              )}
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
 
         {/* Orders List */}
@@ -226,6 +241,12 @@ const MyOrders = () => {
                 {[...group.orders].sort((a, b) => a._id.localeCompare(b._id)).map((order) => orderCard(order, true))}
               </section>
             ) : group.orders.map((order) => orderCard(order, !isGreenFarmOrder(order))))
+          ) : orders.length > 0 ? (
+            <div className="text-center py-14 bg-white rounded-2xl border border-app-border/50">
+              <p className="text-ui-section text-gray-800 mb-2">No {activeLabel.toLowerCase()} orders</p>
+              <p className="text-ui-body text-app-text-light mb-5">Orders appear here when they reach this stage.</p>
+              <button type="button" onClick={() => setActiveTab("all")} className="px-5 py-2.5 rounded-xl border border-app-green/40 text-ui-button font-semibold text-app-green hover:bg-green-50">View all orders</button>
+            </div>
           ) : (
             <div className="text-center py-20 bg-white rounded-2xl border border-app-border/50">
               <div className="max-w-sm mx-auto">
@@ -273,7 +294,7 @@ const MyOrders = () => {
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
               <p className="text-ui-stat font-bold text-gray-800">
-                GHS {orders.reduce((acc, o) => acc + o.total, 0).toFixed(0)}
+                {spent.toLocaleString("en-GH", { style: "currency", currency: "GHS" })}
               </p>
               <p className="text-ui-caption text-app-text-light">Total Spent</p>
             </div>
