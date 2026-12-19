@@ -8,6 +8,9 @@
  * dates) and "promotion-removed" (an admin's edit took the listing out of the campaign). Prices never change.
  * Phase 10 step 6: "status-changed" also keeps the operator's account ID and the stated reason, and an index on
  * action and time serves the platform moderation log (services/moderationLog.ts).
+ * Phase 14: "platform-vendor-orders-viewed" (an operator opened the seller's orders in the admin) and
+ * "platform-vendor-performance-viewed" (an operator opened the seller's performance figures). Both appear in the
+ * platform audit log (services/auditLog.ts).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
@@ -26,7 +29,7 @@ const schema = new mongoose.Schema({
     type: String, required: true,
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
-      'platform-vendor-inspected', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
+      'platform-vendor-inspected', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
       ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

@@ -15,6 +15,7 @@
  * Security: the server requires vendors:read to view and vendors:manage (plus the vendor-change gate) for actions
  * and document links, masks ID numbers for read-only operators, and decides which actions a status allows; the
  * buttons here only mirror that.
+ * Phase 14: an approved application links to its seller's page (/admin/vendors/:vendorId).
  */
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -152,7 +153,9 @@ export default function AdminSellerApplicationDetail() {
               <p className={ui.hint} style={{ marginTop: 14 }}>
                 {!canManage ? "You can view applications. Deciding on them needs the Manage sellers permission."
                   : application.status === "changes_requested" ? "Waiting for the applicant to update and resubmit."
-                  : application.status === "approved" ? "This seller is active. Manage the business on the Sellers page." : "No actions for this status."}
+                  : application.status === "approved" ? <>This seller is active. {application.vendorId
+                    ? <Link to={`/admin/vendors/${application.vendorId}`} className="font-semibold underline">Manage the business on its vendor page</Link>
+                    : "Manage the business on the Vendors page."}</> : "No actions for this status."}
               </p>
             )}
           </Panel>

@@ -1,3 +1,8 @@
+/**
+ * Admin "Revenue" page (/admin/revenue, reports:read): sales over time and by product, from the admin order summaries.
+ * Phase 14: the figures are every seller's order totals (cancelled orders left out), so they are labelled as gross
+ * marketplace sales; GreenFarm's own revenue (its store sales, no seller commission) is on the dashboard overview.
+ */
 import { useMemo, useState } from "react";
 import { BanknoteIcon, CalendarDaysIcon, CalendarIcon, CalendarRangeIcon, DownloadIcon, TrendingUpIcon } from "lucide-react";
 import toast from "../../components/toast/toast";
@@ -67,13 +72,13 @@ export default function AdminRevenue() {
     <>
       <PageHeader
         title="Revenue"
-        description="Sales performance over time and by product. Cancelled orders are excluded."
+        description="Gross marketplace sales (every seller's orders) over time and by product. Cancelled orders are excluded. GreenFarm's own revenue is on the dashboard."
         actions={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={!rows.length}><DownloadIcon aria-hidden="true" /> Export</button>}
       />
       {summary.error && <ErrorState message={summary.error} onRetry={summary.reload} />}
 
       <section className={ui.statGrid} aria-label="Revenue figures">
-        <StatCard label="Total revenue" icon={BanknoteIcon} value={figure(figures?.allTime.revenue)} note={figures ? `${number(figures.allTime.orders)} orders` : undefined} />
+        <StatCard label="Gross marketplace sales" icon={BanknoteIcon} value={figure(figures?.allTime.revenue)} note={figures ? `${number(figures.allTime.orders)} orders` : undefined} />
         <StatCard label="Today" icon={CalendarIcon} value={figure(figures?.periods.today.revenue)}
           delta={figures ? change(figures.periods.today.revenue, figures.periods.yesterday.revenue) : null} deltaLabel="vs yesterday" />
         <StatCard label="This week" icon={CalendarRangeIcon} value={figure(figures?.periods.thisWeek.revenue)}

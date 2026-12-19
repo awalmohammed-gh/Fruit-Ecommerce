@@ -1,0 +1,164 @@
+/**
+ * Platform overview (Phase 14): the marketplace figures at the top of the admin dashboard. Module: platform
+ * administration. Read-only: it counts existing records and writes nothing.
+ *
+ * Blocks, each sent only to an operator whose permissions cover it (the super admin gets all of them):
+ * - sellers (vendors:read or vendors:manage): independent sellers registered, live, paused and suspended, and
+ *   applications waiting for a decision. GreenFarm's own store is not counted as a seller.
+ * - catalogue (catalog:read or catalog:write): live listings (GreenFarm's and live sellers'), listings waiting for
+ *   review and listings with open shopper reports.
+ * - customers (customers:read or customers:write): shopper accounts, active accounts and new this month.
+ * - sales (reports:read): orders, gross marketplace sales (every seller's order totals, cancelled orders left out),
+ *   GreenFarm's own store sales and the commission earned from other sellers. GreenFarm charges sellers no fees or
+ *   commission (config/sellerAgreements.ts), so GreenFarm's platform revenue is its own store sales; commission is 0.
+ * - delivery (delivery:read, delivery:write or reports:read): orders placed in the last 30 days that were
+ *   delivered or cancelled, the delivered and cancellation rates, the average time from order to delivery, failed
+ *   delivery attempts and deliveries under way now.
+ * - recent (activity:read): the newest entries of the audit log (services/auditLog.ts).
+ * Months and the 30-day window use UTC, which is Ghana's time all year.
+ */
+import Vendor, { availableVendorStatus } from '../models/Vendor.js';
+import SellerApplication from '../models/SellerApplication.js';
+import Product from '../models/Product.js';
+import ListingReport from '../models/ListingReport.js';
+import User from '../models/User.js';
+import Order from '../models/Order.js';
+import DeliveryAssignment from '../models/DeliveryAssignment.js';
+import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
+import type { PlatformPermission } from '../config/platformPermissions.js';
+import type { AdminProfile } from '../middleware/auth.js';
+import { auditLog } from './auditLog.js';
+
+const DAY = 86_400_000;
+const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+/** True when the operator holds any of the permissions (the super admin holds all). */
+export function operatorCan(admin: AdminProfile, ...permissions: PlatformPermission[]) {
+  return admin.platformRole === 'super-admin' ||
+    (!admin.mustChangePassword && permissions.some((permission) => admin.permissions.includes(permission)));
+}
+
+async function sellers() {
+  const [counts, live, applications, legacyPending] = await Promise.all([
+    Vendor.aggregate<{ _id: { status: string; operational: string | null } ; count: number }>([
+      { $match: { _id: { $ne: GREENFARM_VENDOR_ID } } },
+      { $group: { _id: { status: '$status', operational: '$operationalStatus' }, count: { $sum: 1 } } },
+    ]),
+    Vendor.countDocuments({ _id: { $ne: GREENFARM_VENDOR_ID }, ...availableVendorStatus }),
+    SellerApplication.aggregate<{ _id: string; count: number }>([
+      { $match: { status: { $in: ['pending', 'under_review', 'changes_requested'] } } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    // Applications made before the new onboarding wait as pending vendor records.
+    Vendor.countDocuments({ _id: { $ne: GREENFARM_VENDOR_ID }, status: 'pending' }),
+  ]);
+  const total = (match: (row: { status: string; operational: string | null }) => boolean) =>
+    counts.filter((row) => match(row._id)).reduce((sum, row) => sum + row.count, 0);
+  const applicationCount = (status: string) => applications.find((row) => row._id === status)?.count ?? 0;
+  return {
+    registered: total(({ status }) => status === 'approved' || status === 'suspended'),
+    active: live,
+    paused: total(({ status, operational }) => status === 'approved' && operational === 'paused'),
+    suspended: total(({ status }) => status === 'suspended'),
+    pendingApplications: applicationCount('pending') + applicationCount('under_review') + legacyPending,
+    changesRequested: applicationCount('changes_requested'),
+  };
+}
+
+async function catalogue() {
+  const liveSellers = await Vendor.find({ _id: { $ne: GREENFARM_VENDOR_ID }, ...availableVendorStatus }).select('_id').lean();
+  const [greenFarm, sellerListings, awaitingReview, reported] = await Promise.all([
+    Product.countDocuments({ ...greenFarmOwnership, publicationStatus: { $in: ['published', null] }, moderationStatus: { $in: ['approved', null] } }),
+    Product.countDocuments({ vendorId: { $in: liveSellers.map((vendor) => vendor._id) }, publicationStatus: 'published', moderationStatus: 'approved' }),
+    Product.countDocuments({ vendorId: independent, publicationStatus: 'published', moderationStatus: 'pending' }),
+    ListingReport.distinct('productId', { status: 'open' }).then((ids) => ids.length),
+  ]);
+  return { live: greenFarm + sellerListings, greenFarm, sellers: sellerListings, awaitingReview, reported };
+}
+
+async function customers(now: Date) {
+  const [total, active, newThisMonth] = await Promise.all([
+    User.countDocuments({}),
+    User.countDocuments({ isActive: true }),
+    User.countDocuments({ createdAt: { $gte: monthStart(now) } }),
+  ]);
+  return { total, active, newThisMonth };
+}
+
+async function sales(now: Date) {
+  const counted = { status: { $ne: 'Cancelled' } };
+  const figures = (match: Record<string, unknown>) => [
+    { $match: match },
+    { $group: { _id: { $cond: [{ $in: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, [GREENFARM_VENDOR_ID]] }, 'greenFarm', 'sellers'] }, total: { $sum: '$total' }, orders: { $sum: 1 } } },
+  ];
+  const [[result], totalOrders] = await Promise.all([
+    Order.aggregate<{ allTime: { _id: string; total: number; orders: number }[]; thisMonth: { _id: string; total: number; orders: number }[] }>([
+      { $facet: { allTime: figures(counted), thisMonth: figures({ ...counted, createdAt: { $gte: monthStart(now) } }) } },
+    ]),
+    Order.countDocuments({}),
+  ]);
+  const period = (rows: { _id: string; total: number; orders: number }[]) => {
+    const part = (key: string) => rows.find((row) => row._id === key) ?? { total: 0, orders: 0 };
+    const greenFarm = part('greenFarm'), others = part('sellers');
+    return {
+      grossSales: roundMoney(greenFarm.total + others.total), orders: greenFarm.orders + others.orders,
+      greenFarmSales: roundMoney(greenFarm.total), sellerSales: roundMoney(others.total),
+      // No seller fees or commission yet (see the file header).
+      commission: 0, platformRevenue: roundMoney(greenFarm.total),
+    };
+  };
+  return { totalOrders, commissionRate: 0, allTime: period(result?.allTime ?? []), thisMonth: period(result?.thisMonth ?? []) };
+}
+
+async function delivery(now: Date) {
+  const since = new Date(now.getTime() - 30 * DAY);
+  const [[closed], failedAttempts, underWay] = await Promise.all([
+    Order.aggregate<{ delivered: number; cancelled: number; deliveryMs: number; timed: number }>([
+      { $match: { status: { $in: ['Delivered', 'Cancelled'] }, createdAt: { $gte: since } } },
+      { $addFields: { deliveredAt: { $first: { $filter: { input: '$statusHistory', as: 'entry', cond: { $eq: ['$$entry.status', 'Delivered'] } } } } } },
+      { $group: {
+        _id: null,
+        delivered: { $sum: { $cond: [{ $eq: ['$status', 'Delivered'] }, 1, 0] } },
+        cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
+        deliveryMs: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'Delivered'] }, '$deliveredAt.timestamp'] }, { $subtract: ['$deliveredAt.timestamp', '$createdAt'] }, 0] } },
+        timed: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'Delivered'] }, '$deliveredAt.timestamp'] }, 1, 0] } },
+      } },
+    ]),
+    DeliveryAssignment.countDocuments({ status: 'Failed Delivery', updatedAt: { $gte: since } }),
+    DeliveryAssignment.countDocuments({ status: { $in: ['Accepted', 'Picked Up', 'On The Way'] } }),
+  ]);
+  const delivered = closed?.delivered ?? 0, cancelled = closed?.cancelled ?? 0, finished = delivered + cancelled;
+  const rate = (count: number) => (finished ? Math.round((count / finished) * 1000) / 10 : null);
+  return {
+    windowDays: 30, finished, delivered, cancelled, deliveredRate: rate(delivered), cancellationRate: rate(cancelled),
+    averageDeliveryHours: closed?.timed ? Math.round((closed.deliveryMs / closed.timed / 3_600_000) * 10) / 10 : null,
+    failedAttempts, underWay,
+  };
+}
+
+/**
+ * The overview for one operator: only the blocks their permissions cover; a missing block is left out entirely.
+ * @param admin - The signed-in operator (from adminAuth, never from the request body).
+ */
+export async function platformOverview(admin: AdminProfile) {
+  const now = new Date();
+  const [sellerBlock, catalogueBlock, customerBlock, salesBlock, deliveryBlock, recent] = await Promise.all([
+    operatorCan(admin, 'vendors:read', 'vendors:manage') ? sellers() : null,
+    operatorCan(admin, 'catalog:read', 'catalog:write') ? catalogue() : null,
+    operatorCan(admin, 'customers:read', 'customers:write') ? customers(now) : null,
+    operatorCan(admin, 'reports:read') ? sales(now) : null,
+    operatorCan(admin, 'delivery:read', 'delivery:write', 'reports:read') ? delivery(now) : null,
+    operatorCan(admin, 'activity:read') ? auditLog({}, admin.platformRole === 'super-admin', 8).then((page) => page.entries) : null,
+  ]);
+  return {
+    generatedAt: now,
+    ...(sellerBlock && { sellers: sellerBlock }),
+    ...(catalogueBlock && { catalogue: catalogueBlock }),
+    ...(customerBlock && { customers: customerBlock }),
+    ...(salesBlock && { sales: salesBlock }),
+    ...(deliveryBlock && { delivery: deliveryBlock }),
+    ...(recent && { recent }),
+  };
+}

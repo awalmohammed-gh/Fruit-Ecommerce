@@ -1,0 +1,40 @@
+/*
+ * Styles for the admin seller page (/admin/vendors/:vendorId, Phase 14): the header with logo, name and badges, the
+ * Products and Orders table cells, the Performance status list and the Activity feed.
+ * Module: AdminVendorDetail.tsx only. Uses the admin theme variables (adminTheme.css), so light, dark and compact modes
+ * follow the rest of the admin.
+ */
+.page { display: flex; flex-direction: column; gap: 16px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.back { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--gf-text-2); font-size: var(--gf-type-caption); font-weight: 600; }
+.back:hover { color: var(--gf-ink); }
+.back svg { width: 16px; height: 16px; }
+
+.header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.logo { display: grid; place-items: center; flex: none; width: 56px; height: 56px; overflow: hidden; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface-2); color: var(--gf-muted); }
+.logo img { width: 100%; height: 100%; object-fit: cover; }
+.logo svg { width: 26px; height: 26px; }
+.heading { flex: 1; min-width: 220px; }
+.heading h1 { margin: 0; color: var(--gf-ink); font-size: var(--gf-type-page, 1.5rem); font-weight: 700; }
+.heading p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+
+.product { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.product > span { display: grid; min-width: 0; color: var(--gf-ink); font-weight: 600; }
+.product small { color: var(--gf-muted); font-weight: 400; }
+.reported { display: inline-flex; align-items: center; gap: 4px; color: var(--gf-danger); font-weight: 600; }
+.reported svg { width: 14px; height: 14px; }
+.total { display: inline-flex; align-items: center; gap: 8px; }
+.textLink { padding: 0; border: 0; background: none; color: var(--gf-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.textLink:hover { text-decoration: underline; }
+
+.statuses { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 0; }
+.statuses div { padding: 10px 12px; border: 1px solid var(--gf-border-soft); border-radius: 10px; }
+.statuses dt { color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.statuses dd { margin: 2px 0 0; color: var(--gf-ink); font-size: 1.15rem; font-weight: 700; }
+
+.activity { list-style: none; margin: 0; padding: 0; }
+.activity li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 18px; border-bottom: 1px solid var(--gf-border-soft); color: var(--gf-text); overflow-wrap: anywhere; }
+.meta { color: var(--gf-muted); font-size: var(--gf-type-caption); }
+
+.note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.5; }
+.note svg { flex: none; width: 14px; height: 14px; }

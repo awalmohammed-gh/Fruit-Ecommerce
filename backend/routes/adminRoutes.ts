@@ -6,6 +6,10 @@
  * sellers (/marketplace/featured, Phase 10 step 4) are read and saved with marketplace:manage, and so are the
  * promotion campaigns (/marketplace/promotions, Phase 10 step 5), whose changes are also rate limited per account.
  * The moderation log (/marketplace/moderation-log, Phase 10 step 6) is read-only and needs activity:read.
+ * Phase 14 (platform administration): /overview gives any operator the dashboard figures their permissions cover;
+ * /vendors/:vendorId/performance needs vendors:read or vendors:manage and is recorded in the seller's activity;
+ * /audit-log needs activity:read (administrator changes only for the super admin); /notifications/broadcasts needs
+ * notifications:broadcast. The admin orders list also takes a validated ?vendor filter (adminOrderController.ts).
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
@@ -30,6 +34,7 @@ import { adminSellerApplicationController as applications } from '../controllers
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
+import { platformDashboardController as platform } from '../controllers/platformDashboardController.js';
 // Everything here is admin-only management data.
 export function adminRoutes(config: AppConfig) {
   const router = Router(); router.use(adminAuth(config)); const delivery = deliveryAdminController(config);
@@ -58,6 +63,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/vendors', readVendors, onboarding.queue);
   router.get('/vendors/:vendorId', readVendors, vendors.inspect);
   router.get('/vendors/:vendorId/activity', can('activity:read'), vendors.activity);
+  // Phase 14: one seller's performance figures; each viewing is recorded in the seller's activity.
+  router.get('/vendors/:vendorId/performance', readVendors, platform.vendorPerformance);
   // Seller Center Phase C: a five-minute link to a private verification document; each opening is recorded.
   router.get('/vendors/:vendorId/documents/:kind', manageVendors, vendors.document);
   router.patch('/vendors/:vendorId/status', manageVendors, vendorChanges, vendors.status);
@@ -121,5 +128,9 @@ export function adminRoutes(config: AppConfig) {
   router.delete('/marketplace/promotions/:id', marketplace, campaignChanges, promotions.remove);
   // Phase 10 step 6: every platform decision about sellers, listings, reports and promotions, newest first.
   router.get('/marketplace/moderation-log', can('activity:read'), moderationLog.list);
+  // Phase 14: the dashboard overview (blocks follow the operator's permissions), the audit log and sent broadcasts.
+  router.get('/overview', platform.overview);
+  router.get('/audit-log', can('activity:read'), platform.auditLog);
+  router.get('/notifications/broadcasts', can('notifications:broadcast'), platform.broadcasts);
   return router;
 }

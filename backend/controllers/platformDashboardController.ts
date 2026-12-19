@@ -1,0 +1,69 @@
+/**
+ * HTTP handlers for the Phase 14 platform administration pages. Module: platform administration.
+ * Routes (routes/adminRoutes.ts, all behind adminAuth; permissions are checked by the route before these run):
+ * - GET /api/admin/overview: the dashboard's marketplace figures. Any operator; services/platformOverview.ts sends
+ *   only the blocks their permissions cover.
+ * - GET /api/admin/vendors/:vendorId/performance (vendors:read or vendors:manage): one independent seller's
+ *   figures. Each viewing is recorded in the seller's activity log ("platform-vendor-performance-viewed").
+ * - GET /api/admin/audit-log (activity:read): the platform audit log, filtered by kind and paged by `before`.
+ *   Administrator account changes are included only for the super admin.
+ * - GET /api/admin/notifications/broadcasts (notifications:broadcast): the 30 newest broadcasts, with who sent them
+ *   (an administrator's email, or "Super admin" for the server-configured account, whose ID is "admin").
+ * Security: the seller ID is validated and GreenFarm's reserved ID is refused (its store is managed from Products).
+ * Responses are private admin data and never cached by a shared cache.
+ */
+import mongoose from 'mongoose';
+import type { Request, Response } from 'express';
+import Vendor from '../models/Vendor.js';
+import VendorActivity from '../models/VendorActivity.js';
+import Notification from '../models/Notification.js';
+import AdminSettings from '../models/AdminSettings.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
+import { HttpError } from '../middleware/errors.js';
+import { id } from '../middleware/validate.js';
+import { platformOverview } from '../services/platformOverview.js';
+import { vendorPerformance } from '../services/vendorPerformance.js';
+import { auditLog } from '../services/auditLog.js';
+
+/** A validated independent seller that exists. GreenFarm's own store is not a seller here. */
+async function independentSeller(value: unknown) {
+  const vendorId = new mongoose.Types.ObjectId(id(value, 'Vendor ID'));
+  if (vendorId.equals(GREENFARM_VENDOR_ID) || !await Vendor.exists({ _id: vendorId })) throw new HttpError(404, 'Vendor not found');
+  return vendorId;
+}
+
+export const platformDashboardController = {
+  /** The marketplace overview for the signed-in operator. */
+  overview: async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ overview: await platformOverview(req.admin) });
+  },
+  /** One seller's performance figures; the viewing is recorded for the seller and the audit log. */
+  vendorPerformance: async (req: Request, res: Response) => {
+    const vendorId = await independentSeller(req.params.vendorId);
+    const performance = await vendorPerformance(vendorId);
+    await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-performance-viewed' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ performance });
+  },
+  /** One page of the audit log: { entries, nextBefore }. */
+  auditLog: async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await auditLog(req.query as Record<string, unknown>, req.admin.platformRole === 'super-admin'));
+  },
+  /** The newest broadcasts (customers or everyone), with the sender's email where it is known. */
+  broadcasts: async (_req: Request, res: Response) => {
+    const rows = await Notification.find({ audience: { $in: ['customers', 'all'] } }).sort({ createdAt: -1 }).limit(30)
+      .select('audience title message type link createdBy createdAt').lean();
+    const operatorIds = [...new Set(rows.map((row) => row.createdBy).filter((value): value is string => !!value && mongoose.isValidObjectId(value)))];
+    const operators = operatorIds.length ? await AdminSettings.find({ _id: { $in: operatorIds } }).select('email').lean() : [];
+    const emailOf = new Map(operators.map((operator) => [String(operator._id), operator.email]));
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      broadcasts: rows.map((row) => ({
+        _id: row._id, audience: row.audience, title: row.title, message: row.message, type: row.type, link: row.link, createdAt: row.createdAt,
+        sentBy: row.createdBy === 'admin' ? 'Super admin' : (row.createdBy && emailOf.get(row.createdBy)) || 'GreenFarm admin',
+      })),
+    });
+  },
+};
