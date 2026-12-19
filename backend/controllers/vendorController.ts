@@ -2,7 +2,8 @@
  * The platform manages the vendor registry and grants. Vendor members get scoped settings,
  * orders and activity. The routes authenticate first and controllers validate each write.
  * The public directory (browse) and seller profile (profile) need no sign-in; they read through
- * services/publicVendors.ts, which returns only public fields for visible sellers.
+ * services/publicVendors.ts, which returns only public fields for visible sellers. The directory sends 12 sellers a
+ * page by default (the home row sends 4), so its four-, three-, two- and one-column grids fill whole rows.
  *
  * Seller Center Phase C (platform review):
  * - inspect returns the guided application's private details (location, WhatsApp, registration, terms acceptance)
@@ -433,7 +434,7 @@ export const vendorController = {
     const page = value('page', 1, 5000);
     const home = req.query.view === 'home';
     const directory = req.query.view === 'directory';
-    const limit = home ? value('limit', 4, 4) : value('limit', directory ? 6 : 12, 24);
+    const limit = home ? value('limit', 4, 4) : value('limit', 12, 24);
     const { category, location, minRating, sort } = req.query;
     const rating = typeof minRating === 'string' ? Number(minRating) : 0;
     const filters: VendorDirectoryFilters = {
