@@ -7,6 +7,9 @@
  * pressed while signed out is kept as a pending add and completed after sign-in. The cart is reloaded when the
  * connection comes back, so prices and stock are current before checkout.
  * addToCart ignores listings with checkoutAvailable === false; the server applies the same rule.
+ * addToCart's optional onAdded runs once the server has saved the line, instead of opening the cart drawer (the
+ * product page's "Buy now" uses it to go straight to checkout). A signed-out add ignores it: after sign-in the item
+ * is added and the drawer opens as usual.
  * Phase 11: a cart may hold several sellers' listings. sellerGroups arranges the lines under their sellers with the
  * server's per-seller totals (utils/sellerGroups.ts), and cartTotals is the server's total for the whole cart
  * (null until the server has sent one). Both come from the server's answer, never from prices computed here.
@@ -24,7 +27,7 @@ import { useCustomerAuth } from "./CustomerAuthContext";
 export interface PendingCartAdd { product: Product; quantity: number; from: string }
 interface CartContextType {
   items: CartItem[];
-  addToCart: (product: Product, quantity?: number) => void;
+  addToCart: (product: Product, quantity?: number, onAdded?: () => void) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => Promise<void>;
@@ -110,16 +113,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [owner, enqueue]);
 
   const notifyFailure = (failure: unknown) => toast.error(errorMessage(failure, "Unable to update your cart"));
-  const putInCart = useCallback((product: Product, quantity: number) => {
+  /** Saves the line on the server, then runs onAdded, or by default opens the drawer with a confirmation. */
+  const putInCart = useCallback((product: Product, quantity: number, onAdded?: () => void) => {
     void enqueue((id) => cartApi.add(id, product._id, Math.min(quantity, MAX_PER_PRODUCT)), () => {
+      if (onAdded) return onAdded();
       setIsCartOpen(true);
       toast.success(`${product.name} added to cart`, { duration: 2500 });
     }).catch(notifyFailure);
   }, [enqueue, setIsCartOpen]);
   const keepPending = useCallback((next: PendingCartAdd | null) => { pendingRef.current = next; setPendingAdd(next); }, []);
-  const addToCart = useCallback((product: Product, quantity = 1) => {
+  const addToCart = useCallback((product: Product, quantity = 1, onAdded?: () => void) => {
     if (product.checkoutAvailable === false) return;
-    if (owner) putInCart(product, quantity);
+    if (owner) putInCart(product, quantity, onAdded);
     else keepPending({ product, quantity, from: window.location.pathname + window.location.search + window.location.hash });
   }, [owner, putInCart, keepPending]);
   const completePendingAdd = useCallback(() => {

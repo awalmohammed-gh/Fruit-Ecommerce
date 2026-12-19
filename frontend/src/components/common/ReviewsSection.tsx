@@ -1,6 +1,16 @@
+/**
+ * The product page's Customer Reviews section. Feature: storefront reviews. Used by pages/ProductPage.tsx.
+ * Props: productId, onChanged (after a review is saved, so the page's rating updates) and startWriting (opened from a
+ * delivered order's "Write a review").
+ * Product page redesign: a score card (average out of 5, stars, "Based on N reviews" and the share of each star
+ * rating as a percentage) beside the latest review; "View all reviews" shows the rest, with "Show more reviews" for
+ * further pages. Reviews load once the section is near the screen. Empty: "No reviews yet" with Write a review.
+ * Errors: the load error with Try again. Writing a review is unchanged: guests are sent to sign in, and only a
+ * customer who received the product gets the form (the server checks this too).
+ */
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { LoaderCircleIcon, PencilIcon, StarIcon } from "lucide-react";
+import { ArrowRightIcon, LoaderCircleIcon, PencilIcon, StarIcon } from "lucide-react";
 import toast, { errorMessage } from "../toast/toast";
 import { reviewsApi, type Review } from "../../frontApisRoute/reviews";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
@@ -15,6 +25,13 @@ const Stars = ({ value, size = "size-4" }: { value: number; size?: string }) => 
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("");
 const reviewDate = (value: string) => new Date(value).toLocaleDateString("en-GH", { day: "numeric", month: "short", year: "numeric" });
+/** "Today", "2 days ago" for the last four weeks, then the date. */
+const ago = (value: string) => {
+  const days = Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000);
+  if (days < 1) return "Today";
+  if (days < 28) return days === 1 ? "Yesterday" : `${days} days ago`;
+  return reviewDate(value);
+};
 
 // Customers who received the product can leave (or update) one review.
 function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: string; existing: Review | null; onSaved: () => void; onCancel: () => void }) {
@@ -60,12 +77,14 @@ function ReviewForm({ productId, existing, onSaved, onCancel }: { productId: str
   );
 }
 
-/** The product page's reviews card: summary, the reviews themselves, and "Write a review" for whoever can. */
+/** The product page's reviews section: the score card, the latest review, all reviews on request, and "Write a review" for whoever can. */
 /** startWriting: opened from a delivered order's "Write a review", so the form opens by itself for whoever may review. */
 export default function ReviewsSection({ productId, onChanged, startWriting = false }: { productId: string; onChanged?: () => void; startWriting?: boolean }) {
   const { user } = useCustomerAuth();
   const location = useLocation();
   const [pages, setPages] = useState(1);
+  // "View all reviews": the reviews after the latest one, under the score card.
+  const [showAll, setShowAll] = useState(false);
   const [version, setVersion] = useState(0);
   const [writingChosen, setWriting] = useState(false);
   // The form opened by startWriting stays closed once posted or cancelled.
@@ -90,7 +109,6 @@ export default function ReviewsSection({ productId, onChanged, startWriting = fa
   });
   const mine = useResource(wanted && user ? `my-review:${productId}:${user._id}:${version}` : null, () => reviewsApi.mine(productId));
   const summary = list.data?.summary;
-  const maxCount = Math.max(1, ...Object.values(summary?.stars ?? {}));
   const ownReview = user && !mine.loading ? mine.data : null;
   const canReview = !!ownReview?.canReview;
   const existing = ownReview?.review ?? null;
@@ -105,59 +123,72 @@ export default function ReviewsSection({ productId, onChanged, startWriting = fa
   const form = writing && canReview && <ReviewForm key={existing?._id ?? "new"} productId={productId} existing={existing}
     onCancel={closeForm} onSaved={() => { loadedPages.current.clear(); closeForm(); setVersion((value) => value + 1); onChanged?.(); }} />;
 
+  // One review as a card: initials, name, stars, how long ago, the comment and "Verified purchase".
+  const reviewCard = (review: Review) => (
+    <article key={review._id} className="pd-review">
+      <div className="pd-avatar" aria-hidden="true">{initials(review.authorName)}</div>
+      <div className="min-w-0">
+        <p className="pd-review-name">{review.authorName}</p>
+        <div className="pd-review-meta"><Stars value={review.rating} /><time dateTime={review.createdAt} title={reviewDate(review.createdAt)}>{ago(review.createdAt)}</time></div>
+        {review.comment && <p className="pd-review-text">{review.comment}</p>}
+        <p className="pd-review-verified">Verified purchase</p>
+      </div>
+    </article>
+  );
+  const reviews = list.data?.reviews ?? [];
+  const percent = (star: 1 | 2 | 3 | 4 | 5) => summary?.count ? Math.round((summary.stars[star] / summary.count) * 100) : 0;
+  const moreToLoad = !!list.data && list.data.pagination.page < list.data.pagination.totalPages;
+
   return (
-    <section ref={ref} className="pd-reviews-card" aria-labelledby="reviews-heading">
+    <section ref={ref} className="pd-reviews-block" aria-labelledby="reviews-heading">
       <div className="pd-reviews-head">
         <h2 id="reviews-heading">Customer Reviews</h2>
-        {summary && <span>{summary.count} review{summary.count === 1 ? "" : "s"}</span>}
+        {summary && <div className="pd-reviews-actions">
+          {summary.count > 0 && writeButton("Write a review")}
+          {summary.count > 1 && <button type="button" className="pd-view-all" aria-expanded={showAll} aria-controls="pd-all-reviews" onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Show fewer reviews" : "View all reviews"}<ArrowRightIcon aria-hidden="true" data-open={showAll} />
+          </button>}
+        </div>}
       </div>
 
       {list.error ? (
-        <div role="alert" className="text-ui-body text-red-700 mt-4">{list.error} <button type="button" onClick={list.reload} className="underline">Try again</button></div>
+        <div role="alert" className="pd-reviews-note text-red-700">{list.error} <button type="button" onClick={list.reload} className="underline">Try again</button></div>
       ) : !summary ? (
         <p role="status" className="pd-reviews-note">Loading reviews…</p>
-      ) : summary.count === 0 ? (
-        <div className="pd-reviews-empty">
-          <Stars value={0} size="size-6" />
-          <p>No reviews yet</p>
-          <p>Be the first to review this product after purchase.</p>
-          {writeButton("Write a review")}
-          {form}
-        </div>
       ) : (
         <>
-          <div className="pd-score">
-            <div className="pd-score-big">
-              <strong>{summary.average.toFixed(1)}</strong>
-              <Stars value={summary.average} />
-              <span>{summary.count} review{summary.count === 1 ? "" : "s"}</span>
-            </div>
-            <div className="pd-bars">
-              {([5, 4, 3, 2, 1] as const).map((star) => (
-                <div key={star} className="pd-bar">
-                  <span>{star} ★</span>
-                  <div><span style={{ width: `${(summary.stars[star] / maxCount) * 100}%` }} /></div>
-                  <span>{summary.stars[star]}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          {(writeButton("Write a review") || form) && <div className="mt-4">{writeButton("Write a review")}{form}</div>}
-          <div>
-            {list.data!.reviews.map((review) => (
-              <article key={review._id} className="pd-review">
-                <div className="pd-avatar" aria-hidden="true">{initials(review.authorName)}</div>
-                <div className="min-w-0">
-                  <div className="pd-review-meta">
-                    <strong>{review.authorName}</strong><span>·</span><span>{reviewDate(review.createdAt)}</span><em>· Verified purchase</em>
+          <div className="pd-reviews-grid">
+            <div className="pd-score">
+              <div className="pd-score-big">
+                <p><strong>{summary.average.toFixed(1)}</strong><span> / 5</span></p>
+                <Stars value={summary.average} size="size-5" />
+                <span>{summary.count ? `Based on ${summary.count} review${summary.count === 1 ? "" : "s"}` : "No reviews yet"}</span>
+              </div>
+              <div className="pd-bars">
+                {([5, 4, 3, 2, 1] as const).map((star) => (
+                  <div key={star} className="pd-bar">
+                    <span>{star}<StarIcon aria-hidden="true" /></span>
+                    <div><span style={{ width: `${percent(star)}%` }} /></div>
+                    <span>{percent(star)}%</span>
                   </div>
-                  <div className="mt-1"><Stars value={review.rating} size="size-3.5" /></div>
-                  {review.comment && <p>{review.comment}</p>}
-                </div>
-              </article>
-            ))}
+                ))}
+              </div>
+            </div>
+            {reviews[0] ? <div className="pd-review-card">{reviewCard(reviews[0])}</div> : (
+              <div className="pd-review-card pd-reviews-empty">
+                <p>No reviews yet</p>
+                <p>Be the first to review this product after purchase.</p>
+                {writeButton("Write a review")}
+              </div>
+            )}
           </div>
-          {list.data!.pagination.page < list.data!.pagination.totalPages && (
+          {form}
+          {showAll && reviews.length > 1 && (
+            <div id="pd-all-reviews" className="pd-reviews-list">
+              {reviews.slice(1).map((review) => <div key={review._id} className="pd-review-card">{reviewCard(review)}</div>)}
+            </div>
+          )}
+          {showAll && moreToLoad && (
             <button type="button" onClick={() => setPages((value) => value + 1)} disabled={list.loading} className="pd-more">
               {list.loading ? "Loading…" : "Show more reviews"}
             </button>

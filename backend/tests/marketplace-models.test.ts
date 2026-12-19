@@ -76,6 +76,8 @@ test('public profiles exclude private verification and ownership data', async ()
   assert.deepEqual(profile, {
     slug: 'lake-farm', name: 'Lake Farm Produce', verified: true, official: false, description: 'Fresh seasonal produce', logo: 'https://example.test/logo.webp',
     coverImage: 'https://example.test/cover.webp', location: 'Accra, Greater Accra', businessCategory: 'Groceries',
+    // Public catalogue totals for the product page's "Sold by" card (no listings yet).
+    catalogueStats: { productCount: 0, reviewCount: 0, rating: 0 },
   });
   assert.deepEqual(Object.keys(body).sort(), ['categories', 'productCount', 'vendor']);
   const registry = await admin.get(`/api/admin/vendors/${sellerId}`).expect(200);
@@ -319,6 +321,9 @@ test('vendor directory cards preview in-stock public listings and profiles list 
   // Out-of-stock listings are still public, so they count; unpublished and unmoderated ones don't.
   assert.deepEqual(page.categories, [{ slug: 'herbs', count: 3 }, { slug: 'greens', count: 2 }]);
   assert.equal(page.productCount, 5);
+  // The "Sold by" card's totals count the same public listings.
+  assert.equal(page.vendor.catalogueStats.productCount, 5);
+  assert.equal(typeof page.vendor.catalogueStats.rating, 'number');
   assert.equal(typeof page.vendor.joinedAt, 'string');
   assert.equal(page.vendor.official, false);
   assert.equal(page.vendor.vendorId, undefined);

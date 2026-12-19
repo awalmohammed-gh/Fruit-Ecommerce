@@ -11,6 +11,7 @@
  * older products saved before ownership existed).
  * The directory view adds filters (category, location, minimum rating) and sorts; the home view returns at most four
  * sellers. Both add catalogueStats (public listing count, product reviews and their average rating) per seller.
+ * The profile (publicVendorPage) adds the same catalogueStats, for the product page's "Sold by" card.
  * Phase 10 step 4: publicVendorsInOrder returns the featured sellers (services/featured.ts) as directory cards, in the
  * admin's order, starting from the same availableVendorStatus rule, so a hidden seller drops out on its own.
  * Every filter value is validated by the controller before it reaches a query.
@@ -273,6 +274,8 @@ export async function publicVendorProfile(slug: string) {
 /**
  * Everything the seller profile page needs in one response: the public profile and the categories the seller
  * lists in, with how many public listings each has (most-used first), for its "shop by category" chips.
+ * The vendor also carries catalogueStats (listing count, reviews and their average rating), worked out the way the
+ * directory does, which the product page's "Sold by" card shows.
  * The category count reads Product with the vendor's ownership predicate first, so the { vendorId, ... } index
  * narrows the scan to this seller's products. Category names are resolved by the storefront from the global list.
  * @returns undefined when the seller is missing or hidden (the caller answers 404).
@@ -280,7 +283,7 @@ export async function publicVendorProfile(slug: string) {
 export async function publicVendorPage(slug: string) {
   const found = await findPublicVendor(slug);
   if (!found) return undefined;
-  const [summary] = await Product.aggregate<{
+  const [[summary], stats] = await Promise.all([Product.aggregate<{
     categories: { _id: string; count: number }[];
     totals: { count: number }[];
   }>([
@@ -295,9 +298,9 @@ export async function publicVendorPage(slug: string) {
         totals: [{ $group: { _id: null, count: { $sum: "$count" } } }],
       },
     },
-  ]);
+  ]), catalogueStats(found.vendorId)]);
   return {
-    vendor: found.vendor,
+    vendor: { ...found.vendor, catalogueStats: stats },
     categories: (summary?.categories ?? []).map((group) => ({
       slug: group._id,
       count: group.count,

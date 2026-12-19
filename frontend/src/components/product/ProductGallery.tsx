@@ -1,11 +1,17 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+/**
+ * The product page's photo gallery. Feature: storefront. Used by pages/ProductPage.tsx only.
+ * Props: product (its main image and gallery). State: the photo shown. A native dialog shows the larger photo.
+ * Product page redesign: the thumbnails sit in a row between previous and next arrows, which step through the photos.
+ */
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { ChevronLeft, ChevronRight, Expand, Leaf, X } from "lucide-react";
 import type { Product } from "../../types";
 import { sizedImage } from "../../utils/links";
 
 /**
- * The product's photos: the main image first, then any extra photos from Admin → Products. One large photo,
- * thumbnails underneath when there's more than one, and a larger view that opens from the corner button.
+ * The product's photos: the main image first, then any extra photos from Admin → Products.  * One large photo,
+ * thumbnails underneath when there's more than one (with previous and next arrows), and a larger view that opens
+ * from the corner button.
  */
 export default function ProductGallery({ product }: { product: Product }) {
   const photos = [product.image, ...(product.gallery ?? [])].filter(Boolean);
@@ -39,12 +45,16 @@ export default function ProductGallery({ product }: { product: Product }) {
       </div>
 
       {many && (
-        <div className="pd-thumbs" role="group" style={{ "--count": photos.length } as CSSProperties} aria-label="Product photos">
-          {photos.map((photo, position) => (
-            <button key={photo} type="button" className="pd-thumb" aria-current={position === index} aria-label={`Show photo ${position + 1} of ${photos.length}`} onClick={() => setIndex(position)}>
-              <img src={sizedImage(photo, 200)} alt="" loading="lazy" decoding="async" width={100} height={66} />
-            </button>
-          ))}
+        <div className="pd-thumbs-row">
+          <button type="button" className="pd-thumbs-arrow" onClick={() => step(-1)} aria-label="Previous photo"><ChevronLeft aria-hidden="true" /></button>
+          <div className="pd-thumbs" role="group" aria-label="Product photos">
+            {photos.map((photo, position) => (
+              <button key={photo} type="button" className="pd-thumb" aria-current={position === index} aria-label={`Show photo ${position + 1} of ${photos.length}`} onClick={() => setIndex(position)}>
+                <img src={sizedImage(photo, 200)} alt="" loading="lazy" decoding="async" width={100} height={66} />
+              </button>
+            ))}
+          </div>
+          <button type="button" className="pd-thumbs-arrow" onClick={() => step(1)} aria-label="Next photo"><ChevronRight aria-hidden="true" /></button>
         </div>
       )}
 
