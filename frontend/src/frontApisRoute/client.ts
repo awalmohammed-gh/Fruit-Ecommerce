@@ -89,3 +89,32 @@ export function fallbackMessage(status: number) {
   if (status === 429) return "Too many attempts. Please wait a moment and try again.";
   return "Something went wrong on our side. Please try again in a moment.";
 }
+
+/**
+ * Sends a file upload and reports its progress (seller onboarding redesign: document, logo and cover uploads show a
+ * progress bar). fetch can't report upload progress, so this uses XMLHttpRequest with the same rules as send():
+ * cookies included, the X-GreenFarm-Request header, the server's message (or a friendly fallback) on failure, and the
+ * same handling of an ended session.
+ * @param onProgress called with 0–100 while the file is sent.
+ */
+export function uploadRequest<T>(path: string, body: FormData, onProgress?: (percent: number) => void): Promise<T> {
+  reads.clear();
+  return new Promise<T>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `${baseUrl}${path}`);
+    request.withCredentials = true;
+    request.setRequestHeader("X-GreenFarm-Request", "true");
+    request.upload.onprogress = (event) => { if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100)); };
+    request.onerror = () => { reportNetworkFailure(); reject(new ApiError(unreachableMessage(), 0)); };
+    request.onload = () => {
+      reportNetworkSuccess();
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(request.responseText || "{}"); } catch { /* not JSON: use the fallback message */ }
+      if (request.status >= 200 && request.status < 300) return resolve(data as T);
+      if (request.status === 401 && accounts.includes(data.account as Account)) endLocalSession(data.account as Account);
+      const message = typeof data.message === "string" && data.message.trim() ? data.message : fallbackMessage(request.status);
+      reject(new ApiError(message, request.status, typeof data.reason === "string" ? data.reason : undefined));
+    };
+    request.send(body);
+  }).finally(clearReads);
+}

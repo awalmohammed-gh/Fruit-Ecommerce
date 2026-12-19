@@ -327,8 +327,11 @@ export function signUpCodeEmail({ to, name, code, minutes }: SignUpCodeEmail): E
   return { to, subject, text, html };
 }
 
-/** What GreenFarm decided about a seller application or business (Seller Center Phase C). */
-export type SellerDecision = 'approved' | 'rejected' | 'suspended' | 'reinstated';
+/**
+ * What happened to a seller application or business (Seller Center Phase C; seller onboarding redesign adds
+ * "received" and "resubmitted" for the applicant's confirmation and "changes-requested" for corrections).
+ */
+export type SellerDecision = 'received' | 'resubmitted' | 'changes-requested' | 'approved' | 'rejected' | 'suspended' | 'reinstated';
 
 interface SellerDecisionEmail {
   to: string;
@@ -340,19 +343,47 @@ interface SellerDecisionEmail {
   reason?: string | undefined;
   /** Seller Center page to open; null when the site address isn't usable (the email then has no button). */
   link: string | null;
+  /** The application reference (GFS-…), shown in application emails. */
+  reference?: string | undefined;
+  /** For "changes-requested": the names of the sections to correct. */
+  sections?: string[] | undefined;
 }
 
-function sellerWording(decision: SellerDecision, business: string) {
+function sellerWording(decision: SellerDecision, business: string, reference?: string) {
+  const ref = reference ? ` (reference ${reference})` : '';
   switch (decision) {
+    case 'received': return {
+      subject: `We received your GreenFarm seller application${reference ? ` ${reference}` : ''}`, heading: 'Your application has been submitted',
+      lines: [
+        `Thank you for applying to become a GreenFarm seller. Your application for ${business}${ref} has been submitted successfully.`,
+        'Our team will review your information and notify you once a decision has been made.',
+        'You can sign out and check your application status at any time.',
+      ],
+      button: 'View application status',
+    };
+    case 'resubmitted': return {
+      subject: `We received your updated GreenFarm seller application${reference ? ` ${reference}` : ''}`, heading: 'Your corrections have been submitted',
+      lines: [`Thank you. Your updated application for ${business}${ref} is back with our team for review.`, 'We will notify you once a decision has been made.'],
+      button: 'View application status',
+    };
+    case 'changes-requested': return {
+      subject: `Action needed on your GreenFarm seller application${reference ? ` ${reference}` : ''}`, heading: 'Please update your application',
+      lines: [`Our team has reviewed the application for ${business}${ref} and needs a few corrections before it can be approved.`, 'Your other information is saved. Update the sections listed, then review and resubmit your application.'],
+      button: 'Update your application',
+    };
     case 'approved': return {
-      subject: `${business} is approved to sell on GreenFarm`, heading: 'Your application is approved',
-      lines: [`Good news: ${business} is now a GreenFarm seller.`, 'Open Seller Center to add your first products. Shoppers can find your shop as soon as your listings are live.'],
-      button: 'Open Seller Center',
+      subject: 'Your GreenFarm Seller Application Has Been Approved', heading: 'Congratulations!',
+      lines: [
+        `Your GreenFarm seller application for ${business} has been successfully reviewed and approved.`,
+        'You can now access your seller dashboard, list products, manage inventory, receive customer orders, and grow your business on the GreenFarm marketplace.',
+        'Welcome to GreenFarm!',
+      ],
+      button: 'Access Seller Dashboard',
     };
     case 'rejected': return {
       subject: `Your GreenFarm seller application for ${business}`, heading: "Your application wasn't approved",
-      lines: [`We've reviewed the application for ${business} and couldn't approve it this time.`, 'You can update your application and send it back for review.'],
-      button: 'Update your application',
+      lines: [`We've reviewed the application for ${business}${ref} and couldn't approve it this time.`, 'If you have questions about this decision, contact GreenFarm seller support.'],
+      button: 'View application status',
     };
     case 'suspended': return {
       subject: `${business} is suspended on GreenFarm`, heading: 'Your business is suspended',
@@ -368,13 +399,15 @@ function sellerWording(decision: SellerDecision, business: string) {
 }
 
 /** The email to a seller's owner when GreenFarm approves, rejects, suspends or reinstates the business. */
-export function sellerDecisionEmail({ to, name, business, decision, reason, link }: SellerDecisionEmail): EmailMessage {
+export function sellerDecisionEmail({ to, name, business, decision, reason, link, reference, sections }: SellerDecisionEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
-  const wording = sellerWording(decision, business);
+  const wording = sellerWording(decision, business, reference);
   const note = reason?.trim();
+  const fix = sections?.length ? sections : [];
   const text = [
     greeting, '',
     wording.lines[0]!, '',
+    ...(fix.length ? ['Sections to update:', ...fix.map((section) => `- ${section}`), ''] : []),
     ...(note ? [`Note from GreenFarm: ${note}`, ''] : []),
     ...wording.lines.slice(1).flatMap((line) => [line, '']),
     ...(link ? [`${wording.button}: ${link}`, ''] : []),
@@ -393,10 +426,42 @@ export function sellerDecisionEmail({ to, name, business, decision, reason, link
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(wording.heading)}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(wording.lines[0]!)}</p>
+            ${fix.length ? `<p style="margin:0 0 8px;font-size:16px;line-height:1.6;"><strong>Sections to update:</strong></p><ul style="margin:0 0 20px;padding-left:20px;font-size:16px;line-height:1.6;">${fix.map((section) => `<li>${escapeHtml(section)}</li>`).join('')}</ul>` : ''}
             ${note ? `<p style="margin:0 0 20px;padding:14px 16px;background:${CREAM};border:1px solid #ece2d3;border-radius:12px;font-size:15px;line-height:1.6;"><strong>Note from GreenFarm:</strong> ${escapeHtml(note)}</p>` : ''}
             ${wording.lines.slice(1).map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
             ${button}`,
-    footer: `You received this email because ${escapeHtml(to)} owns a business on GreenFarm Seller Center.`,
+    footer: `You received this email because ${escapeHtml(to)} applied to sell or owns a business on GreenFarm Seller Center.`,
   });
   return { to, subject: wording.subject, text, html };
+}
+
+interface SellerEmailCodeEmail { to: string; name: string; code: string; minutes: number }
+
+/**
+ * The code that confirms an existing account's email address before it can apply to sell (seller onboarding
+ * redesign, account step). Accounts created with an emailed sign-up code never need it.
+ */
+export function sellerEmailCodeEmail({ to, name, code, minutes }: SellerEmailCodeEmail): EmailMessage {
+  const greeting = name ? `Hi ${name},` : 'Hello,';
+  const subject = `${code} is your GreenFarm seller verification code`;
+  const text = [
+    greeting, '',
+    'Enter this code in your GreenFarm seller application to confirm your email address:', '',
+    code, '',
+    `The code expires in ${minutes} minutes.`, '',
+    "If you didn't start a seller application, you can ignore this email.", '',
+    'GreenFarm Seller Center',
+  ].join('\n');
+  const html = layout({
+    subject,
+    preview: `Your code to confirm your email for your GreenFarm seller application. It expires in ${minutes} minutes.`,
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Confirm your email</h1>
+            <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
+            <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">Enter this code in your GreenFarm seller application to confirm your email address.</p>
+            <p style="margin:0 0 24px;padding:18px 16px;background:${CREAM};border:1px solid #ece2d3;border-radius:12px;text-align:center;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:${GREEN};">${code}</p>
+            <p style="margin:0 0 24px;padding:12px 16px;background:#fff7ed;border-radius:10px;font-size:14px;line-height:1.5;color:#7c2d12;">The code expires in <strong>${minutes} minutes</strong>. Never share it with anyone.</p>
+            <p style="margin:0;font-size:14px;line-height:1.6;color:${MUTED};">If you didn't start a seller application, you can ignore this email.</p>`,
+    footer: `You received this email because a GreenFarm seller application was started with ${escapeHtml(to)}.`,
+  });
+  return { to, subject, text, html };
 }

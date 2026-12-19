@@ -39,7 +39,7 @@ const schema = new mongoose.Schema({
   // Phase 10: the platform's stated reason for a moderation decision or trust change, and the new trust value.
   reason: { type: String, trim: true, maxlength: 500 },
   trusted: { type: Boolean },
-  documentKind: { type: String, enum: ['ghana-card', 'business-certificate'] },
+  documentKind: { type: String, enum: ['ghana-card', 'business-certificate', 'id-front', 'id-back', 'other'] },
 }, { timestamps: { updatedAt: false }, versionKey: false });
 
 schema.index({ vendorId: 1, createdAt: -1, _id: -1 });

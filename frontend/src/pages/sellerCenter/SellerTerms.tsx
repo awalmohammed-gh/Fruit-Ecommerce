@@ -1,8 +1,10 @@
 /**
  * GreenFarm seller terms (/sell/terms, inside layout/SellerCenterLayout.tsx). Seller Center Phase B.
  * Module: seller onboarding. Static content, no API calls, state or hooks. Reusable: no.
- * Applicants accept these terms in the last step of the application (pages/sellerCenter/SellerApply.tsx); the
- * server records the time and SELLER_TERMS_VERSION (backend/config/sellerTerms.ts) with the application.
+ * Applicants accept these terms in the Agreements step of the application (pages/sellerCenter/SellerApply.tsx,
+ * with the other seller agreements from backend/config/sellerAgreements.ts); the server records the time and
+ * SELLER_TERMS_VERSION (backend/config/sellerTerms.ts) with the application.
+ * 2026-12-19 (seller onboarding redesign): section 7 says the owner's ID is required and how documents are kept.
  * When the wording changes, update TERMS_UPDATED here and SELLER_TERMS_VERSION on the server together, so each
  * seller's record shows which version they agreed to.
  * This is starter wording for the GreenFarm team to review; it is not legal advice.
@@ -10,7 +12,7 @@
 import { Link } from "react-router-dom";
 
 /** Keep equal to SELLER_TERMS_VERSION in backend/config/sellerTerms.ts. */
-const TERMS_UPDATED = "2026-12-18";
+const TERMS_UPDATED = "2026-12-19";
 
 const sections: { title: string; points: string[] }[] = [
   {
@@ -49,7 +51,7 @@ const sections: { title: string; points: string[] }[] = [
     title: "5. Prices, fees and payments",
     points: [
       "You set your own prices. GreenFarm does not change your prices without your agreement.",
-      "Any commission or fees GreenFarm charges, and when you are paid, are shown in Seller Center or agreed with you in writing. We will tell you before they change.",
+      "GreenFarm charges no seller fees or commissions at this time. Before introducing any, GreenFarm will tell you in Seller Center and by email, with time to decide whether to continue selling.",
     ],
   },
   {
@@ -62,7 +64,7 @@ const sections: { title: string; points: string[] }[] = [
     title: "7. Your information and documents",
     points: [
       "Your shop page shows your business name, description, logo, category and city and region. Your address, phone numbers and documents are not shown to shoppers.",
-      "Verification documents (a Ghana Card or business registration certificate) are optional. They are stored privately and used only by GreenFarm's team to verify your business.",
+      "To verify who runs the business, GreenFarm asks for the owner's ID (Ghana Card, passport, driver's licence or voter ID), and a business registration certificate from registered companies, partnerships and cooperatives. Documents are stored privately and used only by GreenFarm's team to verify your business.",
     ],
   },
   {

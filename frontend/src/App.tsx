@@ -48,6 +48,7 @@ const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLay
 const Products = lazyPage(() => import("./pages/Product"));
 const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
 const SellerCenterLayout = lazyPage(() => import("./layout/SellerCenterLayout"));
+const SellerOnboardingLayout = lazyPage(() => import("./layout/SellerOnboardingLayout"));
 const SellerWelcome = lazyPage(() => import("./pages/sellerCenter/SellerWelcome"));
 const SellerSignIn = lazyPage(() => import("./pages/sellerCenter/SellerSignIn"));
 const SellerApply = lazyPage(() => import("./pages/sellerCenter/SellerApply"));
@@ -86,6 +87,8 @@ const AdminRevenue = lazyPage(() => import("./pages/admin/AdminRevenue"));
 const AdminReports = lazyPage(() => import("./pages/admin/AdminReports"));
 const AdminSettings = lazyPage(() => import("./pages/admin/AdminSettings"));
 const AdminVendors = lazyPage(() => import("./pages/admin/AdminVendors"));
+const AdminSellerApplications = lazyPage(() => import("./pages/admin/AdminSellerApplications"));
+const AdminSellerApplicationDetail = lazyPage(() => import("./pages/admin/AdminSellerApplicationDetail"));
 const AdminMarketplaceProducts = lazyPage(() => import("./pages/admin/AdminMarketplaceProducts"));
 const AdminFeatured = lazyPage(() => import("./pages/admin/AdminFeatured"));
 const AdminPromotions = lazyPage(() => import("./pages/admin/AdminPromotions"));
@@ -190,13 +193,17 @@ const App = () => {
             businesses and application status. Static paths, so they win over the one-segment admin entry above. */}
         <Route element={<SellerCenterLayout />}>
           <Route path="/sell" element={<SellerWelcome />} />
-          <Route path="/sell/apply" element={<SellerApply />} />
           <Route path="/sell/terms" element={<SellerTerms />} />
           <Route path="/sell/sign-in" element={<SellerSignIn />} />
           <Route element={<CustomerRoute signInPath="/sell/sign-in" signedOutPath="/sell" />}>
             <Route path="/seller" element={<SellerDashboard />} />
             <Route path="/sell/status" element={<SellerStatus />} />
           </Route>
+        </Route>
+        {/* The application itself: a focused onboarding layout (logo, help, exit) with no store or Seller Center
+            navigation, so nothing pulls the applicant away mid-way. The page handles signed-out visitors itself. */}
+        <Route element={<SellerOnboardingLayout />}>
+          <Route path="/sell/apply" element={<SellerApply />} />
         </Route>
 
         {/* Seller workspace: a signed-in customer account that the server confirms is a member of the business.
@@ -236,6 +243,8 @@ const App = () => {
             <Route path="categories" element={<AdminCategories />} />
             <Route path="customers" element={<AdminCustomers />} />
             <Route path="vendors" element={<AdminVendors />} />
+            <Route path="seller-applications" element={<AdminSellerApplications />} />
+            <Route path="seller-applications/:id" element={<AdminSellerApplicationDetail />} />
             <Route path="delivery/applications" element={<AdminDeliveryApplications />} />
             <Route path="delivery/partners" element={<AdminDeliveryPartners />} />
             <Route path="delivery/rates" element={<AdminDeliveryRates />} />

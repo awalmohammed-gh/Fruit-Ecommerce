@@ -9,6 +9,10 @@
  * verification documents. ApplicationDocuments asks the server for a five-minute link to one document at a time
  * (GET /api/admin/vendors/:id/documents/:kind); only operators with vendors:manage see that button, the server checks
  * it again and records every opening in the seller's activity log. Decisions email the seller (server side).
+ *
+ * Seller onboarding redesign: this page is now "Sellers" (approved, suspended and older businesses, and applications
+ * made before the redesign). New applications are reviewed on Seller Applications (AdminSellerApplications.tsx).
+ * Sellers approved through the new onboarding carry their ID documents (id-front, id-back, other), labelled here.
  */
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -76,6 +80,9 @@ function TrustSeller({ vendorId, trusted, onChanged }: { vendorId: string; trust
 const documentLabels: Record<SellerReviewDocument['kind'], string> = {
   'ghana-card': 'Ghana Card',
   'business-certificate': 'Business registration certificate',
+  'id-front': 'ID (front)',
+  'id-back': 'ID (back)',
+  other: 'Other supporting document',
 };
 const dateTime = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -209,7 +216,7 @@ export default function AdminVendors() {
     });
   }
   return <>
-    <PageHeader title="Seller applications" description="Review businesses applying to sell on GreenFarm." />
+    <PageHeader title="Sellers" description="Businesses selling on GreenFarm, and applications made before the new seller onboarding. New applications are on Seller Applications." />
     <div className="space-y-4">
       <Panel>
         <div className="space-y-3">

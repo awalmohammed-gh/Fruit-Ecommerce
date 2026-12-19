@@ -1,4 +1,9 @@
 /**
+ * LEGACY (seller onboarding redesign): applications are now models/SellerApplication.ts, where a draft is an application
+ * with status "draft". Nothing writes this collection any more. It is kept only so an unfinished draft saved with the
+ * previous form is copied into a new application on its owner's next visit (controllers/sellerApplicationController.ts)
+ * and then deleted; the rest expire on their own (TTL below). Remove this model once none are left.
+ *
  * An unfinished seller application, saved so the applicant can leave and come back (Seller Center Phase B).
  * Module: seller onboarding. Written and read only by controllers/sellerApplicationController.ts for the signed-in
  * user (GET/PUT/DELETE /api/vendors/application/draft and the document uploads); submitting the application

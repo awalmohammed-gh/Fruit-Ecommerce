@@ -3,6 +3,9 @@
  * Vendors Products page, shown to operators with catalogue permission, and (Phase 10 step 4) the Featured page, shown
  * with marketplace:manage, (Phase 10 step 5) the Promotions page, also with marketplace:manage, and (Phase 10 step 6)
  * the Moderation Log, with activity:read. Visibility only: the API enforces access.
+ * Seller onboarding redesign: "Seller Applications" is now the review queue of the new onboarding
+ * (/admin/seller-applications, and /admin/seller-applications/:id for one application); the older page at
+ * /admin/vendors is "Sellers" (approved businesses, and applications made before the redesign).
  */
 import {
   BadgePercentIcon,
@@ -18,6 +21,7 @@ import {
   ShieldCheckIcon,
   ShoppingBagIcon,
   SparklesIcon,
+  StoreIcon,
   MegaphoneIcon,
   ScrollTextIcon,
   TrendingUpIcon,
@@ -42,7 +46,8 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/categories", label: "Categories", icon: FolderTreeIcon },
       { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
       { to: "/admin/customers", label: "Customers", icon: UsersIcon },
-      { to: "/admin/vendors", label: "Seller Applications", icon: ClipboardCheckIcon },
+      { to: "/admin/seller-applications", label: "Seller Applications", icon: ClipboardCheckIcon },
+      { to: "/admin/vendors", label: "Sellers", icon: StoreIcon },
       { to: "/admin/marketplace/moderation-log", label: "Moderation Log", icon: ScrollTextIcon },
     ],
   },
@@ -86,6 +91,7 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/categories": ["categories:manage"],
   "/admin/orders": ["orders:read", "orders:write"],
   "/admin/customers": ["customers:read", "customers:write"],
+  "/admin/seller-applications": ["vendors:read", "vendors:manage"],
   "/admin/vendors": ["vendors:read", "vendors:manage"],
   "/admin/delivery/applications": ["delivery:read", "delivery:write"],
   "/admin/delivery/partners": ["delivery:read", "delivery:write"],
@@ -119,6 +125,7 @@ export function breadcrumbFor(pathname: string): Crumb[] {
   if (path === "/admin" || path === "/admin/dashboard") return [{ label: "Overview" }, { label: "Dashboard" }];
   if (path === "/admin/products/new") return [{ label: "Products", to: "/admin/products" }, { label: "Add product" }];
   if (/^\/admin\/products\/[^/]+\/edit$/.test(path)) return [{ label: "Products", to: "/admin/products" }, { label: "Edit product" }];
+  if (/^\/admin\/seller-applications\/[^/]+$/.test(path)) return [{ label: "Seller Applications", to: "/admin/seller-applications" }, { label: "Application" }];
   for (const section of adminNavigation) {
     const item = [...section.items].sort((a, b) => b.to.length - a.to.length)
       .find((entry) => path === entry.to || (!entry.end && path.startsWith(`${entry.to}/`)));

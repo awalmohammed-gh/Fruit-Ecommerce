@@ -1,4 +1,8 @@
-/** Runs the seller journey and failure cases through the actual API and a temporary MongoDB replica set. */
+/**
+ * The seller lifecycle through the actual API and a temporary MongoDB replica set: a business approved through the
+ * seller onboarding redesign sells at once, a suspension protects publishing and checkout while existing orders stay
+ * visible, and a business from an application made before the redesign is still reviewed on the Sellers page.
+ */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -6,15 +10,14 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
-import Notification from '../models/Notification.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import Vendor from '../models/Vendor.js';
-import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { quoteCart, reserveStock } from '../services/orders.js';
 import { browser } from './agent.js';
+import { fakeCloudinary, fillApplication, sectionData } from './sellerApplicationKit.js';
 
 const credentials = { email: 'platform@example.test', password: 'Admin-phase4-123' };
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), email: null, admin: credentials });
@@ -23,12 +26,7 @@ const admin = browser(app);
 const owner = browser(app);
 const other = browser(app);
 const visitor = browser(app);
-// The guided Seller Center application (Phase B): business, Ghana location and the seller terms.
-const application = {
-  businessName: 'Coast Farm', slug: 'coast-farm', businessCategory: 'Produce', description: 'Fresh vegetables and fruit from the Central coast.',
-  businessPhone: '+233 201234567', region: 'Central', city: 'Cape Coast', address: '12 Harbour Road', acceptTerms: true,
-};
-const profileUpdate = { businessName: 'Coast Farm', description: 'Fresh produce from the coast', location: 'Cape Coast, Central', businessCategory: 'Produce' };
+const profileUpdate = { businessName: 'Coast Farm', description: 'Fresh produce from the coast', location: 'Cape Coast, Central', businessCategory: 'Fruit' };
 const listing = { name: 'Avocados', description: 'Fresh fruit', price: 20, stock: 8, image: 'https://example.test/avocados.webp', category: 'fruit', unit: 'kg', publicationStatus: 'published' };
 let db: MongoMemoryReplSet | undefined;
 let ownerId: string;
@@ -51,58 +49,52 @@ before(async () => {
 });
 after(async () => { await mongoose.disconnect(); await db?.stop(); });
 
-test('vendor registration validates, deduplicates and commits the grant and private notice', async t => {
-  await visitor.post('/api/vendors/apply').set(headers).send(application).expect(401);
-  await owner.post('/api/vendors/apply').set(headers).send({ ...application, businessPhone: '123' }).expect(400);
-  const rollback = t.mock.method(Notification, 'create', async () => { throw new Error('Test notice failure'); });
-  try { await owner.post('/api/vendors/apply').set(headers).send(application).expect(500); }
-  finally { rollback.mock.restore(); }
-  assert.equal(await Vendor.exists({ slug: application.slug }), null);
-  assert.equal(await VendorMembership.countDocuments({ userId: ownerId }), 0);
-  assert.equal(await VendorActivity.countDocuments(), 0);
-
-  const attempts = await Promise.all([
-    owner.post('/api/vendors/apply').set(headers).send({ ...application, ownerId: otherId, status: 'approved', businessEmail: 'other@example.test' }),
-    owner.post('/api/vendors/apply').set(headers).send({ ...application, slug: 'second-coast' }),
-  ]);
-  assert.deepEqual(attempts.map(response => response.status).sort(), [201, 409]);
-  const appliedSlug: string = attempts.find(response => response.status === 201)!.body.vendor.slug;
-  const record = await Vendor.findOne({ slug: appliedSlug }).select('+ownerId +registrationEmail');
-  assert.ok(record);
-  vendorId = String(record._id);
-  assert.equal(String(record.ownerId), ownerId);
-  assert.equal(record.registrationEmail, 'owner@example.test');
-  assert.equal(record.status, 'pending');
-  assert.equal(await VendorMembership.countDocuments({ userId: ownerId, vendorId, role: 'owner' }), 1);
-  assert.equal(await Notification.countDocuments({ recipient: 'admin', type: 'vendor-application' }), 1);
-  assert.equal(await VendorActivity.countDocuments({ vendorId, action: 'created' }), 1);
-  await other.post('/api/vendors/apply').set(headers).send({ ...application, slug: appliedSlug.toUpperCase() }).expect(409);
-  await other.get('/api/admin/vendors?status=pending').expect(401);
-  const queue = await admin.get('/api/admin/vendors?status=pending').expect(200);
-  assert.equal(queue.body.vendors[0]._id, vendorId);
-  assert.equal(queue.body.vendors[0].administration, undefined);
+test('an application made before the redesign is still reviewed on the Sellers page', async () => {
+  const legacy = await Vendor.create({
+    slug: 'old-farm', name: 'Old Farm', status: 'pending', selfService: true, profileCompletedAt: new Date(),
+    ownerId: otherId, registrationEmail: 'other@example.test', location: 'Ho, Volta',
+  });
+  await VendorMembership.create({ vendorId: legacy._id, userId: otherId, role: 'owner', status: 'active' });
+  // Its owner sees it read-only and can't start a second application.
+  const status = (await other.get('/api/vendors/application').expect(200)).body;
+  assert.equal(status.application, null);
+  assert.equal(status.legacy.status, 'pending');
+  assert.equal(status.canStart, false);
+  await other.put('/api/vendors/application/sections/account').set(headers).send({ data: {} }).expect(409);
+  const statusRoute = `/api/admin/vendors/${legacy._id}/status`;
+  await admin.patch(statusRoute).set(headers).send({ status: 'rejected' }).expect(400);
+  await admin.patch(statusRoute).set(headers).send({ status: 'rejected', reason: 'Please confirm your business phone' }).expect(200);
+  // A turned-down owner may start a new application, filled in from the old one and keeping its shop address.
+  const restarted = (await other.get('/api/vendors/application').expect(200)).body;
+  assert.equal(restarted.canStart, true);
+  const draft = (await other.put('/api/vendors/application/sections/account').set(headers).send({ data: { fullName: 'Other Account' } }).expect(200)).body.application;
+  assert.equal(draft.business.name, 'Old Farm');
+  assert.equal(draft.business.slugLocked, true);
+  await admin.patch(statusRoute).set(headers).send({ status: 'approved' }).expect(409);
+  await admin.patch(statusRoute).set(headers).send({ status: 'pending' }).expect(200);
+  await admin.patch(statusRoute).set(headers).send({ status: 'approved' }).expect(200);
 });
 
-test('approval, profile completion and suspension protect publishing and preserve existing orders', async () => {
+test('a business approved through the application sells at once', async (t) => {
+  fakeCloudinary(t);
+  await fillApplication(owner, sectionData('Coast Farm', 'coast-farm'));
+  await owner.post('/api/vendors/application/submit').set(headers).expect(200);
+  const { body } = await admin.get('/api/admin/seller-applications?status=pending').expect(200);
+  const approved = (await admin.post(`/api/admin/seller-applications/${body.applications[0]._id}/approve`).set(headers).expect(200)).body;
+  vendorId = String(approved.vendor._id);
+  assert.equal(String((await Vendor.findById(vendorId).select('+ownerId').lean())?.ownerId), ownerId);
+});
+
+test('profile updates and suspension protect publishing and preserve existing orders', async () => {
   const vendor = await Vendor.findById(vendorId);
   assert.ok(vendor);
   const workspace = `/api/vendors/${vendor.slug}`;
   const statusRoute = `/api/admin/vendors/${vendorId}/status`;
-  await owner.get(`${workspace}/products`).expect(404);
-  await owner.post(`${workspace}/products`).set(headers).send(listing).expect(404);
-  await admin.patch(statusRoute).set(headers).send({ status: 'rejected' }).expect(400);
-  await admin.patch(statusRoute).set(headers).send({ status: 'rejected', reason: 'Please confirm your business phone' }).expect(200);
-  const rejected = (await owner.get('/api/vendors/mine').expect(200)).body.vendors[0];
-  assert.equal(rejected.status, 'rejected');
-  assert.equal(rejected.reviewReason, 'Please confirm your business phone');
-  await other.get(`${workspace}/history`).expect(404);
-  await admin.patch(statusRoute).set(headers).send({ status: 'approved' }).expect(409);
-  await admin.patch(statusRoute).set(headers).send({ status: 'pending' }).expect(200);
-  await admin.patch(statusRoute).set(headers).send({ status: 'approved' }).expect(200);
+  await other.get(`${workspace}/products`).expect(404);
   await owner.get(`${workspace}/products`).expect(200);
   // The guided application completes the public profile, so an approved seller is listed and can sell at once.
   const profile = (await visitor.get(`${workspace}/profile`).expect(200)).body.vendor;
-  assert.equal(profile.location, 'Cape Coast, Central');
+  assert.equal(profile.location, 'Ho, Volta');
   assert.equal(profile.administration, undefined);
   await other.patch(`${workspace}/profile`).set(headers).send(profileUpdate).expect(404);
   await owner.patch(`${workspace}/profile`).set(headers).send(profileUpdate).expect(200);

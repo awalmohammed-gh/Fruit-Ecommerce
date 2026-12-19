@@ -7,6 +7,7 @@
  * "Gross sales" is labelled as the product value before fees and not a payout: GreenFarm has no seller payouts yet.
  * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
  * Phase D: a pending one links to the application status page (/sell/status).
+ * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  *
  * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
  * admin components PageHeader, StatCard, MiniStat, Panel, DataTable, OrderStatusBadge, Notice and States.
@@ -50,6 +51,7 @@ import { activityText } from "./lib/activity";
 import { sellerReady } from "./lib/navigation";
 import { sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
+import GettingStarted from "./GettingStarted";
 import styles from "./SellerLayout.module.css";
 
 type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
@@ -172,6 +174,9 @@ export default function SellerOverview() {
         }
       />
       <StatusNotice seller={seller} profilePath={path("profile")} />
+      {approved && sellerReady(seller) && (
+        <GettingStarted seller={seller} productCount={data?.products ? data.products.total : null} path={path} />
+      )}
 
       {!approved ? (
         seller.status === "suspended" &&

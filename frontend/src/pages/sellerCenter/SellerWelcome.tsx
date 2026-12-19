@@ -6,6 +6,8 @@
  * Props: none. Hooks: useCustomerAuth only, so a signed-in visitor sees "Your businesses" instead of "Sign in".
  * No API calls, so the page has no loading or error states of its own.
  * Wording is kept to what the marketplace really does today: no promises about fees, payouts or approval times.
+ * Seller onboarding redesign: "What you'll need" lists the owner's ID (now required) and the registration
+ * certificate for registered companies, partnerships and cooperatives.
  * Reusable: no.
  */
 import { Link } from "react-router-dom";
@@ -31,10 +33,10 @@ const benefits: { icon: LucideIcon; title: string; text: string }[] = [
 
 const needs: { icon: LucideIcon; text: string }[] = [
   { icon: UserRoundIcon, text: "A GreenFarm account (the one you shop with is fine)" },
-  { icon: StoreIcon, text: "Your business name, category and a short description" },
-  { icon: PhoneIcon, text: "A business phone number, and WhatsApp if you use it" },
+  { icon: StoreIcon, text: "Your business name, type, categories and a short description" },
+  { icon: PhoneIcon, text: "A business phone, WhatsApp number and email" },
   { icon: MapPinIcon, text: "Your business location in Ghana and where orders are picked up" },
-  { icon: ClipboardCheckIcon, text: "Optional: your logo, and a Ghana Card or business registration certificate" },
+  { icon: ClipboardCheckIcon, text: "The owner's ID, and a registration certificate if the business is a registered company, partnership or cooperative" },
 ];
 
 const steps = [
@@ -139,7 +141,7 @@ export default function SellerWelcome() {
 
       <section className="sc-cta" aria-labelledby="sc-cta-heading">
         <h2 id="sc-cta-heading">Ready to reach more shoppers?</h2>
-        <p>Applying takes a few minutes. You can save your progress and finish later.</p>
+        <p>Applying takes about 15 minutes. Your progress is saved at every step, so you can finish later.</p>
         <div className="sc-actions sc-actions-center">
           <Link to="/sell/apply" className="sc-button sc-button-primary">Start selling <ArrowRightIcon aria-hidden="true" /></Link>
           <Link to="/" className="sc-button sc-button-ghost">Back to the marketplace</Link>

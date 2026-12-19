@@ -9,6 +9,11 @@
  * optional verification documents (a Ghana Card or business registration certificate). All of it sits in the
  * excluded administration subdocument: never public, never in the seller's /mine summary, only for the platform.
  * Documents are kept in private Cloudinary storage ("authenticated" delivery); only their storage ID is stored here.
+ * Seller onboarding redesign: a vendor is now created when GreenFarm approves a SellerApplication
+ * (services/sellerApproval.ts). It records the business type, the categories it sells (primary first), the source
+ * application, the storage IDs of its logo and cover picture (brandAssets, private), and in administration the
+ * country, operation type, alternative phone and every agreement the owner accepted. The new document kinds
+ * (id-front, id-back, other) come from the application; "ghana-card" stays for applications made before it.
  */
 import mongoose, { type ClientSession, type Types } from "mongoose";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
@@ -19,7 +24,7 @@ export const vendorOperatingStatuses = ["active", "paused"] as const;
 export const vendorVerificationStatuses = ["unverified", "verified", "rejected"] as const;
 
 /** A verification document from the application: the private Cloudinary asset's ID, never a public link. */
-export const verificationDocumentKinds = ["ghana-card", "business-certificate"] as const;
+export const verificationDocumentKinds = ["ghana-card", "business-certificate", "id-front", "id-back", "other"] as const;
 export const verificationDocument = new mongoose.Schema({
   kind: { type: String, enum: verificationDocumentKinds, required: true },
   // Private ("authenticated") Cloudinary asset. Viewing it needs a short-lived signed link made by the server.
@@ -51,6 +56,14 @@ const administration = new mongoose.Schema({
   termsAcceptedAt: Date,
   termsVersion: { type: String, maxlength: 20 },
   documents: { type: [verificationDocument], default: undefined },
+  // Seller onboarding redesign (copied from the approved application).
+  country: { type: String, enum: ["GH"] },
+  operationType: { type: String, enum: ["physical_shop", "warehouse", "farm", "home", "online"] },
+  alternativePhone: { type: String, trim: true, maxlength: 25 },
+  agreements: {
+    type: [new mongoose.Schema({ key: String, version: String, acceptedAt: Date }, { _id: false })],
+    default: undefined,
+  },
 }, { _id: false });
 
 export const publicVendorFields = "slug name description logo coverImage location businessCategory";
@@ -88,6 +101,16 @@ const schema = new mongoose.Schema(
     // Only a city/region label belongs in the public profile.
     location: { type: String, trim: true, maxlength: 120, default: "" },
     businessCategory: { type: String, trim: true, maxlength: 80, default: "" },
+    // Seller onboarding redesign: category slugs the business sells, primary first, and its legal form.
+    categories: { type: [{ type: String, trim: true, maxlength: 60 }], default: undefined },
+    businessType: { type: String, enum: ["individual", "sole_proprietorship", "registered_company", "partnership", "cooperative"] },
+    // The application this vendor was approved from (one vendor per application).
+    applicationId: { type: mongoose.Schema.Types.ObjectId, ref: "SellerApplication", select: false },
+    // Storage provider IDs of the logo and cover picture, so they can be replaced or deleted. Never public.
+    brandAssets: {
+      type: new mongoose.Schema({ logoPublicId: String, coverPublicId: String }, { _id: false }),
+      select: false, default: undefined,
+    },
     administration: { type: administration, select: false },
     operationalStatus: { type: String, enum: vendorOperatingStatuses, default: "active", required: true },
     // Phase 10: a trusted seller's new listings and content edits go live without waiting for review. Set only by a

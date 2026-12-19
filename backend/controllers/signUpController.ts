@@ -209,6 +209,8 @@ export function signUpController(config: AppConfig) {
         phone: record.phone,
         email,
         password: record.passwordHash,
+        // The emailed code was just confirmed, so the address is proven (seller onboarding reads this).
+        emailVerifiedAt: new Date(),
       });
       user.$locals.passwordHashed = true;
       try {
