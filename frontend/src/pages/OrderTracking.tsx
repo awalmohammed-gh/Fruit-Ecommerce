@@ -6,6 +6,7 @@
  * orders offer "send your own rider" (RiderChoice).
  * Vendor checkout: this page is also the order confirmation. Opened straight after placing (router state
  * { placed: true }), it starts with a thank-you naming the seller, the amount to pay in cash and what happens next.
+ * Payment reads "Paid", "Pay on arrival" or, for a cancelled order, "No payment due". Dates use Ghana's format.
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
  * Not reusable: one page.
@@ -126,7 +127,7 @@ const OrderTracking = () => {
               <div className="flex items-center gap-1.5 text-ui-body text-app-text-light">
                 <CalendarIcon className="size-4" />
                 <span>
-                  {new Date(order.createdAt).toLocaleDateString("en-US", {
+                  {new Date(order.createdAt).toLocaleDateString("en-GH", {
                     month: "long",
                     day: "numeric",
                     year: "numeric",
@@ -201,9 +202,10 @@ const OrderTracking = () => {
                     </div>
                     <a
                       href={`tel:${order.deliveryPartner.phone}`}
-                      className="p-3 bg-app-green/10 rounded-xl hover:bg-app-green/20 transition-all duration-300 hover:scale-110 active:scale-95"
+                      aria-label={`Call ${order.deliveryPartner.fullName}`}
+                      className="shrink-0 p-3 bg-app-green/10 rounded-xl hover:bg-app-green/20 transition-all duration-300 hover:scale-110 active:scale-95"
                     >
-                      <PhoneIcon className="size-5 text-app-green" />
+                      <PhoneIcon className="size-5 text-app-green" aria-hidden="true" />
                     </a>
                   </div>
                 </div>
@@ -251,10 +253,12 @@ const OrderTracking = () => {
                   className={`text-ui-caption font-semibold px-2 py-1 rounded-full ${
                     order.isPaid
                       ? "bg-green-100 text-green-700"
+                      : order.status === "Cancelled"
+                      ? "bg-gray-100 text-gray-600"
                       : "bg-orange-100 text-orange-700"
                   }`}
                 >
-                  {order.isPaid ? "Paid" : "Pay on arrival"}
+                  {order.isPaid ? "Paid" : order.status === "Cancelled" ? "No payment due" : "Pay on arrival"}
                 </span>
               </div>
             </div>
@@ -278,16 +282,16 @@ const OrderTracking = () => {
                       height={48}
                       loading="lazy"
                       decoding="async"
-                      className="size-12 rounded-xl object-cover border border-app-border/50 shadow-sm"
+                      className="size-12 shrink-0 rounded-xl object-cover border border-app-border/50 shadow-sm"
                     />
                     <div className="flex-1 min-w-0">
-                      <p className="text-ui-body font-medium text-gray-800 truncate">
+                      <p className="text-ui-body font-medium text-gray-800 line-clamp-2 break-words">
                         {item.name}
                       </p>
                       {/* Once delivered, each item links to its review form on the product page. */}
                       {order.status === "Delivered" && (
                         <Link to={`/products/${encodeURIComponent(item.product)}?review=1#product-reviews`}
-                          className="inline-flex items-center gap-1 mt-0.5 text-ui-caption font-semibold text-app-green hover:text-app-orange underline underline-offset-2">
+                          className="inline-flex items-center gap-1 mt-0.5 whitespace-nowrap text-ui-caption font-semibold text-app-green hover:text-app-orange underline underline-offset-2">
                           <StarIcon className="size-3.5" aria-hidden="true" />Write a review
                         </Link>
                       )}
@@ -299,7 +303,7 @@ const OrderTracking = () => {
                         })}
                       </p>
                     </div>
-                    <span className="text-ui-body font-semibold text-app-orange">
+                    <span className="shrink-0 whitespace-nowrap text-ui-body font-semibold text-app-orange">
                       {(item.price * item.quantity).toLocaleString("en-GH", {
                         style: "currency",
                         currency: "GHS",
