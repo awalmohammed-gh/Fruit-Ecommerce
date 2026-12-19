@@ -207,8 +207,9 @@ const App = () => {
         </Route>
 
         {/* Seller workspace: a signed-in customer account that the server confirms is a member of the business.
-            SellerLayout also gates each page by the member's permissions; the API enforces them again. */}
-        <Route element={<CustomerRoute />}>
+            SellerLayout also gates each page by the member's permissions; the API enforces them again.
+            A signed-out visitor is sent to the Seller Center sign-in, which brings them back to this page afterwards. */}
+        <Route element={<CustomerRoute signInPath="/sell/sign-in" />}>
           <Route path="/seller/:slug" element={<SellerLayout />}>
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<SellerOverview />} />
