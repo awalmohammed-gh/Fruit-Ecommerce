@@ -177,7 +177,7 @@ export const adminOrderController = {
       if (status === "Cancelled") found.cancelReason = "Cancelled by GreenFarm";
       await found.save({ session });
       if (status === "Cancelled") await restoreStock(found, session);
-      await auditPlatformOrder(found, req.admin, 'platform-order-status', session);
+      await auditPlatformOrder(found, req.admin, 'platform-order-status', session, status);
       await notifyOrder(found, status, session);
       return found;
     });

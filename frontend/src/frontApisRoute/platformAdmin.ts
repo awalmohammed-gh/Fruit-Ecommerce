@@ -38,7 +38,7 @@ export interface VendorActivityEvent {
   reason?: string; trusted?: boolean; documentKind?: string; targetProductId?: string; targetOrderId?: string;
 }
 
-export type AuditKind = "sellers" | "listings" | "access" | "applications" | "administrators";
+export type AuditKind = "sellers" | "listings" | "access" | "applications" | "administrators" | "operations";
 /** One audit entry. Which optional fields are set depends on the action. */
 export interface AuditEntry {
   key: string; at: string; kind: AuditKind; action: string;
@@ -49,6 +49,8 @@ export interface AuditEntry {
   order?: { _id: string; number: string } | null;
   application?: { _id: string; reference: string; businessName: string };
   administrator?: { _id: string; email: string; fullName: string } | null;
+  /** What an operation was about (kind "operations", Phase 17). A customer has no label: only its account ID is kept. */
+  subject?: { kind: string; id: string; label: string };
   status?: string; operationalStatus?: string; moderationStatus?: string; trusted?: boolean; documentKind?: string; reason?: string;
 }
 

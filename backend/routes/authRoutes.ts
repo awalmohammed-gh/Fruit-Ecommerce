@@ -8,7 +8,8 @@ import type { AppConfig } from '../types.js';
 import multer from 'multer';
 import { customerSettingsController } from '../controllers/customerSettingsController.js';
 import { HttpError } from '../middleware/errors.js';
-const photo = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, next) => {
+import { formLimits } from '../middleware/multer.js';
+const photo = multer({ storage: multer.memoryStorage(), limits: { ...formLimits, fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, next) => {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return next(new HttpError(400, 'Choose a JPG, PNG or WebP image'));
   next(null, true);
 } });
@@ -31,7 +32,9 @@ export function authRoutes(config: AppConfig) {
   router.post('/logout', controller.logout);
   // Restores the sign-in after a refresh: { user: null } when nobody is signed in.
   router.get('/me', controller.current);
-  router.patch('/profile', customer, owner, controller.updateProfile);
+  // Phase 17: a budget per customer for profile, preference and photo-removal changes.
+  const profileChanges = perAccount('profile-change', config.requestLimits.accountChange);
+  router.patch('/profile', customer, owner, profileChanges, controller.updateProfile);
   // Counted before the upload is read, so a blocked request never streams a photo to Cloudinary.
   router.patch('/profile/avatar', customer, owner, perAccount('avatar', config.requestLimits.avatar), (req, res, next) => {
     photo.single('image')(req, res, (error: unknown) => {
@@ -39,8 +42,8 @@ export function authRoutes(config: AppConfig) {
       next(error);
     });
   }, customerSettingsController.avatar);
-  router.delete('/profile/avatar', customer, owner, customerSettingsController.removeAvatar);
-  router.patch('/preferences', customer, owner, customerSettingsController.preferences);
+  router.delete('/profile/avatar', customer, owner, profileChanges, customerSettingsController.removeAvatar);
+  router.patch('/preferences', customer, owner, profileChanges, customerSettingsController.preferences);
   router.patch('/password', perIp('password', config.authLimit), customer, owner, controller.changePassword);
   // Forgotten password (customers): a link by email, then a new password with that link. See passwordResetController.
   const reset = passwordResetController(config);

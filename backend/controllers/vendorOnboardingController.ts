@@ -13,7 +13,7 @@ import type { Request, Response } from 'express';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { authorizedVendor, membershipPermissions } from '../middleware/vendorAuth.js';
-import { bodyObject, id, text } from '../middleware/validate.js';
+import { bodyObject, id, sellerImage, text } from '../middleware/validate.js';
 import Vendor, { publicVendorFields, vendorStatuses } from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
@@ -74,6 +74,9 @@ export const vendorOnboardingController = {
       const vendor = await Vendor.findOne({ _id: vendorId, status: 'approved' }).session(session);
       if (!vendor) throw new HttpError(404, 'Vendor not found');
       if (vendor.name !== fields.name) throw new HttpError(409, 'Contact GreenFarm to change the approved business name');
+      // Uploaded through the seller workspace, unless it is the picture already saved (Phase 17, validate.sellerImage).
+      sellerImage(fields.logo, 'The logo', [vendor.logo]);
+      sellerImage(fields.coverImage, 'The cover image', [vendor.coverImage]);
       Object.assign(vendor, fields);
       vendor.profileCompletedAt ??= new Date();
       if (!vendor.isModified()) return;

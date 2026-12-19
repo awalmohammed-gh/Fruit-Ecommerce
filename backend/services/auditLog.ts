@@ -10,6 +10,9 @@
  * - "applications": decisions on seller applications (SellerApplication.history entries made by an admin);
  * - "administrators": administrator accounts created, changed, reset or signed out (PlatformAccessEvent). Only the
  *   super admin sees these; for anyone else the kind is refused and left out of "all".
+ * - "operations" (Phase 17): everything else an administrator changed or opened outside the seller area
+ *   (PlatformOperation): customer accounts, GreenFarm's own catalogue and orders, categories, storefront content,
+ *   delivery partners, delivery rates and broadcasts. A customer appears by account ID only.
  * Operator records in VendorActivity are told apart from a seller team's own records by the actor: operators are
  * stored by email, seller members by their user ID.
  *
@@ -22,13 +25,14 @@ import mongoose, { type PipelineStage, type Types } from 'mongoose';
 import VendorActivity from '../models/VendorActivity.js';
 import SellerApplication from '../models/SellerApplication.js';
 import PlatformAccessEvent from '../models/PlatformAccessEvent.js';
+import PlatformOperation from '../models/PlatformOperation.js';
 import AdminSettings from '../models/AdminSettings.js';
 import Vendor from '../models/Vendor.js';
 import Product from '../models/Product.js';
 import Order from '../models/Order.js';
 import { HttpError } from '../middleware/errors.js';
 
-export const auditKinds = ['sellers', 'listings', 'access', 'applications', 'administrators'] as const;
+export const auditKinds = ['sellers', 'listings', 'access', 'applications', 'administrators', 'operations'] as const;
 export type AuditKind = typeof auditKinds[number];
 const ACTIONS: Record<'sellers' | 'listings' | 'access', string[]> = {
   sellers: ['created', 'status-changed', 'trust-changed', 'member-granted', 'member-revoked', 'member-updated'],
@@ -52,6 +56,8 @@ export interface AuditEntry {
   order?: { _id: string; number: string } | null;
   application?: { _id: string; reference: string; businessName: string };
   administrator?: { _id: string; email: string; fullName: string } | null;
+  /** What an operation was about (kind "operations"): its kind, ID and the label saved with it. */
+  subject?: { kind: string; id: string; label: string };
   status?: string;
   operationalStatus?: string;
   moderationStatus?: string;
@@ -117,11 +123,29 @@ async function administratorRows(range: Range, limit: number): Promise<Row[]> {
   }));
 }
 
+/** Platform operations outside the seller area (Phase 17). Orders and products are joined like the other sources. */
+async function operationRows(range: Range, limit: number): Promise<Row[]> {
+  const rows = await PlatformOperation.find({ createdAt: range }).sort({ createdAt: -1, _id: -1 }).limit(limit)
+    .lean<{ _id: Types.ObjectId; actorEmail: string; action: string; subject: { kind: string; id: string; label?: string }; status?: string; createdAt: Date }[]>();
+  const linked = (kind: string, row: typeof rows[number]) =>
+    row.subject.kind === kind && mongoose.isObjectIdOrHexString(row.subject.id) ? new mongoose.Types.ObjectId(row.subject.id) : undefined;
+  return rows.map((row) => {
+    const orderId = linked('order', row);
+    const productId = linked('product', row);
+    return {
+      key: `operation:${row._id}`, at: row.createdAt, kind: 'operations' as const, action: row.action, actor: row.actorEmail,
+      ...(orderId && { orderId }), ...(productId && { productId }),
+      extra: { subject: { kind: row.subject.kind, id: row.subject.id, label: row.subject.label ?? '' }, ...(row.status && { status: row.status }) },
+    };
+  });
+}
+
 async function rowsIn(kinds: AuditKind[], range: Range, limit: number) {
   const parts = await Promise.all([
     activityRows(kinds, range, limit),
     kinds.includes('applications') ? applicationRows(range, limit) : [],
     kinds.includes('administrators') ? administratorRows(range, limit) : [],
+    kinds.includes('operations') ? operationRows(range, limit) : [],
   ]);
   return parts.flat();
 }

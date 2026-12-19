@@ -17,6 +17,7 @@ import { pricing } from '../config/pricing.js';
 import { regions } from '../config/regions.js';
 import { HttpError } from '../middleware/errors.js';
 import * as validate from '../middleware/validate.js';
+import { recordOperation } from '../models/PlatformOperation.js';
 
 const FIELDS = ['fromRegion', 'toRegion', 'fee', 'active'];
 
@@ -69,6 +70,8 @@ export const deliveryRateController = {
     rate.history.push({ fee, active, by, at: new Date() });
     if (rate.history.length > HISTORY_KEPT) rate.history.splice(0, rate.history.length - HISTORY_KEPT);
     await rate.save();
+    await recordOperation(req.admin, 'delivery-rate-saved', { kind: 'delivery-rate', id: String(rate._id), label: `${fromRegion} to ${toRegion}: ${fee}` },
+      active ? 'active' : 'off');
     res.json({ message: existing ? 'Delivery rate updated' : 'Delivery rate added', rate: shown(rate) });
   },
 };

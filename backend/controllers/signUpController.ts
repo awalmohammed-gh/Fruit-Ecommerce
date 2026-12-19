@@ -30,6 +30,7 @@ import {
   readCode,
 } from "../services/signUpVerification.js";
 import type { AppConfig } from "../types.js";
+import { safeMessage } from "../services/securityLog.js";
 
 const UNAVAILABLE =
   "Creating an account isn't available right now. Please try again later.";
@@ -114,7 +115,7 @@ export function signUpController(config: AppConfig) {
     } catch (error) {
       console.error(
         "Sign-up code email failed:",
-        error instanceof Error ? error.message : "unknown error",
+        safeMessage(error),
       );
       await PendingSignup.updateOne(
         { _id: recordId },

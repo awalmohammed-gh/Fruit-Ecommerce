@@ -14,6 +14,7 @@ import Order from "../models/Order.js";
 import { present } from "../services/orders.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { customerCounts } from "../services/customerCounts.js";
+import { recordOperation } from "../models/PlatformOperation.js";
 
 // Order count and spend per customer; cancelled orders count as orders but not as spend.
 async function orderStats(userIds: mongoose.Types.ObjectId[]) {
@@ -80,6 +81,8 @@ export const customerController = {
     validId(req);
     const user = await User.findById(req.params.id);
     if (!user) throw new HttpError(404, "Customer not found");
+    // Opening a customer shows their contact details, addresses and orders: each opening is recorded (Phase 17).
+    await recordOperation(req.admin, "customer-viewed", { kind: "customer", id: String(user._id) });
     const [addresses, orders, stats] = await Promise.all([
       Address.find({ user: user._id }).sort({ createdAt: 1, _id: 1 }),
       Order.find({ user: user._id }).sort({ createdAt: -1 }).limit(20),
@@ -103,6 +106,7 @@ export const customerController = {
       if (!user.isActive) user.tokenVersion += 1;
       await user.save();
       if (!user.isActive) await endAllSessions("customer", user._id);
+      await recordOperation(req.admin, "customer-status-changed", { kind: "customer", id: String(user._id) }, user.isActive ? "active" : "inactive");
     }
     res.json({
       message: user.isActive ? "Customer activated" : "Customer deactivated",

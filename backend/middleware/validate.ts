@@ -60,7 +60,8 @@ export function profile(body: unknown, partial = false, { linkedAvatar = false }
   }
   return fields;
 }
-function ownCloudinaryImage(value: string) {
+/** True for a picture on this store's own Cloudinary account (what every upload endpoint returns). */
+export function ownCloudinaryImage(value: string) {
   const cloud = cloudinary.config().cloud_name;
   if (!cloud) return false;
   try {
@@ -153,6 +154,26 @@ function checkImageUrl(value: string, label: string) {
   let url: URL;
   try { url = new URL(value); } catch { throw new HttpError(400, `${label} must be a web address of an image`); }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new HttpError(400, `${label} must be a web address of an image`);
+  return value;
+}
+/**
+ * A picture a seller supplies (a listing's photos, the business logo and cover). Shoppers' browsers load it, so a
+ * picture on a server the seller runs would tell the seller who opened the page and when, with their address and
+ * browser. It must be HTTPS and, once this store's Cloudinary account is configured (always in production), a picture
+ * uploaded through the seller workspace. Without Cloudinary nothing can be uploaded (local development), so any HTTPS
+ * address is accepted there.
+ * @param label how the form names the field, e.g. "The main photo".
+ * @param kept the addresses already saved on the record: one sent back unchanged is accepted, so an older listing that
+ *   links elsewhere can still have its price or stock edited.
+ * @throws 400 for an HTTP address or a picture hosted anywhere else.
+ */
+export function sellerImage(value: string | undefined, label: string, kept: readonly (string | null | undefined)[] = []) {
+  if (!value || kept.includes(value)) return value;
+  let url: URL;
+  try { url = new URL(value); } catch { throw new HttpError(400, `${label} must be a web address of an image`); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new HttpError(400, `${label} must be an HTTPS address`);
+  if (cloudinary.config().cloud_name && !ownCloudinaryImage(value))
+    throw new HttpError(400, `${label} must be uploaded here instead of linked from another website`);
   return value;
 }
 // The slug is derived from the name unless one is supplied; updates can't change it.

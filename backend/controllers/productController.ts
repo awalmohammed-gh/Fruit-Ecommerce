@@ -37,6 +37,7 @@ import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "..
 import { publicVendorText } from "../services/publicVendors.js";
 import { countPublicProducts, maskStock, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
 import { closeReportsAsActioned } from "./listingReportController.js";
+import { recordOperation } from "../models/PlatformOperation.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
@@ -195,6 +196,15 @@ async function requireCategory(slug: string, session?: ClientSession) {
     throw new HttpError(400, "Choose one of GreenFarm's categories");
 }
 
+/**
+ * A seller's photos must be uploaded to the store (validate.sellerImage), so a listing can't load pictures from the
+ * seller's own server and see who looks at it (Phase 17). `kept` are the listing's saved photos, which may stay.
+ */
+function checkSellerPhotos(fields: validate.ProductFields, kept: readonly string[] = []) {
+  validate.sellerImage(fields.image, "The main photo", kept);
+  fields.gallery?.forEach((photo, index) => validate.sellerImage(photo, `Extra photo ${index + 1}`, kept));
+}
+
 /** The 409 a seller gets for a listing GreenFarm removed, with GreenFarm's reason. */
 const removedListing = (note?: string | null) => new HttpError(409,
   `GreenFarm removed this listing${note ? `: ${note}` : ""}. Contact GreenFarm if you think this is a mistake.`);
@@ -209,7 +219,14 @@ async function writeProduct<T extends { _id: Types.ObjectId }>(
   action: 'product-created' | 'product-updated' | 'product-archived',
   write: (session?: ClientSession, trusted?: boolean) => Promise<T>,
 ) {
-  if (vendorId.equals(GREENFARM_VENDOR_ID)) return write();
+  if (vendorId.equals(GREENFARM_VENDOR_ID)) {
+    // GreenFarm's own catalogue, changed by a platform operator: recorded in the operations log (Phase 17).
+    const product = await write();
+    if (req.admin && action !== 'product-archived') await recordOperation(req.admin,
+      action === 'product-created' ? 'catalogue-product-created' : 'catalogue-product-updated',
+      { kind: 'product', id: String(product._id), label: (product as { name?: string }).name });
+    return product;
+  }
   return mongoose.connection.transaction(async session => {
     const vendor = await lockSellingVendor(vendorId, session);
     if (!vendor)
@@ -276,6 +293,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
     },
     create: async (req: Request, res: Response) => {
       const { originalPrice, ...fields } = validate.product(req.body);
+      if (req.vendorAccess) checkSellerPhotos(fields);
       const { id: vendorId, data } = scopeFor(req);
       const publicationStatus = requestedPublication(req);
       const input = data.insert({
@@ -299,6 +317,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
         if (!current) throw new HttpError(404, "Product not found");
         if (req.vendorAccess && current.moderationStatus === 'removed') throw removedListing(current.moderationNote);
+        if (req.vendorAccess) checkSellerPhotos(fields, [current.image, ...(current.gallery ?? [])]);
         const price = fields.price ?? current.price;
         Object.assign(current, fields, { originalPrice: originalPriceFor(price, originalPrice, current) });
         if (publicationStatus) current.publicationStatus = publicationStatus;
@@ -338,6 +357,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       const product = await Product.findOneAndDelete(scopeFor(req).data.where({ _id: req.params.id }, true));
       if (!product) throw new HttpError(404, "Product not found");
       await removeReviewsFor(product._id);
+      if (req.admin) await recordOperation(req.admin, 'catalogue-product-deleted', { kind: 'product', id: String(product._id), label: product.name });
       res.json({ message: "Product deleted", productId: product._id });
     },
   };

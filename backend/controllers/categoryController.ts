@@ -8,6 +8,7 @@ import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
+import { recordOperation } from "../models/PlatformOperation.js";
 import { publicListingSummary } from "../services/publicCatalogue.js";
 import type { PipelineStage } from "mongoose";
 
@@ -64,6 +65,7 @@ export const categoryController = {
     if (await Category.exists({ slug: fields.slug! }))
       throw new HttpError(409, `A category with the slug "${fields.slug}" already exists`);
     const category = await Category.create(fields);
+    await recordOperation(req.admin, "category-created", { kind: "category", id: String(category._id), label: category.name });
     res.status(201).json({
       message: "Category added",
       category: { ...category.toJSON(), productCount: await Product.countDocuments({ category: category.slug }) },
@@ -75,7 +77,10 @@ export const categoryController = {
     const category = await Category.findById(req.params.id);
     if (!category) throw new HttpError(404, "Category not found");
     Object.assign(category, fields);
+    const changed = category.isModified();
     await category.save();
+    if (changed) await recordOperation(req.admin, "category-updated", { kind: "category", id: String(category._id), label: category.name },
+      fields.isActive === undefined ? undefined : fields.isActive ? "shown" : "hidden");
     res.json({
       message: "Category updated",
       category: { ...category.toJSON(), productCount: await Product.countDocuments({ category: category.slug }) },
@@ -89,6 +94,7 @@ export const categoryController = {
     if (inUse)
       throw new HttpError(409, `Move or delete the ${inUse} product${inUse === 1 ? "" : "s"} in this category first`);
     await category.deleteOne();
+    await recordOperation(req.admin, "category-deleted", { kind: "category", id: String(category._id), label: category.name });
     res.json({ message: "Category deleted", categoryId: category._id });
   },
 };

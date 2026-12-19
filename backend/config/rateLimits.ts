@@ -37,6 +37,14 @@ export const requestLimits = {
   // Per signed-in seller account, across every business they work for: product photos, logo and cover.
   vendorUpload: { max: 40, windowMs: 60 * MINUTE },
   broadcast: { max: 20, windowMs: 60 * MINUTE },
+  // Phase 17: everyday changes that had no budget of their own, per signed-in account. Generous for people, but a
+  // script on a stolen sign-in can't churn records without limit. accountChange: a customer's addresses, profile,
+  // preferences and photo removal, and an admin's own profile and preferences.
+  accountChange: { max: 120, windowMs: 15 * MINUTE },
+  // Marking notifications read or dismissing them, in any account's bell (the bell can send one per click).
+  notificationChange: { max: 300, windowMs: 15 * MINUTE },
+  // A delivery partner's own profile and each step of a delivery (accept, picked up, on the way, decline, fail).
+  deliveryChange: { max: 120, windowMs: 15 * MINUTE },
 } satisfies Record<string, RequestLimit>;
 
 export type RequestLimits = typeof requestLimits;
