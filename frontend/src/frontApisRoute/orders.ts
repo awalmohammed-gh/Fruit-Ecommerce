@@ -2,6 +2,7 @@
  * Customer and admin order requests. Phase 11: the public cart quote comes back per seller (groups), and a customer
  * can open or cancel a receipt from the earlier combined checkout (checkout, cancelCheckout).
  * Vendor checkout: orders are placed one seller at a time through frontApisRoute/checkout.ts.
+ * Phase 16: My Orders comes a page at a time (mine), with the tab counts and totals worked out by the server.
  */
 import { apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
@@ -27,6 +28,12 @@ export interface Checkout {
   progress: { total: number; delivered: number; cancelled: number; open: number };
 }
 export type ReceiptStatus = "in_progress" | "completed" | "partly_completed" | "cancelled";
+/** My Orders tabs the server can page through ("all" is no status). */
+export type MyOrdersTab = "processing" | "out" | "delivered" | "cancelled";
+/** Every order of the customer, counted by the server: how many, per status, and what they spent (cancelled left out). */
+export interface MyOrdersSummary { orders: number; byStatus: Partial<Record<OrderStatus, number>>; spent: number }
+/** One page of My Orders, newest first. next asks for the following (older) page; the first page also has the summary. */
+export interface MyOrdersPage { orders: Order[]; next: string | null; summary?: MyOrdersSummary }
 
 // Customer orders.
 export const ordersApi = {
@@ -38,7 +45,8 @@ export const ordersApi = {
   // A receipt from the earlier combined checkout with every seller order in it, and cancelling every part that can still be cancelled.
   checkout: (id: string) => apiRequest<{ checkout: Checkout }>(`/orders/checkouts/${encodeURIComponent(id)}`),
   cancelCheckout: (id: string) => apiRequest<{ checkout: Checkout; message: string }>(`/orders/checkouts/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
-  mine: () => apiRequest<{ orders: Order[] }>("/orders"),
+  // A page of the customer's orders (20), optionally one tab; before is the previous page's next.
+  mine: (params: { status?: MyOrdersTab; before?: string } = {}) => apiRequest<MyOrdersPage>(`/orders${toQuery(params)}`),
   get: (id: string) => apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   // The customer's own rider collects the order (or a different rider does); GreenFarm is told who is coming.

@@ -1,3 +1,9 @@
+/**
+ * Customer accounts for the admin dashboard: the paged list with each customer's order count and spend, the
+ * headline stats, one customer's detail (addresses and latest orders), and activating or deactivating an account.
+ * Module: platform administration. Reached through routes/adminRoutes.ts (customers:read or customers:write).
+ * Phase 16: the stats are one pass over the users (services/customerCounts.ts) instead of three counts.
+ */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import User, { safeUser } from "../models/User.js";
@@ -7,6 +13,7 @@ import { endAllSessions } from "../middleware/auth.js";
 import Order from "../models/Order.js";
 import { present } from "../services/orders.js";
 import { fieldName } from "../middleware/fieldName.js";
+import { customerCounts } from "../services/customerCounts.js";
 
 // Order count and spend per customer; cancelled orders count as orders but not as spend.
 async function orderStats(userIds: mongoose.Types.ObjectId[]) {
@@ -66,12 +73,8 @@ export const customerController = {
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
-    const [total, active, joinedThisMonth] = await Promise.all([
-      User.countDocuments(),
-      User.countDocuments({ isActive: true }),
-      User.countDocuments({ createdAt: { $gte: monthStart } }),
-    ]);
-    res.json({ stats: { total, active, inactive: total - active, joinedThisMonth } });
+    const { total, active, joined } = await customerCounts(monthStart);
+    res.json({ stats: { total, active, inactive: total - active, joinedThisMonth: joined } });
   },
   get: async (req: Request, res: Response) => {
     validId(req);

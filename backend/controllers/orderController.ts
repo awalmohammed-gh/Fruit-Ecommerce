@@ -16,10 +16,13 @@
  * Security: the customer comes from the session (customerAuth), and every order read or changed here is filtered by
  * that customer. The request body names product IDs and quantities only: prices, totals, stock and each line's seller
  * are read from the database (services/checkout.ts), and any price, total or vendor ID sent is ignored.
+ *
+ * Phase 16: My Orders comes a page at a time (newest first, "Show older orders" asks for the next page by cursor), with
+ * the tab counts and totals worked out by MongoDB, so a long order history is never sent all at once.
  */
 import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
-import type { ClientSession, Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import Order, { BEFORE_RIDER, statusesAllowing, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import CustomerOrder from "../models/CustomerOrder.js";
@@ -35,6 +38,26 @@ import Vendor from "../models/Vendor.js";
 
 // Customers can cancel until the order is packed (ORDER_TRANSITIONS: Order Placed and Confirmed).
 const CUSTOMER_CANCELLABLE: OrderStatus[] = statusesAllowing("Cancelled", "customer");
+// My Orders: the tabs a customer can page through (the same groups as frontend/src/pages/MyOrders.tsx).
+const MY_ORDER_TABS: Record<string, OrderStatus[]> = {
+  processing: ["Order Placed", "Confirmed", "Packed", "Assigned"],
+  out: ["Out for Delivery"],
+  delivered: ["Delivered"],
+  cancelled: ["Cancelled"],
+};
+const MY_ORDERS_PAGE = 20;
+const MY_ORDERS_MAX_PAGE = 50;
+
+/**
+ * Reads My Orders' "before" cursor: the creation time (milliseconds) and ID of the last order already shown.
+ * @throws 400 for anything else, so a bad link can't turn into an unbounded or odd query.
+ */
+function ordersBefore(raw: unknown) {
+  if (raw === undefined || raw === "") return null;
+  const match = typeof raw === "string" ? /^(\d{1,15})_([0-9a-f]{24})$/.exec(raw) : null;
+  if (!match) throw new HttpError(400, "That page of orders isn't available. Reload My Orders.");
+  return { createdAt: new Date(Number(match[1])), _id: new Types.ObjectId(match[2]) };
+}
 
 /**
  * The customer's own order, read inside a transaction, while it can still change how it reaches them: not finished,
@@ -154,9 +177,47 @@ export const orderController = {
     const message = !cancelled ? "This order is already cancelled" : cancelled === 1 ? "1 order cancelled" : `${cancelled} orders cancelled`;
     res.json({ message, checkout: presentCheckout(parent!, orders) });
   },
+  /**
+   * GET /api/orders: the signed-in customer's orders, newest first, one page at a time.
+   * @param req.query.status optional tab: processing, out, delivered or cancelled.
+   * @param req.query.limit orders per page, 1 to 50 (default 20).
+   * @param req.query.before the previous page's `next` cursor, for the next (older) page.
+   * @returns { orders, next: cursor for the next page or null, summary (first page only): { orders, byStatus, spent } }.
+   *   spent leaves out cancelled orders. Reads Order through { user, createdAt, _id } (Phase 16), keyset paging so a new
+   *   order arriving meanwhile can't repeat or skip one. Errors: 400 unknown tab, bad limit or bad cursor.
+   */
   mine: async (req: Request, res: Response) => {
-    const orders = await withPartner(Order.find({ user: req.user._id }).sort({ createdAt: -1 }).select("+deliveryOtp"));
-    res.json({ orders: orders.map((order) => present(order, "customer")) });
+    const mine = { user: req.user._id };
+    const tab = typeof req.query.status === "string" ? req.query.status : "";
+    if (tab && !Object.hasOwn(MY_ORDER_TABS, tab)) throw new HttpError(400, "Choose a valid order tab");
+    const limit = req.query.limit === undefined ? MY_ORDERS_PAGE : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1) throw new HttpError(400, "Limit must be a whole number of 1 or more");
+    const size = Math.min(limit, MY_ORDERS_MAX_PAGE);
+    const before = ordersBefore(req.query.before);
+    const filter = {
+      ...mine,
+      ...(tab && { status: { $in: MY_ORDER_TABS[tab]! } }),
+      ...(before && { $or: [{ createdAt: { $lt: before.createdAt } }, { createdAt: before.createdAt, _id: { $lt: before._id } }] }),
+    };
+    const [rows, statusRows] = await Promise.all([
+      // One extra row says whether an older page exists.
+      withPartner(Order.find(filter).sort({ createdAt: -1, _id: -1 }).limit(size + 1).select("+deliveryOtp")),
+      before ? null : Order.aggregate<{ _id: OrderStatus; orders: number; total: number }>([
+        { $match: mine },
+        { $group: { _id: "$status", orders: { $sum: 1 }, total: { $sum: "$total" } } },
+      ]),
+    ]);
+    const page = rows.slice(0, size);
+    const last = page.at(-1);
+    res.json({
+      orders: page.map((order) => present(order, "customer")),
+      next: rows.length > size && last ? `${last.createdAt.getTime()}_${last._id}` : null,
+      ...(statusRows && { summary: {
+        orders: statusRows.reduce((sum, row) => sum + row.orders, 0),
+        byStatus: Object.fromEntries(statusRows.map((row) => [row._id, row.orders])),
+        spent: Math.round(statusRows.filter((row) => row._id !== "Cancelled").reduce((sum, row) => sum + row.total, 0) * 100) / 100,
+      } }),
+    });
   },
   get: async (req: Request, res: Response) => {
     const id = validate.id(req.params.id, "Order ID");

@@ -3,6 +3,8 @@
  * Moderation (Phase 10): "pending", "approved", "rejected" (the seller may fix and resubmit) and "removed" (taken
  * down by GreenFarm as prohibited or inappropriate; the seller can't republish it, only a platform moderator can
  * reinstate it). moderationNote is GreenFarm's reason for a rejection or removal, shown to the seller only.
+ *
+ * Phase 16: indexes are chosen from measured queries (backend/DATABASE_INDEXES.md); each says what it serves.
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorOwnerField } from '../config/vendorOwnership.js';
@@ -71,13 +73,18 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, toJSON: { versionKey: false } });
 
 // Each index matches a storefront query (controllers/productController.ts sorts):
-schema.index({ category: 1, price: 1 }); // a category sorted by price
+// Phase 16: _id is part of the shop's sort orders (ties), so it is in the index too; then the index gives the whole
+// order and a page stops after its 12 listings instead of sorting every match. See backend/DATABASE_INDEXES.md.
+schema.index({ category: 1, price: 1, _id: 1 }); // a category by price, low to high (read backwards: high to low)
 schema.index({ category: 1, createdAt: -1, _id: -1 }); // a category, newest first (the default)
-schema.index({ createdAt: -1 }); // all products, newest first; also the category cover pictures
+schema.index({ createdAt: -1, _id: -1 }); // all products, newest first; also the category cover pictures
 schema.index({ rating: -1, reviewCount: -1, _id: 1 }); // home page "Popular products", search results
 schema.index({ discount: -1, _id: 1 }); // Flash Deals: on sale, biggest discount first
 schema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: { $type: 'string' } } });
 schema.index({ vendorId: 1, createdAt: -1, _id: -1 }); // vendor inventory and listing pages
+// Phase 16: the listings review queue (published and pending, longest waiting first) and the other moderation tabs
+// that name both statuses: two equalities, then the sort. See backend/DATABASE_INDEXES.md.
+schema.index({ moderationStatus: 1, publicationStatus: 1, updatedAt: 1, _id: 1 });
 
 schema.pre('validate', function () {
   if (this.isNew) {

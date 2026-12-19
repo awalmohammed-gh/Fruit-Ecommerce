@@ -10,6 +10,8 @@
  * Phase 12: a seller's status changes are checked against ORDER_TRANSITIONS (models/Order.ts) for the 'seller' actor,
  * a repeated change returns the order unchanged, and a cancel puts stock back exactly once (services/orders.ts).
  * Order details carry paymentStatus (unpaid, paid or void).
+ *
+ * Phase 16: analytics reads the period through the { vendorId, createdAt } index, in one pass for the series and totals.
  */
 import type { Request, Response } from 'express';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
@@ -100,10 +102,18 @@ export const vendorOrders = {
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);
     const since = new Date(today.getTime() - (days - 1) * 86_400_000);
     const inPeriod = data.where({ createdAt: { $gte: since } });
-    const [series, top, period] = await Promise.all([
-      Order.aggregate<{ _id: string; orders: number; sales: number }>([
-        { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
-        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } }, orders: { $sum: 1 }, sales: { $sum: '$subtotal' } } },
+    // Phase 16: one pass gives the day-by-day series and, added up, the period totals (cancelled orders counted
+    // apart); the period is read through the { vendorId, createdAt } index.
+    const cancelled = { $eq: ['$status', 'Cancelled'] };
+    const [series, top] = await Promise.all([
+      Order.aggregate<{ _id: string; orders: number; cancelled: number; sales: number }>([
+        { $match: inPeriod },
+        { $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } },
+          orders: { $sum: { $cond: [cancelled, 0, 1] } },
+          cancelled: { $sum: { $cond: [cancelled, 1, 0] } },
+          sales: { $sum: { $cond: [cancelled, 0, '$subtotal'] } },
+        } },
       ]),
       Order.aggregate<{ _id: unknown; name: string; quantity: number; sales: number }>([
         { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
@@ -112,12 +122,6 @@ export const vendorOrders = {
         { $sort: { sales: -1, _id: 1 } },
         { $limit: 5 },
       ]),
-      Order.aggregate<{ orders: number; cancelled: number; grossSales: number }>([
-        { $match: inPeriod },
-        { $group: { _id: null, orders: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, 1, 0] } },
-          cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
-          grossSales: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, '$subtotal', 0] } } } },
-      ]),
     ]);
     const byDay = new Map(series.map(day => [day._id, day]));
     const daily = Array.from({ length: days }, (_, index) => {
@@ -125,7 +129,7 @@ export const vendorOrders = {
       const day = byDay.get(date);
       return { date, orders: day?.orders ?? 0, sales: roundMoney(day?.sales ?? 0) };
     });
-    const summary = period[0] ?? { orders: 0, cancelled: 0, grossSales: 0 };
+    const summary = series.reduce((sum, day) => ({ orders: sum.orders + day.orders, cancelled: sum.cancelled + day.cancelled, grossSales: sum.grossSales + day.sales }), { orders: 0, cancelled: 0, grossSales: 0 });
     const [totals] = await Order.aggregate<{ orders: number; delivered: number; cancelled: number; paidProductSubtotal: number }>([
       { $match: data.where({}) },
       { $group: {

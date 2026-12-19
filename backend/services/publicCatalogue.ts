@@ -1,7 +1,15 @@
 /**
- * Public product reads share one eligibility join and one allowlist for product data.
+ * Public product reads share one eligibility rule and one allowlist for product data.
  * checkoutAvailable is true for GreenFarm's own listings, and for every public listing once marketplace checkout is
  * switched on (Phase 11, config/marketplaceCheckout.ts). Independent sellers' stock stays masked either way.
+ *
+ * Phase 16 (query performance): which sellers are open is read first, from the small vendor registry, and goes into
+ * the first $match as their IDs. MongoDB can then filter, sort and page products on the product indexes, and the
+ * seller join runs only for the page being returned (12 lookups instead of one per matching listing).
+ * - publicListings: listings as shoppers see them. `order` stages (sort, skip, limit) run before the join.
+ * - publicListingSummary / countPublicProducts: counts and groups over the same listings, with no join at all.
+ * The join still applies the seller availability rule, so a seller closed a moment ago drops out of the page too.
+ * See backend/DATABASE_INDEXES.md for the measurements.
  */
 import mongoose, { type PipelineStage, type QueryFilter } from 'mongoose';
 import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
@@ -33,23 +41,56 @@ export function productKey(key: string) {
     : { slug: key.toLowerCase() };
 }
 
+/** A missing owner is GreenFarm (legacy data). Only GreenFarm's own stock is shown as a quantity. */
+const legacy = { $eq: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, GREENFARM_VENDOR_ID] };
+/** Stock as shoppers see it: GreenFarm's quantity, otherwise 1 (in stock) or 0. Sort or filter on stock only after this. */
+export const maskStock: PipelineStage.Set = { $set: { stock: { $cond: [legacy, '$stock', { $cond: [{ $gt: ['$stock', 0] }, 1, 0] }] } } };
+// An array owner could otherwise match several registry rows; the schema never writes one.
+const notArray = { $not: { $type: 'array' } };
+
+/** True for stock filters that select the same listings on real and masked stock ("in stock" and "out of stock"). */
+function sameWhenMasked(stock: unknown) {
+  if (!stock || typeof stock !== 'object') return false;
+  const entries = Object.entries(stock);
+  return entries.length === 1 && ((entries[0]![0] === '$gt' || entries[0]![0] === '$lte') && entries[0]![1] === 0);
+}
+
 /**
- * Filters candidates before looking up their vendor by the indexed registry ID. A missing owner
- * resolves to GreenFarm for legacy data only. The public projection keeps vendor contact,
- * moderation and ownership data out of all downstream reads, including search metadata.
+ * The stages that keep only listings shoppers may see: published and approved (GreenFarm's legacy listings with no
+ * status count as both) and owned by a seller open for orders. Reads the open sellers' IDs (Vendor, _id only),
+ * optionally only those whose location matches. A stock filter is applied to masked stock, inside the indexed
+ * $match when that gives the same answer and after masking when it doesn't, so independent quantities can't be
+ * inferred from which listings a filter returns.
  */
-export function publicListings<T = PublicProduct>(filter: ProductFilter = {}, stages: PipelineStage[] = [], location?: RegExp) {
-  // Apply stock filters after projection so independent stock quantities can't be inferred.
+async function visibleListings(filter: ProductFilter, location?: RegExp): Promise<PipelineStage[]> {
   const { stock, ...candidates } = filter;
-  const legacy = { $eq: ['$publicVendorId', GREENFARM_VENDOR_ID] };
+  const open = await Vendor.find({ ...availableVendorStatus, ...(location && { location }) }).select('_id').lean();
+  const greenFarmOpen = open.some(({ _id }) => _id.equals(GREENFARM_VENDOR_ID));
+  const sellers = open.flatMap(({ _id }) => (_id.equals(GREENFARM_VENDOR_ID) ? [] : [_id]));
+  const owners = [
+    ...(greenFarmOpen ? [{ vendorId: { ...greenFarmOwnership.vendorId, ...notArray }, ...listingAvailability(GREENFARM_VENDOR_ID) }] : []),
+    ...(sellers.length ? [{ vendorId: { $in: sellers, ...notArray }, publicationStatus: 'published', moderationStatus: 'approved' }] : []),
+  ];
+  const pushed = stock !== undefined && sameWhenMasked(stock);
+  return [
+    { $match: { $and: [candidates, pushed ? { stock } : {}, owners.length ? { $or: owners } : { _id: { $in: [] } }] } },
+    ...(stock === undefined || pushed ? [] : [maskStock, { $match: { stock } }]),
+  ];
+}
+
+/**
+ * Listings as shoppers see them, with the seller card and only public fields.
+ * @param filter product conditions (category, price, search, stock and so on).
+ * @param stages run on the public documents (projections and similar).
+ * @param location only sellers whose location matches.
+ * @param order run before the seller join on the raw listing (sort, skip, limit): they must not read seller or
+ *   checkoutAvailable, and must add maskStock before reading stock. A sort here can use a product index.
+ */
+export async function publicListings<T = PublicProduct>(filter: ProductFilter = {}, stages: PipelineStage[] = [], location?: RegExp, order: PipelineStage[] = []) {
   return Product.aggregate<T>([
-    { $match: { $and: [candidates, { $or: [
-      { ...greenFarmOwnership, ...listingAvailability(GREENFARM_VENDOR_ID) },
-      { publicationStatus: 'published', moderationStatus: 'approved' },
-    ] }] } },
+    ...await visibleListings(filter, location),
+    ...order,
     { $set: { publicVendorId: { $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] } } },
-    // An array owner could otherwise match several registry rows in an equality lookup.
-    { $match: { $expr: { $eq: [{ $type: '$publicVendorId' }, 'objectId'] } } },
     { $lookup: {
       from: Vendor.collection.name, localField: 'publicVendorId', foreignField: '_id', as: 'seller',
       pipeline: [{ $match: { ...availableVendorStatus, ...(location && { location }) } }, { $project: sellerCardProjection }],
@@ -59,19 +100,27 @@ export function publicListings<T = PublicProduct>(filter: ProductFilter = {}, st
       ...publicDetailFields,
       // Every listing here belongs to a seller open for orders (the join above), so with marketplace checkout on all of them can be bought.
       checkoutAvailable: marketplaceCheckout() ? { $literal: true } : legacy,
-      stock: { $cond: [legacy, '$stock', { $cond: [{ $gt: ['$stock', 0] }, 1, 0] }] },
+      stock: maskStock.$set.stock,
     } },
-    ...(stock === undefined ? [] : [{ $match: { stock } }]),
     ...stages,
   ]);
 }
 
+/**
+ * Counts and groups over the listings shoppers may see, without joining sellers. The stages read the raw listing,
+ * so they must only output public facts (counts, categories, discounts, pictures), never stock.
+ */
+export async function publicListingSummary<T>(filter: ProductFilter, stages: PipelineStage[], location?: RegExp) {
+  return Product.aggregate<T>([...await visibleListings(filter, location), ...stages]);
+}
+
 export async function publicProduct(key: string) {
-  const [product] = await publicListings(productKey(key), [{ $limit: 1 }]);
+  const [product] = await publicListings(productKey(key), [], undefined, [{ $limit: 1 }]);
   return product;
 }
 
-export async function countPublicProducts(filter?: ProductFilter) {
-  const [result] = await publicListings<{ total: number }>(filter, [{ $count: 'total' }]);
+/** How many listings shoppers see for `filter` (optionally only from sellers whose location matches). */
+export async function countPublicProducts(filter: ProductFilter = {}, location?: RegExp) {
+  const [result] = await publicListingSummary<{ total: number }>(filter, [{ $count: 'total' }], location);
   return result?.total ?? 0;
 }

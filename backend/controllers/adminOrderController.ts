@@ -17,10 +17,14 @@
  * Phase 14: the list takes an optional ?vendor filter (one seller's orders, for the admin's seller page). The value is
  * validated as an ObjectId and only narrows the list; GreenFarm's reserved ID also matches its older orders without an
  * owner. Filtering by an independent seller records "platform-vendor-orders-viewed" in that seller's activity log.
+ *
+ * Phase 16 (query performance): the list's tab counts also give its total (no separate count), and with no filter
+ * or only a seller filter they are counted from an index. The summary and the revenue chart add up orders inside
+ * MongoDB from the { status, createdAt, vendorId, total } index alone (no order is loaded into the server and no
+ * order document is read). See backend/DATABASE_INDEXES.md.
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
-import type { PipelineStage } from "mongoose";
 import Order, { BEFORE_RIDER, FINAL_STATUSES, ORDER_STATUSES, READY_FOR_COLLECTION, canTransition, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import * as validate from "../middleware/validate.js";
@@ -46,6 +50,22 @@ export const STAGES: Record<string, OrderStatus[]> = {
 };
 const PAGE_SIZE = 15;
 const counted = { status: { $ne: "Cancelled" as OrderStatus } }; // cancelled orders never count as revenue
+// Every order has a status from ORDER_STATUSES (required, validated). Naming them all selects every order and lets
+// MongoDB answer from an index that starts with status instead of reading the collection.
+const everyStatus = { status: { $in: [...ORDER_STATUSES] } };
+
+/**
+ * Orders per status for a list filter (the Orders page tabs). With no filter, or only a seller filter, the count
+ * comes from the status or seller-and-status index without reading orders; a text search or payment filter has to
+ * read each order. Reads Order (status only).
+ */
+function statusCountsFor(base: Record<string, unknown>) {
+  const indexed = Object.keys(base).every((key) => key === "vendorId");
+  return Order.aggregate<{ _id: OrderStatus; count: number }>([
+    { $match: indexed ? { ...base, ...everyStatus } : base },
+    { $group: { _id: "$status", count: { $sum: 1 } } },
+  ]);
+}
 // Assigned, Out for Delivery and Delivered come from the delivery partner's progress, never from a dropdown.
 const MANAGEMENT_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Packed", "Cancelled"];
 /** The statuses staff may pick for an order now: its current status, then each allowed next step (ORDER_TRANSITIONS). */
@@ -113,11 +133,12 @@ export const adminOrderController = {
     const filter = stage ? { ...base, status: { $in: STAGES[stage] } } : base;
     const page = pageNumber(req, "page", 1);
     const limit = pageNumber(req, "limit", PAGE_SIZE, 100);
-    const [orders, total, statusCounts] = await Promise.all([
+    const [orders, statusCounts] = await Promise.all([
       withPartner(Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit)),
-      Order.countDocuments(filter),
-      Order.aggregate<{ _id: OrderStatus; count: number }>([{ $match: base }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+      statusCountsFor(base),
     ]);
+    // The filter is the tab filter plus the stage's statuses, so its total is those statuses' counts.
+    const total = statusCounts.filter((row) => !stage || STAGES[stage]!.includes(row._id)).reduce((sum, row) => sum + row.count, 0);
     // Tab counts reflect the search and payment filter, but not the selected stage.
     const counts = Object.fromEntries(Object.entries(STAGES).map(([key, statuses]) => [key, statusCounts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)]));
     if (orders.some(order => order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID)))
@@ -236,24 +257,36 @@ export const adminOrderController = {
       thisMonth: [monthStart(now), monthStart(now, 1)],
       lastMonth: [monthStart(now, -1), monthStart(now)],
     } as const;
-    const facets: Record<string, PipelineStage.FacetPipelineStage[]> = {
-      byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
-      revenue: [{ $match: counted }, { $group: { _id: null, revenue: { $sum: "$total" }, orders: { $sum: 1 } } }],
-    };
-    for (const [name, [start, end]] of Object.entries(ranges)) {
-      facets[name] = [{ $match: { ...counted, createdAt: { $gte: start, $lt: end } } }, { $group: { _id: null, revenue: { $sum: "$total" }, orders: { $sum: 1 } } }];
-    }
-    const [result] = await Order.aggregate([{ $facet: facets }]);
-    const figure = (rows: { revenue: number; orders: number }[]) => ({ revenue: roundMoney(rows[0]?.revenue ?? 0), orders: rows[0]?.orders ?? 0 });
+    // Phase 16: two index-only passes instead of one pass over every order document. Orders and revenue per status
+    // (all time), then one sum per period over the dates the periods cover.
+    const periods = Object.entries(ranges);
+    const starts = periods.flatMap(([, range]) => range);
+    const inRange = (start: Date, end: Date) => ({ $and: [{ $gte: ["$createdAt", start] }, { $lt: ["$createdAt", end] }] });
+    const [statusRows, [sums]] = await Promise.all([
+      Order.aggregate<{ _id: OrderStatus; count: number; revenue: number }>([
+        { $match: everyStatus },
+        { $group: { _id: "$status", count: { $sum: 1 }, revenue: { $sum: "$total" } } },
+      ]),
+      Order.aggregate<Record<string, number>>([
+        { $match: { ...counted, createdAt: { $gte: new Date(Math.min(...starts.map(Number))), $lt: new Date(Math.max(...starts.map(Number))) } } },
+        { $group: { _id: null, ...Object.fromEntries(periods.flatMap(([name, [start, end]]) => [
+          [`${name}Revenue`, { $sum: { $cond: [inRange(start, end), "$total", 0] } }],
+          [`${name}Orders`, { $sum: { $cond: [inRange(start, end), 1, 0] } }],
+        ])) } },
+      ]),
+    ]);
     const byStatus = Object.fromEntries(ORDER_STATUSES.map((status) => [status, 0])) as Record<OrderStatus, number>;
-    for (const row of result.byStatus as { _id: OrderStatus; count: number }[]) byStatus[row._id] = row.count;
+    for (const row of statusRows) byStatus[row._id] = row.count;
+    const kept = statusRows.filter((row) => row._id !== "Cancelled");
+    const allTime = { revenue: roundMoney(kept.reduce((sum, row) => sum + row.revenue, 0)), orders: kept.reduce((sum, row) => sum + row.count, 0) };
+    const figure = (name: string) => ({ revenue: roundMoney(sums?.[`${name}Revenue`] ?? 0), orders: sums?.[`${name}Orders`] ?? 0 });
     res.json({
       summary: {
         orders: Object.values(byStatus).reduce((sum, count) => sum + count, 0),
         byStatus,
         stages: Object.fromEntries(Object.entries(STAGES).map(([stage, statuses]) => [stage, statuses.reduce((sum, status) => sum + byStatus[status], 0)])),
-        allTime: figure(result.revenue),
-        periods: Object.fromEntries(Object.keys(ranges).map((name) => [name, figure(result[name])])),
+        allTime,
+        periods: Object.fromEntries(Object.keys(ranges).map((name) => [name, figure(name)])),
       },
     });
   },
@@ -266,11 +299,16 @@ export const adminOrderController = {
     else if (granularity === "weekly") starts = Array.from({ length: 13 }, (_, index) => new Date(weekStart(now).getTime() + (index - 11) * 7 * DAY));
     else if (granularity === "monthly") starts = Array.from({ length: 13 }, (_, index) => monthStart(now, index - 11));
     else throw new HttpError(400, "Choose daily, weekly or monthly");
-    const orders = await Order.find({ ...counted, createdAt: { $gte: starts[0]!, $lt: starts[starts.length - 1]! } }).select("createdAt total").lean();
+    // Phase 16: MongoDB adds up each period ($bucket on createdAt, read from the revenue index) instead of the server
+    // loading every order of the last year. Periods with no orders come back as zeros.
+    const rows = await Order.aggregate<{ _id: Date; revenue: number; orders: number }>([
+      { $match: { ...counted, createdAt: { $gte: starts[0]!, $lt: starts[starts.length - 1]! } } },
+      { $bucket: { groupBy: "$createdAt", boundaries: starts, output: { revenue: { $sum: "$total" }, orders: { $sum: 1 } } } },
+    ]);
+    const byStart = new Map(rows.map((row) => [row._id.getTime(), row]));
     const buckets = starts.slice(0, -1).map((start, index) => {
-      const end = starts[index + 1]!;
-      const inBucket = orders.filter((order) => order.createdAt >= start && order.createdAt < end);
-      return { start, end, revenue: roundMoney(inBucket.reduce((sum, order) => sum + order.total, 0)), orders: inBucket.length };
+      const row = byStart.get(start.getTime());
+      return { start, end: starts[index + 1]!, revenue: roundMoney(row?.revenue ?? 0), orders: row?.orders ?? 0 };
     });
     res.json({ granularity, buckets });
   },

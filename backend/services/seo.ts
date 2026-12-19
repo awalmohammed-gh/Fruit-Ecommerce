@@ -146,8 +146,8 @@ async function categoryPage(slug: string, query: Query, siteUrl: string, content
   const page = pageNumber(query);
   const filtered = Object.keys(query).some((key) => key !== 'page');
   const path = `/category/${category.slug}`;
-  const products = await publicListings({ category: category.slug }, [
-    { $sort: { createdAt: -1, _id: -1 } }, { $limit: 12 }, { $project: { name: 1, slug: 1 } },
+  const products = await publicListings({ category: category.slug }, [{ $project: { name: 1, slug: 1 } }], undefined, [
+    { $sort: { createdAt: -1, _id: -1 } }, { $limit: 12 },
   ]);
   const title = category.seoTitle || `${category.name} | ${siteName}`;
   return {

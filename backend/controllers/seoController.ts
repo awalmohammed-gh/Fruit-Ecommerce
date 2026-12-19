@@ -1,4 +1,7 @@
-/** Platform metadata routes and sitemap. The sitemap includes products from the enabled catalogue. */
+/**
+ * Platform metadata routes and sitemap. The sitemap includes products from the enabled catalogue.
+ * Phase 16: the sitemap's products are sorted on the product index before the seller join.
+ */
 import type { Request, Response } from 'express';
 import { publicListings } from '../services/publicCatalogue.js';
 import Category from '../models/Category.js';
@@ -48,8 +51,8 @@ export function seoController(config: AppConfig) {
       const [content, categories, products] = await Promise.all([
         siteContent(),
         Category.find({ isActive: { $ne: false } }).select('slug updatedAt image seoImage').sort({ name: 1 }).lean(),
-        publicListings({ slug: { $type: 'string' } }, [
-          { $sort: { createdAt: -1, _id: -1 } }, { $project: { slug: 1, updatedAt: 1, image: 1 } },
+        publicListings({ slug: { $type: 'string' } }, [{ $project: { slug: 1, updatedAt: 1, image: 1 } }], undefined, [
+          { $sort: { createdAt: -1, _id: -1 } },
         ]),
       ]);
       const entry = (path: string, lastmod?: string, image?: string) => [
