@@ -1,35 +1,33 @@
 /**
  * The marketplace vendor directory (/vendors). Feature: marketplace vendor discovery. Parent: MarketplaceVendors.
- * Search by business name, filter by category, location and minimum rating, sort, and load more. Every filter
- * lives in the URL, so results can be shared and survive a reload; values from the URL are checked here and again
- * by the server (GET /api/vendors?view=directory), which also supplies the location list.
- * State: the "Load more" pages already shown (VendorResults). Children: VendorCard for each seller.
+ * Vendors page redesign (reference layout, top to bottom): a dark green banner with the breadcrumb, "Discover
+ * trusted local sellers", "Browse all vendors" and "Become a seller"; one toolbar with the search, category,
+ * location and sort; a three-column grid of VendorCard; numbered pages (VendorPagination); and the "Have a
+ * business? Start selling on GreenFarm." strip.
+ * Every filter lives in the URL, so results can be shared and survive a reload; values from the URL are checked here
+ * and again by the server (GET /api/vendors?view=directory), which also supplies the location list and the number
+ * of pages. Each page is its own address (?page=N), replacing the earlier "Load more vendors" button.
+ * Kept from before, outside the reference layout: links with ?minRating= still filter, shown as a removable chip
+ * (the rating menu was dropped from the toolbar to match the design; "Top rated" sorting remains), and
+ * FeaturedVendors still shows the admin's featured sellers (GET /api/content/featured/sellers) above the results on
+ * the plain first page. It shows nothing while loading, on error, or when nothing is featured.
  * Shows "Loading vendors…", a retry message on error, and an empty message with a link back to all vendors.
- * Phase 10 step 4: FeaturedVendors shows the admin's featured sellers (GET /api/content/featured/sellers) above the
- * results on the plain first page (no search or filters). It shows nothing while loading, on error, or when nothing
- * is featured, so the directory itself is never held up by it.
  * Security: the page shows public seller data only; nothing here decides what a visitor may see.
  */
-import { Apple, ArrowRight, ChevronDown, Drumstick, Filter, Grid2X2, Leaf, MapPin, Milk, RefreshCw, Search, Sparkles, Star, Store, Wheat } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ArrowRight, ArrowUpDown, ChevronDown, LayoutGrid, MapPin, Search, Sparkles, Store, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import VendorCard from "../components/common/VendorCard";
+import VendorPagination from "../components/vendor/VendorPagination";
 import { toQuery } from "../frontApisRoute/products";
-import { publicVendorsApi, type PublicVendor, type VendorDirectoryQuery } from "../frontApisRoute/vendors";
+import { publicVendorsApi } from "../frontApisRoute/vendors";
 import { featuredApi } from "../frontApisRoute/featured";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { inHomeOrder } from "../utils/categoryPhotos";
+import { responsiveImage } from "../utils/links";
 import "./vendors.css";
 
-const quickCategories = [
-  { slug: "", label: "All vendors", Icon: Grid2X2 },
-  { slug: "vegetables-herbs", label: "Vegetables & Herbs", Icon: Leaf },
-  { slug: "fresh-fruits", label: "Fresh Fruits", Icon: Apple },
-  { slug: "grains-cereals-legumes", label: "Grains & Legumes", Icon: Wheat },
-  { slug: "meat-poultry", label: "Meat & Poultry", Icon: Drumstick },
-  { slug: "dairy-eggs", label: "Dairy & Eggs", Icon: Milk },
-];
 const sorts = [
   ["", "Recommended"],
   ["rating", "Top rated"],
@@ -38,12 +36,15 @@ const sorts = [
 ];
 const ratings = ["3", "4", "4.5"];
 const maxPage = 5000;
+const HERO_PHOTO = "/content/offers-basket.jpg";
+const RECRUIT_PHOTO = "/content/market-hero.jpg";
 
+/** A toolbar menu: a native select drawn with a leading icon and a chevron, so it stays keyboard and phone friendly. */
 function VendorSelect({ label, value, onChange, icon, children }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  icon?: ReactNode;
+  icon: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -69,39 +70,6 @@ function FeaturedVendors() {
   );
 }
 
-function VendorResults({ query, first, startPage }: {
-  query: VendorDirectoryQuery;
-  first: { vendors: PublicVendor[]; hasNext: boolean };
-  startPage: number;
-}) {
-  const [page, setPage] = useState(startPage);
-  const [previous, setPrevious] = useState<PublicVendor[]>([]);
-  const more = useResource(page > startPage ? `vendor-results:${toQuery({ ...query, page })}` : null,
-    () => publicVendorsApi.directory({ ...query, page }));
-  const current = page === startPage ? first : more.loading || more.error ? null : more.data;
-  const vendors = [...new Map([...previous, ...(current?.vendors ?? [])].map(vendor => [vendor.slug, vendor])).values()];
-
-  return (
-    <>
-      <ul className="vendor-grid" aria-label="Marketplace vendors" aria-busy={more.loading}>
-        {vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
-      </ul>
-      <div className="vendor-pagination">
-        {startPage > 1 && <Link className="vendor-load-more" to={`/vendors${toQuery({ ...query, page: startPage - 1 })}`} rel="prev">Previous vendors</Link>}
-        {more.error ? <p role="alert">Couldn’t load more vendors. <button type="button" className="vendor-text-link" onClick={more.reload}>Try again</button></p>
-          : (more.loading || (current?.hasNext && page < maxPage)) && (
-            <button type="button" className="vendor-load-more" disabled={more.loading} onClick={() => {
-              setPrevious(vendors);
-              setPage(page + 1);
-            }}>
-              {more.loading ? "Loading vendors…" : "Load more vendors"} <RefreshCw aria-hidden="true" />
-            </button>
-          )}
-      </div>
-    </>
-  );
-}
-
 export default function VendorDirectory() {
   const [params, setParams] = useSearchParams();
   const { categories } = useStoreCategories();
@@ -115,9 +83,10 @@ export default function VendorDirectory() {
   const requestedPage = Number(params.get("page"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, maxPage) : 1;
   const query = { q, category, location, minRating, sort, page };
-  const queryKey = toQuery(query);
-  const result = useResource(`vendor-directory:${queryKey}`, () => publicVendorsApi.directory(query));
+  const result = useResource(`vendor-directory:${toQuery(query)}`, () => publicVendorsApi.directory(query));
   const locations = result.data?.locations ?? [];
+  // An older server without a page count: number the pages seen so far, plus the next one when there is one.
+  const pages = result.data ? result.data.pages ?? page + (result.data.hasNext ? 1 : 0) : 1;
   const filtered = Boolean(q || category || location || minRating);
   const filter = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -126,71 +95,89 @@ export default function VendorDirectory() {
     next.delete("page");
     setParams(next);
   };
+  // Bring the results into view after a page link or "Browse all vendors" (like the products page does). Opened
+  // fresh, their addresses' #vendor-results does the same through ScrollMemory.
+  const showResults = () => document.getElementById("vendor-results")?.scrollIntoView({
+    block: "start",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+  // A page's address keeps the search and filters and names the results section.
+  const pageHref = (number: number) => `/vendors${toQuery({ ...query, page: number > 1 ? number : undefined })}#vendor-results`;
 
   return (
     <div className="vendor-directory">
       <div className="vendor-directory-inner">
-        <nav aria-label="Breadcrumb" className="vendor-breadcrumb"><Link to="/">Home</Link><span aria-hidden="true">/</span><span aria-current="page">Vendors</span></nav>
-        <header className="vendor-directory-heading">
-          <div>
-            <h1>Marketplace vendors</h1>
-            <p>Discover local stores and shop their fresh picks.</p>
+        <section className="vendor-hero" aria-labelledby="vendor-hero-heading">
+          <img className="vendor-hero-photo" {...responsiveImage(HERO_PHOTO, 960, "(max-width: 767px) 94vw, 44rem")} alt="" width={960} height={320} fetchPriority="high" decoding="async" />
+          <div className="vendor-hero-copy">
+            <nav aria-label="Breadcrumb" className="vendor-breadcrumb"><Link to="/">Home</Link><span aria-hidden="true">›</span><span aria-current="page">Vendors</span></nav>
+            <p className="vendor-hero-eyebrow">GreenFarm marketplace</p>
+            <h1 id="vendor-hero-heading">Discover trusted local sellers</h1>
+            <p className="vendor-hero-text">Explore verified businesses, discover fresh products and shop from independent vendors across Ghana.</p>
+            <div className="vendor-hero-actions">
+              <Link to="/vendors#vendor-results" onClick={showResults} className="vendor-orange">Browse all vendors <ArrowRight aria-hidden="true" /></Link>
+              <Link to="/sell" className="vendor-outline">Become a seller</Link>
+            </div>
           </div>
-          <Link to="/sell" className="vendor-primary"><Store aria-hidden="true" /> Become a seller</Link>
-        </header>
+        </section>
 
-        <div className="vendor-directory-tools">
+        <div className="vendor-toolbar">
           <form key={q} role="search" aria-label="Vendor search" className="vendor-search" onSubmit={event => {
             event.preventDefault();
             filter("q", String(new FormData(event.currentTarget).get("q") || "").trim().slice(0, 100));
           }}>
-            <label>
-              <Search aria-hidden="true" />
-              <input name="q" type="search" defaultValue={q} maxLength={100} aria-label="Search vendors" placeholder="Search vendors…" />
-            </label>
-            <button type="submit" className="vendor-primary">Search</button>
+            <button type="submit" aria-label="Search vendors"><Search aria-hidden="true" /></button>
+            {/* The server matches business names only, so the hint says so. */}
+            <input name="q" type="search" defaultValue={q} maxLength={100} aria-label="Search vendors by name" placeholder="Search vendors by name…" />
           </form>
-          <div className="vendor-filters" role="group" aria-label="Filter and sort vendors">
-            <VendorSelect label="Category" value={category} onChange={value => filter("category", value)} icon={<Filter aria-hidden="true" />}>
-              <option value="">Category</option>
-              {category && !categories.some(item => item.slug === category) && <option value={category}>{quickCategories.find(item => item.slug === category)?.label ?? category}</option>}
-              {inHomeOrder(categories).map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
-            </VendorSelect>
-            <VendorSelect label="Location" value={location} onChange={value => filter("location", value)} icon={<MapPin aria-hidden="true" />}>
-              <option value="">Location</option>
-              {location && !locations.includes(location) && <option value={location}>{location}</option>}
-              {locations.map(value => <option key={value}>{value}</option>)}
-            </VendorSelect>
-            <VendorSelect label="Minimum rating" value={minRating} onChange={value => filter("minRating", value)} icon={<Star aria-hidden="true" />}>
-              <option value="">Rating</option>
-              {ratings.map(value => <option key={value} value={value}>{value} stars and up</option>)}
-            </VendorSelect>
-            <VendorSelect label="Sort vendors" value={sort} onChange={value => filter("sort", value)}>
-              {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </VendorSelect>
-          </div>
+          <VendorSelect label="Category" value={category} onChange={value => filter("category", value)} icon={<LayoutGrid aria-hidden="true" />}>
+            <option value="">All categories</option>
+            {category && !categories.some(item => item.slug === category) && <option value={category}>{category}</option>}
+            {inHomeOrder(categories).map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+          </VendorSelect>
+          <VendorSelect label="Location" value={location} onChange={value => filter("location", value)} icon={<MapPin aria-hidden="true" />}>
+            <option value="">All locations</option>
+            {location && !locations.includes(location) && <option value={location}>{location}</option>}
+            {locations.map(value => <option key={value}>{value}</option>)}
+          </VendorSelect>
+          <VendorSelect label="Sort vendors" value={sort} onChange={value => filter("sort", value)} icon={<ArrowUpDown aria-hidden="true" />}>
+            {sorts.map(([value, label]) => <option key={value} value={value}>Sort by: {label}</option>)}
+          </VendorSelect>
         </div>
 
-        <div className="vendor-quick-categories" role="group" aria-label="Quick category filters">
-          {quickCategories.map(({ slug, label, Icon }) => (
-            <button key={slug} type="button" aria-pressed={category === slug} onClick={() => filter("category", slug)}>
-              <Icon aria-hidden="true" /> {label}
-            </button>
-          ))}
-        </div>
+        {minRating && (
+          <p className="vendor-active-filter">
+            <span>Rated {minRating} stars and up</span>
+            <button type="button" onClick={() => filter("minRating", "")} aria-label="Remove the rating filter"><X aria-hidden="true" /></button>
+          </p>
+        )}
 
         {!filtered && page === 1 && <FeaturedVendors />}
 
-        {result.error ? <p className="vendor-directory-status" role="alert">Couldn’t load the vendors. <button type="button" className="vendor-text-link" onClick={result.reload}>Try again</button></p>
-          : result.loading ? <p className="vendor-directory-status" role="status">Loading vendors…</p>
-          : result.data?.vendors.length ? <VendorResults key={queryKey} query={query} first={result.data} startPage={page} />
-          : <p className="vendor-directory-status">No vendors found. {(filtered || page > 1) && <Link to="/vendors" className="vendor-text-link">Browse all vendors</Link>}</p>}
+        <section id="vendor-results" className="vendor-results" aria-label="Marketplace vendors" aria-busy={result.loading}>
+          {result.error ? <p className="vendor-directory-status" role="alert">Couldn’t load the vendors. <button type="button" className="vendor-text-link" onClick={result.reload}>Try again</button></p>
+            : result.loading ? <p className="vendor-directory-status" role="status">Loading vendors…</p>
+            : result.data?.vendors.length ? (
+              <>
+                <ul className="vendor-grid">
+                  {result.data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
+                </ul>
+                <VendorPagination page={page} pages={Math.min(pages, maxPage)} href={pageHref} onNavigate={showResults} />
+              </>
+            )
+            : <p className="vendor-directory-status">No vendors found. {(filtered || page > 1) && <Link to="/vendors" className="vendor-text-link">Browse all vendors</Link>}</p>}
+        </section>
+
+        <aside className="vendor-recruit" aria-labelledby="vendor-recruit-heading">
+          <span className="vendor-recruit-icon" aria-hidden="true"><Store /></span>
+          <div className="vendor-recruit-copy">
+            <h2 id="vendor-recruit-heading">Have a business? Start selling on GreenFarm.</h2>
+            <p>Register your business, reach more customers and grow your sales on Ghana’s trusted fresh food marketplace.</p>
+          </div>
+          <Link to="/sell" className="vendor-orange">Become a seller <ArrowRight aria-hidden="true" /></Link>
+          <img className="vendor-recruit-photo" {...responsiveImage(RECRUIT_PHOTO, 640, "20rem")} alt="" width={640} height={213} loading="lazy" decoding="async" />
+        </aside>
       </div>
-      <aside className="vendor-recruit" aria-labelledby="vendor-recruit-heading">
-        <span className="vendor-recruit-icon" aria-hidden="true"><Store /></span>
-        <div><h2 id="vendor-recruit-heading">Have a store? Grow your business with GreenFarm</h2><p>Reach more customers and increase your sales.</p></div>
-        <Link to="/sell" className="vendor-primary">Become a seller <ArrowRight aria-hidden="true" /></Link>
-      </aside>
     </div>
   );
 }

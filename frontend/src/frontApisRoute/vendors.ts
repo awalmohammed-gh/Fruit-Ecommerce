@@ -267,7 +267,8 @@ export const publicVendorsApi = {
   list: (query: { q?: string; page?: number; limit?: number; independent?: boolean; view?: "home" } = {}) =>
     apiRequest<{ vendors: PublicVendor[]; hasNext: boolean }>(`/vendors${toQuery(query)}`),
   directory: (query: VendorDirectoryQuery) =>
-    apiRequest<{ vendors: PublicVendor[]; hasNext: boolean; locations?: string[] }>(`/vendors${toQuery({ ...query, view: "directory" })}`),
+    // pages: how many pages the filtered list fills (vendors page redesign; older responses leave it out).
+    apiRequest<{ vendors: PublicVendor[]; hasNext: boolean; pages?: number; locations?: string[] }>(`/vendors${toQuery({ ...query, view: "directory" })}`),
   /** The profile page's data: the public profile plus the seller's categories. 404 for a missing or hidden seller. */
   profile: (slug: string) => apiRequest<PublicVendorProfile>(`${workspace(slug)}/profile`),
 };

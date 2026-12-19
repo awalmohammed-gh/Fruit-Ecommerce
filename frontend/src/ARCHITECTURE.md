@@ -36,7 +36,7 @@ Reuse these before writing new ones:
 | Modal (workspaces) | `components/admin/Modal.tsx` (`Modal`) |
 | Confirmation dialog | Workspaces: `ConfirmDialog` in `components/admin/Modal.tsx`. Storefront and Seller Center: `components/common/ConfirmDialog.tsx` (`look="store"` or `"sellerCenter"`). Never the browser's `confirm()`. |
 | Table, with loading, error and empty states | `components/admin/DataTable.tsx` |
-| Pagination | `components/admin/Pagination.tsx` (workspaces); `components/vendor/StorePages.tsx` (shop page links) |
+| Pagination | `components/admin/Pagination.tsx` (workspaces); `components/vendor/StorePages.tsx` (shop page links); `components/vendor/VendorPagination.tsx` (vendor directory pages) |
 | Loading, empty and error states | `components/admin/States.tsx` (workspaces); `components/Delivery/States.tsx` (delivery portal); `components/card/Loading.tsx` and `PageSkeleton.tsx` (storefront) |
 | Product cards | `components/card/CatalogProductCard.tsx`, `DealProductCard.tsx`, `ProductCard.tsx` |
 | Vendor cards | `components/common/VendorCard.tsx` |
