@@ -1,6 +1,7 @@
 /* The marketplace vendor directory (/vendors): page layout, search and filters, category chips, vendor cards, the
    featured vendors row (Phase 10 step 4) and the "become a seller" strip. Used by pages/VendorDirectory and
-   components/common/VendorCard. */
+   components/common/VendorCard. Layout: a four-column card grid on wide screens (three on small laptops, two on
+   tablets, one on phones), with the sections spaced apart so the page reads in clear bands. */
 .vendor-directory {
   --vendor-green: #085332;
   --vendor-deep-green: #103d2c;
@@ -10,7 +11,7 @@
   background: #faf8ee;
   color: var(--vendor-ink);
   min-height: 55vh;
-  padding-block: clamp(1.1rem, 2.1vw, 2rem) .75rem;
+  padding-block: clamp(1.1rem, 2.1vw, 2rem) clamp(2rem, 4vw, 3.5rem);
 }
 .vendor-directory-inner {
   width: min(92rem, 88.5%);
@@ -34,7 +35,7 @@
   justify-content: space-between;
   align-items: center;
   gap: .75rem 1.25rem;
-  margin-block: .32rem .9rem;
+  margin-block: .5rem clamp(1.25rem, 2.2vw, 1.75rem);
 }
 .vendor-directory-heading h1 {
   color: var(--vendor-deep-green);
@@ -65,7 +66,7 @@
   display: grid;
   grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.28fr);
   gap: clamp(.65rem, 2vw, 1.5rem);
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 }
 .vendor-search, .vendor-search label { display: flex; align-items: stretch; min-width: 0; }
 .vendor-search { gap: .45rem; }
@@ -116,7 +117,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: .45rem .65rem;
-  margin-bottom: 1rem;
+  margin-bottom: clamp(1.5rem, 2.6vw, 2.25rem);
 }
 .vendor-quick-categories button, .vendor-load-more {
   border-color: var(--vendor-border);
@@ -128,10 +129,10 @@
 .vendor-quick-categories button:hover, .vendor-load-more:hover { border-color: #8eb6a0; }
 .vendor-quick-categories button[aria-pressed="true"] { color: white; background: var(--vendor-green); border-color: var(--vendor-green); }
 .vendor-quick-categories button[aria-pressed="true"] svg { color: white; }
-.vendor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.7rem, 1.25vw, 1.15rem); }
+.vendor-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(1.1rem, 2vw, 1.75rem) clamp(.75rem, 1.3vw, 1.15rem); }
 .vendor-grid > li { min-width: 0; }
-.vendor-featured { margin-bottom: clamp(1.1rem, 2vw, 1.75rem); padding: clamp(.7rem, 1.25vw, 1.15rem); border: 1px solid #d8e8dc; border-radius: 1rem; background: #f0f6ee; }
-.vendor-featured h2 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .8rem; color: var(--vendor-deep-green); font-size: 1.15rem; font-weight: 700; }
+.vendor-featured { margin-bottom: clamp(1.75rem, 3.2vw, 2.75rem); padding: clamp(.85rem, 1.5vw, 1.35rem); border: 1px solid #d8e8dc; border-radius: 1rem; background: #f0f6ee; }
+.vendor-featured h2 { display: flex; align-items: center; gap: .4rem; margin: 0 0 1rem; color: var(--vendor-deep-green); font-size: 1.15rem; font-weight: 700; }
 .vendor-featured h2 svg { width: 1.1rem; height: 1.1rem; color: var(--vendor-green); }
 .vendor-card {
   display: flex;
@@ -148,13 +149,13 @@
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 2.42;
+  aspect-ratio: 2.6;
   overflow: hidden;
   background: radial-gradient(ellipse at bottom left, #d5e6c8, transparent 75%), linear-gradient(120deg, #f4f4df, #deecdb);
   color: #447256;
 }
 .vendor-card-cover:focus-visible { outline-offset: -4px; }
-.vendor-card-cover > svg { width: 2.8rem; height: 2.8rem; stroke-width: 1.35; }
+.vendor-card-cover > svg { width: 2.25rem; height: 2.25rem; stroke-width: 1.35; }
 .vendor-card-cover > img { width: 100%; height: 100%; object-fit: cover; }
 .vendor-card-featured {
   position: absolute;
@@ -170,8 +171,8 @@
   font-weight: 700;
 }
 .vendor-card-featured svg { fill: currentColor; }
-.vendor-card-content { display: flex; flex: 1; flex-direction: column; align-items: stretch; gap: .4rem; padding: 0 .65rem .55rem; }
-.vendor-card-identity { display: flex; align-items: flex-start; gap: .55rem; min-height: 4.1rem; }
+.vendor-card-content { display: flex; flex: 1; flex-direction: column; align-items: stretch; gap: .45rem; padding: 0 .7rem .7rem; }
+.vendor-card-identity { display: flex; align-items: flex-start; gap: .5rem; }
 .vendor-card-logo {
   z-index: 1;
   flex: none;
@@ -181,9 +182,9 @@
   border-radius: 50%;
   background: white;
 }
-.vendor-card-logo > span { width: clamp(2.8rem, 5.6vw, 4.25rem); height: auto; aspect-ratio: 1; border-radius: 50%; }
-.vendor-card-logo svg { width: 1.75rem; height: 1.75rem; }
-.vendor-card-details { min-width: 0; padding-top: .5rem; }
+.vendor-card-logo > span { width: 2.9rem; height: auto; aspect-ratio: 1; border-radius: 50%; }
+.vendor-card-logo svg { width: 1.35rem; height: 1.35rem; }
+.vendor-card-details { min-width: 0; padding-top: .4rem; }
 .vendor-card-details h2 {
   display: flex;
   align-items: center;
@@ -209,21 +210,21 @@
 .vendor-card-rating strong { color: #914c00; }
 .vendor-card-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--gf-type-label); }
 .vendor-card-count { align-self: flex-start; border-radius: .4rem; padding: .15rem .4rem; background: #f2f3ef; }
-.vendor-card-previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: auto; }
+.vendor-card-previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin-top: auto; }
 .vendor-card-previews a { display: block; overflow: hidden; border-radius: .5rem; background: #f6f2e8; }
-.vendor-card-previews img { width: 100%; height: auto; aspect-ratio: 1.75; object-fit: contain; }
+.vendor-card-previews img { width: 100%; height: auto; aspect-ratio: 1.5; object-fit: contain; }
 .vendor-card-previews a:hover img { opacity: .8; }
 .vendor-card-action {
-  min-height: 36px;
+  min-height: 34px;
   margin-top: auto;
   border-color: #267455;
   border-radius: 999px;
   color: var(--vendor-green);
   font-weight: 700;
 }
-.vendor-card-previews + .vendor-card-action { margin-top: .1rem; }
+.vendor-card-previews + .vendor-card-action { margin-top: .2rem; }
 .vendor-card-action:hover { background: #edf6ea; }
-.vendor-pagination { display: flex; justify-content: center; gap: .5rem; margin-block: .5rem; }
+.vendor-pagination { display: flex; justify-content: center; gap: .5rem; margin-top: clamp(1.75rem, 3vw, 2.5rem); }
 .vendor-pagination:empty { display: none; }
 .vendor-load-more { color: var(--vendor-deep-green); border-color: #b8c5bc; }
 .vendor-load-more:disabled { opacity: .65; }
@@ -245,8 +246,8 @@
   align-items: center;
   gap: .7rem 1rem;
   width: min(96rem, 94.5%);
-  margin: .65rem auto 0;
-  padding: .6rem clamp(.75rem, 4.5vw, 4rem);
+  margin: clamp(2.25rem, 4.5vw, 3.75rem) auto 0;
+  padding: clamp(.9rem, 1.6vw, 1.25rem) clamp(.75rem, 4.5vw, 4rem);
   border-radius: .8rem;
   color: var(--vendor-deep-green);
   background: radial-gradient(ellipse at left bottom, #b0dca2, transparent 38%), linear-gradient(100deg, #d7ecc8, #dfefd1);
@@ -257,6 +258,9 @@
 .vendor-recruit p { margin-top: .14rem; font-size: var(--gf-type-caption); }
 .vendor-recruit .vendor-primary { border-radius: 999px; }
 
+@media (max-width: 1279px) {
+  .vendor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 1023px) {
   .vendor-directory-inner { width: var(--gf-store-width); }
   .vendor-directory-tools { grid-template-columns: minmax(0, 1fr); }
