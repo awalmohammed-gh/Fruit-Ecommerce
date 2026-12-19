@@ -1,3 +1,10 @@
+/**
+ * AdminLayout: the platform administration shell (dashboard layout): sidebar, header and the page area for every
+ * /admin page. Module: pages/admin; mounted by AdminRoute. Provides the operator's preferences
+ * (AdminPreferencesProvider) and the sidebar counts (AdminStatsProvider).
+ * While the admin session or the preferences are being checked, only the content area waits; the page itself only
+ * mounts once the operator is known, so a change of administrator always starts every page afresh.
+ */
 import { AdminPreferencesProvider, useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { Suspense, useCallback, useState } from "react";
 import { Outlet } from "react-router-dom";

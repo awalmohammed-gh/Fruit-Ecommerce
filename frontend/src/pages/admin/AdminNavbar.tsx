@@ -1,3 +1,9 @@
+/**
+ * AdminNavbar: the admin header: the breadcrumb (lib/navigation.ts), product search, the notification bell and the
+ * account menu (settings, view the store, sign out). Module: pages/admin; rendered by AdminLayout.
+ * Props: menuOpen, onOpenMenu (the sidebar on small screens). Signing out goes to the store, never to the sign-in,
+ * because the sign-in address is secret.
+ */
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, LoaderCircleIcon, LogOutIcon, MenuIcon, SearchIcon, SettingsIcon, ShieldCheckIcon, UserIcon } from "lucide-react";

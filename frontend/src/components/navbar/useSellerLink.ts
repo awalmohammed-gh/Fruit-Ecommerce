@@ -14,7 +14,7 @@
  * Security: display only. The server lists only the signed-in user's own memberships, and the seller workspace
  * checks membership on every request.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { ClipboardListIcon, LayoutDashboardIcon, StoreIcon, type LucideIcon } from "lucide-react";
 import { useResource } from "../../hooks/useResource";
@@ -37,7 +37,9 @@ export function sellerLinkFor(vendors: Seller[] | undefined): SellerLink {
 /** The selling link for the signed-in user (or the default when signed out), and a way to check again. */
 export function useSellerLink(user: AuthUser | null) {
   const { pathname } = useLocation();
-  const businesses = useResource(user ? `nav-seller-businesses:${user._id}` : null, sellerApi.mine);
+  // Scoped to the user (Phase 15): after a switch of account the previous account's businesses are never used,
+  // and while signed out nothing is.
+  const businesses = useResource(user ? `nav-seller-businesses:${user._id}` : null, sellerApi.mine, user?._id ?? null);
   const { reload } = businesses;
   // Entering the seller pages (after applying, or to check on an application) refreshes the label. The first render
   // is skipped: the initial request is already on its way.
@@ -48,14 +50,9 @@ export function useSellerLink(user: AuthUser | null) {
     if (inSellerArea && user) reload();
   }, [inSellerArea, user, reload]);
 
-  // useResource keeps the last answer while a new one loads; after a switch of account it would be the previous
-  // account's, so an answer is only used once it has arrived for this user.
-  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
-  if (user && !businesses.loading && (businesses.data || businesses.error) && answeredFor !== user._id) setAnsweredFor(user._id);
-  const answered = user !== null && answeredFor === user._id;
-
+  // data is only ever this user's answer (the scope); error only belongs to this user's current request.
   let link = becomeSeller;
-  if (answered && businesses.data) link = sellerLinkFor(businesses.data.vendors);
-  else if (answered && businesses.error) link = sellerLinkFor(undefined);
+  if (businesses.data) link = sellerLinkFor(businesses.data.vendors);
+  else if (user && businesses.error) link = sellerLinkFor(undefined);
   return { link, refresh: reload };
 }

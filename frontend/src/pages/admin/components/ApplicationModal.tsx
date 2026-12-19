@@ -1,7 +1,15 @@
+/**
+ * ApplicationModal: one delivery partner application in the admin (Delivery Applications and Delivery Partners).
+ * Module: pages/admin/components. Shows everything the applicant submitted and the review actions their status
+ * allows: approve, reject, suspend, reactivate (through ReviewDialog) and, for an approved applicant who lost their
+ * code, a new activation code (asked first in the admin ConfirmDialog since Phase 15).
+ * API: GET /api/admin/delivery/applications/:id and POST .../activation-code. The server checks the operator's
+ * delivery permissions on every call; the buttons here only mirror them.
+ */
 import { useState } from "react";
 import { BanIcon, CheckIcon, KeyRoundIcon, LoaderCircleIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";
-import Modal from "../../../components/admin/Modal";
+import Modal, { ConfirmDialog } from "../../../components/admin/Modal";
 import { ApplicationStatusBadge } from "../../../components/admin/Badge";
 import { ErrorState, LoadingState, Notice } from "../../../components/admin/States";
 import { deliveryAdminApi, type ApplicationStatus } from "../../../frontApisRoute/delivery";
@@ -23,10 +31,11 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
   const status = application?.applicationStatus;
   const [issuing, setIssuing] = useState(false);
   const [newCode, setNewCode] = useState("");
+  const [confirmingCode, setConfirmingCode] = useState(false);
 
   // For an approved applicant who lost their reference code. Shown once; read it to them by phone.
   const issueCode = async () => {
-    if (!application || !window.confirm(`Issue a new activation code for ${application.fullName}? Their old code stops working.`)) return;
+    if (!application) return;
     setIssuing(true);
     try {
       setNewCode((await deliveryAdminApi.activationCode(application._id)).reference);
@@ -34,6 +43,7 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
       toast.error(errorMessage(error, "Unable to issue a code"));
     } finally {
       setIssuing(false);
+      setConfirmingCode(false);
     }
   };
 
@@ -47,7 +57,7 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
         </>
       )}
       {status === "Approved" && !application.accountActivated && !newCode && (
-        <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={issueCode} disabled={issuing}>
+        <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setConfirmingCode(true)} disabled={issuing}>
           {issuing ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <KeyRoundIcon aria-hidden="true" />} New activation code
         </button>
       )}
@@ -126,6 +136,9 @@ export default function ApplicationModal({ id, onClose, onChanged }: Props) {
             </div>
           )}
       </Modal>
+      <ConfirmDialog open={confirmingCode && !!application} title={`New activation code for ${application?.fullName ?? "this applicant"}?`}
+        message="Their old code stops working. The new one is shown once, here." confirmLabel="Issue new code" tone="primary"
+        busy={issuing} onConfirm={() => { void issueCode(); }} onClose={() => setConfirmingCode(false)} />
       {action && application && (
         <ReviewDialog partner={application} action={action} onClose={() => setAction(null)}
           onDone={() => { setAction(null); setVersion((value) => value + 1); onChanged(); }} />

@@ -1,3 +1,7 @@
+/**
+ * HomepageSettings: Settings → Homepage Content: the four store highlights under the hero (their icons stay, in this
+ * order) and the headings of the home page sections. Module: pages/admin/settings. Props: SectionProps.
+ */
 import { useState } from "react";
 import { LeafIcon, MapPinIcon, ShoppingBagIcon, TruckIcon, SparklesIcon, HeadingIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";

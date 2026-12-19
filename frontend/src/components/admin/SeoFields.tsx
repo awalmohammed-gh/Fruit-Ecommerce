@@ -1,3 +1,9 @@
+/**
+ * SeoFields: optional search-engine title and description for a product or category, with a live preview of the
+ * search result. Module: components/admin; used by AdminProductForm and AdminCategories.
+ * Empty fields are fine: the store builds them from the name and description, with the same length rules as the server.
+ * Props: see SeoFieldsProps below. Hooks: useSiteContent (the store name for the preview).
+ */
 import { useId } from "react";
 import { SearchIcon } from "lucide-react";
 import { useSiteContent } from "../../hooks/useSiteContent";

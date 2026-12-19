@@ -1,3 +1,8 @@
+/**
+ * Login (/login): customer sign-in and sign-up (feature: authentication), CustomerAuthForm in the AuthPageShell.
+ * Module: pages. A signed-in shopper is sent on; after signing in, shoppers go back to the page that sent them here
+ * (e.g. checkout). The admin signs in elsewhere, at a secret address (routes/AdminEntry.tsx).
+ */
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2Icon } from "lucide-react";
 import { useCustomerAuth } from "../context/CustomerAuthContext";

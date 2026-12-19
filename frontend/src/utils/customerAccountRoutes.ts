@@ -1,3 +1,8 @@
+/**
+ * The sections of the customer's Account settings (profile, account, security, preferences, notifications, help),
+ * with their keys, labels and descriptions. Module: utils; used by App.tsx (one route each), CustomerAccountLayout
+ * (the menu) and SeoManager.
+ */
 export const settingsSections = [
   { key: 'profile', label: 'Profile', description: 'Your personal details and profile photo.' },
   { key: 'account', label: 'Account', description: 'Your GreenFarm account details.' },

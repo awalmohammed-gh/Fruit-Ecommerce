@@ -1,3 +1,9 @@
+/**
+ * AdminDeliveryApplications (/admin/delivery/applications): delivery partner applications to review (feature: platform
+ * administration, delivery). Module: pages/admin. Tabs by status with Pending first (the work queue), search, and
+ * ApplicationModal to read one and approve, reject or issue a new activation code.
+ * API: deliveryAdminApi.applications (needs a delivery permission; the server checks it).
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";

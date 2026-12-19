@@ -1,3 +1,8 @@
+/**
+ * useActiveDeliveries: the signed-in partner's open deliveries (most urgent first) and their counts, refreshed every
+ * 30 seconds while the tab is visible, so new assignments appear without a reload. Module: pages/delivery.
+ * Options: liveSummary (also keep the summary counts live). API: deliveryApi.active and summary.
+ */
 import { useMemo } from "react";
 import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";

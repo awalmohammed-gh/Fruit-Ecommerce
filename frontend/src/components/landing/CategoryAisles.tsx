@@ -1,3 +1,8 @@
+/**
+ * CategoryAisles: the home page's "shop by aisle" grid of main categories with their photos. Module:
+ * components/landing (feature: marketplace). Only categories with products show; retired ones never do.
+ * Hooks: useStoreCategories (GET /api/categories, shared by the whole storefront).
+ */
 import { ArrowRight, ShoppingBasket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useStoreCategories } from "../../hooks/useStoreCategories";

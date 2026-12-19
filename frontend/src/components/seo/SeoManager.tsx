@@ -1,3 +1,9 @@
+/**
+ * SeoManager: keeps the page title, description, canonical link, robots rule, sharing tags and structured data in step
+ * with the current address. Module: components/seo; rendered once in App. Renders nothing.
+ * API: GET /api/seo?path= (seoApi.page). The server decides the tags from the database, so they follow what the admin
+ * last saved; when the server sent the page itself the same tags are already in the HTML and are replaced here.
+ */
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { seoApi, type PageMeta } from "../../frontApisRoute/seo";

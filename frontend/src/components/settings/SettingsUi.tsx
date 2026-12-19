@@ -1,3 +1,8 @@
+/**
+ * Small shared pieces of the Account settings forms. Module: components/settings.
+ * Feedback (the error or success line), SaveActions (Save and Discard, shown while there are unsaved changes) and
+ * SettingsSkeleton (the loading placeholder, also shown by CustomerRoute while an account page checks the session).
+ */
 import type { ReactNode } from 'react';
 import s from './settings.module.css';
 export function Feedback({ error, success }: { error: string; success: string }) {

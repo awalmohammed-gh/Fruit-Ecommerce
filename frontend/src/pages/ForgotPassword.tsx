@@ -1,3 +1,8 @@
+/**
+ * ForgotPassword (/forgot-password): step one of a forgotten customer password, asking for a reset link by email
+ * (feature: authentication). Module: pages. API: POST /api/auth/forgot-password. The answer is the same whether or not
+ * the address has an account, so the page can't be used to find out who shops here.
+ */
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeftIcon, Loader2Icon, MailCheckIcon, MailIcon } from "lucide-react";

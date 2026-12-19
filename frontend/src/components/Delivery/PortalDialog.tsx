@@ -1,3 +1,11 @@
+/**
+ * PortalDialog: the delivery portal's modal dialog, in the portal's own (storefront card) style. Module:
+ * components/Delivery; used by useDeliveryActions (deliver, decline, failed attempt).
+ *
+ * A native <dialog>, so focus trapping and Escape come from the browser.
+ * Props: title, description, children (form fields), confirmLabel, tone ("primary" or "danger"), busy, disabled,
+ * onConfirm, onClose.
+ */
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
 import { LoaderCircleIcon, XIcon } from "lucide-react";
 

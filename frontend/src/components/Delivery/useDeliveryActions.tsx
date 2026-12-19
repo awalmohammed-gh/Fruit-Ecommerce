@@ -1,3 +1,12 @@
+/**
+ * useDeliveryActions: everything a delivery partner can do to a delivery, shared by the dashboard, the deliveries list
+ * and the delivery details page. Module: components/Delivery.
+ *
+ * next() runs the one step that fits the current status; delivering (with the customer's code), declining and a failed
+ * attempt ask first in a PortalDialog. Render `dialogs` once on the page.
+ * API: deliveryApi.advance, deliver, decline and fail. The server checks that the delivery is the partner's own and
+ * that the step is allowed.
+ */
 import { useState } from "react";
 import toast, { errorMessage } from "../toast/toast";
 import PortalDialog from "./PortalDialog";

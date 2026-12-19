@@ -1,3 +1,8 @@
+/**
+ * CategoriesDropdown: the header's "All categories" menu on large screens, with each category's photo and links to all
+ * products and deals. Module: components/navbar. The photos load the first time the menu opens, so they never compete
+ * with the page's own pictures. Hooks: useMenuCategories, useActiveCategory (highlights the open category).
+ */
 import { ArrowRightIcon, ChevronDownIcon, MenuIcon, ShoppingBasketIcon, TagIcon } from "lucide-react";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";

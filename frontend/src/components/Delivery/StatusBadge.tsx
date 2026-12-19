@@ -1,3 +1,7 @@
+/**
+ * StatusBadge: a delivery's status as a coloured pill in the delivery portal (labels and colours from
+ * utils/delivery.ts). Module: components/Delivery. Props: status.
+ */
 import type { DeliveryStatus } from "../../types";
 import { deliveryStatusClass, deliveryStatusLabel } from "../../utils/delivery";
 

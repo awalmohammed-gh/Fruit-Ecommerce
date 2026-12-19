@@ -1,3 +1,11 @@
+/**
+ * Badge and the status badges (shared component: status indicators) for the admin, seller workspace and delivery
+ * admin pages. Module: components/admin.
+ *
+ * Badge draws a coloured pill for a Tone (success, warning, danger, info, neutral, deal). OrderStatusBadge,
+ * PaymentBadge, StockBadge, ActiveBadge, DeliveryStatusBadge and ApplicationStatusBadge map one kind of status to its
+ * tone and label, so a status looks the same on every screen. Colour is never the only cue: each has its text.
+ */
 import type { ReactNode } from "react";
 import { orderStage, STAGE_LABEL, type OrderStage } from "../../pages/admin/lib/orders";
 import { stockLabel, stockState } from "../../pages/admin/lib/stock";

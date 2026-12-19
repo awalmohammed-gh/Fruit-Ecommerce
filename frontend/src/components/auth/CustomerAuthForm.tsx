@@ -1,3 +1,12 @@
+/**
+ * CustomerAuthForm: customer sign-in and sign-up (feature: authentication). Module: components/auth; shared by the
+ * /login page, the cart sign-in dialog and Seller Center's sign-in.
+ *
+ * Sign-up creates the account only once the code emailed to the address is entered (with a countdown before a new
+ * code can be sent). The server's own messages (e.g. "This email is already registered") are shown on the form.
+ * Props: initialMode, heading ("h1" on a page, "h2" in a dialog), headingId, notice, onBusyChange, onSuccess.
+ * Hooks: useCustomerAuth (login, sign-up and verification, which set the HTTP-only session cookie on the server).
+ */
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, EyeIcon, EyeOffIcon, Loader2Icon, Lock, MailIcon, UserIcon } from "lucide-react";

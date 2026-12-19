@@ -1,3 +1,9 @@
+/**
+ * SeoSettings: Settings → Search & sharing: the site name, homepage title, default description, favicon and sharing picture,
+ * with previews of the browser tab, the search result and a shared link. Products and
+ * categories have their own optional fields; anything left empty there falls back to these.
+ * Module: pages/admin/settings. Props: SectionProps.
+ */
 import { useState } from "react";
 import { ExternalLinkIcon, SearchIcon, AppWindowIcon, Share2Icon, EyeIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";

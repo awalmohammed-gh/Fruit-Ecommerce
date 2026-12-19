@@ -1,3 +1,11 @@
+/**
+ * NotificationStore: the in-memory state of one account's notification bell. Module: utils; created by
+ * hooks/useNotifications.ts and tested in tests/notifications.test.ts (it has no React or browser dependency).
+ *
+ * Polls every 5 seconds while the tab is visible, merges new notices, marks read, dismisses, and pages through history.
+ * Data isolation: one store per account. Every answer carries its ownerId, and an answer for another account is refused
+ * ("Your account changed"), so one account's notices can never show in another's bell. No browser storage is used.
+ */
 import type { AppNotification, NotificationList } from '../frontApisRoute/notifications';
 
 export interface NotificationTransport {

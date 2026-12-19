@@ -1,3 +1,11 @@
+/**
+ * Saved delivery addresses (/addresses). Feature: customer account.
+ *
+ * Lists the shopper's addresses (AddressCard) with edit, delete and "make default", and the add/edit form
+ * (AddressForm). Data and saving come from AddressContext (useAddresses), which belongs to the signed-in shopper
+ * only and empties itself when the account changes. Deleting asks first in a ConfirmDialog (Phase 15, instead of
+ * the browser's confirm box). The server checks that every address belongs to the shopper; this page only shows.
+ */
 import React, { useState } from "react";
 import type { AddressInput, SavedAddress } from "../frontApisRoute/addresses";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
@@ -12,6 +20,7 @@ import {
 } from "lucide-react";
 import AddressCard from "../components/card/AddressCard";
 import AddressForm from "../components/common/AddressForm";
+import ConfirmDialog from "../components/common/ConfirmDialog";
 
 const Addresses = () => {
   const {
@@ -43,6 +52,9 @@ const Addresses = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState<AddressInput>(emptyForm);
   const [formError, setFormError] = useState("");
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const doomed = addresses.find((address) => address._id === deleting);
 
   const resetForm = () => {
     setFormData(emptyForm());
@@ -99,15 +111,21 @@ const Addresses = () => {
     setShowForm(true);
   };
 
-  const onDelete = async (id: string) => {
-    if (!window.confirm("Delete this delivery address?")) return;
+  // Deleting asks first (ConfirmDialog below); the address to delete waits in `deleting`.
+  const onDelete = (id: string) => setDeleting(id);
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setRemoving(true);
     try {
-      await deleteAddress(id);
+      await deleteAddress(deleting);
       toast.success("Address deleted");
     } catch (error) {
       toast.error(
         errorMessage(error, "Unable to delete address"),
       );
+    } finally {
+      setRemoving(false);
+      setDeleting(null);
     }
   };
 
@@ -265,6 +283,10 @@ const Addresses = () => {
           </div>
         )}
       </div>
+      <ConfirmDialog open={deleting !== null} title="Delete this address?"
+        message={doomed ? `${doomed.label}: ${doomed.addressLine1}, ${doomed.city}. You can add it again later.` : "You can add it again later."}
+        confirmLabel="Delete address" busyLabel="Deleting…" busy={removing}
+        onConfirm={() => { void confirmDelete(); }} onClose={() => setDeleting(null)} />
     </div>
   );
 };

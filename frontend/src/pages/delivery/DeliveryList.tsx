@@ -1,3 +1,9 @@
+/**
+ * DeliveryList (/delivery-partner/deliveries): the partner's assigned deliveries (feature: delivery partner portal):
+ * new ones waiting to be accepted and accepted ones being carried out, with search, the selected delivery's details,
+ * the customer code check before delivering, and live location sharing. Module: pages/delivery.
+ * Hooks: useActiveDeliveries, useDeliveryActions, useLocationShare, useResource.
+ */
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {

@@ -1,3 +1,8 @@
+/**
+ * StoreSettings: Settings → Store details: the store's short description, address, phone and email, shown in the footer, the Help
+ * page and on product pages (useStoreContact falls back to GreenFarm's own details for an empty one).
+ * Module: pages/admin/settings. Props: SectionProps.
+ */
 import { useState } from "react";
 import { MailIcon, MapPinIcon, PhoneIcon, StoreIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";

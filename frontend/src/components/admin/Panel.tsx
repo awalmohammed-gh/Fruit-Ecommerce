@@ -1,3 +1,8 @@
+/**
+ * Panel: the card that holds a section of a workspace screen (shared component: dashboard layouts). Module:
+ * components/admin. Props: title, description, actions, icon (a small tile before the title), flush (content runs edge
+ * to edge, for tables), id, className, children.
+ */
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import ui from "./ui.module.css";

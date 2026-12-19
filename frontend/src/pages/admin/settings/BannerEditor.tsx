@@ -1,3 +1,10 @@
+/**
+ * BannerEditor: add or edit one promotional banner in a modal: badge, title, highlight, description, picture, button,
+ * placement (and category), schedule by whole days and on/off, with a scaled preview (BannerPreview, the storefront's
+ * BannerCard). Module: pages/admin/settings; used by BannerSettings.
+ * Props: banner (null for a new one), onClose, onSaved. API: contentAdminApi.createBanner and updateBanner; the store's
+ * content is refreshed after saving (refreshSiteContent).
+ */
 import { useState } from "react";
 import { LoaderCircleIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";

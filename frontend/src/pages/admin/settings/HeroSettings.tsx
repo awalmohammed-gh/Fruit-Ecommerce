@@ -1,3 +1,9 @@
+/**
+ * HeroSettings: Settings → Hero: a single hero or a slider of slides (add, reorder, hide, delete with a confirmation),
+ * each with its text, picture and button, autoplay timing, and a scaled preview of the storefront's HeroView.
+ * Module: pages/admin/settings. Props: SectionProps. Saving goes through useContentDraft; problems are checked first
+ * with the same rules as the server (checks.ts).
+ */
 import { useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, GalleryHorizontalIcon, ImageIcon, MonitorIcon, PlusIcon, Trash2Icon, LayoutTemplateIcon, GalleryHorizontalEndIcon, PenLineIcon, EyeIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";

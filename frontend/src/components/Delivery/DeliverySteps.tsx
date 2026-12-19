@@ -1,3 +1,8 @@
+/**
+ * DeliverySteps: the five steps of a delivery (assigned to delivered) as a progress line, so the rider always sees how
+ * far along it is. Module: components/Delivery; used by the dashboard and the assigned deliveries page.
+ * Props: status (the delivery's status), className. No state.
+ */
 import { Check } from "lucide-react";
 import type { DeliveryStatus } from "../../types";
 import styles from "./DeliverySteps.module.css";

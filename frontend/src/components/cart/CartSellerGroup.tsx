@@ -1,0 +1,76 @@
+/**
+ * CartSellerGroup: one seller's part of the basket (multi-vendor cart grouping, Phase 15, taken out of
+ * pages/Cart.tsx). Module: components/cart; used by the basket page.
+ *
+ * Lists the seller's lines (CartLine). With headings on, it is titled "From <seller>" with a link to the seller's
+ * store. With several sellers in the basket, its footer shows the seller's subtotal (the server's) and that seller's
+ * own "Checkout <seller>" button: each seller is checked out separately and sends its own order.
+ *
+ * Props: group (from CartContext.sellerGroups), headings (show the seller heading), several (more than one seller),
+ * saving, onQuantity and onRemove (passed on to each line).
+ */
+import { Link } from "react-router-dom";
+import { ArrowRight, Store } from "lucide-react";
+import { vendorPath } from "../../utils/links";
+import CartLine from "./CartLine";
+import { checkoutPath, money, type CartSellerGroupData } from "./cartShared";
+
+interface CartSellerGroupProps {
+  group: CartSellerGroupData;
+  headings: boolean;
+  several: boolean;
+  saving: boolean;
+  onQuantity: (productId: string, quantity: number) => void;
+  onRemove: (productId: string) => void;
+}
+
+/** One seller's lines, subtotal and checkout button; see the file comment. */
+export default function CartSellerGroup({ group, headings, several, saving, onQuantity, onRemove }: CartSellerGroupProps) {
+  return (
+    <section
+      aria-label={headings ? `From ${group.seller.name}` : undefined}
+      className="basket-seller"
+    >
+      {headings && (
+        <div className="basket-seller-heading">
+          <h2 className="text-ui-card">
+            <Store className="size-4" aria-hidden="true" />
+            <span className="text-app-text-light font-normal">
+              From
+            </span>{" "}
+            <Link
+              to={vendorPath(group.seller.slug)}
+              className="hover:text-app-orange-dark underline-offset-4 hover:underline"
+            >
+              {group.seller.name}
+            </Link>
+          </h2>
+        </div>
+      )}
+      <ul className="rounded-2xl border border-app-border bg-white divide-y divide-app-border">
+        {group.items.map((item) => (
+          <CartLine key={item.product._id} item={item} saving={saving} onQuantity={onQuantity} onRemove={onRemove} />
+        ))}
+      </ul>
+      {several && (
+        <div className="basket-seller-footer">
+          {group.totals && (
+            <dl className="basket-seller-totals">
+              <div>
+                <dt>{group.seller.name} subtotal</dt>
+                <dd>{money(group.totals.subtotal)}</dd>
+              </div>
+            </dl>
+          )}
+          <Link
+            to={checkoutPath(group.seller)}
+            className="basket-seller-checkout"
+          >
+            Checkout {group.seller.name}{" "}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,3 +1,8 @@
+/**
+ * MobileMenu: the tablet and phone menu opened from the header: page links, every category as a round photo and, for
+ * guests, the sign-in buttons. Module: components/navbar. Props: open, onClose, isAuthenticated.
+ * The closed menu is only collapsed, so its photos load the first time it opens.
+ */
 import { HomeIcon, LayoutGridIcon, ShoppingBasketIcon, TagIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";

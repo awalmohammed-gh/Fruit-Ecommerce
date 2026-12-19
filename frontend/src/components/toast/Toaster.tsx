@@ -1,8 +1,17 @@
+/**
+ * Toaster: where the app's toasts appear (rendered once, in App). Module: components/toast; the store and the
+ * toast() helpers are in toast.ts.
+ *
+ * Each toast has its own icon, accent and spoken label. While a modal dialog is open the toasts render inside it,
+ * so they stay readable and clickable. On a change of account in another tab every toast is cleared (Phase 15
+ * data isolation): the messages were about the previous account.
+ */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { CircleAlertIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon, XIcon, type LucideIcon } from "lucide-react";
-import { dismiss, getToasts, subscribe, type ToastItem, type ToastType } from "./toast";
+import { dismiss, dismissAll, getToasts, subscribe, type ToastItem, type ToastType } from "./toast";
+import { SESSION_CHANGED_EVENT } from "../../frontApisRoute/session";
 
 // Each type has its own icon, accent and spoken label, so colour is never the only cue.
 const LOOK: Record<ToastType, { icon: LucideIcon; label: string; accent: string; iconClass: string }> = {
@@ -62,6 +71,11 @@ export default function Toaster() {
   const toasts = useSyncExternalStore(subscribe, getToasts, getToasts);
   const { pathname } = useLocation();
   const modal = useTopModal();
+  // Another tab signed in or out: the shared cookies may now be a different person's.
+  useEffect(() => {
+    window.addEventListener(SESSION_CHANGED_EVENT, dismissAll);
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, dismissAll);
+  }, []);
   const top = BELOW_HEADER.test(pathname) ? "top-[4.5rem]" : "top-3 sm:top-4";
   return createPortal(
     <section aria-label="Notifications" className={`pointer-events-none fixed z-100 inset-x-3 ${top} sm:inset-x-auto sm:right-4 sm:w-96`}>

@@ -116,13 +116,16 @@ export default function SellerLayout() {
   const memberships = useResource(
     user ? `seller-dashboard:${user._id}` : null,
     sellerApi.mine,
+    // Only this user's memberships pick the business; another account's are never used.
+    user?._id ?? null,
   );
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const vendors = memberships.data?.vendors ?? [];
   const seller = vendors.find((vendor) => vendor.slug === slug);
   const feedOpen = !!seller && (seller.status === "approved" || seller.status === "suspended");
-  const unread = useResource(feedOpen ? `seller-unread:${slug}` : null, () => sellerApi.notificationCount(slug));
+  // Scoped to the business: switching businesses never shows the previous one's unread count.
+  const unread = useResource(feedOpen ? `seller-unread:${slug}` : null, () => sellerApi.notificationCount(slug), feedOpen ? slug : null);
   const { reload: reloadUnread, update: updateUnread } = unread;
   const setUnread = useCallback((count: number) => updateUnread(() => ({ unreadCount: count })), [updateUnread]);
   // New notices arrive as orders come in: check again every minute while the tab is visible.

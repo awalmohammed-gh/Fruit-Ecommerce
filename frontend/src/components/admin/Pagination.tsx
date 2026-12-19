@@ -1,3 +1,7 @@
+/**
+ * Pagination (shared component): "1–20 of 135 orders" with Previous and Next, for workspace tables.
+ * Module: components/admin. Props: page, totalPages, total, pageSize, noun (plural, e.g. "listings"), onChange(page).
+ */
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { number } from "../../pages/admin/lib/format";
 import ui from "./ui.module.css";

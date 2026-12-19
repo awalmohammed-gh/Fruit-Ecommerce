@@ -1,3 +1,11 @@
+/**
+ * ApplicationStatusCard: where a delivery partner applicant sees their application (/delivery-partner/status).
+ * Module: components/Delivery; used by pages/delivery/DeliveryStatus.tsx.
+ *
+ * Pending, approved, rejected or suspended, with the reference code to keep right after submitting. An approved
+ * applicant chooses a password here (ActivationForm) and goes straight to the dashboard; a rejected one can apply again.
+ * Props: application, reference, justSubmitted, onApplyAgain. Hooks: usePartnerAuth (activate), useNavigate.
+ */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRightIcon, BanIcon, CheckCircle2Icon, ClockIcon, CopyIcon, KeyRoundIcon, LoaderCircleIcon, RotateCcwIcon, XCircleIcon, type LucideIcon } from "lucide-react";

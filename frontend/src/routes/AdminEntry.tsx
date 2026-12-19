@@ -1,3 +1,7 @@
+/**
+ * AdminEntry: decides whether a one-segment address is the secret admin sign-in (asked of the server) or the store's
+ * not-found page. Module: routes; mounted in App.tsx for unknown one-segment addresses. See the JSDoc below.
+ */
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import Loading from "../components/card/Loading";

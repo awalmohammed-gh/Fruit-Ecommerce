@@ -1,3 +1,8 @@
+/**
+ * useNotifications(account, ownerId): the notification bell's state for one signed-in account. Module: hooks; used by
+ * NotificationBell. Creates one NotificationStore (utils/notificationStore.ts) per account and owner, so a change of
+ * account always gets a new, empty store, and subscribes to it.
+ */
 import { useMemo, useSyncExternalStore } from 'react';
 import { notificationsApi } from '../frontApisRoute/notifications';
 import type { Account } from '../frontApisRoute/session';

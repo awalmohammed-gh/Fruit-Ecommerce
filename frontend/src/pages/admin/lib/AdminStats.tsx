@@ -39,10 +39,13 @@ export function AdminStatsProvider({ children }: { children: ReactNode }) {
   const needsCustomers = /^\/admin\/(?:dashboard|customers|reports)\/?$/.test(pathname);
   const [hasOpenedCustomers, setHasOpenedCustomers] = useState(false);
   if (needsCustomers && !hasOpenedCustomers) setHasOpenedCustomers(true);
-  const products = useResource(!preferencesLoading && adminCan(admin, "catalog:read", "catalog:write") ? `product-stats:${admin?._id}:${threshold}` : null, () => productsApi.stats(threshold));
-  const customers = useResource((needsCustomers || hasOpenedCustomers) && adminCan(admin, "customers:read", "customers:write") ? `customer-stats:${admin?._id}` : null, () => customersApi.stats());
-  const applications = useResource(adminCan(admin, "delivery:read", "delivery:write") ? `pending-applications:${admin?._id}` : null, () => deliveryAdminApi.applications({ status: "Pending", limit: 1 }));
-  const listings = useResource(adminCan(admin, "catalog:read", "catalog:write") ? `listings-in-review:${admin?._id}` : null, () => marketplaceListingsApi.summary());
+  // Every count is scoped to the operator: after a change of administrator the previous one's counts are never
+  // shown, including counts the new administrator has no permission to load.
+  const operator = admin?._id ?? null;
+  const products = useResource(!preferencesLoading && adminCan(admin, "catalog:read", "catalog:write") ? `product-stats:${admin?._id}:${threshold}` : null, () => productsApi.stats(threshold), operator);
+  const customers = useResource((needsCustomers || hasOpenedCustomers) && adminCan(admin, "customers:read", "customers:write") ? `customer-stats:${admin?._id}` : null, () => customersApi.stats(), operator);
+  const applications = useResource(adminCan(admin, "delivery:read", "delivery:write") ? `pending-applications:${admin?._id}` : null, () => deliveryAdminApi.applications({ status: "Pending", limit: 1 }), operator);
+  const listings = useResource(adminCan(admin, "catalog:read", "catalog:write") ? `listings-in-review:${admin?._id}` : null, () => marketplaceListingsApi.summary(), operator);
   const refresh: AdminStats["refresh"] = (scope) => {
     if (!scope || scope === "products") products.reload();
     if (!scope || scope === "customers") customers.reload();

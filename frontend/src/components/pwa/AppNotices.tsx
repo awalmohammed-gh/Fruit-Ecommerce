@@ -1,3 +1,9 @@
+/**
+ * AppNotices: the app's own notices at the bottom of every page (above any bottom bar on small screens): no connection
+ * (with Try again), a new version (with Update now) and the offer to install the store as an app. Module:
+ * components/pwa; rendered once in App. See the JSDoc below for when each one shows.
+ * Hooks: useConnection, useUpdateState, useInstallState (pwa/), useSiteContent, useAdminAuth, useLocation.
+ */
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { CloudOff, Download, RefreshCw, WifiOff, X } from "lucide-react";

@@ -1,3 +1,9 @@
+/**
+ * CartSignInDialog: asks a signed-out shopper to sign in when they press Add to Cart, without leaving the page (route,
+ * filters, search and scroll position all stay put), then adds the item they picked. Module: components/auth; rendered
+ * once in the store layout. Hooks: useCart (the waiting item), useCustomerAuth, useLocation.
+ * The item is dropped if the shopper leaves the page or closes the dialog, so it is never added somewhere unexpected.
+ */
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ShoppingBag, XIcon } from "lucide-react";

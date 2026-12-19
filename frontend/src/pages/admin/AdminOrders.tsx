@@ -1,3 +1,9 @@
+/**
+ * AdminOrders (/admin/orders): every order on the marketplace (feature: platform administration, orders). Module:
+ * pages/admin. Tabs by stage, search, CSV export and OrderDetailsModal to change status, assign a rider or hand over to
+ * the customer's own rider. Below about 840px of panel width each order shows as a compact card.
+ * API: adminOrdersApi.list and all (need the orders permission; changes need orders:write, checked by the server).
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";

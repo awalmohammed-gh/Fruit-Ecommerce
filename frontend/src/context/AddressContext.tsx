@@ -1,3 +1,12 @@
+/**
+ * AddressContext: the signed-in shopper's saved delivery addresses (context provider). Module: context; provided once
+ * in App and used through hooks/useAddresses.ts by the Addresses page and checkout.
+ *
+ * Loads the list only once a page asks for it, and creates, updates, deletes and sets the default address.
+ * Data isolation: the list belongs to one shopper. When the account changes (or signs out) it empties at once, and an
+ * answer or a change that finishes for the previous shopper is dropped. The server checks every address's owner.
+ * API: addressesApi (GET/POST/PATCH/DELETE /api/addresses).
+ */
 import {
   createContext,
   useCallback,

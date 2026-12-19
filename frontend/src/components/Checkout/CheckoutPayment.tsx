@@ -1,4 +1,10 @@
-﻿import { ArrowLeft, ArrowRight, Banknote, CreditCard, ShieldCheck } from "lucide-react";
+﻿/**
+ * CheckoutPayment: the payment step of checkout. Module: components/Checkout; used by pages/Checkout.tsx.
+ *
+ * Cash on delivery is the only method; card payment is shown as unavailable. Nothing is collected online.
+ * Props: setStep (back to delivery, on to review), paymentMethod, setPaymentMethod, disabled (the quote isn't ready).
+ */
+import { ArrowLeft, ArrowRight, Banknote, CreditCard, ShieldCheck } from "lucide-react";
 
 interface Props {
   setStep: (step:string) => void;

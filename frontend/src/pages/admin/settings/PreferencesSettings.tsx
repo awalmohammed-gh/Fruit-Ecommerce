@@ -1,3 +1,9 @@
+/**
+ * PreferencesSettings: Settings → Preferences: the operator's own workspace preferences: appearance (light, dark or the
+ * system's), sidebar, table density, page size, date, time and currency display, and which admin alerts they get.
+ * Module: pages/admin/settings. They belong to the signed-in operator only (AdminPreferencesContext) and change
+ * presentation, never access. The low-stock limit is saved from General instead, so this form leaves it out.
+ */
 import { useEffect, useState, type FormEvent } from "react";
 import { PaletteIcon, LayoutDashboardIcon, CalendarClockIcon, BellIcon } from "lucide-react";
 import { SaveBar } from "./fields";

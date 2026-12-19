@@ -1,3 +1,7 @@
+/**
+ * PopularProduct: the home page's popular products shelf, a ProductShelf titled from the site content (Admin →
+ * Settings → Homepage Content). Module: components/landing.
+ */
 import { useSiteContent } from "../../hooks/useSiteContent";
 import ProductShelf from "./ProductShelf";
 

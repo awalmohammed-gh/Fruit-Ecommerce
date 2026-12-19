@@ -1,3 +1,7 @@
+/**
+ * PartnerCallout: the home page banner recruiting delivery partners, set in Admin → Settings → Advertisements.
+ * PartnerCalloutView is the banner itself, shared with the admin preview. Module: components/landing.
+ */
 import { ArrowRight, Bike, CircleCheck } from "lucide-react";
 import ContentLink from "../common/ContentLink";
 import { useSiteContent } from "../../hooks/useSiteContent";

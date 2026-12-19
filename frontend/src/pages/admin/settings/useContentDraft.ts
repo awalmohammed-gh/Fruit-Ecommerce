@@ -1,3 +1,10 @@
+/**
+ * Shared logic of the admin Settings content sections. Module: pages/admin/settings.
+ * useContentDraft: a section's editable copy of one or more content blocks; Save sends only the blocks that changed
+ * (contentAdminApi.save) and refreshes the storefront's content, Discard goes back to what is saved.
+ * useLinkOptions: suggestions for button links (the store's main pages and every category).
+ * SectionProps: what each section receives (the saved content, onSaved, onDirty).
+ */
 import { useEffect, useMemo, useState } from "react";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import { contentAdminApi, type ContentBlock, type SiteContent } from "../../../frontApisRoute/content";

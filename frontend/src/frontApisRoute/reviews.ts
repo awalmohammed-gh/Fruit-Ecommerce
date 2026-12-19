@@ -1,3 +1,8 @@
+/**
+ * Product reviews API service. Module: frontApisRoute.
+ * reviewsApi: a product's reviews and summary (public), and the signed-in shopper's own review with whether they may
+ * write one (they must have received the product), and saving it.
+ */
 import { apiRequest } from "./client";
 import type { Pagination } from "./products";
 

@@ -1,3 +1,10 @@
+/**
+ * AdminCustomers (/admin/customers): shopper accounts (feature: platform administration). Module: pages/admin.
+ * Search and filter by status, export a CSV, and open a customer (CustomerModal) to see their details, addresses and
+ * order history, or deactivate and reactivate the account (asked first). Sample orders belong to made-up shoppers and
+ * are never attributed to real customers.
+ * API: customersApi (needs the customers permission to read, and to write for status changes; the server checks both).
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";

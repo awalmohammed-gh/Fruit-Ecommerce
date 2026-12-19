@@ -1,3 +1,10 @@
+/**
+ * Banner: the announcement bar above every store page, set in Admin → Settings → Advertisements. Module:
+ * components/common. Dismissing it lasts for this browser session and only for that message, so a new message shows.
+ * AnnouncementBar is the bar itself, also used by the admin preview with unsaved changes.
+ * Browser storage: only whether a bar was shown last time ("1" or "0"), never the message, so the page knows whether to
+ * hold the bar's space while the content loads.
+ */
 import { LeafIcon, TruckIcon, XIcon, ZapIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'

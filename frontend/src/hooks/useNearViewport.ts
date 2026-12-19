@@ -1,3 +1,8 @@
+/**
+ * useNearViewport: becomes true once an element is close to the screen (or, with idle, once the page has loaded and the
+ * browser is idle), so home page shelves and pictures load just before they are seen. Module: hooks.
+ * Returns a ref to attach and the near flag.
+ */
 import { useEffect, useRef, useState } from "react";
 import { whenIdle } from "../utils/lazyPage";
 

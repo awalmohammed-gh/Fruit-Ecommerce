@@ -1,3 +1,8 @@
+/**
+ * FilterPanel: an older catalogue filter sidebar (categories, price, organic, in stock). Module: components/card.
+ * Not used at the moment: the product pages use CatalogFilters.tsx. Kept so it can be reused; nothing imports it.
+ * Props: see FilterPanelProps below.
+ */
 import { useId } from "react";
 import { Check, Leaf, PackageCheck, ShoppingBasket } from "lucide-react";
 import type { Category } from "../../types";

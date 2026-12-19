@@ -1,3 +1,10 @@
+/**
+ * ResetPassword (/reset-password): step two of a forgotten customer password, choosing a new one from the emailed link
+ * (feature: authentication). Module: pages.
+ * The token is in the link's #fragment, so it never reaches a server log; it is read once and removed from the address.
+ * The link is checked before the form shows. Saving ends every sign-in the account had, in this tab and the others.
+ * API: authApi.validateResetToken and resetPassword.
+ */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangleIcon, CheckCircle2Icon, CheckIcon, CircleIcon, EyeIcon, EyeOffIcon, Loader2Icon, Lock, RefreshCwIcon } from "lucide-react";

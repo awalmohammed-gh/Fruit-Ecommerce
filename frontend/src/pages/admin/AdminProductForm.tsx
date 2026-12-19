@@ -64,7 +64,7 @@ function validate(form: FormState) {
 
 export default function AdminProductForm() {
   const { id } = useParams();
-  const product = useResource(`product:${id ?? "new"}`, async () => (id ? (await productsApi.getManaged(id)).product : null));
+  const product = useResource(`product:${id ?? "new"}`, async () => (id ? (await productsApi.getManaged(id)).product : null), id ?? "new");
 
   if (id && !product.data) {
     return (

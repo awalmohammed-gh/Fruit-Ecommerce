@@ -1,3 +1,8 @@
+/**
+ * Field rules for the customer's Account settings: photoError (picture type and the 5 MB limit), profileErrors (name and
+ * phone) and passwordErrors (current, new and confirmation). Module: utils; tested in tests/customer-settings.test.ts.
+ * The server checks the same rules again.
+ */
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export function photoError(file: { type: string; size: number }) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return 'Choose a JPG, PNG or WebP image.';

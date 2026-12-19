@@ -1,3 +1,9 @@
+/**
+ * ProfileSettings: the shopper's name, phone and profile photo in Account settings (feature: customer account).
+ * Module: components/settings; used by pages/MyAccount.tsx. PhotoEditor uploads or removes the photo.
+ * Props: user, onState (unsaved changes). API: through useCustomerAuth (profile update, avatar upload and removal).
+ * Field rules are in utils/customerSettings.ts; the server checks them again.
+ */
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { CameraIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';

@@ -1,3 +1,8 @@
+/**
+ * DeliveryLogin (/delivery-partner/login): delivery partner sign-in (feature: authentication). Module: pages/delivery.
+ * Checks delivery partner accounts only; customer accounts can't sign in here. Links to applying and to checking an
+ * application. API: through usePartnerAuth (sets the HTTP-only deliveryPartnerToken cookie).
+ */
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { LoaderCircleIcon } from "lucide-react";

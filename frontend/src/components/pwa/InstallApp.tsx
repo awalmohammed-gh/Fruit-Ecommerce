@@ -1,3 +1,8 @@
+/**
+ * The "Install GreenFarm" button in the footer (InstallAppButton) and the per-browser steps (InstallSteps) for browsers
+ * without an install prompt. Module: components/pwa. Unlike the automatic offer in AppNotices, the button is always
+ * there until the store runs as the installed app. Hooks: useInstallState (pwa/install.ts), useSiteContent.
+ */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, EllipsisVertical, Share, SquarePlus, XIcon } from "lucide-react";

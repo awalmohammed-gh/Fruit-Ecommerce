@@ -1,3 +1,10 @@
+/**
+ * CustomerAccountLayout: the customer account area (feature: customer account): a side menu (My orders, Addresses,
+ * the Account settings sections, Help, Sign out) beside the page, which opens through an Outlet with
+ * AccountOutlet { user, onState, revision }. Module: layout; mounted inside CustomerRoute.
+ * Leaving a settings section with unsaved changes asks first (PortalDialog). AccountDashboard is keyed by the user's
+ * ID, so another account never sees this one's unsaved form.
+ */
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BellIcon, ChevronDownIcon, ContactIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, MapPinIcon, Package2Icon, SlidersHorizontalIcon, UserIcon } from 'lucide-react';

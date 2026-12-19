@@ -30,7 +30,8 @@ function Section({ icon: Icon, title, children }: { icon: typeof MapPinIcon; tit
 export default function DeliveryDetail() {
   const { id = "" } = useParams();
   const [version, setVersion] = useState(0);
-  const result = useResource(`partner-delivery:${id}:${version}`, () => deliveryApi.get(id));
+  // Scoped to the delivery, so another delivery's customer details are never shown under this one.
+  const result = useResource(`partner-delivery:${id}:${version}`, () => deliveryApi.get(id), id || null);
   const actions = useDeliveryActions(() => setVersion((value) => value + 1));
   const delivery = result.data?.delivery;
   const order = delivery?.order;

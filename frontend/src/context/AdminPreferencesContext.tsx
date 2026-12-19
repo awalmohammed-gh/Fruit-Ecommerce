@@ -3,6 +3,10 @@
  * Module: admin workspace. Depends on adminSettingsApi (GET/PATCH the operator's own preferences) and useAdminTheme.
  * Provided by AdminLayout. useAdminPreferences throws outside the provider; useOptionalAdminPreferences returns null
  * there, for components shared with the seller workspace. Preferences change presentation only, never access.
+ *
+ * Data isolation (Phase 15): the preferences belong to one operator. When another administrator signs in while the
+ * workspace stays open, the previous operator's theme, density and formats are dropped at once and the workspace
+ * waits for the new operator's own.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { adminSettingsApi, DEFAULT_ADMIN_PREFERENCES, type AdminPreferences } from "../frontApisRoute/adminSettings";
@@ -32,6 +36,16 @@ export function AdminPreferencesProvider({ children }: { children: ReactNode }) 
   const [attempt, setAttempt] = useState(0);
   const theme = useAdminTheme(preferences.appearance);
 
+  // Reset during render (not in an effect), so not even one frame shows the previous operator's preferences.
+  const operator = admin?.email ?? null;
+  const [loadedFor, setLoadedFor] = useState(operator);
+  if (loadedFor !== operator) {
+    setLoadedFor(operator);
+    setPreferences(DEFAULT_ADMIN_PREFERENCES);
+    setError(null);
+    setLoading(true);
+  }
+
   useEffect(() => {
     let active = true;
     adminSettingsApi.preferences().then((result) => {
@@ -43,7 +57,7 @@ export function AdminPreferencesProvider({ children }: { children: ReactNode }) 
       if (active) setError(errorMessage(failure, "Unable to load preferences"));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; configureAdminFormatting(DEFAULT_ADMIN_PREFERENCES); };
-  }, [admin?.email, attempt]);
+  }, [operator, attempt]);
 
   const save = async (draft: Partial<AdminPreferences>) => {
     const result = await adminSettingsApi.savePreferences(draft);

@@ -1,3 +1,8 @@
+/**
+ * NotFound: the "We couldn't find that page" view for unknown addresses, deleted products and disabled categories.
+ * Module: pages. NotFoundView takes a title and text (the shop page uses it for a missing seller). The server marks
+ * these pages 404 and noindex.
+ */
 import { Link } from "react-router-dom";
 import { ArrowRight, Home, ShoppingBasket } from "lucide-react";
 import * as m from "motion/react-m";

@@ -1,3 +1,9 @@
+/**
+ * Notifications API service. Module: frontApisRoute.
+ * notificationsApi(account, ownerId): the transport for one account's NotificationStore (customer, admin or partner):
+ * list, read, read all, dismiss. Each answer carries its ownerId and the store refuses one for another account.
+ * broadcastNotification: an admin announcement to customers or everyone (needs the notifications permission).
+ */
 import { ApiError, apiRequest } from './client';
 import { PARTNER_BLOCKED_EVENT } from './delivery';
 import type { Account } from './session';

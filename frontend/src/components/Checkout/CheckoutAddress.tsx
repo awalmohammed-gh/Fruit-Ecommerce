@@ -1,4 +1,12 @@
-﻿import { useState, type ChangeEvent, type FormEvent } from "react";
+﻿/**
+ * CheckoutAddress: the delivery step of checkout. Module: components/Checkout; used by pages/Checkout.tsx.
+ *
+ * Lists the shopper's saved addresses (useAddresses, the signed-in shopper's own) to choose one, adds a new one with
+ * AddressForm (and delivers to it straight away), and takes delivery instructions for the rider.
+ * Props: address (the chosen one), setAddress, setStep (moves on to payment), instructions, setInstructions.
+ * The server checks again at checkout that the address belongs to the shopper and can be delivered to.
+ */
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowRight, BriefcaseBusiness, House, MapPin, MessageSquare, PencilLine, Plus } from "lucide-react";
 import type { AddressInput, SavedAddress } from "../../frontApisRoute/addresses";
 import { useAddresses } from "../../hooks/useAddresses";

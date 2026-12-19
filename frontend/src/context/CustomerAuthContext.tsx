@@ -1,3 +1,13 @@
+/**
+ * CustomerAuthContext: the signed-in shopper (context provider, feature: authentication). Module: context; provided
+ * once in App. Only ever a customer: the admin and delivery partners have their own contexts.
+ *
+ * The customerToken cookie is HTTP-only, so the server says who is signed in (on load, on reconnecting and when another
+ * tab signs in or out). Offers sign-in, sign-up with an emailed code, sign-out, profile, photo, preferences and password.
+ * Data isolation: when another tab changes the account, the user is cleared at once, so pages under CustomerRoute
+ * unmount before the new account's data loads. Showing or hiding pages here never grants access: the server checks
+ * every request.
+ */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { authApi, type AuthUser, type ProfileInput, type RegisterInput, type CustomerPreferences, type SignUpVerification } from "../frontApisRoute/auth";

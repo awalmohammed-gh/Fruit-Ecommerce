@@ -1,3 +1,7 @@
+/**
+ * usePricing: the server's delivery and tax rules, for estimates before checkout (the cart drawer). Module: hooks.
+ * The order itself is always priced by the server. Public data, fetched once per visit and only when needed.
+ */
 import { useState } from "react";
 import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "./useResource";

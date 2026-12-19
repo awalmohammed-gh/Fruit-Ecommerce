@@ -1,3 +1,8 @@
+/**
+ * ReviewDialog: confirms a delivery partner application status change (approve, reject, suspend, reactivate). Reject
+ * and suspend take an optional reason the partner can see. Module: pages/admin/components; used by ApplicationModal
+ * and AdminDeliveryPartners. Props: partner, action, onClose, onDone. API: deliveryAdminApi.review.
+ */
 import { useState } from "react";
 import { LoaderCircleIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";

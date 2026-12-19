@@ -1,3 +1,11 @@
+/**
+ * Live location sharing for delivery partners. Module: components/Delivery; used by the delivery dashboard.
+ *
+ * useLocationShare(deliveries) watches the phone's position (with permission) while a delivery is on its way and sends
+ * it to the server, which shares it only with that order's customer. LocationShare is the on/off switch. Several
+ * controls on the page share one watcher.
+ * API: PATCH /api/delivery/deliveries/:id/location (deliveryApi.location).
+ */
 import { useEffect, useRef, useState } from "react";
 import { NavigationIcon } from "lucide-react";
 import toast from "../toast/toast";

@@ -1,3 +1,10 @@
+/**
+ * ActionMenu: the "⋯" menu of row actions in admin and seller workspace tables (shared component: menus).
+ * Module: components/admin. Props: label (what the menu is for, read out to screen readers), actions (MenuAction:
+ * a label, icon, onClick or link, tone and an optional divider). Keyboard: arrow keys, Home, End and Escape.
+ * The menu is position: fixed so a table's scroll container can't clip it. Hiding an action is a convenience; the
+ * server refuses anything the person may not do.
+ */
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { EllipsisIcon, type LucideIcon } from "lucide-react";

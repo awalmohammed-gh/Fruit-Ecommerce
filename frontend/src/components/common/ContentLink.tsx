@@ -1,3 +1,8 @@
+/**
+ * ContentLink: a button link set by the admin in the site content. A store page ("/products") is a router link, a
+ * home page section ("#categories") glides there instead of jumping, and another website opens in a new tab.
+ * Module: components/common; used by the hero, banners and adverts. Props: to, className, children.
+ */
 import type { MouseEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
