@@ -2,6 +2,7 @@
    components/common/VendorCard and components/vendor/VendorPagination.
    Top to bottom: the dark green banner (photo fading in from the right), one toolbar (search, category, location,
    sort), a three-column card grid (two on tablets, one on phones), numbered pages and the "start selling" strip.
+   On phones the toolbar stacks one control per row, so no menu label is cut short.
    The orange is a shade of the store's orange dark enough for white text (about 4.9:1). */
 .vendor-directory {
   --vendor-green: #0b3d22;
@@ -407,8 +408,8 @@
 }
 @media (max-width: 639px) {
   .vendor-grid { grid-template-columns: minmax(0, 1fr); }
-  .vendor-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vendor-toolbar > .vendor-select:last-child { grid-column: 1 / -1; }
+  /* One control per row: side by side, "All categories" and "All locations" were cut short on phones. */
+  .vendor-toolbar { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .vendor-select select { font-size: var(--gf-type-field); }
   .vendor-hero-actions > a { flex: 1 1 12rem; }
   .vendor-recruit { grid-template-columns: auto minmax(0, 1fr); padding-bottom: 1rem; }
