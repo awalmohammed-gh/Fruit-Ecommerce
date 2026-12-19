@@ -3,8 +3,9 @@
  * HeroView draws the slides (also used by the admin preview with unsaved changes): a seamless loop with swipe, arrows,
  * dots and autoplay that starts once the first photo has loaded. The slides follow a dragging finger. On phones the
  * home page shows each slide as a card with the next one peeking in and the dots underneath (pages/home.css).
- * Only the first photo loads at once, because it is the page's largest paint; the rest follow. Hero reads the saved
- * slides through useSiteContent.
+ * Only the first photo loads at once, because it is the page's largest paint. The others load as the carousel nears
+ * them (the next slide, then the one after), so they don't compete with the product pictures; moving the carousel by
+ * hand loads them all. Hero reads the saved slides through useSiteContent.
  */
 import { useEffect, useRef, useState, type PointerEvent, type TransitionEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
@@ -23,8 +24,9 @@ interface HeroViewProps {
 
 const DEFAULT_AUTOPLAY_SECONDS = 5;
 // How wide the slide photo is drawn. It covers the banner. On phones each slide is a card about 12rem tall, so a
-// wide photo (up to 2.3:1) is drawn up to about 28rem wide. On wider screens it is the banner's width.
-const HERO_SIZES = "(max-width: 767px) 30rem, (min-width: 1660px) 96rem, calc(100vw - 4rem)";
+// wide photo (up to 2.3:1) is drawn up to about 28rem wide. On wider screens it is the banner's width, which is the
+// store's (--gf-store-width, index.css).
+const HERO_SIZES = "(max-width: 767px) 30rem, (min-width: 1786px) 96rem, (min-width: 1376px) 86vw, calc(100vw - 4rem)";
 const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
 // How far a finger must drag a slide before letting go moves the carousel, in pixels.
 const SWIPE_DISTANCE = 48;
@@ -135,6 +137,9 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   // (or until the shopper moves the carousel). The admin preview shows every slide at once.
   const firstImage = resolveSlideImage(slides[safeStart]?.image ?? "");
   const [primed, setPrimed] = useState(preview || !firstImage);
+  // Set once the shopper moves the carousel by hand: any slide may be next, so every photo loads.
+  const [allPhotos, setAllPhotos] = useState(preview);
+  const [nextLoaded, setNextLoaded] = useState(false);
   const section = useRef<HTMLElement>(null);
   const swipeFrom = useRef<number | null>(null);
   const pendingStep = useRef<number | null>(null);
@@ -145,6 +150,17 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   const activeIndex = isSlider
     ? (((trackIndex - 1) % count) + count) % count
     : 0;
+
+  // How many slides past the first one have their photos: the next slide's, then the one after it (which peeks in on
+  // phones). It only grows, so a photo that was shown stays.
+  const stepsFromStart = (index: number) => (index - safeStart + count) % count;
+  const wantedReach = !primed ? 0 : allPhotos ? count : stepsFromStart(activeIndex) + (nextLoaded ? 2 : 1);
+  const [reach, setReach] = useState(0);
+  if (wantedReach > reach) setReach(wantedReach);
+  const loadAllPhotos = () => {
+    setPrimed(true);
+    setAllPhotos(true);
+  };
 
   // On phones the next slide peeks in at the right (hero.css), so the loop's end carries copies of the first two
   // slides: while the copy of the first is showing, the copy of the second is the one peeking.
@@ -161,7 +177,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
     section.current?.querySelectorAll<HTMLImageElement>("img.home-hero-photo").forEach((img) => {
       void img.decode?.().catch(() => {});
     });
-  }, [primed, slides]);
+  }, [primed, reach, slides]);
 
   useEffect(() => {
     const onVisibility = () => setTabHidden(document.hidden);
@@ -192,7 +208,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   const go = (step: number) => {
     if (!isSlider) return;
-    setPrimed(true);
+    loadAllPhotos();
     setTrackIndex((current) => {
       if (step > 0 && current >= count + 1) {
         pendingStep.current = 2;
@@ -211,7 +227,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   const goTo = (target: number) => {
     if (!isSlider || target === activeIndex) return;
-    setPrimed(true);
+    loadAllPhotos();
     setInstant(false);
     setTrackIndex(target + 1);
   };
@@ -259,7 +275,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
       if (Math.abs(distance) < 6) return;
       // Keep receiving the pointer's moves even when it leaves the banner.
       event.currentTarget.setPointerCapture?.(event.pointerId);
-      setPrimed(true);
+      loadAllPhotos();
       setDragging(true);
     }
     setDrag(distance);
@@ -302,8 +318,10 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
           const isClone = isSlider && (slot === 0 || slot > count);
           const realIndex = isSlider ? slot - 1 : 0;
           const isActiveReal = !isClone && realIndex === activeIndex;
+          // The slide a copy stands in for, so both show (and load) the same photo at the same time.
+          const photoIndex = isSlider ? (realIndex + count) % count : 0;
           const src = resolveSlideImage(item.image);
-          // The first photo (and the loop's copy of it) loads at once; the rest once `primed`.
+          // The first photo (and the loop's copy of it) loads at once; the rest as the carousel nears them (`reach`).
           const isFirstPhoto = src === firstImage;
           const HeadingTag = isActiveReal ? "h1" : "h2";
 
@@ -321,17 +339,17 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
                   }
                 : {})}
             >
-              {src && (isFirstPhoto || primed) && (
+              {src && (isFirstPhoto || stepsFromStart(photoIndex) <= reach) && (
                 <img
                   className="home-hero-photo"
                   {...responsiveImage(src, 1920, HERO_SIZES)}
                   alt=""
                   style={PHOTO_FOCUS[src] ? { objectPosition: PHOTO_FOCUS[src] } : undefined}
                   loading="eager"
-                  fetchPriority={realIndex === safeStart && !isClone ? "high" : "auto"}
+                  fetchPriority={isFirstPhoto ? (isClone ? "auto" : "high") : "low"}
                   decoding={isFirstPhoto ? "sync" : "async"}
                   draggable={false}
-                  onLoad={isFirstPhoto ? () => setPrimed(true) : undefined}
+                  onLoad={() => (isFirstPhoto ? setPrimed(true) : setNextLoaded(true))}
                   onError={isFirstPhoto ? () => setPrimed(true) : undefined}
                 />
               )}

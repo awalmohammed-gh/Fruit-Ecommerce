@@ -5,16 +5,21 @@
  */
 import { useEffect } from "react";
 import { useSiteContent } from "../../hooks/useSiteContent";
+import { sizedImage } from "../../utils/links";
 
 // The built-in icon from index.html: shown until the saved favicon is known, and whenever none is saved.
 const FALLBACK = "/favicon.png";
+// The saved icon at the size a tab needs. Browsers fetch it with high priority, so a full-size upload (one was 790 KB)
+// held up the page's own pictures. PNG rather than the automatic format: every browser shows a PNG icon.
+const tabIcon = (url: string) => sizedImage(url, 96).replace("f_auto", "f_png");
 
 // Puts the favicon saved in Admin → Settings → Search & sharing in the browser tab, on every page.
 // Each page load asks the backend for the site settings once; the built-in icon shows until they arrive.
 // After the admin saves, the settings are fetched again, so the new icon appears straight away.
 export default function FaviconManager() {
   const { data } = useSiteContent();
-  const href = data?.seo?.favicon || FALLBACK;
+  const saved = data?.seo?.favicon;
+  const href = saved ? tabIcon(saved) : FALLBACK;
   useEffect(() => {
     const current = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (current?.getAttribute("href") === href) return;
