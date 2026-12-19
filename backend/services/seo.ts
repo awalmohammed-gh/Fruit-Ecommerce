@@ -5,12 +5,18 @@
  * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed. Phase D: /sell/status is private.
  * Phase 10 step 5: /promotions/:slug, a running promotion campaign, is public and indexed with the campaign's name,
  * headline and banner; a campaign that is a draft, scheduled or over is a 404.
+ * Vendor store polish: GreenFarm's own shop page is titled "GreenFarm Store | GreenFarm" (its name is also the
+ * site's) and, while its record has no description, uses OFFICIAL_STORE_DESCRIPTION, the text the storefront shows
+ * on its card and shop header (frontend/src/utils/officialStore.ts).
  */
 import { countPublicProducts, publicListings, publicProduct } from './publicCatalogue.js';
 import { publicVendorProfile } from './publicVendors.js';
 import Category from '../models/Category.js';
 import { siteContent } from './content.js';
 import { runningCampaignFields } from './promotions.js';
+
+/** GreenFarm's own store description when its record has none; kept the same as the storefront's. */
+const OFFICIAL_STORE_DESCRIPTION = 'Fresh produce, pantry staples and everyday groceries from GreenFarm, delivered across Accra.';
 
 // Search-engine and sharing metadata for every storefront address, built from the database.
 // One place decides each page's title, description, canonical URL, robots rule, sharing tags and
@@ -235,8 +241,9 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     const profilePath = `/vendors/${vendor.slug}`;
     const page = pageNumber(query);
     return {
-      title: named(vendor.name),
-      description: summary(vendor.description || `Browse products from ${vendor.name} on ${siteName}.`),
+      // GreenFarm's own store shares the site's name: "GreenFarm Store | GreenFarm", not "GreenFarm | GreenFarm".
+      title: named(vendor.official ? `${vendor.name} Store` : vendor.name),
+      description: summary(vendor.description || (vendor.official ? OFFICIAL_STORE_DESCRIPTION : `Browse products from ${vendor.name} on ${siteName}.`)),
       canonical: page > 1 ? `${profilePath}?page=${page}` : profilePath,
       image: vendor.coverImage || vendor.logo || socialImage!,
       jsonLd: [breadcrumbs(siteUrl, [['Home', '/'], ['Vendors', '/vendors'], [vendor.name, profilePath]])],

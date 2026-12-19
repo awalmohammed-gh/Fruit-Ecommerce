@@ -8,8 +8,8 @@
  * badge and, on the right, the rating with its review count; "category · location"; a two-line description; then a
  * bottom row of up to three product photos, a "+N more" tile (the seller's other public listings) and "View store".
  * GreenFarm's own store falls back to the market photo and keeps its "Official store" tag. Its record has no
- * description, category or location saved, so it also falls back to OFFICIAL_STORE's text (only for the fields it
- * lacks); independent sellers always show exactly what they saved.
+ * description, category or location saved, so withStoreDefaults (utils/officialStore.ts) fills those in, as on its
+ * shop page; independent sellers always show exactly what they saved.
  * The card is an <article>, not one large link, because it holds several links (the shop and each previewed
  * product) and links can't be nested. Only public fields are rendered; the server never sends anything else.
  * Also exports VendorLogo, used by the shop header (components/vendor/StoreCover).
@@ -18,6 +18,7 @@ import { ArrowRight, MapPin, Star, Store } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { PublicVendor } from "../../frontApisRoute/vendors";
 import { productPath, responsiveImage, sizedImage, vendorPath } from "../../utils/links";
+import { withStoreDefaults } from "../../utils/officialStore";
 import { VerifiedVendor } from "./VendorLink";
 
 /** The seller's logo in a rounded square, or a shop icon when the seller has no logo. Decorative (empty alt). */
@@ -30,23 +31,17 @@ export function VendorLogo({ vendor, size = "md" }: { vendor: PublicVendor; size
 }
 
 const count = new Intl.NumberFormat("en-GH");
-/** What GreenFarm's own store card says when its record leaves these empty (the footer gives the same city). */
-const OFFICIAL_STORE = {
-  description: "GreenFarm's own store: fresh produce, pantry staples and everyday groceries, delivered across Accra.",
-  businessCategory: "Groceries",
-  location: "Accra, Ghana",
-};
 
-export default function VendorCard({ vendor }: { vendor: PublicVendor }) {
+export default function VendorCard({ vendor: saved }: { vendor: PublicVendor }) {
+  const vendor = withStoreDefaults(saved);
   const profile = vendorPath(vendor.slug);
   const stats = vendor.catalogueStats;
   const cover = vendor.coverImage || (vendor.official ? "/content/market-hero.jpg" : "");
   const previews = vendor.products ?? [];
   // Listings beyond the previews; the tile links to the shop, where all of them are.
   const more = stats ? Math.max(0, stats.productCount - previews.length) : 0;
-  const fallback = vendor.official ? OFFICIAL_STORE : undefined;
-  const description = vendor.description || fallback?.description;
-  const meta = [vendor.businessCategory || fallback?.businessCategory, vendor.location || fallback?.location].filter(Boolean);
+  const description = vendor.description;
+  const meta = [vendor.businessCategory, vendor.location].filter(Boolean);
   return (
     <article className="vendor-card">
       <Link to={profile} className="vendor-card-cover" tabIndex={-1} aria-hidden="true">

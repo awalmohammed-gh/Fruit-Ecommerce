@@ -4,12 +4,16 @@
  *
  * The description, location and business category; for GreenFarm's own store a note that GreenFarm sells and
  * delivers, otherwise "Verified by GreenFarm" and the month the seller joined. Props: vendor (public profile).
+ * GreenFarm's own store gets its default description, category and location where its record leaves them empty
+ * (withStoreDefaults, utils/officialStore.ts).
  */
 import { BadgeCheck, CalendarDays, MapPin, Store } from "lucide-react";
 import type { PublicVendor } from "../../frontApisRoute/vendors";
+import { withStoreDefaults } from "../../utils/officialStore";
 
 /** The About tab; see the file comment. */
-export default function StoreAbout({ vendor }: { vendor: PublicVendor }) {
+export default function StoreAbout({ vendor: saved }: { vendor: PublicVendor }) {
+  const vendor = withStoreDefaults(saved);
   const since = vendor.joinedAt ? new Date(vendor.joinedAt) : null;
   return (
     <section className="vendor-store-info" aria-labelledby="vendor-about-heading">
