@@ -27,7 +27,9 @@ import { responsiveImage } from "../utils/links";
 import "./home.css";
 
 export default function Home() {
-  const { ref: seasonalRef, near: seasonalVisible } = useNearViewport(true, { margin: "0px" });
+  const { ref: seasonalRef, near: seasonalVisible } = useNearViewport(true, {
+    margin: "0px",
+  });
 
   return (
     <div className="greenfarm-home">
@@ -37,33 +39,62 @@ export default function Home() {
       <div className="home-container home-sections">
         <HomeCategories />
         <CampaignBanners id="home-campaigns" title="Promotions" />
-        <ProductShelf id="featured-products" title="Featured products" kind="featured" load={featuredApi.products} limit={8}
-          seeAll={{ to: "/products", label: "Shop all products" }} />
+        <ProductShelf
+          id="featured-products"
+          title="Featured products"
+          kind="featured"
+          load={featuredApi.products}
+          limit={8}
+          seeAll={{ to: "/products", label: "Shop all products" }}
+        />
+
+        <ProductShelf
+          id="flash-sales"
+          title="Flash Sales"
+          kind="deals"
+          query={{ onSale: true, stock: "in", sort: "discount", limit: 6 }}
+          seeAll={{ to: "/deals", label: "See all flash sales" }}
+        />
         <VendorDiscovery />
-        <ProductShelf id="flash-sales" title="Flash Sales" kind="deals"
-          query={{ onSale: true, stock: "in", sort: "discount", limit: 6 }} seeAll={{ to: "/deals", label: "See all flash sales" }} />
+        <PopularProduct />
         <section className="home-promo" aria-labelledby="vendor-promo-heading">
-          <img {...responsiveImage("/content/market-hero.jpg", 960, "(max-width: 767px) 65vw, 50vw")} alt="" loading="lazy" decoding="async" />
+          <img
+            {...responsiveImage(
+              "/content/market-hero.jpg",
+              960,
+              "(max-width: 767px) 65vw, 50vw",
+            )}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
           <div>
             <h2 id="vendor-promo-heading">Shop from trusted vendors</h2>
             <p>Support local businesses.</p>
-            <Link to="/vendors">Explore vendors <ArrowRight aria-hidden="true" /></Link>
+            <Link to="/vendors">
+              Explore vendors <ArrowRight aria-hidden="true" />
+            </Link>
           </div>
         </section>
-        <ProductShelf id="new-arrivals" title="New Arrivals" kind="newest"
-          query={{ sort: "newest", stock: "in", limit: 6 }} seeAll={{ to: "/products?sort=newest&stock=in", label: "See all new arrivals" }} />
+        <ProductShelf
+          id="new-arrivals"
+          title="New Arrivals"
+          kind="newest"
+          query={{ sort: "newest", stock: "in", limit: 6 }}
+          seeAll={{
+            to: "/products?sort=newest&stock=in",
+            label: "See all new arrivals",
+          }}
+        />
         <PartnerCallout />
         <DealsShelf />
         <CategoryAisles />
-        <section className="home-promo home-promo-groceries" aria-labelledby="grocery-promo-heading">
-          <img {...responsiveImage("/content/greenfarm-hero.jpg", 960, "(max-width: 767px) 65vw, 50vw")} alt="" loading="lazy" decoding="async" />
-          <div>
-            <h2 id="grocery-promo-heading">Everyday groceries, hassle-free</h2>
-            <Link to="/products">Start shopping <ArrowRight aria-hidden="true" /></Link>
-          </div>
-        </section>
-        <PopularProduct />
-        <section ref={seasonalRef} className="home-seasonal" aria-labelledby="seasonal-heading">
+
+        <section
+          ref={seasonalRef}
+          className="home-seasonal"
+          aria-labelledby="seasonal-heading"
+        >
           <div className="home-seasonal-copy">
             <h2 id="seasonal-heading">In season now</h2>
             <p>Fresh mangoes for your fruit bowl.</p>
@@ -72,7 +103,11 @@ export default function Home() {
             </Link>
           </div>
           <img
-            {...responsiveImage("/content/mangoes.jpg", 480, "(max-width: 600px) 35vw, 12rem")}
+            {...responsiveImage(
+              "/content/mangoes.jpg",
+              480,
+              "(max-width: 600px) 35vw, 12rem",
+            )}
             className="home-seasonal-photo"
             data-revealed={seasonalVisible || undefined}
             alt=""
