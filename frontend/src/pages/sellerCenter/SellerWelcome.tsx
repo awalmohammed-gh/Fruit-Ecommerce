@@ -72,7 +72,7 @@ export default function SellerWelcome() {
             </p>
           </div>
           <div className="sc-hero-visual">
-            <img {...responsiveImage("/content/market-hero.jpg", 960, "(max-width: 900px) 90vw, 40vw")} alt="" width={960} height={640} decoding="async" fetchPriority="high" />
+            <img {...responsiveImage("/content/seller-market-stall.png", 1280, "(max-width: 900px) 88vw, (min-width: 1400px) 34rem, 40vw")} alt="" width={1280} height={794} decoding="async" fetchPriority="high" />
             <div className="sc-hero-card" aria-hidden="true">
               <ShieldCheckIcon />
               <div><strong>Reviewed sellers</strong><span>Every new business is checked by GreenFarm</span></div>

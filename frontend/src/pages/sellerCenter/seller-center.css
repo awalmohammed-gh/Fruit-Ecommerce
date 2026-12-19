@@ -77,9 +77,11 @@
 .sc-lead { max-width: 36rem; margin: 1.1rem 0 1.75rem; color: rgba(255, 255, 255, .82); font-size: clamp(1rem, 1.3vw, 1.1rem); line-height: 1.65; }
 .sc-hero-note { margin: 1rem 0 0; color: rgba(255, 255, 255, .7); font-size: .85rem; overflow-wrap: anywhere; }
 .sc-hero-note strong { color: white; font-weight: 600; }
-.sc-hero-visual { position: relative; }
-.sc-hero-visual img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 1.25rem; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
-.sc-hero-card { position: absolute; left: -1rem; bottom: 1.25rem; display: flex; align-items: center; gap: .7rem; max-width: 17rem; padding: .8rem 1rem; border-radius: .9rem; background: white; color: var(--sc-ink); box-shadow: 0 12px 30px rgba(0, 0, 0, .2); }
+/* The illustration is see-through with dark outlines, so it sits on a light panel. The card hangs off the panel's
+   lower edge, in the room kept under the drawing, instead of covering the stall. */
+.sc-hero-visual { position: relative; padding: clamp(1rem, 2.2vw, 1.75rem) clamp(1rem, 2.2vw, 1.75rem) 4.1rem; border-radius: 1.25rem; background: #fbfdf9; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.sc-hero-visual img { display: block; width: 100%; height: auto; }
+.sc-hero-card { position: absolute; left: 1.25rem; bottom: -1.5rem; display: flex; align-items: center; gap: .7rem; max-width: 17rem; padding: .8rem 1rem; border-radius: .9rem; background: white; color: var(--sc-ink); box-shadow: 0 12px 30px rgba(0, 0, 0, .2); }
 .sc-hero-card svg { flex: none; width: 2rem; height: 2rem; padding: .4rem; border-radius: .6rem; background: var(--sc-mint); color: var(--sc-leaf); }
 .sc-hero-card strong { display: block; font-size: .9rem; }
 .sc-hero-card span { display: block; color: var(--sc-muted); font-size: .78rem; line-height: 1.35; }
@@ -131,7 +133,8 @@
 @media (max-width: 900px) {
   .sc-hero-inner, .sc-split { grid-template-columns: minmax(0, 1fr); }
   .sc-hero-visual { order: -1; }
-  .sc-hero-card { left: .75rem; bottom: .75rem; }
+  .sc-hero-visual { width: 100%; max-width: 36rem; margin-inline: auto; margin-block-end: 1rem; }
+  .sc-hero-card { left: .9rem; }
   .sc-grid-3 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
