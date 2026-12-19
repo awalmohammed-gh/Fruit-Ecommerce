@@ -1,51 +1,60 @@
 /**
- * Marketplace checkout (Phase 11): quotes and places one customer checkout that may span several sellers.
+ * Vendor checkout: quotes and places one seller's order at a time.
  *
- * Purpose: turns the customer's chosen lines (product IDs and quantities, nothing else) into one priced quote per
- * seller, and, inside the caller's transaction, into one CustomerOrder receipt with one child Order per seller.
- * Module: orders. Used by controllers/orderController.ts (quote, create and replay); the cart's own grouping lives in
- * controllers/cartController.ts.
- * Dependencies: services/orders.ts (quoteCart and reserveStock, per seller), models/CustomerOrder.ts, models/Order.ts,
- * models/Product.ts, models/Vendor.ts, config/pricing.ts and config/marketplaceCheckout.ts.
+ * Purpose: the customer checks out each seller separately (/checkout/:vendorSlug on the storefront). Every checkout
+ * creates exactly one Order owned by that seller. There is no combined checkout: the CustomerOrder receipts written
+ * while Phase 11's combined checkout was live stay readable (presentCheckout, placedWith) but are no longer created.
+ * Module: orders. Used by controllers/checkoutController.ts (GET quote and POST order for one seller),
+ * controllers/orderController.ts (the older POST /api/orders, which now takes one seller's lines only, and the public
+ * cart quote) and controllers/cartController.ts.
+ * Dependencies: services/orders.ts (quoteCart, reserveStock), services/deliveryFees.ts (the delivery rate),
+ * services/notifications.ts, models/Order.ts, models/Cart.ts, models/Address.ts, models/Vendor.ts, models/Product.ts.
+ *
+ * Request lifecycle (POST /api/checkout/:vendorSlug/orders), all inside one transaction:
+ *   seller (approved and open) → the customer's own address → that seller's lines from the customer's server cart →
+ *   prices, stock and the delivery rate from the database → the customer's expected total must match → stock is
+ *   reserved with conditional decrements → one Order is written → those cart lines are removed (only if the cart
+ *   hasn't changed since it was read) → notifications are queued. Any failure rolls all of it back.
  *
  * Security and vendor isolation:
- * - The seller of every line is the vendorId stored on the product in the database (no owner means GreenFarm). A
- *   vendor ID, price, total or stock figure sent by the client is never read.
- * - Each seller's lines are priced and checked by quoteCart within that seller's own scope (vendorData), so a line
- *   can't be billed to, or reserved from, a seller that doesn't own it. Seller status is checked there too, and
- *   reserveStock takes the seller's registry write lock (lockSellingVendor) so a suspension and a checkout can't
- *   cross. models/Order.ts re-checks ownership, availability and the parent when each child order is saved.
- * - All or nothing: any problem in any seller's part stops the whole checkout before stock moves, and a failure
- *   while reserving rolls the transaction back. A customer never gets half a checkout by surprise.
- * - With marketplace checkout switched off, every line is treated as GreenFarm's, exactly as before Phase 11, so an
- *   independent listing is reported as unavailable.
- * - Independent sellers' exact stock stays private: quotes show at most orderLimits.maxPerProduct, the most one
- *   customer could buy anyway.
+ * - The seller is found by slug, but which lines belong to it is decided by Product.vendorId in the database, and
+ *   quoteCart/reserveStock price and reserve only inside that seller's scope (vendorData). A vendor ID, price, fee or
+ *   total sent by the browser is never used; `expectedTotal` is only compared, so a changed price is never charged
+ *   silently.
+ * - The address must belong to the signed-in customer; its copy goes on the order.
+ * - Duplicate orders: the Idempotency-Key is stored on the order (unique per customer, models/Order.ts), with a
+ *   fingerprint of the request. The same key and request returns the first order; the same key with a different
+ *   request is refused (422).
+ * - Independent sellers' exact stock stays private: quotes show at most orderLimits.maxPerProduct.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import mongoose, { type ClientSession, type Types } from 'mongoose';
-import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { marketplaceCheckout } from '../config/marketplaceCheckout.js';
 import { orderLimits } from '../config/orderLimits.js';
-import { orderTotals, roundMoney } from '../config/pricing.js';
+import { orderTotals, pricing, roundMoney } from '../config/pricing.js';
 import { HttpError } from '../middleware/errors.js';
+import Address from '../models/Address.js';
+import Cart from '../models/Cart.js';
 import CustomerOrder from '../models/CustomerOrder.js';
 import Order, { type OrderDocument } from '../models/Order.js';
 import Product from '../models/Product.js';
-import Vendor from '../models/Vendor.js';
+import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
+import { deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
+import { notifyOrder } from './notifications.js';
 import { newDeliveryOtp, present, quoteCart, reserveStock, withPartner, type CartLine } from './orders.js';
 
 type SellerPriced = Awaited<ReturnType<typeof quoteCart>>;
 type Problem = SellerPriced['problems'][number];
 
-/** One seller's part of a quote. `vendorId` and `lines` stay on the server; publicQuote leaves them out. */
+/** One seller's part of the public cart quote. `vendorId` and `lines` stay on the server; publicQuote leaves them out. */
 export interface SellerQuote extends SellerPriced {
   vendorId: Types.ObjectId;
   seller: { name: string; slug: string };
   lines: CartLine[];
 }
 
-/** A whole checkout's quote: the sellers' parts, every problem, and totals that are exactly the sum of the parts. */
+/** The public cart quote: the sellers' parts, every problem, and totals that are exactly the sum of the parts. */
 export interface CheckoutQuote {
   groups: SellerQuote[];
   items: SellerPriced['items'];
@@ -56,14 +65,15 @@ export interface CheckoutQuote {
 const cents = (value: number) => Math.round(value * 100);
 /** Adds money amounts in pesewas, so a sum of rounded amounts never drifts. */
 const sum = (values: number[]) => roundMoney(values.reduce((total, value) => total + cents(value), 0) / 100);
+const cedis = (value: number) => `GH₵${value.toFixed(2)}`;
 
 /**
  * Splits the lines by the seller that owns each product, as stored in the database. Lines whose product doesn't
  * exist, or has an unreadable owner, come back in `missing`. With marketplace checkout off, all lines are GreenFarm's.
  * Reads: Product (owner only) for the lines' IDs.
  */
-async function bySeller(lines: CartLine[], session: ClientSession | null) {
-  if (!marketplaceCheckout()) return { groups: [{ vendorId: GREENFARM_VENDOR_ID, lines }], missing: [] as CartLine[] };
+export async function bySeller(lines: CartLine[], session: ClientSession | null) {
+  if (!marketplaceCheckout()) return { groups: lines.length ? [{ vendorId: GREENFARM_VENDOR_ID, lines }] : [], missing: [] as CartLine[] };
   const owners = await Product.find({ _id: { $in: lines.map((line) => line.productId) } }).select('vendorId').session(session).lean();
   const ownerOf = new Map(owners.map((product) => [String(product._id), product.vendorId ?? GREENFARM_VENDOR_ID]));
   const groups = new Map<string, { vendorId: Types.ObjectId; lines: CartLine[] }>();
@@ -79,9 +89,10 @@ async function bySeller(lines: CartLine[], session: ClientSession | null) {
 }
 
 /**
- * Prices the lines from the database, one part per seller, in the order the sellers first appear in the lines.
- * A seller with nothing that can be bought (closed, or all its lines gone) has no part: its lines are reported as
- * unavailable problems instead, and add nothing to the totals. Pass the checkout's session to price inside it.
+ * The public cart quote (POST /api/orders/quote): prices the lines from the database, one part per seller, in the
+ * order the sellers first appear. Delivery uses the default fee, because the cart has no address yet; the seller's
+ * checkout quote has the real rate. A seller with nothing that can be bought has no part: its lines are reported as
+ * unavailable problems instead.
  * @param lines product IDs and quantities, already validated and merged (validate.cartItems).
  * Reads: Product, Vendor.
  */
@@ -115,19 +126,16 @@ export async function quoteCheckout(lines: CartLine[], session: ClientSession | 
 function shownStock<T extends { stock: number }>(vendorId: Types.ObjectId, item: T): T {
   return vendorId.equals(GREENFARM_VENDOR_ID) ? item : { ...item, stock: Math.min(item.stock, orderLimits.maxPerProduct) };
 }
+const shownProblems = (problems: Problem[]) => problems.map((problem) => ({ ...problem, available: Math.min(problem.available, orderLimits.maxPerProduct) }));
 
-/**
- * The quote as the storefront receives it. The flat items, problems and totals keep the shape the storefront has
- * always read (they now add up every seller's part), and `groups` adds each seller's name, items and totals. No
- * vendor IDs.
- */
+/** The public cart quote as the storefront receives it: flat items, problems and totals, plus `groups`. No vendor IDs. */
 export function publicQuote(quote: CheckoutQuote) {
   const groups = quote.groups.map(({ vendorId, seller, items, problems, subtotal, deliveryFee, tax, total }) => ({
     seller, items: items.map((item) => shownStock(vendorId, item)), problems, subtotal, deliveryFee, tax, total,
   }));
   return {
     items: groups.flatMap((group) => group.items),
-    problems: quote.problems.map((problem) => ({ ...problem, available: Math.min(problem.available, orderLimits.maxPerProduct) })),
+    problems: shownProblems(quote.problems),
     subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, tax: quote.tax, total: quote.total,
     groups,
   };
@@ -140,68 +148,195 @@ function problemMessage(problem: Problem) {
     : `Only ${Math.min(problem.available, orderLimits.maxPerProduct)} of ${problem.name} left. Update your cart and try again.`;
 }
 
-/** The short reference customers see for a whole checkout, the same way an order's number is made. */
-export const checkoutNumber = (id: Types.ObjectId) => String(id).slice(-8).toUpperCase();
+/** The seller being checked out: its ID, name, slug and logo. */
+export interface CheckoutSeller { _id: Types.ObjectId; name: string; slug: string; logo: string }
 
-export interface CheckoutInput {
-  user: { _id: Types.ObjectId; fullName: string; email: string; phone?: string | null };
-  lines: CartLine[];
-  shippingAddress: Record<string, unknown>;
-  paymentMethod: 'cash';
-  deliveryInstructions: string;
-  /** The storefront's Idempotency-Key, or null; a random key is stored when there is none. */
-  checkoutKey: string | null;
+/**
+ * The seller named in the checkout address (/checkout/:vendorSlug). The slug only says which seller the customer
+ * asked for: it must be an approved, open seller, and with marketplace checkout off only GreenFarm. A closed,
+ * suspended or unknown seller looks the same (404).
+ * Reads: Vendor (public fields only).
+ */
+export async function checkoutSeller(slug: unknown, session: ClientSession | null = null): Promise<CheckoutSeller> {
+  const missing = new HttpError(404, "This seller isn't taking orders right now");
+  if (typeof slug !== 'string' || slug.length > 60 || !vendorSlug.test(slug)) throw missing;
+  const vendor = await Vendor.findOne({ slug, ...availableVendorStatus }).select('name slug logo').session(session).lean();
+  if (!vendor || (!marketplaceCheckout() && !vendor._id.equals(GREENFARM_VENDOR_ID))) throw missing;
+  return { _id: vendor._id, name: vendor.name, slug: vendor.slug, logo: vendor.logo ?? '' };
 }
 
 /**
- * Places a checkout inside the caller's transaction: prices every seller's part from the database, stops with 409 on
- * any problem, reserves stock seller by seller (sellers in ID order), then writes the CustomerOrder receipt and one
- * child Order per seller with its own number and delivery code. Nothing here notifies anyone: the caller does that
- * in the same transaction, once it has the orders.
- * @returns the receipt and the seller orders, in the order the sellers first appear in the lines.
- * Writes: Product stock, the sellers' registry lock, CustomerOrder, Order (all in `session`).
- * @throws HttpError 409 with `problems` (the public quote's problem list) when anything can't be bought.
+ * This seller's lines in the customer's server cart, and the cart's version (for removing exactly what was bought).
+ * Which lines are the seller's comes from Product.vendorId (bySeller), never from the request.
+ * Reads: Cart, Product (owner only).
  */
-export async function placeCheckout(input: CheckoutInput, session: ClientSession) {
-  const quote = await quoteCheckout(input.lines, session);
-  if (quote.problems.length || !quote.groups.length) {
-    const { problems } = publicQuote(quote);
+export async function sellerCart(userId: Types.ObjectId, vendorId: Types.ObjectId, session: ClientSession | null = null) {
+  const cart = await Cart.findOne({ user: userId }).select('items __v').session(session).lean();
+  const all = cart?.items.map((line) => ({ productId: String(line.product), quantity: line.quantity })) ?? [];
+  const { groups } = await bySeller(all, session);
+  const lines = groups.find((group) => group.vendorId.equals(vendorId))?.lines ?? [];
+  return { cart: cart ? { _id: cart._id, version: cart.__v ?? 0 } : null, lines };
+}
+
+/**
+ * The customer's own saved address, and the copy that goes on the order. Another customer's address looks like one
+ * that doesn't exist.
+ * Reads: Address (filtered by the customer).
+ */
+export async function customerAddress(userId: Types.ObjectId, addressId: string, session: ClientSession | null = null) {
+  const address = await Address.findOne({ _id: addressId, user: userId }).session(session);
+  if (!address) throw new HttpError(404, 'Choose one of your saved delivery addresses');
+  const { user: _owner, _id: _addressId, createdAt: _c, updatedAt: _u, __v: _v, ...shippingAddress } = address.toObject();
+  return { region: address.region, shippingAddress };
+}
+
+/** One seller's checkout quote, as the server keeps it. */
+export interface SellerCheckoutQuote extends SellerPriced {
+  seller: CheckoutSeller;
+  lines: CartLine[];
+  /** The delivery rate for the chosen address; null before an address is chosen (the default fee is shown). */
+  delivery: DeliveryFee | null;
+}
+
+/**
+ * Prices one seller's lines from the database, with the delivery rate to `toRegion` (or the default fee without one).
+ * Reads: Product, Vendor, DeliveryRate.
+ */
+export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toRegion: string | null, session: ClientSession | null = null): Promise<SellerCheckoutQuote> {
+  const delivery = toRegion ? await deliveryFeeFor(seller._id, toRegion, session) : null;
+  const priced = lines.length ? await quoteCart(seller._id, lines, session, delivery?.fee) : { items: [], problems: [], ...orderTotals(0, delivery?.fee) };
+  return { ...priced, seller, lines, delivery };
+}
+
+/**
+ * The seller's checkout quote as the storefront receives it: the seller's public details, items with line totals,
+ * problems, the totals, COD, and whether the chosen address can be delivered to. No vendor ID or pickup region.
+ */
+export function publicSellerQuote(quote: SellerCheckoutQuote) {
+  const { seller, items, problems, subtotal, deliveryFee, tax, total, delivery } = quote;
+  return {
+    seller: { name: seller.name, slug: seller.slug, logo: seller.logo },
+    items: items.map((item) => ({ ...shownStock(seller._id, item), lineTotal: roundMoney(cents(item.price) * item.quantity / 100) })),
+    problems: shownProblems(problems),
+    subtotal, deliveryFee, tax, total,
+    currency: pricing.currency,
+    paymentMethod: 'cash' as const,
+    delivery: delivery && { available: delivery.available, region: delivery.toRegion },
+  };
+}
+
+/**
+ * Stops when the customer already has orderLimits.maxAwaitingConfirmation orders waiting to be confirmed. A
+ * receipt from the earlier combined checkout counts once, however many of its orders are waiting.
+ * Reads: Order (the customer's own, by status).
+ */
+export async function checkWaitingLimit(userId: Types.ObjectId, session: ClientSession) {
+  const [result] = await Order.aggregate<{ count: number }>([
+    { $match: { user: userId, status: 'Order Placed' } },
+    { $group: { _id: { $ifNull: ['$parentOrderId', '$_id'] } } },
+    { $count: 'count' },
+  ]).session(session);
+  const waiting = result?.count ?? 0;
+  if (waiting >= orderLimits.maxAwaitingConfirmation)
+    throw new HttpError(409, `You have ${waiting} orders waiting to be confirmed. You can place another once one of them is confirmed.`);
+}
+
+/** What one seller checkout request asked for, hashed: the same Idempotency-Key must always mean the same request. */
+export function checkoutFingerprint(vendorId: Types.ObjectId, addressId: string, deliveryInstructions: string, expectedTotal: number) {
+  return createHash('sha256').update(JSON.stringify([String(vendorId), addressId, deliveryInstructions, cents(expectedTotal)])).digest('base64url');
+}
+
+const reusedKey = () => new HttpError(422, 'This checkout was already used for a different order. Refresh the page and try again.', { code: 'checkout_key_reused' });
+
+/**
+ * The order an earlier send of this seller checkout placed (a double click, or a retry after the answer was lost),
+ * with the rider and code for the customer; null when the key is new. A key used for a different request, or by
+ * the earlier combined checkout, is refused (422) so it can never return someone else's order to this request.
+ * Reads: Order, CustomerOrder (the customer's own).
+ */
+export async function replayedOrder(userId: Types.ObjectId, checkoutKey: string, fingerprint: string) {
+  const earlier = await withPartner(Order.findOne({ user: userId, checkoutKey }).select('+deliveryOtp +checkoutFingerprint'));
+  if (!earlier) {
+    if (await CustomerOrder.exists({ user: userId, checkoutKey })) throw reusedKey();
+    return null;
+  }
+  if (earlier.checkoutFingerprint !== fingerprint) throw reusedKey();
+  return earlier;
+}
+
+export interface SellerOrderInput {
+  user: { _id: Types.ObjectId; fullName: string; email: string; phone?: string | null };
+  seller: CheckoutSeller;
+  /** The seller's lines: from the server cart (vendor checkout) or, for the older endpoint, from the request. */
+  lines: CartLine[];
+  toRegion: string;
+  shippingAddress: Record<string, unknown>;
+  deliveryInstructions: string;
+  /** The Idempotency-Key, stored on the order; null when the older endpoint was sent without one. */
+  checkoutKey: string | null;
+  fingerprint?: string;
+  /** The total the customer reviewed. Only compared: a different server total stops the checkout (409). */
+  expectedTotal?: number;
+  /** The cart the lines were read from, and its version; when given, the bought lines leave only that version. */
+  cart?: { _id: Types.ObjectId; version: number } | null;
+}
+
+/**
+ * Places one seller's order inside the caller's transaction and returns it.
+ * Steps: price and check the lines (409 with `problems`), check delivery to the address (409), compare the expected
+ * total (409 with the new `quote`), reserve stock, write the Order (models/Order.ts re-checks the seller and that
+ * it owns every line), remove the bought lines from the cart, and queue the notifications and receipt email.
+ * Writes: Product stock, the seller's registry lock, Order, Cart, Notifications (all in `session`).
+ */
+export async function placeSellerOrder(input: SellerOrderInput, session: ClientSession) {
+  const { seller } = input;
+  if (!input.lines.length) throw new HttpError(409, `There's nothing from ${seller.name} in your basket`, { code: 'empty' });
+  const quote = await quoteSeller(seller, input.lines, input.toRegion, session);
+  if (quote.problems.length || !quote.items.length) {
+    const problems = shownProblems(quote.problems);
     throw new HttpError(409, problems[0] ? problemMessage(problems[0]) : 'Your cart is empty', { problems });
   }
-  for (const part of [...quote.groups].sort((a, b) => String(a.vendorId).localeCompare(String(b.vendorId))))
-    await reserveStock(part.vendorId, part.lines, session);
-  const [parent] = await CustomerOrder.create([{
+  if (quote.delivery && !quote.delivery.available)
+    throw new HttpError(409, `GreenFarm can't deliver ${seller.name}'s orders to ${quote.delivery.toRegion} yet. Choose another delivery address.`, { code: 'delivery_unavailable' });
+  if (input.expectedTotal !== undefined && cents(input.expectedTotal) !== cents(quote.total))
+    throw new HttpError(409, `The total for this order is now ${cedis(quote.total)}. Please check it and place your order again.`,
+      { code: 'total_changed', quote: publicSellerQuote(quote) });
+  await reserveStock(seller._id, input.lines, session);
+  const order = new Order({
+    vendorId: seller._id,
     user: input.user._id,
-    checkoutKey: input.checkoutKey ?? randomUUID(),
-    paymentMethod: input.paymentMethod,
+    customer: { name: input.user.fullName, email: input.user.email, phone: input.user.phone ?? '' },
+    items: quote.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),
+    shippingAddress: input.shippingAddress,
+    paymentMethod: 'cash',
+    deliveryInstructions: input.deliveryInstructions,
     subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, tax: quote.tax, total: quote.total,
-  }], { session });
-  const orders: OrderDocument[] = [];
-  for (const part of quote.groups) {
-    const order = new Order({
-      vendorId: part.vendorId,
-      parentOrderId: parent!._id,
-      user: input.user._id,
-      customer: { name: input.user.fullName, email: input.user.email, phone: input.user.phone ?? '' },
-      items: part.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),
-      shippingAddress: input.shippingAddress,
-      paymentMethod: input.paymentMethod,
-      deliveryInstructions: input.deliveryInstructions,
-      subtotal: part.subtotal, deliveryFee: part.deliveryFee, tax: part.tax, total: part.total,
-      deliveryOtp: newDeliveryOtp(),
-      statusHistory: [{ status: 'Order Placed', note: 'Order placed', timestamp: new Date() }],
-    });
-    await order.save({ session });
-    orders.push(order);
-  }
-  return { parent: parent!, orders };
+    deliveryOtp: newDeliveryOtp(),
+    statusHistory: [{ status: 'Order Placed', note: 'Order placed', timestamp: new Date() }],
+    ...(input.checkoutKey && { checkoutKey: input.checkoutKey }),
+    ...(input.fingerprint && { checkoutFingerprint: input.fingerprint }),
+  });
+  await order.save({ session });
+  // Only the bought lines leave the cart: other sellers' items stay. With the cart's version, a cart changed by
+  // another tab since it was read stops the checkout instead of losing that change (the transaction rolls back).
+  const bought = input.lines.map((line) => new mongoose.Types.ObjectId(line.productId));
+  const pull = { $pull: { items: { product: { $in: bought } } }, $inc: { __v: 1 } };
+  if (input.cart) {
+    const { matchedCount } = await Cart.updateOne({ _id: input.cart._id, __v: input.cart.version }, pull, { session });
+    if (!matchedCount) throw new HttpError(409, 'Your basket changed while you were checking out. Check your order and try again.', { code: 'cart_changed' });
+  } else await Cart.updateOne({ user: input.user._id }, pull, { session });
+  await notifyOrder(order, 'Order Placed', session, true);
+  return order;
 }
+
+/** The short reference customers see for a receipt from the earlier combined checkout. */
+export const checkoutNumber = (id: Types.ObjectId) => String(id).slice(-8).toUpperCase();
 
 type Receipt = Pick<InstanceType<typeof CustomerOrder>, '_id' | 'currency' | 'paymentMethod' | 'subtotal' | 'deliveryFee' | 'tax' | 'total'>
   // The schema's timestamps write createdAt, which its inferred type leaves out.
   & { createdAt?: Date };
 
-/** The checkout as its customer sees it: the receipt's totals and number, and each seller's order (present). */
+/** A receipt from the earlier combined checkout as its customer sees it: its totals, number, and each seller's order. */
 export function presentCheckout(parent: Receipt, orders: OrderDocument[]) {
   return {
     _id: parent._id, number: checkoutNumber(parent._id), currency: parent.currency, paymentMethod: parent.paymentMethod,
@@ -211,8 +346,8 @@ export function presentCheckout(parent: Receipt, orders: OrderDocument[]) {
 }
 
 /**
- * The checkout an earlier send with the same Idempotency-Key placed, if any: a receipt and its seller orders, or an
- * order placed before Phase 11 (its key is on the order itself, and it has no receipt). Only the customer's own.
+ * For the older POST /api/orders: what an earlier send with the same Idempotency-Key placed, if anything. A receipt
+ * from the combined checkout with its orders, or an order (its key is on the order). Only the customer's own.
  * Reads: CustomerOrder, Order (with the rider and the delivery code, for the customer).
  */
 export async function placedWith(userId: Types.ObjectId, checkoutKey: string | null) {
@@ -222,20 +357,6 @@ export async function placedWith(userId: Types.ObjectId, checkoutKey: string | n
     const orders = await withPartner(Order.find({ parentOrderId: parent._id, user: userId }).sort({ _id: 1 }).select('+deliveryOtp'));
     return { parent, orders };
   }
-  const earlier = await withPartner(Order.findOne({ user: userId, checkoutKey, ...greenFarmOwnership }).select('+deliveryOtp'));
+  const earlier = await withPartner(Order.findOne({ user: userId, checkoutKey }).select('+deliveryOtp'));
   return earlier ? { parent: null, orders: [earlier] } : null;
-}
-
-/**
- * How many of the customer's checkouts are waiting for confirmation: a checkout counts once, however many of its
- * seller orders are still "Order Placed". Orders placed before Phase 11 count one each.
- * Reads: Order (the customer's own, by status).
- */
-export async function checkoutsAwaitingConfirmation(userId: Types.ObjectId, session: ClientSession) {
-  const [result] = await Order.aggregate<{ count: number }>([
-    { $match: { user: userId, status: 'Order Placed' } },
-    { $group: { _id: { $ifNull: ['$parentOrderId', '$_id'] } } },
-    { $count: 'count' },
-  ]).session(session);
-  return result?.count ?? 0;
 }

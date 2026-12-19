@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkoutNumber, groupCartItems, groupOrders, isGreenFarmOrder, sellerName } from "../src/utils/sellerGroups.ts";
+import { checkoutNumber, checkoutStartPath, groupCartItems, groupOrders, isGreenFarmOrder, sellerName } from "../src/utils/sellerGroups.ts";
 import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../src/utils/orderLimits.ts";
 
 const lake = { name: "Lake Farm", slug: "lake-farm" };
@@ -58,4 +58,12 @@ test("quantity limits use the cart's real figure, and don't trust an independent
   assert.equal(maxQuantity({ stock: 1, seller: lake }, { maxQuantity: 4 }), 4, "the cart line's real figure wins");
   assert.equal(maxQuantity({ stock: 9, seller: greenFarm }, { maxQuantity: 0 }), 0);
   assert.equal(maxQuantity({ stock: 9, seller: greenFarm }, null), 9);
+});
+
+test("/checkout without a seller goes to the only seller, an older link's seller, or the basket", () => {
+  assert.equal(checkoutStartPath([{ seller: lake }], null), "/checkout/lake-farm");
+  assert.equal(checkoutStartPath([{ seller: lake }, { seller: greenFarm }], null), "/cart", "several sellers choose in the basket");
+  assert.equal(checkoutStartPath([], null), "/cart");
+  assert.equal(checkoutStartPath([{ seller: lake }, { seller: greenFarm }], "greenfarm"), "/checkout/greenfarm");
+  assert.equal(checkoutStartPath([], "a b"), "/checkout/a%20b");
 });

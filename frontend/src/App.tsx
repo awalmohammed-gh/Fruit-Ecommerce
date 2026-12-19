@@ -75,6 +75,7 @@ const AdminProducts = lazyPage(() => import("./pages/admin/AdminProducts"));
 const AdminProductForm = lazyPage(() => import("./pages/admin/AdminProductForm"));
 const AdminOrders = lazyPage(() => import("./pages/admin/AdminOrders"));
 const AdminDeliveryPartners = lazyPage(() => import("./pages/admin/AdminDeliveryPartners"));
+const AdminDeliveryRates = lazyPage(() => import("./pages/admin/AdminDeliveryRates"));
 const AdminDeliveryApplications = lazyPage(() => import("./pages/admin/AdminDeliveryApplications"));
 const AdminDeliveryAssignments = lazyPage(() => import("./pages/admin/AdminDeliveryAssignments"));
 const AdminCategories = lazyPage(() => import("./pages/admin/AdminCategories"));
@@ -163,7 +164,9 @@ const App = () => {
           <Route path="delivery-partner/apply" element={<DeliveryApply />} />
           <Route path="delivery-partner/status" element={<DeliveryStatus />} />
           <Route element={<CustomerRoute />}>
+            {/* Vendor checkout: one seller at a time. /checkout alone forwards to the right seller or the basket. */}
             <Route path="checkout" element={<Checkout />} />
+            <Route path="checkout/:vendorSlug" element={<Checkout />} />
             <Route element={<CustomerAccountLayout />}>
               <Route path="account" element={<MyAccount />} />
               {settingsSections.map((section) => <Route key={section.key} path={`account/${section.key}`} element={<MyAccount section={section} />} />)}
@@ -235,6 +238,7 @@ const App = () => {
             <Route path="vendors" element={<AdminVendors />} />
             <Route path="delivery/applications" element={<AdminDeliveryApplications />} />
             <Route path="delivery/partners" element={<AdminDeliveryPartners />} />
+            <Route path="delivery/rates" element={<AdminDeliveryRates />} />
             <Route path="delivery/assignments" element={<AdminDeliveryAssignments />} />
             <Route path="delivery-partners" element={<Navigate to="/admin/delivery/partners" replace />} />
             <Route path="inventory" element={<AdminInventory />} />

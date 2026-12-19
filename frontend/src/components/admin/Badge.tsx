@@ -19,9 +19,10 @@ export default function Badge({ tone, children, dot = true }: { tone: Tone; chil
 const stageTone: Record<OrderStage, Tone> = { pending: "warning", processing: "info", completed: "success", cancelled: "danger" };
 
 // compact: just the status (e.g. "Out for Delivery"), for tables where the stage is already the filter tab and the colour.
-export function OrderStatusBadge({ status, compact = false }: { status: string; compact?: boolean }) {
+// label: the status in the reader's words (Seller Center says "Ready for pickup" for Packed); the colour follows status.
+export function OrderStatusBadge({ status, compact = false, label = status }: { status: string; compact?: boolean; label?: string }) {
   const stage = orderStage(status);
-  return <Badge tone={stageTone[stage]}>{compact || status === STAGE_LABEL[stage] ? status : `${STAGE_LABEL[stage]} · ${status}`}</Badge>;
+  return <Badge tone={stageTone[stage]}>{compact || status === STAGE_LABEL[stage] ? label : `${STAGE_LABEL[stage]} · ${label}`}</Badge>;
 }
 
 export function PaymentBadge({ paid }: { paid: boolean }) {

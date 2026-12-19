@@ -1,6 +1,7 @@
 /**
- * Customer and admin order requests. Phase 11: quotes come back per seller (groups), a checkout answers with its
- * receipt and every seller order (checkout), and a customer can open or cancel a whole checkout.
+ * Customer and admin order requests. Phase 11: the public cart quote comes back per seller (groups), and a customer
+ * can open or cancel a receipt from the earlier combined checkout (checkout, cancelCheckout).
+ * Vendor checkout: orders are placed one seller at a time through frontApisRoute/checkout.ts.
  */
 import { apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
@@ -14,7 +15,7 @@ export interface QuoteProblem { productId: string; name?: string; reason: "unava
 /** One seller's part of a quote: its own items, problems, delivery fee, tax and total. */
 export interface QuoteGroup { seller: Pick<SellerSummary, "name" | "slug">; items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number }
 export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number; groups?: QuoteGroup[] }
-/** A whole checkout as its customer sees it: the receipt's number and totals, and one order per seller. */
+/** A receipt from the earlier combined checkout as its customer sees it: its number and totals, and one order per seller. */
 export interface Checkout { _id: string; number: string; currency: string; paymentMethod: "cash"; subtotal: number; deliveryFee: number; tax: number; total: number; createdAt: string; orders: Order[] }
 
 // Customer orders.
@@ -24,10 +25,7 @@ export const ordersApi = {
     const body = JSON.stringify({ items });
     return apiRequest<{ quote: Quote }>("/orders/quote", { method: "POST", body }, body);
   },
-  // checkoutKey identifies this checkout attempt: sending it again (double click, retry) returns the same order.
-  create: (input: { addressId: string; paymentMethod: "cash"; items: CartLine[]; deliveryInstructions?: string }, checkoutKey: string) =>
-    apiRequest<{ order: Order; checkout: Checkout | null; message: string }>("/orders", { method: "POST", body: JSON.stringify(input), headers: { "Idempotency-Key": checkoutKey } }),
-  // One checkout with every seller order in it, and cancelling every part that can still be cancelled.
+  // A receipt from the earlier combined checkout with every seller order in it, and cancelling every part that can still be cancelled.
   checkout: (id: string) => apiRequest<{ checkout: Checkout }>(`/orders/checkouts/${encodeURIComponent(id)}`),
   cancelCheckout: (id: string) => apiRequest<{ checkout: Checkout; message: string }>(`/orders/checkouts/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   mine: () => apiRequest<{ orders: Order[] }>("/orders"),

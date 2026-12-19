@@ -12,6 +12,7 @@ import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import Order from '../models/Order.js';
 import CustomerOrder from '../models/CustomerOrder.js';
+import DeliveryRate from '../models/DeliveryRate.js';
 import DeliveryPartner from '../models/DeliveryPartner.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import Review from '../models/Review.js';
@@ -62,7 +63,7 @@ export async function prepareDatabase() {
   // Independent collections: their index checks run side by side instead of one after another. With autoIndex off
   // (serverless.ts) init() would skip the indexes, so they are built explicitly.
   const autoIndex = mongoose.connection.get('autoIndex') !== false;
-  await Promise.all([VendorActivity, PlatformAccessEvent, SellerApplicationDraft, User, Address, Product, Category, CustomerOrder, Order, DeliveryAssignment, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter, ListingReport, PromotionCampaign]
+  await Promise.all([VendorActivity, PlatformAccessEvent, SellerApplicationDraft, User, Address, Product, Category, CustomerOrder, Order, DeliveryAssignment, DeliveryRate, Review, Session, RateLimit, PasswordReset, Notification, NotificationReceipt, NotificationCounter, ListingReport, PromotionCampaign]
     .map(async (model) => { await (model as mongoose.Model<unknown>).init(); if (!autoIndex) await (model as mongoose.Model<unknown>).createIndexes(); }));
   // syncIndexes, not init: earlier versions had indexes that must go (a link to User, and a plain unique email
   // that is now unique among live applications only). Older records count as live until replaced.

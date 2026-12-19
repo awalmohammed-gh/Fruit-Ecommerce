@@ -1,9 +1,16 @@
 /**
  * One seller's order, with customer and fulfilment snapshots for authorized workflows.
- * Since Phase 11 every checkout writes its orders under a CustomerOrder receipt (parentOrderId), one per seller;
- * orders placed before then have no parent and stay valid. A grouped order re-checks, as it is saved, that its
- * receipt is the same customer's, that its seller is open (independent sellers through the registry write lock) and
- * that every line is an available listing that seller owns.
+ *
+ * Vendor checkout: every checkout creates one Order owned by one seller (vendorId), carrying the storefront's
+ * Idempotency-Key (checkoutKey, unique per customer) and a fingerprint of the request (checkoutFingerprint), so a
+ * repeated send returns this order and a reused key with a different request is refused (services/checkout.ts).
+ * Orders written under a CustomerOrder receipt (parentOrderId) by Phase 11's combined checkout stay valid; no new ones
+ * are created. Orders from before Phase 11 have neither.
+ *
+ * As a checkout order is saved (new, with a seller, inside a transaction) it re-checks that its seller is open
+ * (independent sellers through the registry write lock) and that every line is an available listing that seller
+ * owns, and records the seller's name and slug (vendorSnapshot). A receipt's order must also be the same customer's.
+ * Writes outside a transaction (test fixtures, platform imports) are trusted platform writes and skip the check.
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
@@ -88,25 +95,30 @@ const schema = new mongoose.Schema({
   liveLocation: { lat: Number, lng: Number, updatedAt: Date },
   // The storefront's ID for the checkout attempt that created this order, so sending it twice creates one order.
   checkoutKey: { type: String, select: false },
+  // A hash of what that checkout asked for (seller, address, instructions, expected total), so the same key can't
+  // stand for a different request.
+  checkoutFingerprint: { type: String, select: false },
   // Set once stock has been put back, so a cancelled order can never restock twice.
   stockRestored: { type: Boolean, default: false, select: false },
 }, { timestamps: true });
 
 schema.pre('validate', async function () {
   if (!this.number) this.number = String(this._id).slice(-8).toUpperCase();
-  if (!this.isNew || !this.parentOrderId || !this.vendorId || !this.user) return;
+  if (!this.isNew || !this.vendorId || !this.user) return;
   const session = this.$session();
-  if (!session?.inTransaction()) {
-    this.invalidate('parentOrderId', 'Grouped orders must be created in a checkout transaction');
-    return;
-  }
-  // Grouped checkout owns the replay key on the parent, and only groups this customer's orders.
-  if (this.checkoutKey || !await CustomerOrder.exists({
-    _id: this.parentOrderId, user: this.user, paymentMethod: this.paymentMethod,
-  }).session(session)) {
-    this.invalidate('parentOrderId', 'Choose a checkout for this customer and payment method without a separate child checkout key');
-    return;
-  }
+  if (this.parentOrderId) {
+    if (!session?.inTransaction()) {
+      this.invalidate('parentOrderId', 'Grouped orders must be created in a checkout transaction');
+      return;
+    }
+    // Grouped checkout owns the replay key on the parent, and only groups this customer's orders.
+    if (this.checkoutKey || !await CustomerOrder.exists({
+      _id: this.parentOrderId, user: this.user, paymentMethod: this.paymentMethod,
+    }).session(session)) {
+      this.invalidate('parentOrderId', 'Choose a checkout for this customer and payment method without a separate child checkout key');
+      return;
+    }
+  } else if (!session?.inTransaction()) return;
   // GreenFarm has no platform lifecycle changes to serialize with, so its checkouts don't all queue on one registry
   // row (the same rule as reserveStock); an independent seller is locked.
   const vendor = this.vendorId.equals(GREENFARM_VENDOR_ID)
@@ -132,6 +144,8 @@ schema.index({ user: 1, checkoutKey: 1 }, { unique: true, partialFilterExpressio
 schema.index({ status: 1, createdAt: 1 });
 schema.index({ 'customer.email': 1 });
 schema.index({ vendorId: 1, _id: -1 }); // bounded vendor order history by cursor
+schema.index({ user: 1, createdAt: -1 }); // the customer's order history, newest first (My Orders)
+schema.index({ vendorId: 1, status: 1, _id: -1 }); // a seller's orders at one stage (Seller Center filters)
 schema.index({ parentOrderId: 1, vendorId: 1 }, { unique: true, partialFilterExpression: { parentOrderId: { $type: 'objectId' } } });
 
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof schema>>;

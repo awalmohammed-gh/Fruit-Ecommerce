@@ -14,7 +14,7 @@ import Vendor from '../models/Vendor.js';
 import type { VendorPermission } from '../models/VendorMembership.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
-import { queueCheckoutEmail, queueOrderEmail } from './orderEmails.js';
+import { queueOrderEmail } from './orderEmails.js';
 import type { OrderUpdateDetails } from './emailTemplates.js';
 
 export interface NotificationIdentity { accountType: AccountType; accountId: string; mutedTypes?: string[] }
@@ -215,37 +215,6 @@ export async function notifyOrder(order: OrderDocument, status: string, session:
     : admin === 'automatic' ? ['systemAlerts', 'Order cancelled automatically', `Order #${order.number} was not confirmed in time, so it was cancelled and its stock is back on sale.`]
     : ['order', `Order ${status.toLowerCase()}`, `Order #${order.number}: ${status.toLowerCase()}.`];
   await notifyAdmin(alert, { title, message, link }, session);
-}
-
-/**
- * Tells everyone about a newly placed checkout (Phase 11), in the checkout's transaction. A checkout with one seller
- * order is announced exactly as orders always were (notifyOrder). With several, the customer gets one notification
- * and one receipt email covering every seller, each seller's team hears only about its own order (notifyVendorOrder:
- * its number and item count, no customer details), and the admin gets one "new order" alert per seller order, since
- * riders are sent per order.
- * @param receipt the checkout's number (services/checkout.ts checkoutNumber) and totals, for the customer.
- * Writes: Notifications; queues the receipt email, sent once the transaction commits.
- */
-export async function notifyCheckout(receipt: { number: string; subtotal: number; deliveryFee: number; tax: number; total: number },
-  orders: OrderDocument[], session: ClientSession) {
-  if (orders.length === 1) return notifyOrder(orders[0]!, 'Order Placed', session, true);
-  const first = orders[0];
-  if (!first) return;
-  queueCheckoutEmail(receipt, orders, session);
-  for (const order of orders) {
-    await notifyVendorOrder(order, 'Order Placed', session);
-    await notifyAdmin('newOrders', {
-      title: 'New customer order',
-      message: `Order #${order.number} from ${order.vendorSnapshot?.name ?? 'a seller'}: order placed (one of ${orders.length} in checkout #${receipt.number}).`,
-      link: `/admin/orders?q=${encodeURIComponent(String(order.number))}`,
-    }, session);
-  }
-  await createNotification({
-    audience: 'individual', recipient: String(first.user), recipientAccount: 'customer', type: 'order',
-    title: 'Order received',
-    message: `Your order #${receipt.number} has been received. It comes from ${orders.length} sellers, and each will confirm their part.`,
-    link: '/my-orders',
-  }, session);
 }
 
 /**

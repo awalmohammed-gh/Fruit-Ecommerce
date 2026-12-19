@@ -4,12 +4,14 @@
  * Phase 11: an order from an independent seller (or one of several in a checkout) says which seller it is from and
  * links to the whole checkout (/my-orders/checkout/:id) when other sellers' orders came with it. Only GreenFarm's own
  * orders offer "send your own rider" (RiderChoice).
- * Props: none. Hooks: useParams, useResource (the order, and its checkout when it has one), useVisiblePolling.
+ * Vendor checkout: this page is also the order confirmation. Opened straight after placing (router state
+ * { placed: true }), it starts with a thank-you naming the seller, the amount to pay in cash and what happens next.
+ * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
  * Not reusable: one page.
  */
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { Order } from "../types";
 import toast, { errorMessage } from "../components/toast/toast";
 import { ordersApi } from "../frontApisRoute/orders";
@@ -25,6 +27,7 @@ import {
   CalendarIcon,
   UserIcon,
   StarIcon,
+  CircleCheckIcon,
 } from "lucide-react";
 import { OrderOTP } from "../components/OrderTracking/OrderOTP";
 import LiveMap from "../components/OrderTracking/LiveMap";
@@ -37,6 +40,8 @@ import { checkoutNumber, isGreenFarmOrder, sellerName } from "../utils/sellerGro
 const OrderTracking = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  // Set by checkout when it opens this page for the order it has just placed.
+  const justPlaced = (useLocation().state as { placed?: boolean } | null)?.placed === true;
   const result = useResource(`order:${id}`, () => ordersApi.get(id ?? ""));
   const order: Order | null = result.data?.order ?? null;
   // Phase 11: the checkout this order belongs to, to link back to it when it holds other sellers' orders too.
@@ -102,6 +107,14 @@ const OrderTracking = () => {
           <ArrowLeftIcon className="size-4 group-hover:-translate-x-1 transition-transform duration-300" />
           Back to Orders
         </button>
+
+        {justPlaced && <div role="status" className="flex gap-3 items-start rounded-2xl border border-green-200 bg-green-50 p-4 sm:p-5 mb-6 text-green-900">
+          <CircleCheckIcon className="size-6 shrink-0 text-green-700" aria-hidden="true" />
+          <div className="text-ui-body leading-relaxed">
+            <p className="font-semibold">Thank you! Your order from {sellerName(order)} has been placed.</p>
+            <p>Order #{order.number}. Pay {order.total.toLocaleString("en-GH", { style: "currency", currency: "GHS" })} in cash when it arrives. We'll let you know as soon as {sellerName(order)} confirms it, and you can follow it here.</p>
+          </div>
+        </div>}
 
         {/* Order Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">

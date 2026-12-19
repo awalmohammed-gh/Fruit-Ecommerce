@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { sellerCanOpen, sellerPageFor, sellerReady, visibleSellerNavigation } from '../src/pages/seller/lib/navigation.ts';
 import { listingFromParam, listingState } from '../src/pages/seller/lib/listings.ts';
 import { activityText } from '../src/pages/seller/lib/activity.ts';
-import { progressSteps, sellerActions, stageFromParam } from '../src/pages/seller/lib/orders.ts';
+import { progressSteps, sellerActions, sellerStatusLabel, stageFromParam } from '../src/pages/seller/lib/orders.ts';
 import { salesBuckets } from '../src/pages/seller/lib/analytics.ts';
 import { STAFF_ROLES, accessSummary } from '../src/pages/seller/lib/team.ts';
 
@@ -96,10 +96,12 @@ test('order actions and progress follow the fulfilment rules', () => {
   for (const status of ['Assigned', 'Out for Delivery', 'Delivered', 'Cancelled']) assert.deepEqual(sellerActions(status), []);
   const states = (status: string, fulfilment: 'delivery' | 'pickup' = 'delivery', reached: string[] = []) =>
     progressSteps(status, fulfilment, reached).map(step => `${step.label}:${step.state}`);
-  assert.deepEqual(states('Confirmed'), ['Placed:done', 'Confirmed:current', 'Packed:upcoming', 'With the rider:upcoming', 'Delivered:upcoming']);
-  assert.deepEqual(states('Assigned'), ['Placed:done', 'Confirmed:done', 'Packed:done', 'With the rider:current', 'Delivered:upcoming']);
-  assert.deepEqual(states('Delivered'), ['Placed:done', 'Confirmed:done', 'Packed:done', 'With the rider:done', 'Delivered:done']);
-  assert.deepEqual(states('Packed', 'pickup'), ['Placed:done', 'Confirmed:done', 'Packed:current', 'Collected:upcoming']);
+  assert.deepEqual(states('Confirmed'), ['Placed:done', 'Confirmed:current', 'Ready for pickup:upcoming', 'With the rider:upcoming', 'Delivered:upcoming']);
+  assert.deepEqual(states('Assigned'), ['Placed:done', 'Confirmed:done', 'Ready for pickup:done', 'With the rider:current', 'Delivered:upcoming']);
+  assert.deepEqual(states('Delivered'), ['Placed:done', 'Confirmed:done', 'Ready for pickup:done', 'With the rider:done', 'Delivered:done']);
+  assert.deepEqual(states('Packed', 'pickup'), ['Placed:done', 'Confirmed:done', 'Ready for pickup:current', 'Collected:upcoming']);
+  assert.equal(sellerStatusLabel('Packed'), 'Ready for pickup');
+  assert.equal(sellerStatusLabel('Out for Delivery'), 'Out for Delivery');
   assert.deepEqual(states('Cancelled', 'delivery', ['Order Placed', 'Confirmed', 'Cancelled']), ['Placed:done', 'Confirmed:done', 'Cancelled:current']);
   assert.equal(stageFromParam('needs-action'), 'needs-action');
   assert.equal(stageFromParam('lost'), 'all');

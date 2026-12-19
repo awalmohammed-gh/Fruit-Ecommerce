@@ -28,6 +28,7 @@ import { moderationLogController as moderationLog } from '../controllers/moderat
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
+import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 // Everything here is admin-only management data.
 export function adminRoutes(config: AppConfig) {
   const router = Router(); router.use(adminAuth(config)); const delivery = deliveryAdminController(config);
@@ -81,6 +82,9 @@ export function adminRoutes(config: AppConfig) {
   // No GreenFarm rider free yet (tells the customer), and handing an order to the customer's own rider.
   router.post('/orders/:id/no-rider', writeDelivery, orders.noRider); router.post('/orders/:id/handover', writeDelivery, orders.handOver);
   // Delivery management: applications, partners and the assignments they carry.
+  // Delivery rates by route (vendor checkout): staff with delivery:write set fees; each change is recorded on the rate.
+  router.get('/delivery/rates', readDelivery, deliveryRates.list);
+  router.put('/delivery/rates', writeDelivery, perAccount('admin-delivery-rate', { max: 120, windowMs: 60_000 }), deliveryRates.save);
   router.get('/delivery/applications', readDelivery, delivery.applications); router.get('/delivery/applications/:id', readDelivery, delivery.application);
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);

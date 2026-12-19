@@ -3,12 +3,14 @@
  * delivery progress steps for the order page. Module: pages/seller/lib. Pure, no React; tested in
  * tests/seller-navigation.test.ts. Used by SellerOrders, SellerOrderDetail and SellerOrderActions.
  * These mirror the server's rules (vendorOrdersController transitions) for display; the server enforces them.
+ * Vendor checkout: sellers see the "Packed" status as "Ready for pickup" (a GreenFarm rider collects it next). The
+ * status itself is unchanged, so the server, admin and delivery screens keep using "Packed".
  */
 import type { SellerOrderAction, SellerOrderStage } from "../../../frontApisRoute/vendors";
 
 export const ORDER_STAGES: { value: SellerOrderStage; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "needs-action", label: "To confirm or pack" },
+  { value: "needs-action", label: "To confirm or prepare" },
   { value: "in-progress", label: "In progress" },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
@@ -26,7 +28,10 @@ export function sellerActions(status: string): SellerOrderAction[] {
   return [];
 }
 
-export const actionLabel: Record<SellerOrderAction, string> = { Confirmed: "Confirm order", Packed: "Mark packed", Cancelled: "Cancel order" };
+export const actionLabel: Record<SellerOrderAction, string> = { Confirmed: "Confirm order", Packed: "Mark ready for pickup", Cancelled: "Cancel order" };
+
+/** An order status in a seller's words: "Packed" is "Ready for pickup"; every other status reads as it is. */
+export const sellerStatusLabel = (status: string) => status === "Packed" ? "Ready for pickup" : status;
 
 export interface ProgressStep { label: string; state: "done" | "current" | "upcoming" }
 
@@ -36,8 +41,8 @@ export interface ProgressStep { label: string; state: "done" | "current" | "upco
  */
 export function progressSteps(status: string, fulfilment: "delivery" | "pickup", reached: string[]): ProgressStep[] {
   const steps = fulfilment === "pickup"
-    ? [["Order Placed", "Placed"], ["Confirmed", "Confirmed"], ["Packed", "Packed"], ["Delivered", "Collected"]]
-    : [["Order Placed", "Placed"], ["Confirmed", "Confirmed"], ["Packed", "Packed"], ["Out for Delivery", "With the rider"], ["Delivered", "Delivered"]];
+    ? [["Order Placed", "Placed"], ["Confirmed", "Confirmed"], ["Packed", "Ready for pickup"], ["Delivered", "Collected"]]
+    : [["Order Placed", "Placed"], ["Confirmed", "Confirmed"], ["Packed", "Ready for pickup"], ["Out for Delivery", "With the rider"], ["Delivered", "Delivered"]];
   const order = ["Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
   if (status === "Cancelled") {
     const done = steps.filter(([key]) => reached.includes(key!) || (key === "Out for Delivery" && reached.includes("Assigned")));

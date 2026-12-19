@@ -1,6 +1,6 @@
 /**
- * Delivers order status emails after commit, including seller-originated cancellations, and the single receipt for a
- * checkout from several sellers (Phase 11).
+ * Delivers order status emails after commit, including seller-originated cancellations. Each seller order has its
+ * own receipt, naming the seller when it isn't GreenFarm (vendor checkout).
  */
 import type { ClientSession } from 'mongoose';
 import User from '../models/User.js';
@@ -32,8 +32,7 @@ export function useOrderEmails(config: Pick<AppConfig, 'email' | 'siteUrl' | 'se
   settings = { email: config.email, siteUrl: config.siteUrl, production: config.secureCookies };
 }
 
-type Receipt = { number: string; subtotal: number; deliveryFee: number; tax: number; total: number };
-type Queued = { order: OrderDocument; status: string; details?: OrderUpdateDetails } | { checkout: Receipt; orders: OrderDocument[] };
+type Queued = { order: OrderDocument; status: string; details?: OrderUpdateDetails };
 const queues = new WeakMap<ClientSession, Queued[]>();
 
 /** A fresh queue for each attempt of a transaction. */
@@ -48,25 +47,13 @@ export function queueOrderEmail(order: OrderDocument, status: string, session: C
   queues.get(session)?.push({ order, status, ...(details && { details: { ...details } }) });
 }
 
-/**
- * Queues the one receipt for a checkout with several seller orders (Phase 11): every seller's items and totals, and
- * what to pay each rider. A checkout with one order uses queueOrderEmail, so its receipt is unchanged.
- */
-export function queueCheckoutEmail(checkout: Receipt, orders: OrderDocument[], session: ClientSession) {
-  if (!settings.email) return;
-  queues.get(session)?.push({ checkout: { ...checkout }, orders });
-}
-
 /** After the commit: sends what the transaction queued. */
 export function sendOrderEmails(session: ClientSession) {
   const queued = queues.get(session) ?? [];
   queues.delete(session);
   const email = settings.email;
   if (!email) return;
-  for (const item of queued) {
-    if ('checkout' in item) inBackground('Order email (checkout placed)', () => sendCheckout(email, item.checkout, item.orders));
-    else inBackground(`Order email (${item.status})`, () => send(email, item.order, item.status, item.details));
-  }
+  for (const item of queued) inBackground(`Order email (${item.status})`, () => send(email, item.order, item.status, item.details));
 }
 
 // Delivery steps and order statuses that send an update. "Picked Up" is the moment an order goes out for delivery
@@ -85,25 +72,6 @@ const UPDATES: Record<string, (order: OrderDocument) => OrderUpdate> = {
     : order.cancelReason.startsWith('Cancelled automatically') ? 'cancelled-automatically' : 'cancelled-by-greenfarm',
 };
 
-/** The receipt for a checkout with several sellers. The customer and address are the same on every seller order. */
-async function sendCheckout(email: EmailSettings, checkout: Receipt, orders: OrderDocument[]) {
-  const first = orders[0];
-  const customer = first?.customer;
-  if (!first || !customer?.email) return;
-  const line = ({ name, unit, price, quantity }: { name: string; unit: string; price: number; quantity: number }) => ({ name, unit, price, quantity });
-  return sendEmail(email, orderPlacedEmail({
-    to: customer.email, name: customer.name.trim().split(/\s+/)[0] ?? '', number: checkout.number,
-    items: orders.flatMap((order) => order.items.map(line)),
-    subtotal: checkout.subtotal, deliveryFee: checkout.deliveryFee, tax: checkout.tax, total: checkout.total,
-    address: first.shippingAddress ?? {}, link: storefrontLink(settings.siteUrl, settings.production, '/my-orders'),
-    confirmWithinHours: orderLimits.confirmWithinHours,
-    sellers: orders.map((order) => ({
-      name: order.vendorSnapshot?.name ?? 'GreenFarm', number: String(order.number), items: order.items.map(line),
-      deliveryFee: order.deliveryFee, total: order.total,
-    })),
-  }));
-}
-
 async function send(email: EmailSettings, order: OrderDocument, status: string, details?: OrderUpdateDetails) {
   const customer = order.customer;
   if (!customer?.email) return;
@@ -116,6 +84,7 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
       items: order.items.map(({ name: item, unit, price, quantity }) => ({ name: item, unit, price, quantity })),
       subtotal: order.subtotal, deliveryFee: order.deliveryFee, tax: order.tax, total: order.total,
       address: order.shippingAddress ?? {}, link, confirmWithinHours: orderLimits.confirmWithinHours,
+      ...(order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) && order.vendorSnapshot?.name && { seller: order.vendorSnapshot.name }),
     }));
   }
   const user = await User.findById(order.user).select('isActive preferences.notifications.order').lean();

@@ -25,7 +25,7 @@ import { useResource } from "../../hooks/useResource";
 import { sellerApi, type SellerOrder } from "../../frontApisRoute/vendors";
 import { date, money, plural } from "../admin/lib/format";
 import SellerOrderActions from "./SellerOrderActions";
-import { ORDER_STAGES, stageFromParam } from "./lib/orders";
+import { ORDER_STAGES, sellerStatusLabel, stageFromParam } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
@@ -51,7 +51,7 @@ export default function SellerOrders() {
         </div>
       ),
     },
-    { key: "status", header: "Status", render: order => <div className={ui.cellStack} style={{ alignItems: "flex-start", gap: 4 }}><OrderStatusBadge status={order.status} />{order.fulfilment === "pickup" && <Badge tone="neutral" dot={false}>Customer pickup</Badge>}</div> },
+    { key: "status", header: "Status", render: order => <div className={ui.cellStack} style={{ alignItems: "flex-start", gap: 4 }}><OrderStatusBadge status={order.status} label={sellerStatusLabel(order.status)} />{order.fulfilment === "pickup" && <Badge tone="neutral" dot={false}>Customer pickup</Badge>}</div> },
     { key: "subtotal", header: "Products", align: "right", render: order => <strong className={ui.num}>{money(order.subtotal)}</strong> },
     {
       key: "actions", header: "", align: "right", render: order => (
