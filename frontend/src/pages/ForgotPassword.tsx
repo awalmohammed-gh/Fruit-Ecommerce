@@ -16,6 +16,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // address has an account, so the page can't be used to find out who shops here.
 export default function ForgotPassword() {
   const location = useLocation();
+  // Back at sign-in, the shopper still returns to the page they started from.
+  const signInState = { from: location.state?.from };
   const [email, setEmail] = useState<string>(typeof location.state?.email === "string" ? location.state.email : "");
   const [error, setError] = useState("");
   const [sentMessage, setSentMessage] = useState("");
@@ -58,7 +60,7 @@ export default function ForgotPassword() {
             The link expires in 15 minutes. If it doesn't arrive in a few minutes, check your spam folder.
           </p>
           <div className="mt-8 flex flex-col gap-3">
-            <Link to="/login" className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
+            <Link to="/login" state={signInState} className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
               Back to sign in
             </Link>
             <button type="button" onClick={() => setSentMessage("")} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline">
@@ -104,7 +106,7 @@ export default function ForgotPassword() {
             </button>
           </form>
           <div className="mt-8 text-center">
-            <Link to="/login" className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">
+            <Link to="/login" state={signInState} className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">
               <ArrowLeftIcon className="size-4" aria-hidden="true" />Back to sign in
             </Link>
           </div>
