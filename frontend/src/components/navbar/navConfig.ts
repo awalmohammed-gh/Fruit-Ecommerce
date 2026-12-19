@@ -24,7 +24,7 @@ export function activeMobileTab(path: string, search: string) {
   if (/^\/category(\/|$)/.test(path) ||
     (path === "/products" && new URLSearchParams(search).has("category"))) return "categories";
   if (/^\/(products|search)(\/|$)/.test(path)) return "products";
-  if (/^\/cart(\/|$)/.test(path)) return "cart";
+  if (/^\/vendors(\/|$)/.test(path)) return "vendors";
   if (/^\/deals(\/|$)/.test(path)) return "deals";
 }
 

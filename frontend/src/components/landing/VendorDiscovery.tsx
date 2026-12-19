@@ -8,7 +8,10 @@
  * load, the section still shows the usual sellers.
  * States: "Loading vendors…", a retry message on error, and a "no vendors yet" message with a link to the shop.
  * Only public seller fields are shown; the server sends nothing else.
+ * Phones: the cards are a row the shopper swipes, one card at a time with the next one peeking in, and dots below
+ * that follow the swipe (pages/home.css). Nothing moves on its own: there is no timer. Wider screens show a grid.
  */
+import { useRef, useState } from "react";
 import { ArrowRight, MapPin, Package, ShieldCheck, Sparkles, Star, Store } from "lucide-react";
 import { Link } from "react-router-dom";
 import { publicVendorsApi, type PublicVendor } from "../../frontApisRoute/vendors";
@@ -37,6 +40,22 @@ async function homeVendors() {
 export default function VendorDiscovery() {
   const { ref, near } = useNearViewport(true, { margin: "480px" });
   const { data: vendors, error, reload } = useResource(near ? "home-vendors" : null, homeVendors);
+  const row = useRef<HTMLUListElement>(null);
+  // The card the swipeable row (phones) is showing: the one whose left edge is nearest the row's.
+  const [shown, setShown] = useState(0);
+  const cards = () => [...(row.current?.children ?? [])] as HTMLElement[];
+  const followSwipe = () => {
+    const list = row.current;
+    if (!list) return;
+    const distances = cards().map((card) => Math.abs(card.offsetLeft - list.scrollLeft));
+    setShown(distances.indexOf(Math.min(...distances)));
+  };
+  const showCard = (index: number) => {
+    const card = cards()[index];
+    if (!card || !row.current) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.current.scrollTo({ left: card.offsetLeft, behavior: smooth ? "smooth" : "auto" });
+  };
 
   return (
     <section ref={ref} aria-labelledby="home-sellers-heading" className="home-vendors">
@@ -55,7 +74,8 @@ export default function VendorDiscovery() {
           We couldn't load the vendors. <button type="button" onClick={reload}>Try again</button>
         </p>
       ) : vendors?.length ? (
-        <ul className="home-vendor-grid">
+        <>
+        <ul ref={row} className="home-vendor-grid" onScroll={followSwipe}>
           {vendors.map((vendor) => {
             const profile = vendorPath(vendor.slug);
             const photo = vendor.coverImage || vendor.logo;
@@ -89,6 +109,22 @@ export default function VendorDiscovery() {
             );
           })}
         </ul>
+        {vendors.length > 1 && (
+          <div className="home-vendor-dots" role="group" aria-label="Choose a vendor">
+            {vendors.map((vendor, index) => (
+              <button
+                key={vendor.slug}
+                type="button"
+                onClick={() => showCard(index)}
+                aria-label={`Show ${vendor.name}`}
+                aria-current={index === shown ? "true" : undefined}
+              >
+                <span />
+              </button>
+            ))}
+          </div>
+        )}
+        </>
       ) : vendors ? (
         <p className="home-catalog-status">No vendors are listed yet. <Link to="/products">Browse all products</Link></p>
       ) : (

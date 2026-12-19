@@ -1,16 +1,15 @@
 /**
- * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Categories (a sheet of categories), Deals,
- * Cart (with the item count) and Account. Module: components/navbar; rendered by the store layout.
+ * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Products, Categories (a sheet of categories),
+ * Vendors and Deals. The basket is in the header on phones (layout/Navbar.tsx). Module: components/navbar; rendered by the store layout.
  * Tapping the tab of the page already open goes back to its top; other tabs leave scrolling to ScrollMemory.
- * Props: path (the current address). Hooks: useCart, useMenuCategoryResource, useActiveCategory.
+ * Props: path (the current address). Hooks: useMenuCategoryResource, useActiveCategory.
  */
 import {
-  HouseIcon, LayoutGridIcon, ListIcon, ShoppingBasketIcon, ShoppingCartIcon, TagIcon, XIcon,
+  HouseIcon, LayoutGridIcon, ListIcon, ShoppingBasketIcon, StoreIcon, TagIcon, XIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useCart } from "../../context/CartContext";
 import { sizedImage } from "../../utils/links";
 import { activeMobileTab, phoneViewport } from "./navConfig";
 import { useActiveCategory, useMenuCategoryResource } from "./useMenuCategories";
@@ -111,7 +110,6 @@ function CategoryLinks({ close }: { close: () => void }) {
 
 export default function MobileBottomNav({ path }: { path: string }) {
   const { search, key } = useLocation();
-  const { cartCount } = useCart();
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   if (openedAt !== null && openedAt !== key) setOpenedAt(null);
   const open = openedAt === key;
@@ -129,7 +127,7 @@ export default function MobileBottomNav({ path }: { path: string }) {
           aria-current={active === "categories" ? "location" : undefined}>
           <span className="store-mobile-tab-icon"><ListIcon aria-hidden="true" /></span>Categories
         </button>
-        <TabLink to="/cart" label="Cart" icon={ShoppingCartIcon} current={active === "cart"} count={cartCount} />
+        <TabLink to="/vendors" label="Vendors" icon={StoreIcon} current={active === "vendors"} />
         <TabLink to="/deals" label="Deals" icon={TagIcon} current={active === "deals"} />
       </nav>
       {open && <MobileSheet id={sheetId} title="Categories" close={close}>

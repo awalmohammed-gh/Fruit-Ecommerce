@@ -1,72 +1,83 @@
 /**
- * Storefront footer, including shopping, customer help and business application links.
- * Seller Center Phase D adds "Seller Application Status" (/sell/status), like the delivery partners' status link.
- * The phone, email and address come from useStoreContact, shared with the Help page and the product page.
+ * Storefront footer (December 2026 design): the brand with social accounts and "Get the App", the Shop, My Account and
+ * Partner With Us links, the store's contact details, and a last row with the copyright, policies and promises.
+ * Module: layout; parent: AppLayout. Styles: footer.css.
+ * The text under the name is the store description from Admin → Settings → Store details; the phone, email and address
+ * come from useStoreContact, shared with the Help page and the product page.
+ * Seller Center Phase D added "Seller Application Status" (/sell/status). Delivery partners reach their sign-in and
+ * application status from the "Become a Delivery Partner" page.
  */
 import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Banknote, Clock, Leaf, Mail, MapPin, Phone, Truck } from "lucide-react";
+import { SiFacebook, SiInstagram, SiTiktok, SiYoutube } from "@icons-pack/react-simple-icons";
+import { Banknote, Clock, Handshake, Headset, Mail, MapPin, Phone, ShieldCheck, ShoppingCart, Smartphone, Truck, UserRound } from "lucide-react";
 import { useSiteContent, useStoreContact } from "../hooks/useSiteContent";
 import StoreIcon from "../components/brand/StoreIcon";
 import InstallAppButton from "../components/pwa/InstallApp";
 import "./footer.css";
 
-interface FooterLink {
-  label: string;
-  to: string;
-}
+// TO FILL IN: the store's own accounts (full https:// addresses) and policy pages. While an address is empty, the
+// icon or name is shown as plain text that can't be clicked, so nobody is sent to a missing page or a stranger's account.
+const socialAccounts = [
+  { name: "Facebook", Icon: SiFacebook, url: "" },
+  { name: "Instagram", Icon: SiInstagram, url: "" },
+  { name: "TikTok", Icon: SiTiktok, url: "" },
+  { name: "YouTube", Icon: SiYoutube, url: "" },
+];
+const policies = [
+  { label: "Privacy Policy", to: "" },
+  { label: "Terms & Conditions", to: "" },
+  { label: "Refund Policy", to: "" },
+];
 
-const navGroups: { title: string; links: FooterLink[] }[] = [
+const navGroups = [
   {
     title: "Shop",
+    Icon: ShoppingCart,
     links: [
-      { label: "All Groceries", to: "/products" },
-      { label: "Vegetables & Herbs", to: "/category/vegetables-herbs" },
-      { label: "Fresh Fruits", to: "/category/fresh-fruits" },
-      { label: "Organic Picks", to: "/products?organic=true" },
-      { label: "Deals & Offers", to: "/deals" },
-      { label: "Marketplace Vendors", to: "/vendors" },
+      { label: "All Products", to: "/products" },
       { label: "Shop by Category", to: "/#categories" },
+      { label: "Marketplace Vendors", to: "/vendors" },
+      { label: "Deals & Offers", to: "/deals" },
     ],
   },
   {
-    title: "Customer Care",
+    title: "My Account",
+    Icon: UserRound,
     links: [
       { label: "My Account", to: "/account" },
+      // My Orders is both: each order there opens its tracking page.
       { label: "Track Your Order", to: "/my-orders" },
+      { label: "Order History", to: "/my-orders" },
       { label: "Delivery Addresses", to: "/my-address" },
-      { label: "Shopping Basket", to: "/cart" },
-      { label: "Help & Support", to: "/account/help" },
     ],
   },
   {
     title: "Partner With Us",
+    Icon: Handshake,
     links: [
-      { label: "Sell on GreenFarm", to: "/sell" },
-      { label: "Seller Dashboard", to: "/seller" },
+      { label: "Become a Seller", to: "/sell" },
+      { label: "Seller Sign In", to: "/sell/sign-in" },
       { label: "Seller Application Status", to: "/sell/status" },
-      { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },
-      { label: "Check Application Status", to: "/delivery-partner/status" },
-      { label: "Partner Sign In", to: "/delivery-partner/login" },
     ],
   },
 ];
 
 const highlights = [
-  { Icon: Leaf, text: "Farm-Fresh Quality" },
-  { Icon: Truck, text: "Accra Doorstep Delivery" },
+  { Icon: ShieldCheck, text: "Trusted Vendors" },
+  { Icon: Truck, text: "Reliable Delivery" },
   { Icon: Banknote, text: "Cash on Delivery" },
 ];
+
+/** A phone number as WhatsApp's links need it: digits only, with Ghana's 233 in place of a leading 0. */
+const whatsappNumber = (phone: string) => phone.replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "233");
 
 export default function Footer() {
   const { data } = useSiteContent();
   const { pathname } = useLocation();
-  const store = data?.store;
   const siteName = data?.seo?.siteName || "GreenFarm";
-
-  const description =
-    store?.description ||
-    "Your trusted online supermarket for farm-fresh produce, bakery favourites, and everyday essentials delivered across Accra.";
+  const description = data?.store?.description ||
+    "Discover fresh groceries, quality food products, and trusted local vendors, all in one marketplace.";
   const { phone, email, address } = useStoreContact();
 
   const handleCategoryClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -78,104 +89,81 @@ export default function Footer() {
     target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
   };
 
+  const contacts = [
+    {
+      Icon: Phone,
+      label: <>Call / <a href={`https://wa.me/${whatsappNumber(phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${phone}`}>WhatsApp</a></>,
+      value: <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>,
+    },
+    { Icon: Mail, label: "Email", value: <a href={`mailto:${email}`}>{email}</a> },
+    { Icon: MapPin, label: "Location", value: address },
+    { Icon: Clock, label: "Delivery Hours", value: "Daily · 7:00 AM – 8:00 PM" },
+  ];
+
   return (
     <footer className="store-footer">
-      <div className="footer-main store-container">
-        <div className="footer-brand">
-          <Link to="/" className="footer-wordmark" aria-label={`${siteName} home`}>
-            <StoreIcon size={38} tile />
-            <span>{siteName}</span>
-          </Link>
-          <p className="footer-summary">{description}</p>
-          <span className="footer-grown">
-            <Leaf size={15} aria-hidden="true" />
-            Fresh from farm to home
-          </span>
-        </div>
+      <div className="store-container">
+        <div className="footer-main">
+          <div className="footer-brand">
+            <Link to="/" className="footer-wordmark" aria-label={`${siteName} home`}>
+              <StoreIcon size={52} tile />
+              <span>{siteName}</span>
+            </Link>
+            <p className="footer-summary">{description}</p>
+            <div className="footer-reach">
+              <ul className="footer-social" aria-label={`${siteName} on social media`}>
+                {socialAccounts.map(({ name, Icon, url }) => (
+                  <li key={name}>
+                    {url
+                      ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={name}><Icon size={17} title="" aria-hidden="true" /></a>
+                      : <span><Icon size={17} title={`${name} (coming soon)`} /></span>}
+                  </li>
+                ))}
+              </ul>
+              {/* Installing the store as an app: always here, unlike the one-off offer. Hidden inside the app. */}
+              <InstallAppButton className="footer-install"><Smartphone size={17} aria-hidden="true" /> Get the App</InstallAppButton>
+            </div>
+          </div>
 
-        {navGroups.map((group) => (
-          <nav key={group.title} className="footer-group" aria-label={group.title}>
-            <h2>{group.title}</h2>
+          {navGroups.map(({ title, Icon, links }) => (
+            <nav key={title} className="footer-group" aria-label={title}>
+              <h2><Icon aria-hidden="true" /> {title}</h2>
+              <ul>
+                {links.map((link) => (
+                  <li key={link.label}>
+                    <Link to={link.to} onClick={link.to === "/#categories" ? handleCategoryClick : undefined}>{link.label}</Link>
+                  </li>
+                ))}
+              </ul>
+              {title === "Partner With Us" && (
+                <Link to="/delivery-partner/apply" className="footer-deliver"><Truck aria-hidden="true" /> Become a Delivery Partner</Link>
+              )}
+            </nav>
+          ))}
+
+          <div className="footer-contact">
+            <h2><Headset aria-hidden="true" /> Get in Touch</h2>
             <ul>
-              {group.links.map((link) => (
-                <li key={link.label}>
-                  {link.to === "/#categories" ? (
-                    <Link to={link.to} onClick={handleCategoryClick}>
-                      {link.label}
-                    </Link>
-                  ) : (
-                    <Link to={link.to}>{link.label}</Link>
-                  )}
+              {contacts.map(({ Icon, label, value }, index) => (
+                <li key={index}>
+                  <span className="footer-contact-icon" aria-hidden="true"><Icon /></span>
+                  <div>
+                    <span className="footer-contact-label">{label}</span>
+                    <span className="footer-contact-value">{value}</span>
+                  </div>
                 </li>
               ))}
-              {/* Installing the store as an app: always here, unlike the one-off offer. Hidden inside the app. */}
-              {group.title === "Customer Care" && <li><InstallAppButton className="footer-install" /></li>}
             </ul>
-          </nav>
-        ))}
-
-        <div className="footer-contact">
-          <h2>Get in Touch</h2>
-          <ul>
-            {phone && (
-              <li>
-                <span className="footer-contact-icon" aria-hidden="true">
-                  <Phone size={15} />
-                </span>
-                <div>
-                  <span className="footer-contact-label">Call us</span>
-                  <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
-                </div>
-              </li>
-            )}
-            {email && (
-              <li>
-                <span className="footer-contact-icon" aria-hidden="true">
-                  <Mail size={15} />
-                </span>
-                <div>
-                  <span className="footer-contact-label">Email</span>
-                  <a href={`mailto:${email}`}>{email}</a>
-                </div>
-              </li>
-            )}
-            {address && (
-              <li>
-                <span className="footer-contact-icon" aria-hidden="true">
-                  <MapPin size={15} />
-                </span>
-                <div>
-                  <span className="footer-contact-label">Location</span>
-                  <span>{address}</span>
-                </div>
-              </li>
-            )}
-            <li>
-              <span className="footer-contact-icon" aria-hidden="true">
-                <Clock size={15} />
-              </span>
-              <div>
-                <span className="footer-contact-label">Delivery hours</span>
-                <span>Daily · 7:00 AM – 8:00 PM</span>
-              </div>
-            </li>
-          </ul>
+          </div>
         </div>
-      </div>
 
-      <div className="footer-bottom-wrap">
-        <div className="footer-bottom store-container">
-          <p className="footer-copy">
-            &copy; {new Date().getFullYear()} {siteName}. All rights reserved.
-          </p>
-
+        <div className="footer-bottom">
+          <p>&copy; {new Date().getFullYear()} {siteName}. All rights reserved.</p>
+          <ul className="footer-policies" aria-label="Policies">
+            {policies.map(({ label, to }) => <li key={label}>{to ? <Link to={to}>{label}</Link> : label}</li>)}
+          </ul>
           <ul className="footer-highlights" aria-label="Store highlights">
-            {highlights.map(({ Icon, text }) => (
-              <li key={text}>
-                <Icon size={14} aria-hidden="true" />
-                <span>{text}</span>
-              </li>
-            ))}
+            {highlights.map(({ Icon, text }) => <li key={text}><Icon aria-hidden="true" /> {text}</li>)}
           </ul>
         </div>
       </div>

@@ -1,10 +1,14 @@
 /**
  * CategoriesDropdown: the header's "All categories" menu on large screens, with each category's photo and links to all
  * products and deals. Module: components/navbar. The photos load the first time the menu opens, so they never compete
- * with the page's own pictures. Hooks: useMenuCategories, useActiveCategory (highlights the open category).
+ * with the page's own pictures.
+ * The panel is as wide as the page's content (the home page banner's width). While it is open the rest of the page is
+ * blurred under a backdrop: a press there only closes the menu. Moving on with Tab closes it too.
+ * Hooks: useMenuCategories, useActiveCategory (highlights the open category).
  */
 import { ArrowRightIcon, ChevronDownIcon, MenuIcon, ShoppingBasketIcon, TagIcon } from "lucide-react";
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import { sizedImage } from "../../utils/links";
@@ -26,8 +30,13 @@ const CategoriesDropdown = () => {
     if (event.key === "Escape" && open) { close(); button.current?.focus(); }
   };
 
+  // Tabbing past the last link would move into the blurred page. (A press on the panel itself has no new target.)
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
+  };
+
   return (
-    <div ref={ref} className="nav-categories" onKeyDown={onKeyDown}>
+    <div ref={ref} className="nav-categories" onKeyDown={onKeyDown} onBlur={onBlur}>
       <button ref={button} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="nav-categories-panel"
         className={`nav-link${activeSlug ? " is-active" : ""}`}>
         <MenuIcon aria-hidden="true" /> All Categories <ChevronDownIcon aria-hidden="true" />
@@ -54,6 +63,8 @@ const CategoriesDropdown = () => {
           <Link to="/deals" onClick={close}><TagIcon aria-hidden="true" />Today's deals</Link>
         </div>
       </div>
+      {/* On the page itself: inside the header, the header's own blur effect would keep it to the header's box. */}
+      {createPortal(<div className={`nav-backdrop${open ? " is-open" : ""}`} aria-hidden="true" onClick={close} />, document.body)}
     </div>
   );
 };

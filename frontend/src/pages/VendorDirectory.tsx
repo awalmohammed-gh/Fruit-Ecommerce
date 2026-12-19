@@ -4,6 +4,8 @@
  * trusted local sellers", "Browse all vendors" and "Become a seller"; one toolbar with the search, category,
  * location and sort; a three-column grid of VendorCard; numbered pages (VendorPagination); and the "Have a
  * business? Start selling on GreenFarm." strip.
+ * Phones: the banner is as short as the home page's (photo behind the text, one button), and the three menus open as
+ * sheets from the bottom of the screen (components/vendor/VendorMenu).
  * Every filter lives in the URL, so results can be shared and survive a reload; values from the URL are checked here
  * and again by the server (GET /api/vendors?view=directory), which also supplies the location list and the number
  * of pages. Each page is its own address (?page=N), replacing the earlier "Load more vendors" button.
@@ -14,17 +16,17 @@
  * Shows "Loading vendors…", a retry message on error, and an empty message with a link back to all vendors.
  * Security: the page shows public seller data only; nothing here decides what a visitor may see.
  */
-import { ArrowRight, ArrowUpDown, ChevronDown, LayoutGrid, MapPin, Search, Sparkles, Store, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowRight, ArrowUpDown, LayoutGrid, MapPin, Search, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import VendorCard from "../components/common/VendorCard";
+import VendorMenu from "../components/vendor/VendorMenu";
 import VendorPagination from "../components/vendor/VendorPagination";
 import { toQuery } from "../frontApisRoute/products";
 import { publicVendorsApi } from "../frontApisRoute/vendors";
 import { featuredApi } from "../frontApisRoute/featured";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
-import { inHomeOrder } from "../utils/categoryPhotos";
+import { categoryPhoto, inHomeOrder } from "../utils/categoryPhotos";
 import { responsiveImage } from "../utils/links";
 import "./vendors.css";
 
@@ -38,23 +40,6 @@ const ratings = ["3", "4", "4.5"];
 const maxPage = 5000;
 const HERO_PHOTO = "/content/offers-basket.jpg";
 const RECRUIT_PHOTO = "/content/market-hero.jpg";
-
-/** A toolbar menu: a native select drawn with a leading icon and a chevron, so it stays keyboard and phone friendly. */
-function VendorSelect({ label, value, onChange, icon, children }: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <label className="vendor-select">
-      {icon}
-      <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>{children}</select>
-      <ChevronDown aria-hidden="true" />
-    </label>
-  );
-}
 
 /** The admin's featured sellers, in their order. Renders nothing until they load, or if none are featured. */
 function FeaturedVendors() {
@@ -108,7 +93,7 @@ export default function VendorDirectory() {
     <div className="vendor-directory">
       <div className="vendor-directory-inner">
         <section className="vendor-hero" aria-labelledby="vendor-hero-heading">
-          <img className="vendor-hero-photo" {...responsiveImage(HERO_PHOTO, 960, "(max-width: 767px) 94vw, 44rem")} alt="" width={960} height={320} fetchPriority="high" decoding="async" />
+          <img className="vendor-hero-photo" {...responsiveImage(HERO_PHOTO, 960, "(max-width: 767px) 38rem, 44rem")} alt="" width={960} height={320} fetchPriority="high" decoding="async" />
           <div className="vendor-hero-copy">
             <nav aria-label="Breadcrumb" className="vendor-breadcrumb"><Link to="/">Home</Link><span aria-hidden="true">›</span><span aria-current="page">Vendors</span></nav>
             <p className="vendor-hero-eyebrow">GreenFarm marketplace</p>
@@ -130,19 +115,18 @@ export default function VendorDirectory() {
             {/* The server matches business names only, so the hint says so. */}
             <input name="q" type="search" defaultValue={q} maxLength={100} aria-label="Search vendors by name" placeholder="Search vendors by name…" />
           </form>
-          <VendorSelect label="Category" value={category} onChange={value => filter("category", value)} icon={<LayoutGrid aria-hidden="true" />}>
-            <option value="">All categories</option>
-            {category && !categories.some(item => item.slug === category) && <option value={category}>{category}</option>}
-            {inHomeOrder(categories).map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
-          </VendorSelect>
-          <VendorSelect label="Location" value={location} onChange={value => filter("location", value)} icon={<MapPin aria-hidden="true" />}>
-            <option value="">All locations</option>
-            {location && !locations.includes(location) && <option value={location}>{location}</option>}
-            {locations.map(value => <option key={value}>{value}</option>)}
-          </VendorSelect>
-          <VendorSelect label="Sort vendors" value={sort} onChange={value => filter("sort", value)} icon={<ArrowUpDown aria-hidden="true" />}>
-            {sorts.map(([value, label]) => <option key={value} value={value}>Sort by: {label}</option>)}
-          </VendorSelect>
+          <VendorMenu label="Category" icon={<LayoutGrid aria-hidden="true" />} value={category} onChange={value => filter("category", value)} options={[
+            { value: "", label: "All categories", photo: "" },
+            ...(category && !categories.some(item => item.slug === category) ? [{ value: category, label: category, photo: "" }] : []),
+            ...inHomeOrder(categories).map(item => ({ value: item.slug, label: item.name, photo: categoryPhoto(item) })),
+          ]} />
+          <VendorMenu label="Location" icon={<MapPin aria-hidden="true" />} value={location} onChange={value => filter("location", value)} options={[
+            { value: "", label: "All locations" },
+            ...(location && !locations.includes(location) ? [{ value: location, label: location }] : []),
+            ...locations.map(value => ({ value, label: value })),
+          ]} />
+          <VendorMenu label="Sort by" icon={<ArrowUpDown aria-hidden="true" />} value={sort} onChange={value => filter("sort", value)}
+            options={sorts.map(([value, label]) => ({ value: value!, label: label! }))} />
         </div>
 
         {minRating && (

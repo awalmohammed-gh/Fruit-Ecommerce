@@ -39,10 +39,13 @@
   transition: none !important;
 }
 
+/* --hero-next: how much of the next slide peeks in at the right; --hero-gap: the space before it. Both are 0 on
+   wide screens (one full-width slide at a time); the home page sets them on phones (pages/home.css). Hero.tsx moves
+   the track one slide's width plus gap, which is 100% less the peek, per step. */
 .home-hero-slide {
   position: relative;
-  flex: 0 0 100%;
-  width: 100%;
+  flex: 0 0 calc(100% - var(--hero-gap, 0px) - var(--hero-next, 0px));
+  margin-inline-end: var(--hero-gap, 0px);
   /* No height: the slides stretch to the tallest one, so a slide with shorter text still fills the banner. */
   min-height: inherit;
   display: flex;

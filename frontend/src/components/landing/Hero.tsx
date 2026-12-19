@@ -1,8 +1,10 @@
 /**
  * Hero: the home page's carousel of slides set in Admin → Settings → Hero. Module: components/landing.
  * HeroView draws the slides (also used by the admin preview with unsaved changes): a seamless loop with swipe, arrows,
- * dots and autoplay that starts once the first photo has loaded. Only the first photo loads at once, because it is the
- * page's largest paint; the rest follow. Hero reads the saved slides through useSiteContent.
+ * dots and autoplay that starts once the first photo has loaded. The slides follow a dragging finger. On phones the
+ * home page shows each slide as a card with the next one peeking in and the dots underneath (pages/home.css).
+ * Only the first photo loads at once, because it is the page's largest paint; the rest follow. Hero reads the saved
+ * slides through useSiteContent.
  */
 import { useEffect, useRef, useState, type PointerEvent, type TransitionEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
@@ -20,31 +22,34 @@ interface HeroViewProps {
 }
 
 const DEFAULT_AUTOPLAY_SECONDS = 5;
-// How wide the slide photo is drawn. It covers the banner, so on phones (a tall, narrow banner) the photo is
-// wider than the screen: about 1.9 × the banner's 15–17.5rem height. On wider screens it is the banner's width.
-const HERO_SIZES = "(max-width: 767px) 38rem, (min-width: 1660px) 96rem, calc(100vw - 4rem)";
+// How wide the slide photo is drawn. It covers the banner. On phones each slide is a card about 12rem tall, so a
+// wide photo (up to 2.3:1) is drawn up to about 28rem wide. On wider screens it is the banner's width.
+const HERO_SIZES = "(max-width: 767px) 30rem, (min-width: 1660px) 96rem, calc(100vw - 4rem)";
 const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
+// How far a finger must drag a slide before letting go moves the carousel, in pixels.
+const SWIPE_DISTANCE = 48;
 
+// Shown until the admin saves slides of their own (Admin → Settings → Hero). The first photo is the page's largest
+// paint, so it is the lightest of the four.
 const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
-    image: "/content/delivery-banner.jpg",
+    image: "/content/hero-grocery-bags.jpg",
     label: "Fresh & Healthy",
     heading: "Fresh groceries, delivered to your",
     highlight: "doorstep.",
-    description: "Quality produce. Great prices.",
+    description: "Crisp vegetables, ripe fruit and pantry staples at great prices.",
     primaryText: "Shop now",
     primaryLink: "/products",
-    secondaryText: "",
-    secondaryLink: "",
+    secondaryText: "Shop Vegetables",
+    secondaryLink: "/category/vegetables-herbs",
     active: true,
   },
   {
-    image: "/content/hero-orchard-fruits.jpg",
-    label: "Sun-Ripened Orchard Picks",
-    heading: "Sweet Mangoes, Citrus",
+    image: "/content/hero-tropical-fruits.jpg",
+    label: "Sun-Ripened Fruit",
+    heading: "Oranges, Limes",
     highlight: "& Tropical Fruits.",
-    description:
-      "Golden mangoes, juicy sliced oranges, sweet pineapples, green grapes, crisp red apples and ripe bananas at peak ripeness.",
+    description: "Juicy oranges, zesty limes, passion fruit, kiwi, avocado and coconut, picked at peak ripeness.",
     primaryText: "Shop Fresh Fruits",
     primaryLink: "/category/fresh-fruits",
     secondaryText: "Today's Deals",
@@ -52,33 +57,50 @@ const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     active: true,
   },
   {
-    image: "/content/hero-garden-vegetables.jpg",
-    label: "Crisp Garden Harvest",
-    heading: "Leafy Greens, Vine Tomatoes",
-    highlight: "& Fresh Vegetables.",
-    description:
-      "Curly lettuce, broccoli florets, vine-ripened tomatoes, sweet bell peppers, crunchy carrots and cucumbers fresh from the field.",
-    primaryText: "Shop Vegetables",
-    primaryLink: "/category/vegetables-herbs",
+    image: "/content/hero-market-family.jpg",
+    label: "From the Market",
+    heading: "Your weekly market shop,",
+    highlight: "without the trip.",
+    description: "Fresh fruit, vegetables and everyday staples from trusted sellers, packed for your family.",
+    primaryText: "Shop now",
+    primaryLink: "/products",
+    secondaryText: "Browse Categories",
+    secondaryLink: "#categories",
+    active: true,
+  },
+  {
+    image: "/content/hero-plantain-yam.jpg",
+    label: "Kitchen Staples",
+    heading: "Plantain, Yam",
+    highlight: "& Fresh Roots.",
+    description: "Firm green plantain and fresh yam for ampesi, kelewele and everyday cooking.",
+    primaryText: "Shop Tubers & Plantain",
+    primaryLink: "/category/tubers-roots-plantain",
     secondaryText: "All Produce",
     secondaryLink: "/products",
     active: true,
   },
   {
-    // The same photo as the delivery partner banner further down the home page.
-    image: "/content/delivery-banner.jpg",
-    label: "Delivery Partners",
-    heading: "Become a GreenFarm",
-    highlight: "Delivery Partner.",
+    image: "/content/hero-seller-market.jpg",
+    label: "Sell on GreenFarm",
+    heading: "Grow your business",
+    highlight: "with GreenFarm.",
     description:
-      "Help GreenFarm deliver fresh groceries to homes across Accra. Apply online, then check your application any time with your reference number.",
-    primaryText: "Apply to Deliver",
-    primaryLink: "/delivery-partner/apply",
-    secondaryText: "Check Application Status",
-    secondaryLink: "/delivery-partner/status",
+      "Farmers, market traders and shops: open your own store on GreenFarm and reach customers across Accra.",
+    primaryText: "Become a Seller",
+    primaryLink: "/sell",
+    secondaryText: "Meet Our Sellers",
+    secondaryLink: "/vendors",
     active: true,
   },
 ];
+
+// Where a built-in photo's subject is, when cropping it to the banner would cut it off (CSS object-position). The wide
+// desktop banner shows only a horizontal band of a photo, the middle one unless a focus says otherwise: the seller's
+// face is near the top of hers.
+const PHOTO_FOCUS: Record<string, string> = {
+  "/content/hero-seller-market.jpg": "75% 10%",
+};
 
 const LEGACY_HERO_IMAGES = new Set([
   "/content/hero-banner.jpg",
@@ -116,13 +138,18 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   const section = useRef<HTMLElement>(null);
   const swipeFrom = useRef<number | null>(null);
   const pendingStep = useRef<number | null>(null);
+  // How far the shopper's finger has dragged the slides (px), so they follow it; 0 when not dragging.
+  const [drag, setDrag] = useState(0);
+  const [dragging, setDragging] = useState(false);
 
   const activeIndex = isSlider
     ? (((trackIndex - 1) % count) + count) % count
     : 0;
 
+  // On phones the next slide peeks in at the right (hero.css), so the loop's end carries copies of the first two
+  // slides: while the copy of the first is showing, the copy of the second is the one peeking.
   const trackSlides = isSlider
-    ? [slides[count - 1]!, ...slides, slides[0]!]
+    ? [slides[count - 1]!, ...slides, slides[0]!, slides[1]!]
     : slides;
 
   const intervalSeconds = autoplaySeconds > 0 ? autoplaySeconds : DEFAULT_AUTOPLAY_SECONDS;
@@ -191,7 +218,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
   useEffect(() => {
     // Autoplay starts once the first photo is in, so the next slide never arrives without its picture.
-    if (!isSlider || preview || tabHidden || !primed) return;
+    if (!isSlider || preview || tabHidden || !primed || dragging) return;
     const timer = window.setTimeout(() => {
       setTrackIndex((current) => {
         if (current >= count + 1) {
@@ -204,7 +231,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
       });
     }, intervalSeconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [isSlider, preview, tabHidden, primed, trackIndex, count, intervalSeconds]);
+  }, [isSlider, preview, tabHidden, primed, dragging, trackIndex, count, intervalSeconds]);
 
   const handleTrackTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || !isSlider) return;
@@ -217,14 +244,35 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
     }
   };
 
+  // Swipes: the slides follow the finger (or mouse), and letting go past SWIPE_DISTANCE moves to the next or
+  // previous slide; a shorter drag springs back. Presses on links and buttons are left alone so they still click.
+  // Vertical scrolling stays the browser's (touch-action: pan-y), which cancels the drag.
   const swipeStart = (event: PointerEvent) => {
-    if ((event.target as HTMLElement).closest("a, button")) return;
+    if (!isSlider || (event.target as HTMLElement).closest("a, button")) return;
     swipeFrom.current = event.clientX;
+  };
+  const swipeMove = (event: PointerEvent<HTMLElement>) => {
+    const from = swipeFrom.current;
+    if (from === null) return;
+    const distance = event.clientX - from;
+    if (!dragging) {
+      if (Math.abs(distance) < 6) return;
+      // Keep receiving the pointer's moves even when it leaves the banner.
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      setPrimed(true);
+      setDragging(true);
+    }
+    setDrag(distance);
+  };
+  const swipeStop = () => {
+    swipeFrom.current = null;
+    setDragging(false);
+    setDrag(0);
   };
   const swipeEnd = (event: PointerEvent) => {
     const from = swipeFrom.current;
-    swipeFrom.current = null;
-    if (from !== null && Math.abs(event.clientX - from) > 48) {
+    swipeStop();
+    if (from !== null && Math.abs(event.clientX - from) > SWIPE_DISTANCE) {
       go(event.clientX < from ? 1 : -1);
     }
   };
@@ -238,20 +286,20 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
             "aria-roledescription": "carousel",
             "aria-label": "Featured highlights",
             onPointerDown: swipeStart,
+            onPointerMove: swipeMove,
             onPointerUp: swipeEnd,
-            onPointerCancel: () => {
-              swipeFrom.current = null;
-            },
+            onPointerCancel: swipeStop,
           }
         : { "aria-labelledby": "hero-heading" })}
     >
       <div
-        className={`home-hero-track${instant ? " is-instant" : ""}`}
-        style={{ transform: `translate3d(-${trackIndex * 100}%, 0, 0)` }}
+        className={`home-hero-track${instant || dragging ? " is-instant" : ""}`}
+        // One step is a slide's width less the part of the next slide that peeks in (--hero-next, phones only).
+        style={{ transform: `translate3d(calc(${trackIndex} * (var(--hero-next, 0px) - 100%) + ${drag}px), 0, 0)` }}
         onTransitionEnd={handleTrackTransitionEnd}
       >
         {trackSlides.map((item, slot) => {
-          const isClone = isSlider && (slot === 0 || slot === count + 1);
+          const isClone = isSlider && (slot === 0 || slot > count);
           const realIndex = isSlider ? slot - 1 : 0;
           const isActiveReal = !isClone && realIndex === activeIndex;
           const src = resolveSlideImage(item.image);
@@ -278,6 +326,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
                   className="home-hero-photo"
                   {...responsiveImage(src, 1920, HERO_SIZES)}
                   alt=""
+                  style={PHOTO_FOCUS[src] ? { objectPosition: PHOTO_FOCUS[src] } : undefined}
                   loading="eager"
                   fetchPriority={realIndex === safeStart && !isClone ? "high" : "auto"}
                   decoding={isFirstPhoto ? "sync" : "async"}
