@@ -13,7 +13,7 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Leaf, Mail, Phone } from "lucide-react";
 import type { Product } from "../../types";
 import { usePricing } from "../../hooks/usePricing";
-import { useSiteContent } from "../../hooks/useSiteContent";
+import { useStoreContact } from "../../hooks/useSiteContent";
 
 const currency = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
@@ -36,13 +36,11 @@ export default function ProductTabs({ product, categoryName, checkoutAvailable, 
   const [active, setActive] = useState<TabKey>("description");
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const { pricing } = usePricing(deliveryOpened);
-  const store = useSiteContent().data?.store;
   const id = useId();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const benefits = benefitsOf(product.description);
   const available = product.stock > 0;
-  const phone = store?.phone || "024 152 9904";
-  const email = store?.email || "info@greenfarm.com";
+  const { phone, email } = useStoreContact();
 
   const choose = (key: TabKey) => {
     if (key === "delivery") setDeliveryOpened(true);

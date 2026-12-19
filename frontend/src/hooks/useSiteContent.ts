@@ -4,6 +4,8 @@ import { errorMessage } from "../components/toast/toast";
 
 // The storefront's admin-managed content (hero, banners, section text, store details), shared by every
 // component that shows part of it: one request per page load.
+// useStoreContact gives the store's phone, email and address with GreenFarm's defaults, for the footer, the Help page
+// and the product page, so they always show the same details.
 // The backend owns these settings. Share the fetched copy in memory for this page visit only.
 interface State { data: PublicContent | null; error: string | null }
 
@@ -52,4 +54,17 @@ const snapshot = () => state;
 
 export function useSiteContent() {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/**
+ * The store's phone, email and address from Admin → Settings → Store details. Until the settings load, or when one
+ * is left empty, GreenFarm's own details are shown, so a page never shows a blank or placeholder contact.
+ */
+export function useStoreContact() {
+  const store = useSiteContent().data?.store;
+  return {
+    phone: store?.phone || "024 152 9904",
+    email: store?.email || "info@greenfarm.com",
+    address: store?.address || "Spintex Road, Accra, Ghana",
+  };
 }

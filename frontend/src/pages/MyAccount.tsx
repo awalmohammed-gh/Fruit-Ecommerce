@@ -1,10 +1,18 @@
+/**
+ * The customer's account settings pages (/account/:section). Feature: customer account.
+ * MyAccount sends /account (and older ?tab= links) to a section; SettingsPage shows that section: profile, account
+ * details, security, preferences, notifications, or Help & support.
+ * Help & support shows the store's phone, email and address from Admin → Settings (useStoreContact), the same
+ * details as the footer; it used to show leftover template placeholders.
+ */
 import { Link, Navigate, useLocation, useOutletContext } from 'react-router-dom';
+import { Mail, MapPin, Phone } from 'lucide-react';
 import ProfileSettings from '../components/settings/ProfileSettings';
 import SecuritySettings from '../components/settings/SecuritySettings';
 import PreferenceSettings from '../components/settings/PreferenceSettings';
 import type { AccountOutlet } from '../layout/CustomerAccountLayout';
 import type { AuthUser } from '../frontApisRoute/auth';
-import { footerData } from '../assets/assets';
+import { useStoreContact } from '../hooks/useSiteContent';
 import { settingsSections, type SettingsSection } from '../utils/customerAccountRoutes';
 import s from '../components/settings/settings.module.css';
 
@@ -32,6 +40,16 @@ function AccountDetails({ user }: { user: AuthUser }) {
   </>;
 }
 
+/** Help & support: how to reach GreenFarm, with the phone and email as tap-to-call and tap-to-email links. */
+function HelpDetails() {
+  const { phone, email, address } = useStoreContact();
+  return <div className={s.details}>
+    <div className={s.detail}><Phone size={18} aria-hidden="true" /><p><a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a></p></div>
+    <div className={s.detail}><Mail size={18} aria-hidden="true" /><p><a href={`mailto:${email}`}>{email}</a></p></div>
+    <div className={s.detail}><MapPin size={18} aria-hidden="true" /><p>{address}</p></div>
+  </div>;
+}
+
 function SettingsPage({ section }: { section: SettingsSection }) {
   const { user, onState, revision } = useOutletContext<AccountOutlet>();
   const { key } = useLocation();
@@ -47,11 +65,7 @@ function SettingsPage({ section }: { section: SettingsSection }) {
       {section.key === 'security' && <SecuritySettings onState={onState} />}
       {section.key === 'preferences' && <PreferenceSettings user={user} onState={onState} />}
       {section.key === 'notifications' && <PreferenceSettings user={user} onState={onState} notifications />}
-      {section.key === 'help' && <div className={s.details}>
-        {footerData.contact.map(({ icon: Icon, text }) => <div key={text} className={s.detail}>
-          <Icon size={18} aria-hidden="true" /><p>{text}</p>
-        </div>)}
-      </div>}
+      {section.key === 'help' && <HelpDetails />}
     </div>
   </section>;
 }

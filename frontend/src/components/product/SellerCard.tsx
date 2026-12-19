@@ -14,7 +14,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, BadgeCheck, LayoutGrid, MapPin, ShoppingBasket, Star, Store } from "lucide-react";
 import { publicVendorsApi } from "../../frontApisRoute/vendors";
 import { useResource } from "../../hooks/useResource";
-import { useSiteContent } from "../../hooks/useSiteContent";
+import { useStoreContact } from "../../hooks/useSiteContent";
 import { sizedImage, vendorPath } from "../../utils/links";
 import StoreIcon from "../brand/StoreIcon";
 
@@ -23,10 +23,10 @@ const count = new Intl.NumberFormat("en-GH");
 /** "Sold by": the seller's logo, name, location, a link to its store and its catalogue figures. */
 export default function SellerCard({ seller, children }: { seller: { name: string; slug: string; verified?: boolean }; children?: ReactNode }) {
   const profile = useResource(`public-vendor:${seller.slug}`, () => publicVendorsApi.profile(seller.slug));
-  const store = useSiteContent().data?.store;
+  const storeAddress = useStoreContact().address;
   const vendor = profile.data?.vendor;
   const stats = vendor?.catalogueStats;
-  const location = vendor?.location || (vendor?.official ? store?.address || "Accra, Ghana" : "");
+  const location = vendor?.location || (vendor?.official ? storeAddress : "");
   const trusted = vendor ? vendor.verified || vendor.official : seller.verified;
   const figures = profile.data && [
     { icon: Star, value: stats?.reviewCount ? stats.rating.toFixed(1) : "New", label: "Seller rating", tone: "star" },
