@@ -32,6 +32,8 @@ export const STATIC_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/content/hero-plantain-yam.jpg": [...HERO, 1600, 1774],
   "/content/hero-seller-market.jpg": [...HERO, 1600, 1672],
   "/content/market-hero.jpg": BANNER,
+  // The seller welcome page's illustration (/sell): a see-through background, so it needs a light panel behind it.
+  "/content/seller-market-stall.png": HERO,
   "/content/offers-hero.jpg": BANNER,
   "/content/delivery-banner.jpg": BANNER,
   "/content/offers-basket.jpg": BANNER,
