@@ -1,3 +1,8 @@
+/**
+ * DeliveryProfile (/delivery-partner/profile): the partner's own details (feature: delivery partner portal). They can
+ * change their phone, area, address and emergency contact; identity, vehicle and account status are checked by
+ * management and shown read-only. Module: pages/delivery. API: through usePartner (deliveryApi.updateProfile).
+ */
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { LoaderCircleIcon, LockIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";

@@ -1,3 +1,8 @@
+/**
+ * AddressCard: one saved delivery address on the Addresses page, with Edit, Delete and "Set as default".
+ * Module: components/card; used by pages/Addresses.tsx. Props: addr, onEditHandler, onDelete (the page asks first),
+ * onSetDefault, saving (buttons wait while a change is saving).
+ */
 import { CheckIcon, MapPinIcon, PencilIcon, TrashIcon } from "lucide-react";
 import type { SavedAddress } from "../../frontApisRoute/addresses";
 interface Props {

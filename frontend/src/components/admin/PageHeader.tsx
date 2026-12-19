@@ -1,3 +1,7 @@
+/**
+ * PageHeader: the top of every admin and seller workspace screen: title, one-line purpose, an optional count and the
+ * actions on the right. Module: components/admin (shared component: dashboard layouts).
+ */
 import type { ReactNode } from "react";
 import ui from "./ui.module.css";
 

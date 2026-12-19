@@ -1,3 +1,10 @@
+/**
+ * DeliveryApply (/delivery-partner/apply): the public page to apply as a delivery partner (feature: delivery partner
+ * portal), no customer account needed: what the work involves, the steps, and ApplicationForm. After submitting it
+ * shows the ApplicationStatusCard with the reference code. Module: pages/delivery.
+ * The email and reference are kept in memory only for this visit (utils/partnerApplication.ts); a refresh forgets
+ * them, and the status can be checked again by entering them. API: deliveryApi.status.
+ */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import * as m from "motion/react-m";

@@ -1,3 +1,9 @@
+/**
+ * RiderChoice: on the order tracking page, how the order reaches the customer while that can still change.
+ * Module: components/OrderTracking; used by pages/OrderTracking.tsx. See the component's JSDoc below.
+ * API: POST /api/orders/:id/pickup (ordersApi.choosePickup) and DELETE of it (ordersApi.cancelPickup). The server
+ * decides whether a change is still allowed; this component only offers it while it looks possible.
+ */
 import { useState, type FormEvent } from "react";
 import { BikeIcon, InfoIcon, Loader2Icon, MapPinIcon, PhoneIcon, StoreIcon, TruckIcon, UserIcon } from "lucide-react";
 import type { Order } from "../../types";
@@ -5,6 +11,7 @@ import { ordersApi } from "../../frontApisRoute/orders";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import toast, { errorMessage } from "../toast/toast";
 import { isGreenFarmOrder, sellerName } from "../../utils/sellerGroups";
+import ConfirmDialog from "../common/ConfirmDialog";
 
 // Until a GreenFarm rider has the order, the customer can send their own rider to collect it (same rule as the API).
 const BEFORE_RIDER = ["Order Placed", "Confirmed", "Packed"];
@@ -24,6 +31,8 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
   const [riderName, setRiderName] = useState(pickup?.riderName ?? "");
   const [riderPhone, setRiderPhone] = useState(pickup?.riderPhone ?? "");
   const [saving, setSaving] = useState(false);
+  // "Have GreenFarm deliver it instead" asks first: the customer's rider loses the order.
+  const [confirmingDelivery, setConfirmingDelivery] = useState(false);
   const store = useSiteContent().data?.store;
   const storeAddress = store?.address || "Spintex Road, Accra, Ghana";
 
@@ -50,7 +59,6 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
     }
   };
   const backToDelivery = async () => {
-    if (!window.confirm("Have a GreenFarm rider deliver this order instead? Your rider will no longer be able to collect it.")) return;
     setSaving(true);
     try {
       const result = await ordersApi.cancelPickup(order._id);
@@ -61,6 +69,7 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
       toast.error(errorMessage(error, "We couldn't change this order"));
     } finally {
       setSaving(false);
+      setConfirmingDelivery(false);
     }
   };
 
@@ -117,13 +126,17 @@ export function RiderChoice({ order, onChange }: { order: Order; onChange: (orde
               <button type="button" onClick={startEditing} disabled={saving} className="px-4 py-2 text-ui-button font-semibold rounded-xl border border-app-border text-gray-700 hover:bg-app-cream disabled:opacity-50">
                 Change rider
               </button>
-              <button type="button" onClick={backToDelivery} disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 text-ui-button font-semibold rounded-xl text-app-green hover:bg-app-green/10 disabled:opacity-50">
+              <button type="button" onClick={() => setConfirmingDelivery(true)} disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 text-ui-button font-semibold rounded-xl text-app-green hover:bg-app-green/10 disabled:opacity-50">
                 <TruckIcon className="size-4" aria-hidden="true" />Have GreenFarm deliver it instead
               </button>
             </div>
           </>
         )}
         {editing && form}
+        <ConfirmDialog open={confirmingDelivery} title="Have GreenFarm deliver it instead?"
+          message="A GreenFarm rider will deliver this order. Your rider will no longer be able to collect it."
+          confirmLabel="Deliver it instead" cancelLabel="Keep my rider" busyLabel="Changing…" tone="primary" busy={saving}
+          onConfirm={() => { void backToDelivery(); }} onClose={() => setConfirmingDelivery(false)} />
       </section>
     );
   }

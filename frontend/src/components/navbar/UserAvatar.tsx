@@ -1,3 +1,7 @@
+/**
+ * UserAvatar: the signed-in shopper's photo, or their initial when there is none or it fails to load. Module:
+ * components/navbar. Props: name, avatar, className. Cloudinary photos are fetched at 176px, enough for every size used.
+ */
 import { useState } from "react";
 import { sizedImage } from "../../utils/links";
 

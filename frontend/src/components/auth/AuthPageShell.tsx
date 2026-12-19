@@ -1,3 +1,8 @@
+/**
+ * AuthPageShell: the customer sign-in layout, a green welcome panel on large screens beside the logo and the form on
+ * cream. Module: components/auth (feature: authentication); shared by the sign-in, forgot password and reset password
+ * pages so they look like one place. Props: panelTitle, panelText, children (the form).
+ */
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import StoreIcon from "../brand/StoreIcon";

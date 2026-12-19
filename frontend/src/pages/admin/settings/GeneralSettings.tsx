@@ -1,3 +1,8 @@
+/**
+ * GeneralSettings: Settings → General: the low-stock limit (saved to the operator's own preferences, so the dashboard
+ * and stock pages use it) and a read-only summary of how the store is set up (currency, store service, records, cash on delivery).
+ * Module: pages/admin/settings. Props: active (the section is open, so its data loads only then).
+ */
 import { useState, type FormEvent, type ReactNode } from "react";
 import { PackageIcon, ServerIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";

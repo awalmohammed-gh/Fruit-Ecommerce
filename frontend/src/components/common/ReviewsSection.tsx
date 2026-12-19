@@ -107,7 +107,8 @@ export default function ReviewsSection({ productId, onChanged, startWriting = fa
     }));
     return { ...results[results.length - 1]!, reviews: results.flatMap((result) => result.reviews) };
   });
-  const mine = useResource(wanted && user ? `my-review:${productId}:${user._id}:${version}` : null, () => reviewsApi.mine(productId));
+  // Scoped to the shopper and product: another account's own review is never offered for editing.
+  const mine = useResource(wanted && user ? `my-review:${productId}:${user._id}:${version}` : null, () => reviewsApi.mine(productId), user ? `${productId}:${user._id}` : null);
   const summary = list.data?.summary;
   const ownReview = user && !mine.loading ? mine.data : null;
   const canReview = !!ownReview?.canReview;

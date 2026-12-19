@@ -1,3 +1,8 @@
+/**
+ * Form fields for the admin Settings sections (shared within pages/admin/settings): TextField (label, character count,
+ * help, error, suggestions), SwitchField (an on/off switch), FieldGroup (a titled group) and SaveBar (Save and Discard,
+ * pinned to the bottom of the screen while there are unsaved changes, with when the content was last saved).
+ */
 import { useId, type ReactNode } from "react";
 import { CircleAlertIcon, CheckIcon, InfoIcon, LoaderCircleIcon, SaveIcon, type LucideIcon } from "lucide-react";
 import ui from "../../../components/admin/ui.module.css";

@@ -1,3 +1,7 @@
+/**
+ * Newsletter: the deals strip at the bottom of the home page, set in Admin → Settings → Advertisements.
+ * NewsletterView is the strip itself, also used by the admin preview with unsaved changes. Module: components/landing.
+ */
 import { Mail, ArrowRight } from "lucide-react";
 import * as m from "motion/react-m";
 import ContentLink from "../common/ContentLink";

@@ -31,8 +31,9 @@ export default function SellerDashboard() {
 
 /** Props: userId (keys the cached requests to the account). */
 function SellerAccount({ userId }: { userId: string }) {
-  const dashboard = useResource(`seller-dashboard:${userId}`, sellerApi.mine);
-  const invitations = useResource(`seller-invitations:${userId}`, sellerApi.invitations);
+  // Scoped to the signed-in user: another account's businesses and invitations are never shown.
+  const dashboard = useResource(`seller-dashboard:${userId}`, sellerApi.mine, userId);
+  const invitations = useResource(`seller-invitations:${userId}`, sellerApi.invitations, userId);
   const [accepting, setAccepting] = useState(false);
   const [invitationError, setInvitationError] = useState("");
   const navigate = useNavigate();

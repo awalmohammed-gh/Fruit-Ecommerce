@@ -1,3 +1,9 @@
+/**
+ * AdminDeliveryAssignments (/admin/delivery/assignments): a live view of every delivery partners are carrying and how
+ * each one ended (feature: platform administration, delivery). Module: pages/admin. Tabs by status, search, refreshed
+ * every few seconds while visible; AssignmentDetailsModal shows one delivery and lets the admin reassign it.
+ * API: deliveryAdminApi.assignments (needs a delivery permission).
+ */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";

@@ -1,3 +1,8 @@
+/**
+ * SecuritySettings: change the shopper's password in Account settings (feature: customer account). Module:
+ * components/settings. Props: onState (unsaved changes). API: through useCustomerAuth (changePassword), which ends
+ * every other sign-in and gives this browser a fresh one.
+ */
 import { useState, type SubmitEvent } from 'react';
 import { EyeIcon, EyeOffIcon } from 'lucide-react';
 import { useCustomerAuth } from '../../context/CustomerAuthContext';

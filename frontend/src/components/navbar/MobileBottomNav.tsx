@@ -1,3 +1,9 @@
+/**
+ * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Categories (a sheet of categories), Deals,
+ * Cart (with the item count) and Account. Module: components/navbar; rendered by the store layout.
+ * Tapping the tab of the page already open goes back to its top; other tabs leave scrolling to ScrollMemory.
+ * Props: path (the current address). Hooks: useCart, useMenuCategoryResource, useActiveCategory.
+ */
 import {
   HouseIcon, LayoutGridIcon, ListIcon, ShoppingBasketIcon, ShoppingCartIcon, TagIcon, XIcon,
   type LucideIcon,

@@ -1,3 +1,6 @@
+/**
+ * StoreNotFound: the store's not-found page inside the store layout. Module: routes. See the JSDoc below.
+ */
 import AppLayout from "../layout/AppLayout";
 import NotFound from "../pages/NotFound";
 

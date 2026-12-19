@@ -1,3 +1,8 @@
+/**
+ * Addresses API service (feature: customer account). Module: frontApisRoute.
+ * addressesApi: list, create, update, remove and set the default address (/api/addresses, the signed-in shopper's
+ * own). Also exports ghanaRegions (the region choices) and the address types.
+ */
 import { apiRequest } from "./client";
 export const ghanaRegions = [
   "Ahafo",

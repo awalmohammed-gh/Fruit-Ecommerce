@@ -39,7 +39,8 @@ const itemColumns: Column<SellerOrderItem>[] = [
 export default function SellerOrderDetail() {
   const { seller, path } = useSellerWorkspace();
   const { orderId = "" } = useParams();
-  const result = useResource(`seller-order:${seller.slug}:${orderId}`, () => sellerApi.order(seller.slug, orderId));
+  // Scoped to this business and order: the actions below always act on the order that is shown.
+  const result = useResource(`seller-order:${seller.slug}:${orderId}`, () => sellerApi.order(seller.slug, orderId), `${seller.slug}:${orderId}`);
   const order = result.data?.order;
   const back = <Link to={path("orders")} className={`${ui.button} ${ui.secondary}`}><ArrowLeftIcon aria-hidden="true" /> All orders</Link>;
 

@@ -1,3 +1,9 @@
+/**
+ * Delivery helpers shared by the delivery partner portal, the customer's order pages and the admin delivery screens.
+ * Module: utils. Status labels and colours (orderStatusLabel shows "Collected" for an order the customer's own rider
+ * picked up), transport, ID and availability labels, the rule for vehicle papers (isMotorised), each status's next
+ * action (NEXT_ACTION), finished statuses, and the order in which a rider should handle their deliveries.
+ */
 import type { DeliveryStatus, Order, TransportType } from "../types";
 import type { ApplicationStatus, Availability, IdType, PartnerDelivery } from "../frontApisRoute/delivery";
 

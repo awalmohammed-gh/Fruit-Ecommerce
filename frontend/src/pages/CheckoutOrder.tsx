@@ -10,7 +10,9 @@
  * Phase 12: the header shows the receipt's overall status (In progress, Completed, Partly completed or Cancelled) and
  * its progress ("1 of 2 delivered"), both worked out by the server from the seller orders.
  *
- * Props: none (the checkout ID comes from the address). State: whether a cancel is running. Hooks: useParams,
+ * Phase 15: cancelling asks first in a ConfirmDialog, and the checkout data is scoped to the checkout in the address.
+ *
+ * Props: none (the checkout ID comes from the address). State: whether a cancel is running or being confirmed. Hooks: useParams,
  * useResource (the checkout, polled while any part is still on its way), useVisiblePolling.
  * API calls: GET /api/orders/checkouts/:id; POST /api/orders/checkouts/:id/cancel.
  * Loading: the shared Loading screen. Error: a message with Try again (another customer's checkout is "not found").
@@ -20,6 +22,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeftIcon, CalendarIcon, ChevronRightIcon, Store, TruckIcon } from "lucide-react";
 import toast, { errorMessage } from "../components/toast/toast";
+import ConfirmDialog from "../components/common/ConfirmDialog";
 import Loading from "../components/card/Loading";
 import { ordersApi } from "../frontApisRoute/orders";
 import { useResource } from "../hooks/useResource";
@@ -35,9 +38,12 @@ const units = (order: { items: { quantity: number }[] }) => order.items.reduce((
 
 export default function CheckoutOrder() {
   const { id = "" } = useParams();
-  const result = useResource(`checkout:${id}`, () => ordersApi.checkout(id));
+  // Scoped to the checkout, so another checkout's orders never show under this address.
+  const result = useResource(`checkout:${id}`, () => ordersApi.checkout(id), id || null);
   const checkout = result.data?.checkout ?? null;
   const [cancelling, setCancelling] = useState(false);
+  // "Cancel" asks first in a ConfirmDialog (Phase 15, instead of the browser's confirm box).
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const active = !!checkout && checkout.orders.some((order) => order.status !== "Delivered" && order.status !== "Cancelled");
   useVisiblePolling(result.reload, 30_000, active);
 
@@ -57,11 +63,14 @@ export default function CheckoutOrder() {
   // Receipts loaded before the server sent an overall status have none; the header then just leaves it out.
   const summary = checkout.status ? receiptSummary(checkout) : null;
   const due = checkout.orders.filter((order) => order.status !== "Cancelled" && !order.isPaid).reduce((sum, order) => sum + order.total, 0);
+  const whole = open.length === checkout.orders.length;
+  const cancelQuestion = whole
+    ? "Cancel this whole order?"
+    : `Cancel the ${open.length === 1 ? "order that hasn't" : `${open.length} orders that haven't`} been packed yet?`;
+  const cancelEffect = whole
+    ? "Items go back on the shelf for other shoppers, and nothing is due."
+    : "Orders already packed or on their way aren't affected.";
   const cancelRest = async () => {
-    const message = open.length === checkout.orders.length
-      ? "Cancel this whole order? Items go back on the shelf for other shoppers."
-      : `Cancel the ${open.length === 1 ? "order that hasn't" : `${open.length} orders that haven't`} been packed yet? Orders already on their way aren't affected.`;
-    if (!window.confirm(message)) return;
     setCancelling(true);
     try {
       const answer = await ordersApi.cancelCheckout(checkout._id);
@@ -72,6 +81,7 @@ export default function CheckoutOrder() {
       result.reload();
     } finally {
       setCancelling(false);
+      setConfirmingCancel(false);
     }
   };
 
@@ -90,7 +100,7 @@ export default function CheckoutOrder() {
             {summary && <span>{summary.progress}</span>}
           </p>
         </div>
-        {open.length > 0 && <button type="button" onClick={cancelRest} disabled={cancelling} className="self-start sm:self-auto px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">
+        {open.length > 0 && <button type="button" onClick={() => setConfirmingCancel(true)} disabled={cancelling} className="self-start sm:self-auto px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">
           {cancelling ? "Cancelling…" : open.length === checkout.orders.length ? "Cancel order" : "Cancel the rest"}
         </button>}
       </div>
@@ -141,6 +151,9 @@ export default function CheckoutOrder() {
           <p className="text-ui-caption text-app-text-light mt-4">Cash on delivery. Cancelled orders aren't charged.</p>
         </aside>
       </div>
+      <ConfirmDialog open={confirmingCancel} title={cancelQuestion} message={cancelEffect}
+        confirmLabel={whole ? "Cancel order" : "Cancel them"} cancelLabel="Keep order" busyLabel="Cancelling…" busy={cancelling}
+        onConfirm={() => { void cancelRest(); }} onClose={() => setConfirmingCancel(false)} />
     </div>
   );
 }

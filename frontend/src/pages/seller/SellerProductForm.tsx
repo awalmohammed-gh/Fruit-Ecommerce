@@ -82,7 +82,8 @@ export default function SellerProductForm() {
   const { seller, path } = useSellerWorkspace();
   const { id } = useParams();
   const editing = id !== undefined && id !== "new";
-  const listing = useResource(editing ? `seller-product:${seller.slug}:${id}` : null, () => sellerApi.product(seller.slug, id!));
+  // Scoped to the listing, so editing another listing never opens with this one's form.
+  const listing = useResource(editing ? `seller-product:${seller.slug}:${id}` : null, () => sellerApi.product(seller.slug, id!), editing ? `${seller.slug}:${id}` : null);
   if (!editing) return <ListingForm key="new" />;
   if (listing.data) return <ListingForm key={listing.data.product._id} product={listing.data.product} onChanged={listing.reload} />;
   if (listing.errorStatus === 404 || listing.errorStatus === 400)

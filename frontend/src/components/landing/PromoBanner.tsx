@@ -1,3 +1,8 @@
+/**
+ * Promotional banners set in Admin → Settings → Promotional Banners. Module: components/landing.
+ * BannerCard draws one banner (also the admin preview). PromoBanners shows every live banner for one placement on the
+ * site; category banners show on their category, or on all categories when none is set.
+ */
 import { ArrowRight, Sparkles } from "lucide-react";
 import * as m from "motion/react-m";
 import ContentLink from "../common/ContentLink";

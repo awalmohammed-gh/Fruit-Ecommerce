@@ -1,3 +1,7 @@
+/**
+ * useMobileKeyboard: whether the on-screen keyboard is open on a phone (the visual viewport shrinks), so the store
+ * layout can hide the bottom tab bar while someone types. Module: hooks. Pass enabled=false where it isn't needed.
+ */
 import { useEffect, useState } from "react";
 import { phoneViewport } from "../components/navbar/navConfig";
 

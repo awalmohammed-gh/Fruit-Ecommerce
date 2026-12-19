@@ -1,3 +1,6 @@
+/**
+ * DealsShelf: the home page shelf of products on offer, a ProductShelf with the deals query. Module: components/landing.
+ */
 import ProductShelf from "./ProductShelf";
 
 export default function DealsShelf() {

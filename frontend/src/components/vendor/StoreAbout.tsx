@@ -1,0 +1,29 @@
+/**
+ * StoreAbout: the About tab of a seller's shop page (Phase 15, taken out of pages/VendorStore.tsx).
+ * Module: components/vendor; styles in pages/vendor-store.css.
+ *
+ * The description, location and business category; for GreenFarm's own store a note that GreenFarm sells and
+ * delivers, otherwise "Verified by GreenFarm" and the month the seller joined. Props: vendor (public profile).
+ */
+import { BadgeCheck, CalendarDays, MapPin, Store } from "lucide-react";
+import type { PublicVendor } from "../../frontApisRoute/vendors";
+
+/** The About tab; see the file comment. */
+export default function StoreAbout({ vendor }: { vendor: PublicVendor }) {
+  const since = vendor.joinedAt ? new Date(vendor.joinedAt) : null;
+  return (
+    <section className="vendor-store-info" aria-labelledby="vendor-about-heading">
+      <h2 id="vendor-about-heading">About {vendor.name}</h2>
+      {vendor.description && <p className="vendor-store-about-description">{vendor.description}</p>}
+      <ul className="vendor-store-details">
+        {vendor.location && <li><MapPin aria-hidden="true" />{vendor.location}</li>}
+        {vendor.businessCategory && <li><Store aria-hidden="true" />{vendor.businessCategory}</li>}
+        {vendor.official ? <li><Store aria-hidden="true" />GreenFarm’s own store. Products are sold and delivered by GreenFarm.</li>
+          : <>{vendor.verified && <li><BadgeCheck aria-hidden="true" />Verified by GreenFarm</li>}
+            {since && !Number.isNaN(since.getTime()) && (
+              <li><CalendarDays aria-hidden="true" />Selling on GreenFarm since {since.toLocaleDateString("en-GH", { month: "long", year: "numeric" })}</li>
+            )}</>}
+      </ul>
+    </section>
+  );
+}

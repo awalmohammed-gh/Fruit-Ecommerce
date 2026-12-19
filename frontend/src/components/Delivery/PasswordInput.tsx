@@ -1,3 +1,8 @@
+/**
+ * PasswordInput: a labelled password field for the delivery partner pages, with an eye button that shows what was typed
+ * until it is pressed again. Module: components/Delivery; used by the sign-in, activation and profile forms.
+ * Props: id, label, className, and any other <input> attribute.
+ */
 import { useState, type InputHTMLAttributes } from "react";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { inputClass } from "./ApplicationForm";

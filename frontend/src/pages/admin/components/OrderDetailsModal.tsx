@@ -5,12 +5,14 @@
  * Phase 12: the status menu lists only what the server says staff may choose next (order.statusOptions: forward one
  * step, or cancel; never backwards). Until the full order has loaded the menu shows the current status and is
  * disabled. The server checks every change again.
+ * Phase 15: choosing Cancelled asks first in the admin ConfirmDialog (instead of the browser's confirm box), and the
+ * order's details are scoped to this order.
  */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import { BellRingIcon, PackageCheckIcon, RepeatIcon, TruckIcon } from "lucide-react";
-import Modal from "../../../components/admin/Modal";
+import Modal, { ConfirmDialog } from "../../../components/admin/Modal";
 import Thumb from "../../../components/admin/Thumb";
 import { DeliveryStatusBadge, OrderStatusBadge, PaymentBadge } from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
@@ -35,10 +37,11 @@ const FINAL: OrderStatus[] = ["Delivered", "Cancelled"];
 export default function OrderDetailsModal({ order: initial, onClose, onChange }: OrderDetailsModalProps) {
   // List rows don't carry the delivery attempts, so load the full order.
   const [version, setVersion] = useState(0);
-  const detail = useResource(`admin-order:${initial._id}:${version}`, () => adminOrdersApi.get(initial._id));
+  const detail = useResource(`admin-order:${initial._id}:${version}`, () => adminOrdersApi.get(initial._id), initial._id);
   const order = detail.data?.order ?? initial;
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [tellingNoRider, setTellingNoRider] = useState(false);
   const [noRiderNote, setNoRiderNote] = useState("");
   const [pickupCode, setPickupCode] = useState("");
@@ -58,9 +61,13 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
 
   const updated = (next: Order) => { setVersion((value) => value + 1); onChange(next); };
 
-  const changeStatus = async (status: OrderStatus) => {
+  // Cancelling can't be undone, so it waits in a ConfirmDialog; every other step applies at once.
+  const changeStatus = (status: OrderStatus) => {
     if (status === order.status) return;
-    if (status === "Cancelled" && !window.confirm(`Cancel order #${order.number}? Its items go back into stock${partner ? ` and ${partner.fullName}'s delivery is closed` : ""}.`)) return;
+    if (status === "Cancelled") setConfirmingCancel(true);
+    else void applyStatus(status);
+  };
+  const applyStatus = async (status: OrderStatus) => {
     setBusy(true);
     try {
       const result = await adminOrdersApi.setStatus(order._id, status);
@@ -70,6 +77,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
       toast.error(errorMessage(error, "Unable to update the order"));
     } finally {
       setBusy(false);
+      setConfirmingCancel(false);
     }
   };
 
@@ -107,6 +115,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   }
 
   return (
+    <>
     <Modal open wide onClose={onClose} busy={busy} title={`Order #${order.number}`} description={`Placed ${date(order.createdAt, true)}`}
       footer={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={busy}>Close</button>}>
       <div className={styles.stack20}>
@@ -282,5 +291,9 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
         )}
       </div>
     </Modal>
+    <ConfirmDialog open={confirmingCancel} title={`Cancel order #${order.number}?`}
+      message={`Its items go back into stock${partner ? ` and ${partner.fullName}'s delivery is closed` : ""}. This can't be undone.`}
+      confirmLabel="Cancel order" busy={busy} onConfirm={() => { void applyStatus("Cancelled"); }} onClose={() => setConfirmingCancel(false)} />
+    </>
   );
 }

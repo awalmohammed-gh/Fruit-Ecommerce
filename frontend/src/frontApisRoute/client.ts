@@ -1,3 +1,13 @@
+/**
+ * The API client every service in frontApisRoute uses (apiRequest, uploadRequest, ApiError). Module: frontApisRoute.
+ *
+ * - Sends the HTTP-only sign-in cookies (credentials: include) and the X-GreenFarm-Request header the backend requires
+ *   as CSRF protection. No token or account detail is ever stored by the frontend.
+ * - Shares overlapping identical reads only; settled answers are never cached, and the shared reads are cleared when an
+ *   account signs in or out in any tab, so one account's answer is never handed to another.
+ * - A 401 names the sign-in it is about; only that one ends (session.ts).
+ * - Error messages are the server's plain-language ones, or fallbackMessage; status numbers are never shown.
+ */
 import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Account } from "./session";
 import { apiBaseUrl, reportNetworkFailure, reportNetworkSuccess, unreachableMessage } from "../pwa/connection";
 

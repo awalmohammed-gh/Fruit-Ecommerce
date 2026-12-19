@@ -1,3 +1,8 @@
+/**
+ * FaviconManager: puts the favicon saved in Admin → Settings → Search & sharing in the browser tab on every page, and
+ * the built-in icon until it is known or when none is saved. Module: components/seo; rendered once in App. Renders
+ * nothing. Hooks: useSiteContent (refetched after the admin saves, so a new icon shows straight away).
+ */
 import { useEffect } from "react";
 import { useSiteContent } from "../../hooks/useSiteContent";
 

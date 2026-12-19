@@ -1,3 +1,8 @@
+/**
+ * Customers and uploads API services for the admin (feature: platform administration). Module: frontApisRoute.
+ * customersApi: list, stats, one customer with their orders and addresses, activate or deactivate (needs the
+ * customers permission). uploadsApi: image uploads (stored by the server on Cloudinary) for products, site content and the favicon.
+ */
 import { apiRequest } from "./client";
 import type { AuthUser } from "./auth";
 import type { SavedAddress } from "./addresses";

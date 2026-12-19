@@ -1,3 +1,10 @@
+/**
+ * Filter controls for workspace lists (shared components: inputs and select fields). Module: components/admin.
+ * SearchInput (debounced search box), Select (a labelled dropdown), Tabs (a tab list with optional counts),
+ * Segmented (a small segmented choice) and Toolbar (lays the filters out, with actions at the end).
+ * Used by the admin pages, the seller workspace and the admin seller page's tabs. They only change what is asked for;
+ * the server filters and checks access.
+ */
 import { useState, type ReactNode } from "react";
 import { SearchIcon } from "lucide-react";
 import { number } from "../../pages/admin/lib/format";

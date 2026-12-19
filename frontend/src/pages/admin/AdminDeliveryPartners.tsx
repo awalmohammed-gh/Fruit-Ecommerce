@@ -1,3 +1,9 @@
+/**
+ * AdminDeliveryPartners (/admin/delivery/partners): approved delivery partners and the suspended ones (feature: platform
+ * administration, delivery). Module: pages/admin. Search, view a partner (ApplicationModal), and suspend or reactivate
+ * (ReviewDialog). Partner records are never deleted, so delivery history stays intact.
+ * API: deliveryAdminApi.partners and review (need a delivery permission).
+ */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BanIcon, ClipboardCheckIcon, EyeIcon, RotateCcwIcon, TruckIcon } from "lucide-react";

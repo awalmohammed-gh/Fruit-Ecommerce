@@ -1,3 +1,9 @@
+/**
+ * AssignPartnerModal: choose the delivery partner for an order. Module: pages/admin/components; used by the order and
+ * delivery windows. Only approved partners who have activated their account are offered, with their transport and
+ * current load. Props: order, currentPartnerId, onClose, onAssigned. API: deliveryAdminApi.partners and
+ * adminOrdersApi.assign (needs orders:write; the server checks the partner can take it).
+ */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { LoaderCircleIcon, TruckIcon } from "lucide-react";

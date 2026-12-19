@@ -1,3 +1,10 @@
+/**
+ * Site content hooks. Module: hooks.
+ * useSiteContent: the storefront's admin-managed content (hero, banners, section text, store details), one request per
+ * page load shared by every component that shows part of it (public data, kept in memory for the visit only).
+ * refreshSiteContent: fetch again after an admin save, skipping the CDN's shared copy so the change shows at once.
+ * useStoreContact: the store's phone, email and address, with GreenFarm's own details when one is left empty.
+ */
 import { useSyncExternalStore } from "react";
 import { contentApi, type PublicContent } from "../frontApisRoute/content";
 import { errorMessage } from "../components/toast/toast";

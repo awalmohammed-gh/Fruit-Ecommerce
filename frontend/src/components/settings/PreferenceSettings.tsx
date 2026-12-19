@@ -1,3 +1,10 @@
+/**
+ * PreferenceSettings: the shopper's preferences in Account settings (feature: customer account): how products are
+ * sorted and, in the Notifications section, which updates they receive. Module: components/settings; used by
+ * pages/MyAccount.tsx. Props: user, notifications (show the Notifications section's choices instead of sorting),
+ * onState (reports unsaved changes to the page).
+ * API: through useCustomerAuth (PATCH /api/auth/preferences). Saved preferences belong to the signed-in shopper only.
+ */
 import { useState, type SubmitEvent } from 'react';
 import { ShieldCheckIcon } from 'lucide-react';
 import type { AuthUser, CustomerPreferences } from '../../frontApisRoute/auth';

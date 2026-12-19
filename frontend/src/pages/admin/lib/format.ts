@@ -1,3 +1,9 @@
+/**
+ * Formatting for the admin and seller workspaces: money (Ghana cedis, with the operator's currency display), compact
+ * and chart-axis money, numbers, plural, time, date and the change between two periods. Module: pages/admin/lib.
+ * configureAdminFormatting applies the signed-in operator's preferences (AdminPreferencesContext resets it to the
+ * defaults whenever the operator changes).
+ */
 import {
   DEFAULT_ADMIN_PREFERENCES,
   type AdminPreferences,

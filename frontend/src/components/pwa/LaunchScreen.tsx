@@ -1,3 +1,7 @@
+/**
+ * LaunchScreen: hands over from the installed app's launch screen (in index.html) to the app once the first page is
+ * on screen. Module: components/pwa; rendered once at the top of App. Renders nothing.
+ */
 import { useEffect } from "react";
 import { finishLaunchScreen } from "../../pwa/launchScreen";
 

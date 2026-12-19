@@ -1,3 +1,8 @@
+/**
+ * OrderOTP: the customer's delivery (or pickup) code on the order tracking page, given to the rider at the door.
+ * Module: components/OrderTracking. Props: order. The server only includes the code while a partner is on the way, or
+ * while the customer's own rider is due to collect, so nothing shows otherwise.
+ */
 import { KeyRoundIcon } from 'lucide-react'
 import type { Order } from '../../types'
 

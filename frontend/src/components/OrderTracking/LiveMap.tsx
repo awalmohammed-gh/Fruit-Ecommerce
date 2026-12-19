@@ -1,3 +1,8 @@
+/**
+ * LiveMap: the map on the order tracking page showing the rider's live position, kept centred as it moves.
+ * Module: components/OrderTracking; used by pages/OrderTracking.tsx. Uses react-leaflet with OpenStreetMap tiles.
+ * Props: order, liveLocation (the rider's latest position from the server, or null).
+ */
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import { MapPinIcon } from "lucide-react";
 import { iconsForLeafpad } from "../../assets/assets";

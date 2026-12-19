@@ -1,3 +1,8 @@
+/**
+ * DeliveryStatus (/delivery-partner/status): the public page to check a delivery partner application, and to activate
+ * it once approved, with the email and reference code from applying. Module: pages/delivery.
+ * API: deliveryApi.status. The email and code prove who applied; nothing is stored in the browser.
+ */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { LoaderCircleIcon, SearchIcon } from "lucide-react";

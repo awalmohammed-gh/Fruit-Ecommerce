@@ -9,6 +9,8 @@
  * Payment reads "Paid", "Pay on arrival" or, for a cancelled order, "No payment due". Dates use Ghana's format.
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
+ * Phase 15: Cancel asks first in a ConfirmDialog, and the order data is scoped to the order in the address, so going
+ * back or forward to another order never shows (or cancels) the previous one.
  * Not reusable: one page.
  */
 import { useState } from "react";
@@ -37,19 +39,22 @@ import { RiderChoice } from "../components/OrderTracking/RiderChoice";
 import { TRANSPORT_LABEL, orderStatusLabel } from "../utils/delivery";
 import { sizedImage, vendorPath } from "../utils/links";
 import { checkoutNumber, isGreenFarmOrder, sellerName } from "../utils/sellerGroups";
+import ConfirmDialog from "../components/common/ConfirmDialog";
 
 const OrderTracking = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   // Set by checkout when it opens this page for the order it has just placed.
   const justPlaced = (useLocation().state as { placed?: boolean } | null)?.placed === true;
-  const result = useResource(`order:${id}`, () => ordersApi.get(id ?? ""));
+  // Scoped to the order: going back or forward to another order never shows (or cancels) this one.
+  const result = useResource(`order:${id}`, () => ordersApi.get(id ?? ""), id ?? null);
   const order: Order | null = result.data?.order ?? null;
   // Phase 11: the checkout this order belongs to, to link back to it when it holds other sellers' orders too.
   const parentId = order?.parentOrderId ?? null;
-  const parent = useResource(parentId ? `checkout:${parentId}` : null, () => ordersApi.checkout(parentId ?? ""));
+  const parent = useResource(parentId ? `checkout:${parentId}` : null, () => ordersApi.checkout(parentId ?? ""), parentId);
   const siblings = parent.data?.checkout.orders.length ?? 0;
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const active = !!order && order.status !== "Delivered" && order.status !== "Cancelled";
   const { reload, update } = result;
   // Status, rider and live location change while the order is on its way.
@@ -71,7 +76,6 @@ const OrderTracking = () => {
 
   const canCancel = order.status === "Order Placed" || order.status === "Confirmed";
   const cancelOrder = async () => {
-    if (!window.confirm("Cancel this order? Items go back on the shelf for other shoppers.")) return;
     setCancelling(true);
     try {
       await ordersApi.cancel(order._id);
@@ -81,6 +85,7 @@ const OrderTracking = () => {
       toast.error(errorMessage(error, "Unable to cancel this order"));
     } finally {
       setCancelling(false);
+      setConfirmingCancel(false);
     }
   };
 
@@ -152,7 +157,7 @@ const OrderTracking = () => {
               {orderStatusLabel(order)}
             </span>
             {canCancel && (
-              <button type="button" onClick={cancelOrder} disabled={cancelling} className="px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">
+              <button type="button" onClick={() => setConfirmingCancel(true)} disabled={cancelling} className="px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">
                 {cancelling ? "Cancelling…" : "Cancel order"}
               </button>
             )}
@@ -361,6 +366,10 @@ const OrderTracking = () => {
           </div>
         </div>
       </div>
+      <ConfirmDialog open={confirmingCancel} title={`Cancel order #${order.number}?`}
+        message="Items go back on the shelf for other shoppers, and nothing is due."
+        confirmLabel="Cancel order" cancelLabel="Keep order" busyLabel="Cancelling…" busy={cancelling}
+        onConfirm={() => { void cancelOrder(); }} onClose={() => setConfirmingCancel(false)} />
     </div>
   );
 };

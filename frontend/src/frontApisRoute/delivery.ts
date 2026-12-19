@@ -1,3 +1,11 @@
+/**
+ * Delivery API services (feature: delivery partner portal and delivery management). Module: frontApisRoute.
+ * deliveryApi: the partner's own side (apply, check status, activate, sign in, profile, their deliveries and each step
+ * of a delivery). Partners have their own accounts and session, separate from customers; applying, checking status and
+ * activating are public and use the email plus the reference code. deliveryAdminApi: applications, partners and
+ * assignments for admins with the delivery permission. A 403 from the partner endpoints (suspended mid-shift) raises
+ * PARTNER_BLOCKED_EVENT.
+ */
 import { ApiError, apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 import type { DeliveryHistoryEntry, DeliveryStatus, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";

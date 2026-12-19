@@ -1,3 +1,9 @@
+/**
+ * AssignmentDetailsModal: one delivery in the admin (Delivery Assignments): the order, destination, partner, timeline
+ * and every earlier attempt on the same order. Module: pages/admin/components. While the order is still open the
+ * current attempt can be reassigned, or a failed or declined one handed to someone new (AssignPartnerModal).
+ * Props: id, onClose, onChanged. API: deliveryAdminApi.assignment.
+ */
 import { useState } from "react";
 import { RepeatIcon, TruckIcon } from "lucide-react";
 import Modal from "../../../components/admin/Modal";

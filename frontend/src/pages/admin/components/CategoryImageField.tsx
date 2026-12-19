@@ -1,3 +1,9 @@
+/**
+ * CategoryImageField: a category's picture in the category form: upload a new one or paste a link, with a preview, and
+ * discard an unsaved replacement. Module: pages/admin/components; used by AdminCategories.
+ * Props: value, original, disabled, onChange, onBusy (an upload is running), onPreviewError.
+ * API: uploadsApi.image (the server stores it and returns a hosted address, saved like any other picture).
+ */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ImageIcon, LoaderCircleIcon, UploadIcon } from "lucide-react";
 import { uploadsApi } from "../../../frontApisRoute/customers";

@@ -1,3 +1,7 @@
+/**
+ * Thumb: a small product picture for workspace tables, with a placeholder icon when the picture fails to load.
+ * Module: components/admin. Props: src, alt, size (pixels; the picture is fetched at twice that for sharp screens).
+ */
 import { useState } from "react";
 import { ImageOffIcon } from "lucide-react";
 import ui from "./ui.module.css";

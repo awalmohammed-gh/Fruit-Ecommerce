@@ -1,3 +1,7 @@
+/**
+ * CustomerRoute: the route guard for pages that need a signed-in customer (feature: authentication). Module: routes.
+ * See the JSDoc below. It decides only what to show; the server authorizes every request.
+ */
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
 import Loading from "../components/card/Loading";

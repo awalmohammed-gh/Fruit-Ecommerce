@@ -1,4 +1,9 @@
-﻿import { Link } from "react-router-dom";
+﻿/**
+ * The frame around checkout: CheckoutHeader (the GreenFarm logo linking home, and the secure checkout badge) and
+ * CheckoutBenefits (fresh produce, delivery and safe payment reminders). Module: components/Checkout; used by
+ * pages/Checkout.tsx. No state or API calls.
+ */
+import { Link } from "react-router-dom";
 import { Leaf, LockKeyhole, ShieldCheck, Truck } from "lucide-react";
 import StoreIcon from "../brand/StoreIcon";
 import "../../pages/checkout.css";

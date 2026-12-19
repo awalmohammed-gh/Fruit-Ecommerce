@@ -42,6 +42,16 @@ export function dismiss(id: number) {
   setTimeout(() => publish(toasts.filter((item) => item.id !== id)), EXIT_MS);
 }
 
+/**
+ * Removes every toast at once, without the exit animation. Called when another tab switches the account
+ * (Phase 15), so a message about the previous account (such as "Order cancelled") never stays on screen.
+ */
+export function dismissAll() {
+  for (const timer of timers.values()) clearTimeout(timer);
+  timers.clear();
+  if (toasts.length) publish([]);
+}
+
 function show(type: ToastType, message: string, options: ToastOptions = {}) {
   const id = nextId++;
   const duration = options.duration ?? DURATION[type];

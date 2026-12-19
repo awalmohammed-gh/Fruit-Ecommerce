@@ -1,3 +1,9 @@
+/**
+ * BannerSettings: Settings → Promotional Banners: every banner with its placement, schedule and whether shoppers see it
+ * right now; add, edit (BannerEditor), turn on or off, preview and delete (asked first). Module: pages/admin/settings.
+ * API: contentAdminApi.banners, setBannerActive and removeBanner (need the marketing settings permission, checked by
+ * the server).
+ */
 import { useState } from "react";
 import { EyeIcon, ImageIcon, ImagePlusIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon, TagIcon } from "lucide-react";
 import toast, { errorMessage } from "../../../components/toast/toast";

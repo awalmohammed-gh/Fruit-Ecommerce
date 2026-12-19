@@ -1,3 +1,12 @@
+/**
+ * Modal and ConfirmDialog for the admin and seller workspaces (shared components: modals and confirmation dialogs).
+ * Module: components/admin.
+ * Modal: a native <dialog> (focus trapping, Escape and the backdrop come from the browser) with a title, description,
+ * body and footer; busy stops Escape and backdrop clicks from closing it while a save runs.
+ * ConfirmDialog: required before anything permanent or disruptive (cancelling, deleting, deactivating), with a
+ * danger or primary confirm button. The storefront and Seller Center use components/common/ConfirmDialog.tsx instead,
+ * in their own look.
+ */
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { LoaderCircleIcon, XIcon } from "lucide-react";
 import ui from "./ui.module.css";

@@ -1,3 +1,9 @@
+/**
+ * AppLayout: the store's page frame: announcement bar, header, the page (or a loading skeleton while it downloads),
+ * footer, the cart drawer, the cart sign-in dialog and, on phones, the bottom tab bar. Checkout gets its own slim header
+ * and benefits strip instead. Module: layout; the parent route of every storefront page in App.tsx.
+ * Props: children (a page shown without a route of its own, e.g. StoreNotFound).
+ */
 import { Suspense, type ReactNode } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { MotionConfig } from "motion/react"

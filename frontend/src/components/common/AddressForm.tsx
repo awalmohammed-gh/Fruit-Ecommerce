@@ -1,3 +1,10 @@
+/**
+ * AddressForm: the add/edit delivery address form in a modal dialog (shared component: inputs, modals). Module:
+ * components/common; used by the Addresses page and the delivery step of checkout.
+ * Fields: label, name, phone, address lines, city, region (Ghana's regions), digital address, landmark, default.
+ * Props: formData, handleChanges, handleSubmit, resetForm (closes it), editingId (null when adding), saving, error.
+ * The page saves through AddressContext; the server validates every field again.
+ */
 import { CheckIcon, MapPinIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ChangeEvent, type SubmitEvent } from "react";
 import { ghanaRegions, type AddressInput } from "../../frontApisRoute/addresses";

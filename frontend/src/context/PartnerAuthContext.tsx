@@ -1,3 +1,10 @@
+/**
+ * PartnerAuthContext: the signed-in delivery partner (context provider, feature: delivery partner portal). Module:
+ * context; provided for the /delivery-partner pages. Never a customer or the admin: partners have their own cookie
+ * (deliveryPartnerToken) and sign-in at /delivery-partner/login.
+ * Checks the session on load, on reconnecting and when another tab signs in or out; a 401 or 403 (suspended) signs the
+ * partner out. Offers login, activation, logout and profile updates (deliveryApi).
+ */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { ApiError } from "../frontApisRoute/client";

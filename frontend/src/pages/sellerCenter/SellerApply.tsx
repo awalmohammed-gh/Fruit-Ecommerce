@@ -29,6 +29,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CircleAlertIcon, ClockIcon, L
 import CustomerAuthForm from "../../components/auth/CustomerAuthForm";
 import Loading from "../../components/card/Loading";
 import toast, { errorMessage } from "../../components/toast/toast";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { useResource } from "../../hooks/useResource";
 import type { AuthUser } from "../../frontApisRoute/auth";
@@ -413,38 +414,13 @@ function Wizard({ user, initial }: { user: AuthUser; initial: SellerApplication 
           )}
         </section>
       </div>
-      {confirming && (
-        <ConfirmDialog title={resubmitting ? "Resubmit your application?" : "Submit your application?"}
-          text={resubmitting
+      {/* Phase 15: the shared ConfirmDialog in Seller Center's look (it replaced this page's own copy). */}
+      <ConfirmDialog look="sellerCenter" open={confirming} title={resubmitting ? "Resubmit your application?" : "Submit your application?"}
+          message={resubmitting
             ? "GreenFarm will review your updated application. You can't change it while it's being reviewed."
             : "GreenFarm's seller team will review it and let you know the decision by email and in your notifications. You can't change it while it's being reviewed."}
-          confirm={resubmitting ? "Resubmit" : "Submit"} busy={busy === "submit"} onConfirm={submit} onCancel={() => setConfirming(false)} />
-      )}
+          confirmLabel={resubmitting ? "Resubmit" : "Submit"} cancelLabel="Go back" busyLabel="Submitting…" tone="primary"
+          busy={busy === "submit"} onConfirm={submit} onClose={() => setConfirming(false)} />
     </div>
-  );
-}
-
-/** A modal confirmation (native <dialog>: focus stays inside, Escape cancels). */
-function ConfirmDialog({ title, text, confirm, busy, onConfirm, onCancel }: {
-  title: string; text: string; confirm: string; busy: boolean; onConfirm: () => void; onCancel: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog ref={ref} className="ob-dialog" aria-labelledby="ob-dialog-title" aria-describedby="ob-dialog-text"
-      onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}>
-      <h2 id="ob-dialog-title">{title}</h2>
-      <p id="ob-dialog-text">{text}</p>
-      <div className="ob-dialog-actions">
-        <button type="button" className="sc-button sc-button-ghost" onClick={onCancel} disabled={busy}>Go back</button>
-        <button type="button" className="sc-button sc-button-primary" onClick={onConfirm} disabled={busy} aria-busy={busy}>
-          {busy ? "Submitting…" : confirm}
-        </button>
-      </div>
-    </dialog>
   );
 }

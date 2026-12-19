@@ -1,3 +1,9 @@
+/**
+ * Loading, empty and error states for the admin and seller workspaces (shared components). Module: components/admin.
+ * EmptyState (icon, title, text, an action), ErrorState (the message with Try again), LoadingState (a spinner with a
+ * spoken label) and Notice (an inline warning, info or error box). The delivery portal has its own card-style versions
+ * in components/Delivery/States.tsx.
+ */
 import type { ReactNode } from "react";
 import { AlertCircleIcon, InfoIcon, InboxIcon, LoaderCircleIcon, type LucideIcon } from "lucide-react";
 import ui from "./ui.module.css";

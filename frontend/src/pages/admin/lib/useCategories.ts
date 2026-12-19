@@ -1,3 +1,8 @@
+/**
+ * useCategories: category names for the admin's filters, forms and table cells (slugs without a record still get a
+ * readable label), from categoriesApi.manage. discountPreview mirrors the server's discount calculation so a form can
+ * preview it; the server's value is what gets saved. Module: pages/admin/lib.
+ */
 import { useMemo } from "react";
 import { categoriesApi, labelFromSlug } from "../../../frontApisRoute/categories";
 import { useResource } from "../../../hooks/useResource";

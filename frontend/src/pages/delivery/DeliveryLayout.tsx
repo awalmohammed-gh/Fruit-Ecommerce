@@ -1,3 +1,10 @@
+/**
+ * DeliveryLayout: the delivery partner portal shell (dashboard layout): sidebar, header with the notification bell and
+ * account menu, and the page area for every /delivery-partner page that needs a signed-in partner. Module: pages/delivery.
+ * usePartner() gives pages the signed-in partner (PartnerAuthContext) through the outlet context.
+ * Signed out, the partner goes back to the sign-in page. While the account loads only the content area waits, so a
+ * page never shows before its partner is known. The server checks the partner's session on every request.
+ */
 import { Suspense, useState } from "react";
 import NotificationBell from "../../components/notifications/NotificationBell";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";

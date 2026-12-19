@@ -1,3 +1,10 @@
+/**
+ * AdminCategories (/admin/categories): the storefront's categories (feature: platform administration, catalogue).
+ * Module: pages/admin. A table of categories with their products, picture, status and order; CategoryModal adds or
+ * edits one (name, slug, description, picture, search-engine text, active), and deleting one asks first.
+ * API: categoriesApi.manage, create, update and remove (need the categories permission, which the server checks).
+ * The storefront's category list is fetched afresh after a change (invalidateStoreCategories).
+ */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {

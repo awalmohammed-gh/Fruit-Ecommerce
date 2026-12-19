@@ -1,3 +1,8 @@
+/**
+ * useStoreCategories: the storefront's active categories with their product counts and pictures, fetched once per page
+ * load and shared by the header menus, home page and shop filters (public data). Module: hooks.
+ * invalidateStoreCategories: fetch again after an admin change, skipping the CDN's shared copy.
+ */
 import { useEffect, useMemo } from "react";
 import { categoriesApi, labelFromSlug } from "../frontApisRoute/categories";
 import type { Category } from "../types";

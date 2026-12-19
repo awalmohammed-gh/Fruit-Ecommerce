@@ -1,3 +1,7 @@
+/**
+ * Stock states for the admin: stockState(stock, threshold) is "in", "low" or "out", and stockLabel words each one.
+ * Module: pages/admin/lib; used by StockBadge and the stock pages.
+ */
 export type StockState = "in" | "low" | "out";
 
 export function stockState(stock: number, threshold: number): StockState {

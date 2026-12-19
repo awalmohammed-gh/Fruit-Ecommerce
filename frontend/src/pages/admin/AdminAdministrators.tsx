@@ -18,7 +18,7 @@ import { Link } from "react-router-dom";
 import { KeyRoundIcon, LogOutIcon, PencilIcon, PlusIcon, PowerIcon, ShieldCheckIcon, UserCogIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
-import Modal from "../../components/admin/Modal";
+import Modal, { ConfirmDialog } from "../../components/admin/Modal";
 import Badge from "../../components/admin/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/admin/States";
 import toast, { errorMessage } from "../../components/toast/toast";
@@ -122,20 +122,26 @@ function AdministratorDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onC
   );
 }
 
+/** A sign-out or (de)activation waiting for the super admin to confirm it. */
+interface PendingChange { title: string; message: string; confirmLabel: string; tone: "danger" | "primary"; action: () => Promise<unknown>; done: string }
+
 /** One administrator: who, status, permissions and the actions. */
 function AdministratorRow({ admin, onEdit, onChanged }: { admin: Administrator; onEdit: (dialog: Dialog) => void; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
-  const run = async (question: string, action: () => Promise<unknown>, done: string) => {
-    if (busy || !window.confirm(question)) return;
+  // Phase 15: changes are confirmed in the workspace's ConfirmDialog instead of the browser's confirm box.
+  const [pending, setPending] = useState<PendingChange | null>(null);
+  const confirm = async () => {
+    if (busy || !pending) return;
     setBusy(true);
     try {
-      await action();
-      toast.success(done);
+      await pending.action();
+      toast.success(pending.done);
       onChanged();
     } catch (failure) {
       toast.error(errorMessage(failure, "That change didn't save"));
     } finally {
       setBusy(false);
+      setPending(null);
     }
   };
   return (
@@ -161,15 +167,22 @@ function AdministratorRow({ admin, onEdit, onChanged }: { admin: Administrator; 
         <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={busy} onClick={() => onEdit({ kind: "access", admin })}><PencilIcon aria-hidden="true" />Access</button>
         <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} disabled={busy} onClick={() => onEdit({ kind: "password", admin })}><KeyRoundIcon aria-hidden="true" />Reset password</button>
         <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} disabled={busy}
-          onClick={() => void run(`Sign ${admin.fullName} out on every device?`, () => administratorsApi.revokeSessions(admin._id), `${admin.fullName} was signed out everywhere`)}>
+          onClick={() => setPending({ title: `Sign ${admin.fullName} out?`, message: "They are signed out on every device and have to sign in again.", confirmLabel: "Sign out everywhere", tone: "danger",
+            action: () => administratorsApi.revokeSessions(admin._id), done: `${admin.fullName} was signed out everywhere` })}>
           <LogOutIcon aria-hidden="true" />Sign out
         </button>
         <button type="button" className={`${ui.button} ${admin.isActive ? ui.dangerOutline : ui.secondary} ${ui.small}`} disabled={busy}
-          onClick={() => void run(admin.isActive ? `Deactivate ${admin.fullName}? They are signed out and can't sign in until reactivated.` : `Reactivate ${admin.fullName}?`,
-            () => administratorsApi.update(admin._id, { active: !admin.isActive }), admin.isActive ? `${admin.fullName} was deactivated` : `${admin.fullName} was reactivated`)}>
+          onClick={() => setPending(admin.isActive
+            ? { title: `Deactivate ${admin.fullName}?`, message: "They are signed out and can't sign in until reactivated.", confirmLabel: "Deactivate", tone: "danger",
+              action: () => administratorsApi.update(admin._id, { active: false }), done: `${admin.fullName} was deactivated` }
+            : { title: `Reactivate ${admin.fullName}?`, message: "They can sign in again with the permissions they had.", confirmLabel: "Reactivate", tone: "primary",
+              action: () => administratorsApi.update(admin._id, { active: true }), done: `${admin.fullName} was reactivated` })}>
           <PowerIcon aria-hidden="true" />{admin.isActive ? "Deactivate" : "Reactivate"}
         </button>
       </div>
+      <ConfirmDialog open={pending !== null} title={pending?.title ?? ""} message={pending?.message ?? ""}
+        confirmLabel={pending?.confirmLabel ?? "Confirm"} tone={pending?.tone ?? "danger"} busy={busy}
+        onConfirm={() => { void confirm(); }} onClose={() => setPending(null)} />
     </li>
   );
 }

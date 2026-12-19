@@ -1,3 +1,9 @@
+/**
+ * AdvertSettings: Settings → Advertisements: the announcement bar, the delivery partner banner and the deals strip,
+ * each with its own fields, a show/hide switch and a scaled preview of what shoppers would see (the storefront's own
+ * AnnouncementBar, PartnerCalloutView and NewsletterView). Module: pages/admin/settings.
+ * Props: SectionProps (the saved content, onSaved, onDirty). Saving goes through useContentDraft.
+ */
 import { useState } from "react";
 import { EyeOffIcon, PlusIcon, XIcon, MegaphoneIcon, BikeIcon, EyeIcon, BadgePercentIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";

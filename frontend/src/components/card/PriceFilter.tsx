@@ -1,3 +1,8 @@
+/**
+ * PriceFilter: an older price range picker (presets and custom minimum and maximum). Module: components/card.
+ * Not used at the moment: the product pages use CatalogFilters.tsx. Kept so it can be reused; nothing imports it.
+ * Props: minPrice, maxPrice, onApply(min, max).
+ */
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
 

@@ -1,3 +1,12 @@
+/**
+ * NotificationBell: the bell and notification panel in the store, admin and delivery portal headers. Module: components/notifications.
+ *
+ * Shows the newest notices with their icons, opens what a notice is about, marks notices read, and in select mode
+ * marks or deletes several (after a confirm step). Keyboard: Escape steps back one level, focus follows the controls.
+ * Props: account ("customer", "admin" or "partner"), ownerId (the signed-in account), indicator. Each header shows
+ * the bell only while someone is signed in, so a change of account always starts a new one.
+ * Hooks: useNotifications (one in-memory NotificationStore per account, which drops any answer for another owner).
+ */
 import { useCallback, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';

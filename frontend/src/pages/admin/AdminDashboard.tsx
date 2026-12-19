@@ -56,7 +56,7 @@ export default function AdminDashboard() {
   const summary = useResource(`order-summary:${version}`, () => adminOrdersApi.summary());
   const revenue = useResource(`revenue:${granularity}:${version}`, () => adminOrdersApi.revenue(granularity));
   const recent = useResource(`recent-orders:${version}`, () => adminOrdersApi.list({ limit: 6 }));
-  const restock = useResource(canReadCatalog ? `dashboard-restock:${admin?._id}:${threshold}` : null, () => productsApi.listManaged({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }));
+  const restock = useResource(canReadCatalog ? `dashboard-restock:${admin?._id}:${threshold}` : null, () => productsApi.listManaged({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }), admin?._id ?? null);
   const [viewing, setViewing] = useState<Order | null>(null);
   const [restocking, setRestocking] = useState<AdminProduct | null>(null);
 

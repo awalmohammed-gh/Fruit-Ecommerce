@@ -1,3 +1,9 @@
+/**
+ * Category hooks for the header menus. Module: components/navbar.
+ * useActiveCategory: the category a page is showing (/category/:slug or /products?category=), to highlight it.
+ * useMenuCategories / useMenuCategoryResource: the storefront's main categories with the home page's photos, loaded
+ * only once a menu needs them (useStoreCategories).
+ */
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { storefrontCategories } from "../../utils/categoryPhotos";

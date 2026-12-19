@@ -51,7 +51,8 @@ export default function AdminSellerApplicationDetail() {
   const { id = "" } = useParams();
   const { admin } = useAdminAuth();
   const canManage = adminCan(admin, "vendors:manage");
-  const resource = useResource(`seller-application:${id}`, () => adminSellerApplicationsApi.get(id));
+  // Scoped to the application: a decision is always made on the application that is shown.
+  const resource = useResource(`seller-application:${id}`, () => adminSellerApplicationsApi.get(id), id || null);
   const [dialog, setDialog] = useState<AdminApplicationAction | null>(null);
   const application = resource.data?.application;
 

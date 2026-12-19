@@ -1,3 +1,13 @@
+/**
+ * ApplicationForm: the delivery partner application form (/delivery-partner/apply). Module: components/Delivery;
+ * used by pages/delivery/DeliveryApply.tsx.
+ *
+ * Sections for personal details, transport (vehicle papers only for motorised transport), identity, availability and
+ * area. A rejected application pre-fills the form so the applicant only fixes what's needed.
+ * Props: previous (a rejected application, or none), onSubmitted(application, reference).
+ * API: POST /api/delivery/application (deliveryApi.apply). The server validates every field again. Also exports
+ * inputClass, the field style shared by the delivery portal's forms.
+ */
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { BikeIcon, BusIcon, CarIcon, LoaderCircleIcon, ShieldCheckIcon, TruckIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";

@@ -1,3 +1,7 @@
+/**
+ * The low-stock limit: DEFAULT_LOW_STOCK, MAX_LOW_STOCK and useLowStockThreshold (the operator's saved limit, from
+ * Settings → General), so the dashboard, stock pages and low-stock notices use the same number. Module: pages/admin/lib.
+ */
 import { useAdminPreferences } from "../../../context/AdminPreferencesContext";
 import { DEFAULT_ADMIN_PREFERENCES } from "../../../frontApisRoute/adminSettings";
 

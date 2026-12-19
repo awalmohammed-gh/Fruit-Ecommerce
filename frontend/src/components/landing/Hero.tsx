@@ -1,3 +1,9 @@
+/**
+ * Hero: the home page's carousel of slides set in Admin → Settings → Hero. Module: components/landing.
+ * HeroView draws the slides (also used by the admin preview with unsaved changes): a seamless loop with swipe, arrows,
+ * dots and autoplay that starts once the first photo has loaded. Only the first photo loads at once, because it is the
+ * page's largest paint; the rest follow. Hero reads the saved slides through useSiteContent.
+ */
 import { useEffect, useRef, useState, type PointerEvent, type TransitionEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
 import ContentLink from "../common/ContentLink";

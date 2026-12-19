@@ -1,3 +1,9 @@
+/**
+ * ScrollMemory: restores where each page was left when moving back and forward during a visit, and opens new pages at
+ * the top (or at their #section). Module: components/common; rendered once in App.
+ * Positions are kept in memory only, by address with its query: nothing is stored on the device, and a reload starts
+ * afresh. See the JSDoc below for how it waits for content to load before restoring.
+ */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 

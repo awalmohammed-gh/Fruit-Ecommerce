@@ -1,3 +1,10 @@
+/**
+ * DeliveryDashboard (/delivery-partner/dashboard): the delivery partner's home (feature: delivery partner portal): the
+ * day's numbers, the delivery on the road with its steps, directions, customer contact and next action, the queue of
+ * new deliveries, and live location sharing. Module: pages/delivery.
+ * Hooks: useActiveDeliveries (refreshed every 30 seconds), useDeliveryActions, useLocationShare, usePartner. The server
+ * only sends customer details for the partner's own current deliveries.
+ */
 import { Link } from "react-router-dom";
 import {
   ArrowRight, Banknote, ChevronRight, CircleCheck, Clock, Hourglass, Landmark, MapPin, MessageSquareText,

@@ -32,6 +32,7 @@ import { sellerApplicationApi, type LegacyApplication, type SellerApplication } 
 import { sellerStatusLabel } from "../../frontApisRoute/vendors";
 import { REVIEW_STEP, SUBMITTED_MESSAGE, applicationStatusLabels, sectionLabels, steps } from "../../utils/sellerApplicationForm";
 import "./onboarding.css";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 
 const eventLabels: Record<string, string> = {
   submitted: "Application submitted",
@@ -96,13 +97,15 @@ export default function SellerStatus() {
 function Draft({ application, onDiscarded }: { application: SellerApplication; onDiscarded: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Discarding asks first in Seller Center's own ConfirmDialog look (Phase 15, instead of the browser's box).
+  const [confirming, setConfirming] = useState(false);
   const at = Math.max(1, Math.min(application.step, application.nextStep));
   async function discard() {
-    if (busy || !window.confirm("Discard your application, including uploaded pictures and documents? This can't be undone.")) return;
+    if (busy) return;
     setBusy(true);
     setError("");
     try { await sellerApplicationApi.discard(); onDiscarded(); }
-    catch (failure) { setError(errorMessage(failure, "We couldn't discard your application. Please try again.")); setBusy(false); }
+    catch (failure) { setError(errorMessage(failure, "We couldn't discard your application. Please try again.")); setBusy(false); setConfirming(false); }
   }
   return (
     <section className="sc-form-card sc-status" aria-labelledby="sc-status-title">
@@ -118,8 +121,12 @@ function Draft({ application, onDiscarded }: { application: SellerApplication; o
       {error && <p className="sc-alert" role="alert">{error}</p>}
       <div className="sc-actions">
         <Link className="sc-button sc-button-primary" to={`/sell/apply?step=${at}`}>Continue your application <ArrowRightIcon aria-hidden="true" /></Link>
-        <button type="button" className="sc-button sc-button-ghost" onClick={discard} disabled={busy}>{busy ? "Discarding…" : "Discard application"}</button>
+        <button type="button" className="sc-button sc-button-ghost" onClick={() => setConfirming(true)} disabled={busy}>{busy ? "Discarding…" : "Discard application"}</button>
       </div>
+      <ConfirmDialog look="sellerCenter" open={confirming} title="Discard your application?"
+        message="Your answers, uploaded pictures and documents are deleted. This can't be undone."
+        confirmLabel="Discard application" cancelLabel="Keep it" busyLabel="Discarding…" busy={busy}
+        onConfirm={() => { void discard(); }} onClose={() => setConfirming(false)} />
     </section>
   );
 }
