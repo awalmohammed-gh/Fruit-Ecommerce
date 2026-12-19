@@ -29,6 +29,7 @@ import VendorMembership, {
 import Order from "../models/Order.js";
 import User from "../models/User.js";
 import { HttpError } from "../middleware/errors.js";
+import { pageOffset } from "../middleware/pagination.js";
 import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
@@ -440,6 +441,7 @@ export const vendorController = {
     const home = req.query.view === 'home';
     const directory = req.query.view === 'directory';
     const limit = home ? value('limit', 4, 4) : value('limit', 12, 24);
+    pageOffset(page, limit); // public, so its depth is capped (Phase 18, middleware/pagination.ts)
     const { category, location, minRating, sort } = req.query;
     const rating = typeof minRating === 'string' ? Number(minRating) : 0;
     const filters: VendorDirectoryFilters = {

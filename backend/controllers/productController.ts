@@ -38,6 +38,7 @@ import { publicVendorText } from "../services/publicVendors.js";
 import { countPublicProducts, maskStock, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
 import { closeReportsAsActioned } from "./listingReportController.js";
 import { recordOperation } from "../models/PlatformOperation.js";
+import { pageOffset } from "../middleware/pagination.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
@@ -383,6 +384,8 @@ export const marketplaceProducts = {
     const filter = catalogueFilter(req);
     const page = pageNumber(req, 'page', 1, Math.floor(Number.MAX_SAFE_INTEGER / MAX_PAGE_SIZE));
     const limit = pageNumber(req, 'limit', PAGE_SIZE, MAX_PAGE_SIZE);
+    // Public and anonymous, so its depth is capped (Phase 18, middleware/pagination.ts).
+    const offset = pageOffset(page, limit);
     const seller = param(req, 'vendor').toLowerCase();
     const location = param(req, 'location').slice(0, 120);
     const minRating = positiveNumber(req, 'minRating');
@@ -407,7 +410,7 @@ export const marketplaceProducts = {
       publicListings<PublicProduct>(filter, param(req, 'view') === 'card' ? [{ $project: publicCardFields }] : [], sellers, [
         ...(sortBySaving ? [{ $set: { catalogueSaving: { $subtract: [{ $ifNull: ['$originalPrice', '$price'] }, '$price'] } } }] : []),
         ...('stock' in sort ? [maskStock] : []),
-        { $sort: sort }, { $skip: (page - 1) * limit }, { $limit: limit },
+        { $sort: sort }, { $skip: offset }, { $limit: limit },
       ]),
       countPublicProducts(filter, sellers),
     ]);

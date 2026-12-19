@@ -21,6 +21,9 @@ import { vendorRoutes } from './routes/vendorRoutes.js';
 import { seoController } from './controllers/seoController.js';
 import { storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
+import { vendorQuotas } from './config/vendorQuotas.js';
+import { requestLog, slowRequestMs } from './middleware/requestLog.js';
+import { databaseHealth } from './services/health.js';
 import { emailFromEnv } from './services/email.js';
 import { useSecurityLogKey } from './services/securityLog.js';
 import { useOrderEmails } from './services/orderEmails.js';
@@ -70,7 +73,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     storefrontDist: process.env.STOREFRONT_DIST?.trim() || null,
     secureCookies: process.env.NODE_ENV === 'production', sameSite: sameSite as AppConfig['sameSite'],
     cookieDomain: process.env.COOKIE_DOMAIN?.trim() || null, trustProxy: trustProxy(process.env.TRUST_PROXY, process.env.VERCEL === '1'),
-    authLimit: 20, loginLockout: 5, accountLockout: 50, requestLimits,
+    authLimit: 20, loginLockout: 5, accountLockout: 50, requestLimits, vendorQuotas,
+    slowRequestMs: slowRequestMs(),
     admin: adminEmail || adminPassword ? { email: adminEmail, password: adminPassword } : null,
     adminLoginPath: adminLoginPath(process.env.ADMIN_LOGIN_PATH),
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
@@ -101,6 +105,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   // A correlation ID for every request, made here (never taken from the request), so a security event, an upload
   // record and what the visitor reports (the X-Request-Id response header) can be matched up.
   app.use((req, res, next) => { req.requestId = randomUUID(); res.set('X-Request-Id', req.requestId); next(); });
+  // Slow requests and server errors, one JSON line each (Phase 18 basic monitoring).
+  app.use(requestLog(config.slowRequestMs));
   app.use(securityHeaders(config));
   // Only the storefront's own origins may call the API with the sign-in cookies: those in CLIENT_ORIGIN, and the
   // address the API itself is served on (on Vercel the storefront shares it, including per-deployment URLs).
@@ -125,6 +131,11 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     next();
   });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
+  // For uptime monitors: 200 only when the database answers too, with one round trip's time (services/health.ts).
+  app.get('/api/health/ready', async (_req, res) => {
+    const database = await databaseHealth();
+    res.set('Cache-Control', 'no-store').status(database.up ? 200 : 503).json({ status: database.up ? 'ok' : 'unavailable', database });
+  });
   // The formats and limits each upload accepts, so forms can show them and check a file before sending it.
   app.get('/api/uploads/policies', (_req, res) => { res.set('Cache-Control', 'public, max-age=300').json(publicUploadPolicies()); });
   app.use('/api/auth', authRoutes(config)); app.use('/api/addresses', addressRoutes(config));

@@ -3,6 +3,7 @@ import type { DeliveryPartnerDocument } from './models/DeliveryPartner.js';
 import type { AccountType } from './models/Session.js';
 import type { AdminProfile } from './middleware/auth.js';
 import type { RequestLimits } from './config/rateLimits.js';
+import type { VendorQuotas } from './config/vendorQuotas.js';
 import type { EmailSettings } from './services/email.js';
 export interface AppConfig {
   // JWT_SECRET_KEY. Signs the sign-in tokens (through a separate key per account type) unless jwtSecrets has one.
@@ -19,6 +20,10 @@ export interface AppConfig {
   authLimit: number; loginLockout: number; accountLockout: number;
   // How often other costly endpoints (quotes, search, orders, uploads...) may be called: config/rateLimits.ts.
   requestLimits: RequestLimits;
+  // How much of the shared marketplace one seller's data may take up (Phase 18): config/vendorQuotas.ts.
+  vendorQuotas: VendorQuotas;
+  // SLOW_REQUEST_MS: requests that take at least this long are written to the request log (middleware/requestLog.ts).
+  slowRequestMs: number;
   // From ADMIN_EMAIL / ADMIN_PSD. The admin is never stored in the database.
   admin: { email: string; password: string } | null;
   // ADMIN_LOGIN_PATH: the secret address of the admin sign-in page (middleware/auth.ts adminLoginPath); null when

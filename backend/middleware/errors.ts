@@ -10,8 +10,25 @@ export class HttpError extends Error {
 /** One answer for every unknown address, so a hidden page (such as the admin sign-in) looks like any other missing page. */
 export const NOT_FOUND_MESSAGE = "We couldn't find what you were looking for.";
 
+/**
+ * The database can't be reached or has no free connection right now (Phase 18): no server answered in time,
+ * the network dropped, the pool was reset, or every pooled connection stayed busy past waitQueueTimeoutMS
+ * (config/database.ts). Nothing is wrong with the request, so it is a 503 the visitor can retry, not a 500.
+ */
+const DATABASE_UNAVAILABLE = new Set(['MongoServerSelectionError', 'MongooseServerSelectionError', 'MongoNetworkError',
+  'MongoNetworkTimeoutError', 'MongoPoolClearedError', 'MongoWaitQueueTimeoutError', 'MongoTopologyClosedError', 'MongoNotConnectedError']);
+export const databaseUnavailable = (error: { name?: unknown; message?: unknown }) =>
+  DATABASE_UNAVAILABLE.has(String(error?.name))
+  // Mongoose queues queries while it is disconnected and gives up after 10 seconds.
+  || (error?.name === 'MongooseError' && /buffering timed out/.test(String(error.message)));
+export const UNAVAILABLE_MESSAGE = "GreenFarm is very busy right now. Please wait a few seconds and try again.";
+
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
+  if (databaseUnavailable(error)) {
+    errorLog(req, error, { status: 503 });
+    return void res.status(503).set('Retry-After', '5').json({ message: UNAVAILABLE_MESSAGE });
+  }
   if (error.code === 11000) return void res.status(409).json({ message: error.keyPattern?.email ? 'This email is already registered. Try signing in instead.' : 'This already exists. Please check the details and try again.' });
   if (error.name === 'ValidationError' || error.name === 'CastError') return void res.status(400).json({ message: "Some of the details aren't valid. Please check them and try again." });
   if (error.name === 'VersionError') return void res.status(409).json({ message: 'Your details changed in another request. Please refresh and try again.' });

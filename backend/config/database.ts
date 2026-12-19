@@ -38,6 +38,28 @@ export async function connectDatabase(
 }
 
 /**
+ * The connection pool of one API instance (Phase 18, MARKETPLACE_PHASE_18_SCALABILITY.md).
+ *
+ * Every API instance (a Vercel function instance, or one `npm start` process) keeps its own pool, and the database
+ * counts connections across all of them: a free Atlas M0 cluster accepts 500 in total. The driver's default of
+ * 100 per instance would let five busy instances use all of them, so later instances could not connect at all.
+ * - maxPoolSize 10 (MONGODB_MAX_POOL_SIZE overrides it, 1 to 100): one request uses one connection at a time (a
+ *   transaction holds one until it commits), so 10 serves 10 requests' queries at once per instance, far more
+ *   than one serverless instance receives.
+ * - maxIdleTimeMS 60 s: connections an idle instance no longer needs are closed instead of being held until
+ *   the platform freezes or ends the instance.
+ * - waitQueueTimeoutMS 10 s: when every connection is busy, a request waits at most this long for one, then fails
+ *   with a 503 (middleware/errors.ts) instead of waiting until the platform's own time limit ends it.
+ */
+export function poolOptions(value = process.env.MONGODB_MAX_POOL_SIZE) {
+  const setting = value?.trim();
+  const maxPoolSize = setting ? Number(setting) : 10;
+  if (!Number.isInteger(maxPoolSize) || maxPoolSize < 1 || maxPoolSize > 100)
+    throw new Error("MONGODB_MAX_POOL_SIZE must be a whole number from 1 to 100");
+  return { maxPoolSize, minPoolSize: 0, maxIdleTimeMS: 60_000, waitQueueTimeoutMS: 10_000 };
+}
+
+/**
  * Opens the connection and prepares data and uniqueness constraints needed before serving requests.
  * This is the critical path of a serverless cold start (serverless.ts), so it costs as few round trips as possible.
  * autoIndex false: Mongoose otherwise starts building every model's indexes the moment it connects, and each of
@@ -53,6 +75,7 @@ export async function openDatabase(
   // autoCreate follows autoIndex: it too sends one request per model on connect (createIndexes creates them later).
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 10000,
+    ...poolOptions(),
     autoIndex,
     autoCreate: autoIndex,
     ...(dbName && { dbName }),
