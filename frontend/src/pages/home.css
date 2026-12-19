@@ -146,6 +146,11 @@
 .home-promo-groceries { background: #083d21; color: white; }
 .home-promo-groceries::before { background: linear-gradient(90deg, #083d21 41%, #083d21eb 50%, #083d2100 80%); }
 .home-promo-groceries a { border: 1px solid #69b87c; }
+/* Below 1024px the text reaches the photo, so the fade (::before) is drawn over the photo, behind the text.
+   Wider screens keep the photo on top: their text ends before it. */
+@media (max-width: 1023px) {
+  .home-promo img { z-index: -1; }
+}
 
 /* Shop by category: small round photos in one row that slides (swipe, scroll, or the arrow buttons). */
 .category-slider { position: relative; }
@@ -473,8 +478,8 @@
   .home-hero-wrap .home-hero-dots { position: absolute; }
   .home-promo img { width: 65%; }
   .home-promo > div { max-width: 70%; }
-  .home-promo::before { background: linear-gradient(90deg, #fcf0dd 35%, #fcf0ddf5 55%, #fcf0dd00); }
-  .home-promo-groceries::before { background: linear-gradient(90deg, #083d21 35%, #083d21f5 55%, #083d2100); }
+  .home-promo::before { background: linear-gradient(90deg, #fcf0dd 40%, #fcf0ddeb 64%, #fcf0dd00); }
+  .home-promo-groceries::before { background: linear-gradient(90deg, #083d21 40%, #083d21eb 64%, #083d2100); }
   .category-row { gap: .5rem; scroll-snap-type: inline proximity; }
   .category-row > li { flex-basis: 5.6rem; scroll-snap-align: start; }
   .category-chip-photo { width: 4rem; height: 4rem; }
