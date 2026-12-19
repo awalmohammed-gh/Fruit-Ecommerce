@@ -77,8 +77,28 @@ test('admin uploads and broadcasts are limited; partners location updates are li
   await allowsTwo(() => rider.patch(`/api/delivery/deliveries/${new mongoose.Types.ObjectId()}/location`).set(header).send({ lat: 5.6, lng: -0.19 }));
 });
 
+test('everyday account changes have a budget per account (Phase 17), and reading does not count', async () => {
+  const esi = browser(app);
+  await esi.post('/api/auth/register').set(header).send({ fullName: 'Esi Budget', email: 'esi.budget@example.com', password }).expect(201);
+  // Addresses, then the profile and preferences, each with its own budget.
+  await allowsTwo(() => esi.post('/api/addresses').set(header).send(address));
+  for (let read = 0; read < 4; read++) await esi.get('/api/addresses').expect(200);
+  await allowsTwo(() => esi.patch('/api/auth/profile').set(header).send({ fullName: 'Esi Budgeted' }));
+  await esi.patch('/api/auth/preferences').set(header).send({}).expect(429);
+  // Notification read and dismiss changes.
+  await allowsTwo(() => esi.patch('/api/notifications/read-all').set(header).send({ ids: [] }));
+  await esi.get('/api/notifications').expect(200);
+  // A delivery partner's profile and delivery steps, and the admin's own settings.
+  await allowsTwo(() => rider.patch('/api/delivery/profile').set(header).send({ city: 'Tema' }));
+  await rider.post(`/api/delivery/deliveries/${new mongoose.Types.ObjectId()}/decline`).set(header).send({}).expect(429);
+  await allowsTwo(() => admin.patch('/api/admin/preferences').set(header).send({}));
+  assert.ok(await RateLimit.exists({ key: /^account:address-change:/ }));
+});
+
 test(`a customer can save up to ${MAX_ADDRESSES} addresses`, async () => {
-  const shopper = browser(app);
+  // The usual address budget here, so the cap answers rather than the rate limit.
+  const shopper = browser(createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax', admin: adminLogin,
+    requestLimits: { ...tight, accountChange: requestLimits.accountChange } }));
   await shopper.post('/api/auth/register').set(header).send({ fullName: 'Esi Address', email: 'esi.limits@example.com', password }).expect(201);
   await Promise.all(Array.from({ length: 5 }, (_, index) =>
     shopper.post('/api/addresses').set(header).send({ ...address, label: `Place ${index}` })));

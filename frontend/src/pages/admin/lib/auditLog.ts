@@ -6,7 +6,7 @@
 import type { AuditEntry, AuditKind } from "../../../frontApisRoute/platformAdmin";
 
 export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
-  sellers: "Seller", listings: "Listing", access: "Access", applications: "Application", administrators: "Admin",
+  sellers: "Seller", listings: "Listing", access: "Access", applications: "Application", administrators: "Admin", operations: "Store",
 };
 
 const SELLER_STATUS: Record<string, string> = {
@@ -41,6 +41,30 @@ const TITLES: Record<string, string> = {
   "administrator-changed": "Changed an administrator's access",
   "administrator-credentials-reset": "Reset an administrator's password",
   "administrator-sessions-revoked": "Signed an administrator out everywhere",
+  // Phase 17: operations outside the seller area.
+  "customer-viewed": "Opened a customer's account",
+  "customer-status-changed": "Changed a customer's account status",
+  "catalogue-product-created": "Added a GreenFarm product",
+  "catalogue-product-updated": "Changed a GreenFarm product",
+  "catalogue-product-deleted": "Deleted a GreenFarm product",
+  "category-created": "Added a category",
+  "category-updated": "Changed a category",
+  "category-deleted": "Deleted a category",
+  "content-saved": "Changed the storefront content",
+  "banner-created": "Added a banner",
+  "banner-updated": "Changed a banner",
+  "banner-status-changed": "Showed or hid a banner",
+  "banner-deleted": "Deleted a banner",
+  "partner-application-reviewed": "Decided on a delivery partner",
+  "partner-activation-code-issued": "Issued a partner activation code",
+  "order-inspected": "Opened an order",
+  "order-status-changed": "Changed an order's status",
+  "order-rider-notice": "Sent a no-rider notice",
+  "order-handover": "Handed an order to the customer's rider",
+  "delivery-assigned": "Assigned a rider",
+  "delivery-inspected": "Opened a delivery",
+  "delivery-rate-saved": "Changed a delivery rate",
+  "broadcast-sent": "Sent a broadcast notification",
 };
 const DOCUMENT: Record<string, string> = {
   "ghana-card": "Ghana Card", "business-certificate": "Business certificate", "id-front": "ID (front)", "id-back": "ID (back)", other: "Other document",
@@ -60,6 +84,7 @@ export function auditDetail(entry: AuditEntry) {
   const parts: string[] = [];
   if (entry.action === "product-moderated" && entry.moderationStatus) parts.push(`Outcome: ${entry.moderationStatus}`);
   if (entry.action === "trust-changed" && entry.trusted !== undefined) parts.push(entry.trusted ? "Now trusted" : "No longer trusted");
+  if (entry.kind === "operations" && entry.status) parts.push(`Now: ${entry.status}`);
   if (entry.documentKind) parts.push(DOCUMENT[entry.documentKind] ?? entry.documentKind);
   if (entry.reason) parts.push(entry.reason);
   return parts.join(" · ");

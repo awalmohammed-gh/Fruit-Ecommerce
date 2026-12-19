@@ -6,6 +6,7 @@ import * as validate from '../middleware/validateContent.js';
 import { HttpError } from '../middleware/errors.js';
 import { sharedCache } from '../middleware/cache.js';
 import { liveBanners, publicContent, siteContent } from '../services/content.js';
+import { recordOperation } from '../models/PlatformOperation.js';
 
 const BLOCK_SAVED: Record<ContentBlock, string> = {
   store: 'Store information updated',
@@ -46,6 +47,7 @@ export const contentController = {
     const content = await siteContent();
     content.set(block, value);
     await content.save();
+    await recordOperation(req.admin, 'content-saved', { kind: 'content', id: block, label: block });
     res.json({ message: BLOCK_SAVED[block], content: content.toJSON() });
   },
 
@@ -55,12 +57,14 @@ export const contentController = {
   },
   createBanner: async (req: Request, res: Response) => {
     const banner = await Banner.create(validate.banner(req.body));
+    await recordOperation(req.admin, 'banner-created', { kind: 'banner', id: String(banner._id), label: banner.name }, banner.active ? 'shown' : 'hidden');
     res.status(201).json({ message: banner.active ? 'Banner published' : 'Banner saved as inactive', banner });
   },
   updateBanner: async (req: Request, res: Response) => {
     const banner = await findBanner(req);
     banner.set(validate.banner(req.body));
     await banner.save();
+    await recordOperation(req.admin, 'banner-updated', { kind: 'banner', id: String(banner._id), label: banner.name });
     res.json({ message: 'Banner updated', banner });
   },
   setBannerActive: async (req: Request, res: Response) => {
@@ -68,11 +72,13 @@ export const contentController = {
     const banner = await findBanner(req);
     banner.active = req.body.active;
     await banner.save();
+    await recordOperation(req.admin, 'banner-status-changed', { kind: 'banner', id: String(banner._id), label: banner.name }, banner.active ? 'shown' : 'hidden');
     res.json({ message: banner.active ? 'Banner enabled' : 'Banner disabled', banner });
   },
   removeBanner: async (req: Request, res: Response) => {
     const banner = await findBanner(req);
     await banner.deleteOne();
+    await recordOperation(req.admin, 'banner-deleted', { kind: 'banner', id: String(banner._id), label: banner.name });
     res.json({ message: 'Banner deleted' });
   },
 };

@@ -31,7 +31,14 @@ import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminModerationLog.module.css";
 
 type KindTab = AuditKind | "all";
-const TONE: Record<AuditKind, Tone> = { sellers: "info", listings: "warning", access: "neutral", applications: "success", administrators: "danger" };
+const TONE: Record<AuditKind, Tone> = { sellers: "info", listings: "warning", access: "neutral", applications: "success", administrators: "danger", operations: "deal" };
+/** What an operation outside the seller area was about, when no order or product link names it (Phase 17). */
+function operationSubject(entry: AuditEntry) {
+  const subject = entry.subject;
+  if (!subject || subject.kind === "order" || (subject.kind === "product" && entry.product)) return null;
+  if (subject.kind === "customer") return "A customer account";
+  return subject.label || null;
+}
 type AuditPage = { entries: AuditEntry[]; nextBefore: string | null };
 
 /** One entry: kind, what happened and why, what it concerns, who and when. Exported for the dashboard. */
@@ -51,7 +58,8 @@ export function AuditRow({ entry }: { entry: AuditEntry }) {
             </Link>
           )}
           {entry.product && <span>{entry.product.name}</span>}
-          {entry.product === null && <span>A deleted listing</span>}
+          {entry.product === null && !entry.subject && <span>A deleted listing</span>}
+          {operationSubject(entry) && <span>{operationSubject(entry)}</span>}
           {entry.order && <span>Order #{entry.order.number}</span>}
           {entry.administrator && <span>{entry.administrator.fullName ? `${entry.administrator.fullName} (${entry.administrator.email})` : entry.administrator.email}</span>}
         </p>
@@ -123,6 +131,7 @@ export default function AdminAuditLog() {
     { value: "applications", label: "Applications" },
     { value: "listings", label: "Listings" },
     { value: "access", label: "Access" },
+    { value: "operations", label: "Store operations" },
     ...(superAdmin ? [{ value: "administrators" as const, label: "Admin accounts" }] : []),
   ];
   const [params, setParams] = useSearchParams();
@@ -131,7 +140,7 @@ export default function AdminAuditLog() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Audit Logs" description="Who did what in the admin, and when: seller decisions, listing reviews, access to sellers' private records and orders, and application decisions." />
+      <PageHeader title="Audit Logs" description="Who did what in the admin, and when: seller decisions, listing reviews, access to sellers' private records and orders, application decisions, and store operations such as customer accounts, GreenFarm's catalogue and orders, content and delivery partners." />
       {!allowed ? (
         <EmptyState icon={HistoryIcon} title="You can't read the audit log" text="This needs the audit log permission. Ask the super admin if you need it." />
       ) : (

@@ -80,10 +80,12 @@ export function adminRoutes(config: AppConfig) {
   // Shopper reports on a listing (never naming the reporter), and closing them when nothing is wrong.
   router.get('/marketplace/products/:id/reports', readCatalog, reports.forListing);
   router.post('/marketplace/products/:id/reports/dismiss', can('catalog:write'), vendorChanges, reports.dismiss);
-  router.patch('/account/profile', settings.profile);
+  // Phase 17: the admin's own profile and preferences have a budget per account, like a customer's.
+  const ownChanges = perAccount('admin-settings-change', config.requestLimits.accountChange);
+  router.patch('/account/profile', ownChanges, settings.profile);
   router.patch('/account/password', perIp('admin-password', config.authLimit), settings.password);
   router.get('/preferences', settings.preferences);
-  router.patch('/preferences', settings.savePreferences);
+  router.patch('/preferences', ownChanges, settings.savePreferences);
   const readCustomers = can('customers:read', 'customers:write');
   router.get('/customers', readCustomers, customers.list); router.get('/customers/stats', readCustomers, customers.stats);
   router.get('/customers/:id', readCustomers, customers.get); router.patch('/customers/:id/status', can('customers:write'), customers.setStatus);

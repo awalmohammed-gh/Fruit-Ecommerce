@@ -34,6 +34,7 @@ import { adminOrderView } from "./adminOrderController.js";
 import { hashReference, newReference } from "./deliveryController.js";
 import { endAllSessions } from "../middleware/auth.js";
 import type { AppConfig } from "../types.js";
+import { recordOperation } from "../models/PlatformOperation.js";
 
 const PAGE_SIZE = 15;
 const param = (req: Request, key: string) =>
@@ -86,8 +87,9 @@ const ORDER_FIELDS =
   "number customer.name shippingAddress deliveryInstructions status total isPaid paymentMethod";
 
 // Management of delivery partner applications, partners and assignments.
-export function deliveryAdminController(config: AppConfig) {
-  const manager = () => config.admin?.email || "management";
+export function deliveryAdminController(_config: AppConfig) {
+  // The operator who made the decision (Phase 17: a delegated admin was recorded as the super admin before).
+  const manager = (req: Request) => req.admin.email;
   return {
     applications: async (req: Request, res: Response) => {
       const status = param(req, "status");
@@ -168,7 +170,7 @@ export function deliveryAdminController(config: AppConfig) {
       partner.applicationStatus = status;
       if (status === "Approved") {
         partner.approvedAt ??= new Date();
-        partner.approvedBy ||= manager();
+        partner.approvedBy ||= manager(req);
         partner.suspensionReason = "";
         // First approval: they still have to activate. Reactivation restores an account that was already set up.
         partner.isActive = partner.accountActivated;
@@ -187,11 +189,12 @@ export function deliveryAdminController(config: AppConfig) {
       partner.statusHistory.push({
         status,
         note,
-        by: manager(),
+        by: manager(req),
         at: new Date(),
       });
       await partner.save();
       if (status === "Suspended") await endAllSessions("partner", partner._id);
+      await recordOperation(req.admin, "partner-application-reviewed", { kind: "partner", id: String(partner._id), label: partner.fullName }, status);
       // Suspension blocks the partner at once; anything they still hold needs a new partner.
       const openDeliveries =
         status === "Suspended"
@@ -227,10 +230,12 @@ export function deliveryAdminController(config: AppConfig) {
       partner.statusHistory.push({
         status: "Approved",
         note: "New activation code issued",
-        by: manager(),
+        by: manager(req),
         at: new Date(),
       });
       await partner.save();
+      // The code itself is never recorded, only that one was issued and by whom.
+      await recordOperation(req.admin, "partner-activation-code-issued", { kind: "partner", id: String(partner._id), label: partner.fullName });
       res.json({ message: "New activation code issued", reference });
     },
 

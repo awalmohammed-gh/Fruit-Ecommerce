@@ -8,6 +8,7 @@ import { visibleNotifications, receiptLookup, unreadCount, createNotification, n
 import { bodyObject, id, text } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { fieldName } from '../middleware/fieldName.js';
+import { recordOperation } from '../models/PlatformOperation.js';
 
 export function notificationIdentity(req: Request, accountType: AccountType): NotificationIdentity {
   return { accountType, accountId: String(accountType === 'customer' ? req.user._id : accountType === 'admin' ? req.admin._id : req.deliveryPartner._id) };
@@ -134,6 +135,7 @@ export function notificationController(accountType: AccountType) {
         type: text(req.body, 'type', { required: true, max: 40 }),
         link: notificationLink(text(req.body, 'link', { max: 500 })), createdBy: (await identity(req)).accountId,
       });
+      await recordOperation(req.admin, 'broadcast-sent', { kind: 'broadcast', id: String(notification._id), label: notification.title }, audience);
       res.status(201).json({ message: 'Notification sent', notification: { _id: notification._id, audience, title: notification.title } });
     },
   };

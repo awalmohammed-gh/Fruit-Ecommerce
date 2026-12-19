@@ -134,7 +134,9 @@ class Conversation {
     if (this.failure) throw this.failure;
     this.socket.write(`${line}\r\n`);
     const reply = await this.read();
-    if (!expected.includes(reply.code)) throw new Error(`The mail server refused ${label}: ${reply.code} ${reply.lines.join(' ').slice(0, 200)}`);
+    // The reply text is left out after the recipient and the message: servers quote the address they refuse.
+    const quoted = label === 'the recipient' || label === 'the message' ? '' : ` ${reply.lines.join(' ').slice(0, 200)}`;
+    if (!expected.includes(reply.code)) throw new Error(`The mail server refused ${label}: ${reply.code}${quoted}`);
     return reply;
   }
   end() { this.socket.end(); }

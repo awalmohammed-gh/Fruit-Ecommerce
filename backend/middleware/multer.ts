@@ -11,9 +11,14 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import multer from 'multer';
 import { HttpError } from './errors.js';
 
-export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
-export const documentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
-export const coverUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+/**
+ * Every upload is one file and nothing else is read from the form (Phase 17). Multer's defaults would accept any number
+ * of text fields of up to 1 MB each, all held in memory, so the form is capped at one file and a few short fields.
+ */
+export const formLimits = { files: 1, fields: 5, fieldSize: 1024, parts: 6, headerPairs: 50 } as const;
+export const upload = multer({ storage: multer.memoryStorage(), limits: { ...formLimits, fileSize: 2 * 1024 * 1024 } });
+export const documentUpload = multer({ storage: multer.memoryStorage(), limits: { ...formLimits, fileSize: 4 * 1024 * 1024 } });
+export const coverUpload = multer({ storage: multer.memoryStorage(), limits: { ...formLimits, fileSize: 5 * 1024 * 1024 } });
 
 /**
  * Parses one file from `field` with `parser`, turning multer's errors into friendly ones.

@@ -20,10 +20,12 @@ export function notificationRoutes(config: AppConfig, account: AccountType) {
   const notifications = notificationController(account);
   router.get('/', notifications.list);
   router.get('/unread-count', notifications.count);
-  router.patch('/read-all', notifications.readAll);
-  router.patch('/dismiss', notifications.dismissMany);
-  router.patch('/:id/read', notifications.read);
-  router.delete('/:id', notifications.dismiss);
+  // Phase 17: read and dismiss changes have a budget per account; reading the bell doesn't count.
+  const changes = perAccount(`notification-change:${account}`, config.requestLimits.notificationChange);
+  router.patch('/read-all', changes, notifications.readAll);
+  router.patch('/dismiss', changes, notifications.dismissMany);
+  router.patch('/:id/read', changes, notifications.read);
+  router.delete('/:id', changes, notifications.dismiss);
   // Only admins may broadcast (the controller refuses everyone else), and each one reaches every customer.
   if (account === 'admin') router.post('/broadcast', can('notifications:broadcast'), perAccount('broadcast', config.requestLimits.broadcast), notifications.broadcast);
   else router.post('/broadcast', notifications.broadcast);

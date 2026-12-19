@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { openDatabase, prepareDatabase } from "./config/database.js";
 import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
+import { safeMessage } from "./services/securityLog.js";
 
 // Vercel entry point (the backend service's entrypoint in vercel.json). There is no long-running process, so the
 // database connection is opened once per instance and reused, and the unconfirmed-order sweep that server.ts runs
@@ -37,7 +38,7 @@ server.use(async (req, res, next) => {
   try {
     await connect();
   } catch (error) {
-    console.error("Unable to connect to the database:", error instanceof Error ? error.message : error);
+    console.error("Unable to connect to the database:", safeMessage(error));
     res.status(503).json({ message: "Service temporarily unavailable" });
     return;
   }
@@ -45,7 +46,7 @@ server.use(async (req, res, next) => {
     prepared = true;
     afterResponse(res, () => prepareDatabase().catch((error: unknown) => {
       prepared = false;
-      console.error("Unable to prepare the database:", error instanceof Error ? error.message : error);
+      console.error("Unable to prepare the database:", safeMessage(error));
     }));
   }
   if (Date.now() - lastSweep > 15 * 60_000) {

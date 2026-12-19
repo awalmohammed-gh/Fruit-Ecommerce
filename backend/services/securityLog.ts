@@ -14,7 +14,8 @@ import type { Request } from 'express';
  *
  *   {"type":"security","event":"sign-in-failed","at":"…","ip":"203.0.113.5","method":"POST","path":"/api/auth/admin/login","account":"admin","subject":"9f2c…"}
  *
- * Never logged: passwords, tokens, delivery codes, request bodies or query strings. An email appears only as
+ * Never logged: passwords, tokens, delivery codes, request bodies or query strings; error messages that are logged
+ * elsewhere go through safeMessage() below first. An email appears only as
  * `subject`, a keyed fingerprint: the same email always gives the same fingerprint (so attempts on one account can be
  * grouped), but it can't be turned back into the email without the server's secret.
  */
@@ -45,6 +46,23 @@ export function securityLog(req: Request, event: SecurityEvent, details: { accou
     ...(details.status && { status: details.status }),
     ...(details.reason && { reason: details.reason.slice(0, 120) }),
   }));
+}
+
+/**
+ * An error's message with the personal and secret values it may quote taken out, for the places that log one (a
+ * failed email or background task, a database that can't be reached). Mail servers quote the recipient when they
+ * refuse one ("550 <ama@example.com>: no such user"), and driver errors can quote a connection string.
+ * Removed: email addresses, the user name and password in an address such as mongodb+srv://user:pass@host, anything
+ * shaped like a JWT, and long runs of letters and digits (tokens, keys, codes). At most 200 characters are kept.
+ */
+export function safeMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : 'unknown error';
+  return message
+    .replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/@]+@/gi, '$1[credentials]@')
+    .replace(/[^\s<>@"'(),;:/[\]]+@[^\s<>@"'(),;:/[\]]+\.[a-z]{2,}/gi, '[email]')
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[token]')
+    .replace(/\b[A-Za-z\d_-]{32,}\b/g, '[secret]')
+    .slice(0, 200);
 }
 
 /** For unexpected (500) errors: where it happened, never the error's message, which can contain user data. */

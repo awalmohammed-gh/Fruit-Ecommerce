@@ -14,6 +14,7 @@
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
+import { recordOperation, type OperationAction } from './PlatformOperation.js';
 
 const platformOrderActions = [
   'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
@@ -51,14 +52,29 @@ schema.index({ action: 1, createdAt: -1 });
 
 const VendorActivity = mongoose.model('VendorActivity', schema);
 
-/** Records authenticated platform access to an independent seller's order. Mutations share the caller's transaction. */
+// GreenFarm's own orders have no seller activity log; their record goes to the platform operations log (Phase 17).
+const GREENFARM_ORDER_ACTION: Record<typeof platformOrderActions[number], OperationAction> = {
+  'platform-order-inspected': 'order-inspected', 'platform-order-status': 'order-status-changed',
+  'platform-order-rider-notice': 'order-rider-notice', 'platform-order-handover': 'order-handover',
+  'platform-delivery-assigned': 'delivery-assigned', 'platform-delivery-inspected': 'delivery-inspected',
+};
+
+/**
+ * Records authenticated platform access to an order: in the seller's activity log for an independent seller's order,
+ * in the platform operations log for GreenFarm's own (Phase 17; `status` is kept there for a status change).
+ * Mutations share the caller's transaction.
+ */
 export async function auditPlatformOrder(
-  order: { _id: Types.ObjectId; vendorId?: Types.ObjectId | null },
+  order: { _id: Types.ObjectId; vendorId?: Types.ObjectId | null; number?: unknown },
   actor: { _id: string; email: string },
   action: typeof platformOrderActions[number],
   session?: ClientSession,
+  status?: string,
 ) {
-  if (!order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID)) return;
+  if (!order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID)) {
+    const label = order.number ? `#${String(order.number)}` : '';
+    return recordOperation(actor, GREENFARM_ORDER_ACTION[action], { kind: 'order', id: String(order._id), label }, status, session);
+  }
   await VendorActivity.create([vendorData(order.vendorId).insert({
     actor: actor.email, platformActorId: actor._id, action, targetOrderId: order._id,
   })], { session: session ?? null });

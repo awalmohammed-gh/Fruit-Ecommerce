@@ -14,11 +14,13 @@ export function deliveryRoutes(config: AppConfig) {
   // Restores the sign-in after a refresh: { partner: null } when nobody is signed in.
   router.get('/me', controller.me);
   // Signed-in, approved and active partners
-  router.get('/profile', partner, controller.profile); router.patch('/profile', partner, controller.updateProfile);
+  // Phase 17: each partner's own changes (profile and delivery steps) have a budget.
+  const changes = perAccount('delivery-change', config.requestLimits.deliveryChange);
+  router.get('/profile', partner, controller.profile); router.patch('/profile', partner, changes, controller.updateProfile);
   router.get('/summary', partner, controller.summary); router.get('/deliveries', partner, controller.deliveries);
   router.get('/deliveries/:id', partner, controller.delivery);
-  router.patch('/deliveries/:id/status', partner, controller.advance);
-  router.post('/deliveries/:id/decline', partner, controller.decline); router.post('/deliveries/:id/fail', partner, controller.fail);
+  router.patch('/deliveries/:id/status', partner, changes, controller.advance);
+  router.post('/deliveries/:id/decline', partner, changes, controller.decline); router.post('/deliveries/:id/fail', partner, changes, controller.fail);
   // The customer's delivery code: limited per IP here, and per delivery in the controller.
   router.post('/deliveries/:id/deliver', perIp('delivery-code', config.authLimit), partner, controller.deliver);
   router.patch('/deliveries/:id/location', partner, perAccount('location', config.requestLimits.location), controller.location);
