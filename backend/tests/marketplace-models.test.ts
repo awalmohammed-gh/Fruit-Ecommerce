@@ -340,6 +340,10 @@ test('vendor directory cards preview in-stock public listings and profiles list 
 
   const greenFarm = (await visitor.get('/api/vendors/greenfarm/profile').expect(200)).body;
   assert.equal(greenFarm.vendor.official, true);
+  // GreenFarm's own shop shares the site's name, so its title says "Store" instead of repeating "GreenFarm".
+  const officialMeta = (await visitor.get('/api/seo').query({ path: '/vendors/greenfarm' }).expect(200)).body;
+  assert.equal(officialMeta.title, 'GreenFarm Store | GreenFarm');
+  assert.equal((await visitor.get('/api/seo').query({ path: '/vendors/preview-basket' }).expect(200)).body.title, 'Preview Basket | GreenFarm');
   assert.ok(greenFarm.categories.some((category: { slug: string }) => category.slug === 'legacy-shelf'));
   assert.ok(!greenFarm.categories.some((category: { slug: string }) => ['herbs', 'greens'].includes(category.slug)));
   const official = (await visitor.get('/api/vendors').query({ q: 'GreenFarm' }).expect(200)).body.vendors[0];

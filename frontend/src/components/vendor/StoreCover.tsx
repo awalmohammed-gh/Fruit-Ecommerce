@@ -6,6 +6,8 @@
  * load), a breadcrumb back to Marketplace vendors, the logo, name with the verified badge, description, location,
  * business category and the number of products.
  * Props: vendor (the public profile from GET /api/vendors/:slug/profile), productCount (undefined until known).
+ * GreenFarm's own store gets its default description, category and location where its record leaves them empty
+ * (withStoreDefaults, utils/officialStore.ts), matching its directory card.
  * Only public profile fields are shown; the server decides which sellers are visible.
  */
 import { useState } from "react";
@@ -15,13 +17,15 @@ import { VendorLogo } from "../common/VendorCard";
 import { VerifiedVendor } from "../common/VendorLink";
 import type { PublicVendor } from "../../frontApisRoute/vendors";
 import { responsiveImage } from "../../utils/links";
+import { withStoreDefaults } from "../../utils/officialStore";
 import { count } from "./storeLinks";
 
 /** Used when the seller has no cover picture, or theirs can't be loaded. */
 const DEFAULT_SHOP_COVER = "/content/market-hero.jpg";
 
 /** The shop's header; see the file comment. */
-export default function StoreCover({ vendor, productCount }: { vendor: PublicVendor; productCount?: number }) {
+export default function StoreCover({ vendor: saved, productCount }: { vendor: PublicVendor; productCount?: number }) {
+  const vendor = withStoreDefaults(saved);
   const [failedCover, setFailedCover] = useState("");
   const customCover = vendor.coverImage?.trim();
   const cover = customCover && customCover !== failedCover ? customCover : DEFAULT_SHOP_COVER;
