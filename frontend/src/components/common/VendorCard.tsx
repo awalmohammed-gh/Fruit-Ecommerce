@@ -2,15 +2,17 @@
  * Seller card for the vendor directory (/vendors). Feature: marketplace vendor discovery. Reusable wherever a list
  * of PublicVendor records is the page's main content (its heading is an h2).
  * Props: vendor (public seller data from GET /api/vendors?view=directory, with catalogueStats and up to three
- * product previews). Shows the cover photo (GreenFarm's own store falls back to the market photo), the logo,
- * name with the verified badge, rating from product reviews, location, a short description, the product count,
- * product previews and a "Visit shop" link. Stateless: no hooks or API calls; the parent (pages/VendorDirectory)
- * loads the vendors and handles loading, error and empty states.
+ * product previews). Stateless: no hooks or API calls; the parent (pages/VendorDirectory) loads the vendors and
+ * handles loading, error and empty states.
+ * Vendors page redesign (reference layout): a short cover strip; the logo overlapping it; the name with the verified
+ * badge and, on the right, the rating with its review count; "category · location"; a two-line description; then a
+ * bottom row of up to three product photos, a "+N more" tile (the seller's other public listings) and "View store".
+ * GreenFarm's own store falls back to the market photo and keeps its "Official store" tag.
  * The card is an <article>, not one large link, because it holds several links (the shop and each previewed
  * product) and links can't be nested. Only public fields are rendered; the server never sends anything else.
- * Also exports VendorLogo, used by the shop header (pages/VendorStore).
+ * Also exports VendorLogo, used by the shop header (components/vendor/StoreCover).
  */
-import { ArrowRight, MapPin, Package, Star, Store } from "lucide-react";
+import { ArrowRight, MapPin, Star, Store } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { PublicVendor } from "../../frontApisRoute/vendors";
 import { productPath, responsiveImage, sizedImage, vendorPath } from "../../utils/links";
@@ -31,11 +33,15 @@ export default function VendorCard({ vendor }: { vendor: PublicVendor }) {
   const profile = vendorPath(vendor.slug);
   const stats = vendor.catalogueStats;
   const cover = vendor.coverImage || (vendor.official ? "/content/market-hero.jpg" : "");
+  const previews = vendor.products ?? [];
+  // Listings beyond the previews; the tile links to the shop, where all of them are.
+  const more = stats ? Math.max(0, stats.productCount - previews.length) : 0;
+  const meta = [vendor.businessCategory, vendor.location].filter(Boolean);
   return (
     <article className="vendor-card">
-      <Link to={profile} className="vendor-card-cover" aria-label={`Visit ${vendor.name}`}>
+      <Link to={profile} className="vendor-card-cover" tabIndex={-1} aria-hidden="true">
         {cover
-          ? <img {...responsiveImage(cover, 800, "(max-width: 639px) 94vw, (max-width: 1023px) 46vw, 30vw")} alt="" loading="lazy" decoding="async" width={800} height={340} />
+          ? <img {...responsiveImage(cover, 640, "(max-width: 639px) 94vw, (max-width: 1023px) 46vw, 30vw")} alt="" loading="lazy" decoding="async" width={640} height={96} />
           : <Store aria-hidden="true" />}
         {vendor.official && <span className="vendor-card-featured"><Star aria-hidden="true" /> Official store</span>}
       </Link>
@@ -43,32 +49,51 @@ export default function VendorCard({ vendor }: { vendor: PublicVendor }) {
         <div className="vendor-card-identity">
           <div className="vendor-card-logo"><VendorLogo vendor={vendor} /></div>
           <div className="vendor-card-details">
-            <h2><Link to={profile}>{vendor.name}</Link>{vendor.verified && <VerifiedVendor />}</h2>
-            {stats && stats.reviewCount > 0 && (
-              <p className="vendor-card-rating">
-                <Star aria-hidden="true" /><strong>{stats.rating.toFixed(1)}</strong>
-                <span>({count.format(stats.reviewCount)} product {stats.reviewCount === 1 ? "review" : "reviews"})</span>
+            <div className="vendor-card-title">
+              <h2><Link to={profile}>{vendor.name}</Link>{vendor.verified && <VerifiedVendor />}</h2>
+              {stats && stats.reviewCount > 0
+                ? (
+                  <p className="vendor-card-rating">
+                    <Star aria-hidden="true" /><strong>{stats.rating.toFixed(1)}</strong>
+                    <span aria-hidden="true">({count.format(stats.reviewCount)})</span>
+                    <span className="sr-only">out of 5 from {count.format(stats.reviewCount)} product {stats.reviewCount === 1 ? "review" : "reviews"}</span>
+                  </p>
+                )
+                : stats && <p className="vendor-card-rating vendor-card-unrated">No reviews yet</p>}
+            </div>
+            {meta.length > 0 && (
+              <p className="vendor-card-meta">
+                <MapPin aria-hidden="true" />
+                {/* Each part is its own span so a long category or location wraps without splitting the other. */}
+                {meta.map((part, index) => <span key={part}>{index > 0 && <span aria-hidden="true" className="vendor-card-dot">·</span>}{part}</span>)}
               </p>
             )}
-            {vendor.location && <p><MapPin aria-hidden="true" /> {vendor.location}</p>}
           </div>
         </div>
         {vendor.description && <p className="vendor-card-description">{vendor.description}</p>}
-        {stats && <p className="vendor-card-count"><Package aria-hidden="true" /> {count.format(stats.productCount)} {stats.productCount === 1 ? "product" : "products"}</p>}
-        {!!vendor.products?.length && (
-          <ul className="vendor-card-previews" aria-label={`Products from ${vendor.name}`}>
-            {vendor.products.map(product => (
-              <li key={product._id}>
-                <Link to={productPath(product)} title={product.name}>
-                  <img src={sizedImage(product.image, 240)} alt={product.name} width={150} height={86} loading="lazy" decoding="async" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Link to={profile} aria-label={`Visit shop for ${vendor.name}`} className="vendor-card-action">
-          Visit shop <ArrowRight aria-hidden="true" />
-        </Link>
+        <div className="vendor-card-footer">
+          {(previews.length > 0 || more > 0) && (
+            <ul className="vendor-card-previews" aria-label={`Products from ${vendor.name}`}>
+              {previews.map(product => (
+                <li key={product._id}>
+                  <Link to={productPath(product)} title={product.name}>
+                    <img src={sizedImage(product.image, 160)} alt={product.name} width={56} height={56} loading="lazy" decoding="async" />
+                  </Link>
+                </li>
+              ))}
+              {more > 0 && (
+                <li>
+                  <Link to={profile} className="vendor-card-more" aria-label={`${count.format(more)} more ${more === 1 ? "product" : "products"} from ${vendor.name}`}>
+                    <strong>+{count.format(more)}</strong> more
+                  </Link>
+                </li>
+              )}
+            </ul>
+          )}
+          <Link to={profile} aria-label={`View store: ${vendor.name}`} className="vendor-card-action">
+            View store <ArrowRight aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </article>
   );

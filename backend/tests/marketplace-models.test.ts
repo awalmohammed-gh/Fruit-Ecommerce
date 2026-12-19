@@ -309,6 +309,7 @@ test('vendor directory cards preview in-stock public listings and profiles list 
     view: 'directory', q: 'Preview', category: 'herbs', minRating: '4.5', location: 'Tema', sort: 'rating', limit: 1,
   }).expect(200)).body;
   assert.equal(directory.hasNext, false);
+  assert.equal(directory.pages, 1);
   assert.ok(directory.locations.includes('Tema'));
   assert.deepEqual(directory.vendors.map((vendor: { slug: string }) => vendor.slug), ['preview-basket']);
   assert.equal(directory.vendors[0].coverImage, 'https://example.com/shop.jpg');
@@ -316,6 +317,12 @@ test('vendor directory cards preview in-stock public listings and profiles list 
   assert.equal(directory.vendors[0].vendorId, undefined);
   const excluded = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Preview', category: 'roots' }).expect(200)).body;
   assert.deepEqual(excluded.vendors, []);
+  // Numbered pages: both Preview sellers, one per page, fill two pages; an empty result still reports one page.
+  const paged = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Preview', limit: 1, page: 2 }).expect(200)).body;
+  assert.equal(paged.pages, 2);
+  assert.equal(paged.vendors.length, 1);
+  assert.equal(paged.hasNext, false);
+  assert.equal(excluded.pages, 1);
 
   const page = (await visitor.get('/api/vendors/preview-basket/profile').expect(200)).body;
   // Out-of-stock listings are still public, so they count; unpublished and unmoderated ones don't.

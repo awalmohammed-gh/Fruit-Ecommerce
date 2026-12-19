@@ -12,6 +12,8 @@
  * The directory view adds filters (category, location, minimum rating) and sorts; the home view returns at most four
  * sellers. Both add catalogueStats (public listing count, product reviews and their average rating) per seller.
  * The profile (publicVendorPage) adds the same catalogueStats, for the product page's "Sold by" card.
+ * Vendors page redesign: the directory view also returns pages (how many pages the filtered list fills), counted in
+ * the same aggregation as the page itself ($facet), so the storefront can show numbered pages.
  * Phase 10 step 4: publicVendorsInOrder returns the featured sellers (services/featured.ts) as directory cards, in the
  * admin's order, starting from the same availableVendorStatus rule, so a hidden seller drops out on its own.
  * Every filter value is validated by the controller before it reaches a query.
@@ -341,7 +343,8 @@ export async function publicVendorsInOrder(vendorIds: Types.ObjectId[]): Promise
  * @param independent true to leave out GreenFarm's own store.
  * @param home the home page's vendor section: cover photos and catalogue totals, no product previews.
  * @param directory the directory's validated filters and sort; also returns the list of seller locations.
- * @returns the page of public sellers (never their database IDs) and whether there is a next page.
+ * @returns the page of public sellers (never their database IDs), whether there is a next page and, for the
+ * directory, how many pages the filtered list fills (pages, at least 1).
  */
 export async function browsePublicVendors({
   name,
@@ -374,39 +377,57 @@ export async function browsePublicVendors({
         : directory?.sort === "recommended"
           ? ({ verified: -1, official: -1, ...newest } as const)
           : newest;
-  const [rows, locations] = await Promise.all([
-    Vendor.aggregate<PublicVendor & { vendorId: Types.ObjectId }>([
-      {
-        $match: {
-          ...availableVendorStatus,
-          ...(name && { name: publicVendorText(name) }),
-          ...(independent && { _id: { $ne: GREENFARM_VENDOR_ID } }),
-          ...(directory?.location && { location: directory.location }),
-        },
+  type Row = PublicVendor & { vendorId: Types.ObjectId };
+  // Which sellers qualify: public status, name, location and (when needed) listing filters.
+  const matchStages: PipelineStage[] = [
+    {
+      $match: {
+        ...availableVendorStatus,
+        ...(name && { name: publicVendorText(name) }),
+        ...(independent && { _id: { $ne: GREENFARM_VENDOR_ID } }),
+        ...(directory?.location && { location: directory.location }),
       },
-      ...(needsListingStages ? directoryListingStages(directory) : []),
-      ...(directory?.sort === "recommended"
-        ? [
-            {
-              $set: {
-                verified: directoryProjection.verified,
-                official: directoryProjection.official,
-              },
+    },
+    ...(needsListingStages ? directoryListingStages(directory) : []),
+  ];
+  // The requested page of them, plus one extra row to tell whether another page exists.
+  const pageStages: PipelineStage.FacetPipelineStage[] = [
+    ...(directory?.sort === "recommended"
+      ? [
+          {
+            $set: {
+              verified: directoryProjection.verified,
+              official: directoryProjection.official,
             },
-          ]
-        : []),
-      { $sort: sort },
-      { $skip: (page - 1) * limit },
-      { $limit: limit + 1 },
-      {
-        $project: {
-          ...directoryProjection,
-          ...((home || directory) && { coverImage: 1 }),
-          ...(needsListingStages && { catalogueStats: 1 }),
-          vendorId: "$_id",
-        },
+          },
+        ]
+      : []),
+    { $sort: sort },
+    { $skip: (page - 1) * limit },
+    { $limit: limit + 1 },
+    {
+      $project: {
+        ...directoryProjection,
+        ...((home || directory) && { coverImage: 1 }),
+        ...(needsListingStages && { catalogueStats: 1 }),
+        vendorId: "$_id",
       },
-    ]),
+    },
+  ];
+  const [{ rows, total }, locations] = await Promise.all([
+    directory
+      ? // One aggregation pass returns the page and the count of every qualifying seller.
+        Vendor.aggregate<{ rows: Row[]; total: { count: number }[] }>([
+          ...matchStages,
+          { $facet: { rows: pageStages, total: [{ $count: "count" }] } },
+        ]).then(([result]) => ({
+          rows: result?.rows ?? [],
+          total: result?.total[0]?.count ?? 0,
+        }))
+      : Vendor.aggregate<Row>([...matchStages, ...pageStages]).then((rows) => ({
+          rows,
+          total: 0,
+        })),
     directory
       ? Vendor.distinct("location", {
           ...availableVendorStatus,
@@ -443,6 +464,7 @@ export async function browsePublicVendors({
   return {
     vendors,
     hasNext: rows.length > limit,
+    ...(directory && { pages: Math.max(1, Math.ceil(total / limit)) }),
     ...(locations && {
       locations: locations.sort((a, b) => a.localeCompare(b, "en-GH")),
     }),
