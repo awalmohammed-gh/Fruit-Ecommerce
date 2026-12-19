@@ -6,6 +6,7 @@
  * - groupCartItems: cart lines under their sellers, in the server's order, with the server's per-seller totals.
  * - groupOrders: a customer's orders under the checkout they were placed in (parentOrderId).
  * - sellerName, isGreenFarmOrder, checkoutNumber: labels for seller orders and checkouts.
+ * - checkoutStartPath: where /checkout without a seller goes (vendor checkout is one seller at a time).
  * Security: display only. Totals shown here come from the server; nothing computed here is sent back as a price.
  */
 import { GREENFARM_SLUG } from "./orderLimits.ts";
@@ -49,6 +50,15 @@ interface SellerOrder { _id: string; parentOrderId?: string | null; vendorSnapsh
 export const sellerName = (order: Pick<SellerOrder, "vendorSnapshot">) => order.vendorSnapshot?.name ?? GREENFARM.name;
 /** Whether GreenFarm sold the order itself (the only orders a customer's own rider may collect). */
 export const isGreenFarmOrder = (order: Pick<SellerOrder, "vendorSnapshot">) => !order.vendorSnapshot || order.vendorSnapshot.slug === GREENFARM_SLUG;
+/**
+ * Where /checkout without a seller goes: the seller an older ?seller= link names, the basket's only seller, or the
+ * basket, where each seller has its own Checkout button (also when the basket is empty).
+ */
+export function checkoutStartPath(groups: { seller: { slug: string } }[], named: string | null) {
+  const slug = named || (groups.length === 1 ? groups[0]!.seller.slug : null);
+  return slug ? `/checkout/${encodeURIComponent(slug)}` : "/cart";
+}
+
 /** The short reference for a whole checkout, made the same way the server makes it. */
 export const checkoutNumber = (id: string) => id.slice(-8).toUpperCase();
 

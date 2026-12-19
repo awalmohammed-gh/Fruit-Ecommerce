@@ -48,6 +48,7 @@ import {
 import { date, money, number, plural, relativeDate } from "../admin/lib/format";
 import { activityText } from "./lib/activity";
 import { sellerReady } from "./lib/navigation";
+import { sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
@@ -142,7 +143,7 @@ export default function SellerOverview() {
     {
       key: "status",
       header: "Status",
-      render: (order) => <OrderStatusBadge status={order.status} />,
+      render: (order) => <OrderStatusBadge status={order.status} label={sellerStatusLabel(order.status)} />,
     },
     {
       key: "subtotal",

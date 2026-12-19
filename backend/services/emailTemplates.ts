@@ -120,39 +120,28 @@ interface OrderPlacedEmail {
   /** The order's page on the storefront; null when the public address isn't usable (the email then has no button). */
   link: string | null;
   confirmWithinHours: number;
-  /**
-   * A checkout from several sellers (Phase 11): each seller's order, listed under its name, with what that seller's
-   * rider collects. `number` is then the checkout's number and the totals cover every seller. Ignored with fewer than two.
-   */
-  sellers?: { name: string; number: string; items: OrderPlacedEmail['items']; deliveryFee: number; total: number }[];
+  /** The seller's name, for an order from an independent seller (vendor checkout). Left out for GreenFarm's own. */
+  seller?: string;
 }
 
 /** The receipt sent when a customer places an order: what they bought, what they will pay, and where it is going. */
-export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFee, tax, total, address, link, confirmWithinHours, sellers: parts = [] }: OrderPlacedEmail): EmailMessage {
+export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFee, tax, total, address, link, confirmWithinHours, seller }: OrderPlacedEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const subject = `We received your GreenFarm order #${number}`;
   const delivery = deliveryFee ? money(deliveryFee) : 'Free';
   const place = [address.addressLine1, address.addressLine2, address.landmark, address.city, address.region].map((part) => part?.trim()).filter(Boolean) as string[];
-  const sellers = parts.length > 1 ? parts : [];
   const itemLine = (item: OrderPlacedEmail['items'][number]) => `${item.quantity} x ${item.name} (${item.unit}): ${money(item.price * item.quantity)}`;
-  const received = sellers.length
-    ? `We have received your order #${number}. It comes from ${sellers.length} sellers, and each will confirm their part within ${confirmWithinHours} hours.`
+  const received = seller
+    ? `We have received your order #${number} from ${seller}. They will confirm it within ${confirmWithinHours} hours.`
     : `We have received your order #${number} and will confirm it within ${confirmWithinHours} hours.`;
-  const cash = sellers.length
-    ? `Your order may arrive in ${sellers.length} deliveries. Please pay each rider for their delivery: ${sellers.map((seller) => `${seller.name} ${money(seller.total)}`).join(', ')}.`
-    : `Please have ${money(total)} ready when your groceries arrive.`;
+  const cash = `Please have ${money(total)} ready when your groceries arrive.`;
   const text = [
     greeting,
     '',
     `Thank you for shopping with GreenFarm. ${received}`,
     '',
-    ...(sellers.length ? sellers.flatMap((seller) => [
-      `${seller.name} (order #${seller.number})`,
-      ...seller.items.map(itemLine),
-      `Delivery: ${seller.deliveryFee ? money(seller.deliveryFee) : 'Free'}`,
-      `To pay this rider: ${money(seller.total)}`,
-      '',
-    ]) : [...items.map(itemLine), '']),
+    ...items.map(itemLine),
+    '',
     `Subtotal: ${money(subtotal)}`,
     `Delivery: ${delivery}`,
     `Tax: ${money(tax)}`,
@@ -174,17 +163,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
                 <td style="${cell}">${escapeHtml(item.name)}<br><span style="font-size:13px;color:${MUTED};">${item.quantity} x ${escapeHtml(money(item.price))} / ${escapeHtml(item.unit)}</span></td>
                 <td align="right" style="${cell}white-space:nowrap;vertical-align:top;">${escapeHtml(money(item.price * item.quantity))}</td>
               </tr>`;
-  // With several sellers, each seller's items sit under its name, followed by its delivery fee and what its rider collects.
-  const rows = sellers.length ? sellers.map((seller) => [
-    `<tr>
-                <td colspan="2" style="padding:16px 0 4px;font-size:15px;font-weight:700;color:${GREEN};">${escapeHtml(seller.name)} <span style="font-weight:400;font-size:13px;color:${MUTED};">order #${escapeHtml(seller.number)}</span></td>
-              </tr>`,
-    ...seller.items.map(itemRow),
-    `<tr>
-                <td style="padding:6px 0;font-size:13px;color:${MUTED};">Delivery: ${escapeHtml(seller.deliveryFee ? money(seller.deliveryFee) : 'Free')}</td>
-                <td align="right" style="padding:6px 0;font-size:13px;white-space:nowrap;color:${MUTED};">To pay this rider: <strong style="color:${TEXT};">${escapeHtml(money(seller.total))}</strong></td>
-              </tr>`,
-  ].join('\n              ')).join('\n              ') : items.map(itemRow).join('\n              ');
+  const rows = items.map(itemRow).join('\n              ');
   const sum = (label: string, value: string, strong = false) => `<tr>
                 <td style="padding:4px 0;font-size:${strong ? 17 : 14}px;${strong ? `font-weight:700;color:${GREEN};` : `color:${MUTED};`}">${label}</td>
                 <td align="right" style="padding:4px 0;font-size:${strong ? 17 : 14}px;white-space:nowrap;${strong ? `font-weight:700;color:${GREEN};` : `color:${MUTED};`}">${escapeHtml(value)}</td>
@@ -198,9 +177,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
             </table>` : '';
   const html = layout({
     subject,
-    preview: sellers.length
-      ? `Order #${number}: ${money(total)} from ${sellers.length} sellers, cash on delivery.`
-      : `Order #${number}: ${money(total)}, cash on delivery. We will confirm it within ${confirmWithinHours} hours.`,
+    preview: `Order #${number}: ${money(total)}${seller ? ` from ${seller}` : ''}, cash on delivery. ${seller ? 'They' : 'We'} will confirm it within ${confirmWithinHours} hours.`,
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Thank you for your order</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">${escapeHtml(received).replace(`#${escapeHtml(number)}`, `<strong>#${escapeHtml(number)}</strong>`)}</p>

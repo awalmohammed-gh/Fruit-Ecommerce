@@ -1627,45 +1627,86 @@
     gap: 28px
   }
 }
-/* Phase 11: a checkout from several sellers, and checking out one seller only. */
+/* Vendor checkout: the seller being checked out, and the note that other sellers' items stay in the basket. */
+.checkout-seller-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--checkout-line);
+  border-radius: 14px;
+  background: #fff;
+  max-width: 560px
+}
+
+.checkout-seller-card img,
+.checkout-seller-mark {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #f0f1e6
+}
+
+.checkout-seller-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d432c
+}
+
+.checkout-seller-card p {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--gf-type-caption);
+  color: #666d76;
+  line-height: 1.4
+}
+
+.checkout-seller-card strong {
+  font-size: var(--gf-type-body);
+  font-weight: 600;
+  color: #133d29;
+  overflow-wrap: anywhere
+}
+
+.checkout-seller-card a,
+.checkout-seller-only a {
+  color: #ef6309;
+  font-weight: 600;
+  font-size: var(--gf-type-caption);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap
+}
+
 .checkout-intro>p.checkout-seller-only {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin-top: 14px;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
   padding: 12px 14px;
   border-radius: 12px;
   background: #f0f1e6;
   color: #1d432c;
   font-size: var(--gf-type-caption);
-  line-height: 1.5
+  line-height: 1.5;
+  max-width: 560px
 }
 
-.checkout-seller-only a {
-  color: #ef6309;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px
+.checkout-seller-only svg {
+  flex-shrink: 0;
+  margin-top: 2px
 }
 
-.checkout-basket-sellers {
-  max-height: 420px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #b7c9ac transparent
+.checkout-review-seller {
+  margin-top: 24px
 }
 
-.checkout-basket-sellers .checkout-basket-items {
-  max-height: none;
-  overflow: visible
-}
-
-.checkout-basket-seller+.checkout-basket-seller {
-  margin-top: 18px
-}
-
-.checkout-basket-seller h3,
 .checkout-review-seller h3 {
   display: flex;
   align-items: center;
@@ -1676,41 +1717,6 @@
   overflow-wrap: anywhere
 }
 
-.checkout-seller-totals {
-  display: grid;
-  gap: 4px;
-  padding: 10px 0 4px;
-  font-size: var(--gf-type-caption);
-  color: #52664f
-}
-
-.checkout-seller-totals div,
-.checkout-review-seller-total {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px
-}
-
-.checkout-seller-totals dd {
-  font-weight: 600;
-  color: #1d432c
-}
-
-.checkout-review-seller {
-  margin-top: 24px
-}
-
 .checkout-review-seller .checkout-review-items {
   margin-top: 12px
-}
-
-.checkout-review-seller-total {
-  margin-top: 10px;
-  font-size: var(--gf-type-caption);
-  color: #52664f
-}
-
-.checkout-review-seller-total strong {
-  font-weight: 600;
-  color: #1d432c
 }

@@ -6,6 +6,8 @@
  * Phase 11: with several sellers the lines sit under "From <seller>", and the totals are the server's for the whole
  * cart (each seller's order has its own delivery fee), so the single-store "add more for free delivery" hint is
  * left out. With one seller the drawer estimates delivery and tax as before.
+ * Vendor checkout: each seller is checked out separately, so the button opens the only seller's checkout
+ * (/checkout/<slug>), or with several sellers the basket page, where each seller has its own Checkout button.
  */
 import { useNavigate } from "react-router-dom";
 import { usePricing } from "../../hooks/usePricing";
@@ -280,11 +282,11 @@ const CartModal = () => {
               <button
                 onClick={() => {
                   setIsCartOpen(false);
-                  navigate("/checkout");
+                  navigate(several || !sellerGroups[0] ? "/cart" : `/checkout/${encodeURIComponent(sellerGroups[0].seller.slug)}`);
                 }}
                 className="w-full py-3.5 bg-app-orange text-white font-semibold rounded-xl hover:bg-orange-600 transition-all duration-300 flex-center gap-2 active:scale-[0.98] shadow-lg hover:shadow-xl group"
               >
-                Proceed to Checkout
+                {several || !sellerGroups[0] ? "Choose a seller to check out" : `Checkout ${sellerGroups[0].seller.name}`}
                 <ArrowRightIcon className="size-4 group-hover:translate-x-1 transition-transform duration-300" />
               </button>
             </div>

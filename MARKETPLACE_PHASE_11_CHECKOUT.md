@@ -1,5 +1,7 @@
 # GreenFarm Phase 11: Multi-vendor cart and checkout
 
+> **Replaced:** the combined checkout described here was replaced by one checkout per seller (`/checkout/<seller-slug>`, one order each, no receipts for new orders). See [MARKETPLACE_VENDOR_CHECKOUT.md](MARKETPLACE_VENDOR_CHECKOUT.md). The multi-seller basket, seller pickup locations and the `MARKETPLACE_CHECKOUT` switch described below still apply, and receipts from the combined checkout stay readable.
+
 Phase 11 lets one basket hold products from several sellers. The customer can check out everything at once or one seller at a time. **Each seller gets its own separate order:** Vendor A receives only the items bought from Vendor A, and Vendor B receives only Vendor B's items. Neither sees the other's order, the customer's full purchase or the full total. The customer sees the whole purchase on one page.
 
 Payment stays cash on delivery. There are no online payments, escrow, commission or automatic seller payouts.

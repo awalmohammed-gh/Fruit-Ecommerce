@@ -105,12 +105,39 @@
   overflow-wrap: anywhere;
 }
 
+/* Vendor checkout: each seller's subtotal and its own Checkout button under its lines. */
+.basket-seller-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding: 0 4px 0 20px;
+}
+
 .basket-seller-totals {
   display: grid;
   gap: 6px;
-  margin-top: 10px;
-  padding: 0 20px;
   font-size: var(--text-ui-caption, 0.875rem);
+}
+
+.basket-seller-checkout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: var(--color-app-green);
+  color: #fff;
+  font-size: var(--text-ui-button, 0.9375rem);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.basket-seller-checkout:hover {
+  background: var(--color-app-green-light);
 }
 
 .basket-seller-totals div {

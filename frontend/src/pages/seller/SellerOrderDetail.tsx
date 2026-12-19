@@ -25,7 +25,7 @@ import { sellerApi, type SellerOrderItem } from "../../frontApisRoute/vendors";
 import pages from "../admin/pages.module.css";
 import { date, money, number } from "../admin/lib/format";
 import SellerOrderActions from "./SellerOrderActions";
-import { progressSteps } from "./lib/orders";
+import { progressSteps, sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
@@ -60,7 +60,7 @@ export default function SellerOrderDetail() {
       {order.status === "Cancelled" && <Notice tone="warning">This order was cancelled{order.cancelReason ? ` (${order.cancelReason.replace(/\.$/, "")}).` : "."} Its items went back into stock.</Notice>}
 
       <Panel title="Progress" description={order.fulfilment === "pickup" ? "The customer's own rider collects this order." : "A GreenFarm rider collects and delivers this order."}
-        actions={<OrderStatusBadge status={order.status} />}>
+        actions={<OrderStatusBadge status={order.status} label={sellerStatusLabel(order.status)} />}>
         <ol className={styles.progress} aria-label="Order progress">
           {steps.map(step => (
             <li key={step.label} className={styles[step.state]} aria-current={step.state === "current" ? "step" : undefined}>

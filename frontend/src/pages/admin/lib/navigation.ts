@@ -11,6 +11,7 @@ import {
   FileTextIcon,
   FolderTreeIcon,
   LayoutDashboardIcon,
+  MapPinnedIcon,
   PackageIcon,
   RouteIcon,
   SettingsIcon,
@@ -51,6 +52,7 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
       { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
       { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon },
+      { to: "/admin/delivery/rates", label: "Delivery Rates", icon: MapPinnedIcon },
     ],
   },
   {
@@ -88,6 +90,7 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/delivery/applications": ["delivery:read", "delivery:write"],
   "/admin/delivery/partners": ["delivery:read", "delivery:write"],
   "/admin/delivery/assignments": ["delivery:read", "delivery:write"],
+  "/admin/delivery/rates": ["delivery:read", "delivery:write"],
   "/admin/inventory": ["catalog:read", "catalog:write"],
   "/admin/inventory/low-stock": ["catalog:read", "catalog:write"],
   "/admin/deals": ["catalog:read", "catalog:write"],

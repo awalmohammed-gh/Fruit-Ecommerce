@@ -20,8 +20,9 @@ async function sellingVendor(vendorId: mongoose.Types.ObjectId, session: ClientS
 /**
  * Prices a cart from the database. `problems` lists lines that can't be fulfilled
  * (removed product, not enough stock) instead of failing, so the storefront can explain them.
+ * `deliveryFee` is the order's delivery rate (services/deliveryFees.ts); left out, the default fee.
  */
-export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null) {
+export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null, deliveryFee?: number) {
   const products = await sellingVendor(vendorId, session) ? await Product.find(vendorData(vendorId).where({
     _id: { $in: lines.map((line) => line.productId) }, ...listingAvailability(vendorId),
   }, true)).session(session) : [];
@@ -36,7 +37,7 @@ export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLi
       originalPrice: product.originalPrice ?? product.price, stock: product.stock });
   }
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  return { items, problems, ...orderTotals(subtotal) };
+  return { items, problems, ...orderTotals(subtotal, deliveryFee) };
 }
 
 /** The seller's own low-stock level (Vendor.lowStockThreshold, 10 by default). Reads one vendor. */
@@ -121,7 +122,7 @@ type Audience = "customer" | "admin" | "partner";
  */
 // Accepts populated and unpopulated documents alike.
 export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment">, audience: Audience) {
-  const { deliveryOtp, stockRestored: _restored, __v: _version, ...fields } = order.toObject();
+  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
   return { ...fields, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total) };

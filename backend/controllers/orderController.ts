@@ -1,12 +1,13 @@
 /**
- * Customer ordering: pricing, quotes, placing a checkout, the customer's own orders, cancelling, and sending their
- * own rider.
+ * Customer ordering: pricing, the cart quote, the older place-order endpoint, the customer's own orders, cancelling,
+ * and sending their own rider.
  *
- * Module: orders (customer API, /api/orders). Dependencies: services/checkout.ts (Phase 11 multi-seller quotes and
- * checkout), services/orders.ts, services/notifications.ts, models/Order.ts, models/Address.ts, models/Cart.ts.
- * Phase 11: a checkout may hold several sellers' listings (when marketplace checkout is on). It is placed in one
- * transaction as a CustomerOrder receipt with one Order per seller; the response keeps `order` (the first seller
- * order) for storefronts that expect one order, and adds `checkout` with all of them.
+ * Module: orders (customer API, /api/orders). Dependencies: services/checkout.ts, services/orders.ts,
+ * services/notifications.ts, models/Order.ts, models/CustomerOrder.ts.
+ * Vendor checkout: the storefront places orders through /api/checkout/:vendorSlug/orders (controllers/
+ * checkoutController.ts), one seller at a time. POST /api/orders stays for storefronts already open in a browser: it
+ * now takes one seller's lines only (409 otherwise) and places that seller's order the same way. Receipts written by
+ * Phase 11's combined checkout (CustomerOrder) stay readable and cancellable through /api/orders/checkouts/:id.
  *
  * Security: the customer comes from the session (customerAuth), and every order read or changed here is filtered by
  * that customer. The request body names product IDs and quantities only: prices, totals, stock and each line's seller
@@ -14,20 +15,19 @@
  */
 import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
-import mongoose, { type ClientSession, type Types } from "mongoose";
+import type { ClientSession, Types } from "mongoose";
 import Order, { BEFORE_RIDER, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
-import Address from "../models/Address.js";
-import Cart from "../models/Cart.js";
 import CustomerOrder from "../models/CustomerOrder.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { pricing } from "../config/pricing.js";
 import { orderLimits } from "../config/orderLimits.js";
-import { notifyAdmin, notifyCheckout, notifyOrder } from "../services/notifications.js";
+import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
-import { checkoutNumber, checkoutsAwaitingConfirmation, placeCheckout, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
+import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
+import Vendor from "../models/Vendor.js";
 
 // Customers can cancel until someone has been sent to pack or deliver the order.
 const CUSTOMER_CANCELLABLE: OrderStatus[] = ["Order Placed", "Confirmed"];
@@ -50,8 +50,8 @@ const adminLink = (order: { number?: string | null }) => `/admin/orders?q=${enco
 const ownOrder = (id: unknown, userId: Types.ObjectId) => withPartner(Order.findOne({ _id: id, user: userId }).select("+deliveryOtp"));
 
 /**
- * The answer to a placed checkout: `order` is the first seller order (what storefronts before Phase 11 read), and
- * `checkout` the receipt with every seller order; null for an order placed before Phase 11, which has no receipt.
+ * The answer to a placed order: `order` is the order (the first one of a combined-checkout receipt), and `checkout`
+ * the receipt with every seller order when the key belonged to Phase 11's combined checkout; null otherwise.
  */
 function placedAnswer(placed: NonNullable<Awaited<ReturnType<typeof placedWith>>>) {
   return {
@@ -69,12 +69,19 @@ export const orderController = {
   },
   /**
    * Current prices and stock for a cart, before the customer commits: the flat totals the storefront always read,
-   * plus `groups`, one per seller with its own items, problems, delivery fee, tax and total (Phase 11).
+   * plus `groups`, one per seller with its own items, problems, delivery fee, tax and total (Phase 11). Delivery is
+   * the default fee here, since a cart has no address; the seller's checkout quote has the real rate.
    * Public (the cart can show totals before sign-in); rate limited per address.
    */
   quote: async (req: Request, res: Response) => {
     res.json({ quote: publicQuote(await quoteCheckout(validate.cartItems(req.body))) });
   },
+  /**
+   * The older place-order endpoint, for storefronts already open in a browser. The lines come from the request, but
+   * only as product IDs and quantities, and must all be one seller's (decided from the database): several sellers
+   * get 409, since each seller is checked out separately now. Then it is the vendor checkout's placeSellerOrder.
+   * The same Idempotency-Key again returns the first order (or the combined-checkout receipt it placed).
+   */
   create: async (req: Request, res: Response) => {
     const input = validate.newOrder(req.body);
     const checkoutKey = validate.checkoutKey(req.get("Idempotency-Key"));
@@ -82,41 +89,31 @@ export const orderController = {
     // The same checkout sent again (a double click, a retry after a dropped connection) gets the first order back.
     const earlier = await placedWith(user._id, checkoutKey);
     if (earlier) return void res.json(placedAnswer(earlier));
-    /*
-     * One transaction for the whole checkout (Phase 11): limits and address, then services/checkout.ts prices every
-     * seller's part from the database, reserves stock, and writes the receipt and one order per seller. Any problem
-     * rolls all of it back, so nothing is reserved or placed.
-     */
     const placed = await transaction(async (session) => {
-      const waiting = await checkoutsAwaitingConfirmation(user._id, session);
-      if (waiting >= orderLimits.maxAwaitingConfirmation)
-        throw new HttpError(409, `You have ${waiting} orders waiting to be confirmed. You can place another once one of them is confirmed.`);
-      const address = await Address.findOne({ _id: input.addressId, user: user._id }).session(session);
-      if (!address) throw new HttpError(404, "Choose one of your saved delivery addresses");
-      const { user: _owner, _id: _addressId, createdAt: _c, updatedAt: _u, __v: _v, ...shippingAddress } = address.toObject();
-      const { parent, orders } = await placeCheckout({
-        user, lines: input.items, shippingAddress, paymentMethod: input.paymentMethod,
-        deliveryInstructions: input.deliveryInstructions, checkoutKey,
+      await checkWaitingLimit(user._id, session);
+      const { region, shippingAddress } = await customerAddress(user._id, input.addressId, session);
+      const { groups, missing } = await bySeller(input.items, session);
+      if (missing.length) throw new HttpError(409, "A product in your cart is no longer available. Remove it and try again.");
+      if (groups.length !== 1) throw new HttpError(409, "Each seller is checked out separately. Go back to your basket and check out one seller at a time.");
+      const vendor = await Vendor.findById(groups[0]!.vendorId).select("name slug logo").session(session).lean();
+      if (!vendor) throw new HttpError(409, "A seller in your cart is no longer available");
+      const order = await placeSellerOrder({
+        user, seller: { _id: vendor._id, name: vendor.name, slug: vendor.slug, logo: vendor.logo ?? "" }, lines: groups[0]!.lines,
+        toRegion: region, shippingAddress, deliveryInstructions: input.deliveryInstructions, checkoutKey,
       }, session);
-      // The purchased lines leave the cart atomically with stock reservation and order creation. Only those: a
-      // customer who checks out one seller's items keeps the other sellers' items in the cart.
-      const bought = input.items.map((line) => new mongoose.Types.ObjectId(line.productId));
-      await Cart.updateOne({ user: user._id }, { $pull: { items: { product: { $in: bought } } }, $inc: { __v: 1 } }, { session });
-      await notifyCheckout({ number: checkoutNumber(parent._id), subtotal: parent.subtotal, deliveryFee: parent.deliveryFee, tax: parent.tax, total: parent.total },
-        orders, session);
-      return { parent, orders };
+      return { parent: null, orders: [order] };
     }).catch(async (error: unknown) => {
-      // Both sends ran at once and the other one won: answer with its checkout. The losing send may fail on the
-      // receipt's unique key, or earlier, on stock the winner has just taken, so any failure checks for the winner.
-      const earlier = await placedWith(user._id, checkoutKey);
-      if (earlier) return earlier;
+      // Both sends ran at once and the other one won: answer with its order. The losing send may fail on the order's
+      // unique key, or earlier, on stock the winner has just taken, so any failure checks for the winner.
+      const winner = await placedWith(user._id, checkoutKey);
+      if (winner) return winner;
       throw error;
     });
     res.status(201).json(placedAnswer(placed));
   },
   /**
-   * One of the customer's checkouts (Phase 11): the receipt and every seller order in it, for the confirmation
-   * and checkout pages. Another customer's checkout looks like one that doesn't exist.
+   * One of the customer's receipts from Phase 11's combined checkout, with every seller order in it. Kept so those
+   * orders stay readable; new checkouts have no receipt. Another customer's receipt looks like one that doesn't exist.
    */
   checkout: async (req: Request, res: Response) => {
     const parent = await CustomerOrder.findOne({ _id: validate.id(req.params.id, "Checkout ID"), user: req.user._id });
