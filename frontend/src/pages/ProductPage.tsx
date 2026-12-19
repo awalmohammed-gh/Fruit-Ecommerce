@@ -8,7 +8,6 @@
  *   "Buy now" (adds the quantity, then opens that seller's checkout);
  * - the "Sold by" card (SellerCard) with the seller's logo, location, store link and real catalogue figures, and the
  *   "Report this listing" link (Phase 10) under it.
- * Three short promises (delivery, freshness, organic or secure payment) sit in a strip under the photos and details.
  * Below them: the information tabs (ProductTabs: description and key benefits, specifications and storage, delivery and
  * returns), Customer Reviews (ReviewsSection) and two product rows (ProductShelves: more from this seller, and you may
  * also like). Tablets show the photos and details side by side with the seller card below; phones show one column.
@@ -26,7 +25,7 @@ import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import Loading from "../components/card/Loading";
-import { Check, ChevronRight, CircleAlert, CircleCheck, CircleX, Leaf, Lock, Minus, Package, Plus, ShieldCheck, ShoppingBag, ShoppingCart, Star, Truck } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, CircleCheck, CircleX, Leaf, Minus, Package, Plus, ShoppingBag, ShoppingCart, Star } from "lucide-react";
 import ReviewsSection from "../components/common/ReviewsSection";
 import ProductGallery from "../components/product/ProductGallery";
 import ProductTabs from "../components/product/ProductTabs";
@@ -145,15 +144,6 @@ const ProductDetails = ({ product, onReviewChanged }: { product: Product; onRevi
           </m.div> : <m.p variants={fadeUp} className="pd-unavailable">Online checkout is currently unavailable for this seller.</m.p>}
 
         </m.div>
-
-        {/* The three promises: their own strip under the photos and details, so each sits on one line. */}
-        {checkoutAvailable && <m.div className="pd-perks" initial="hidden" animate="show" variants={fadeUp}>
-          <div className="pd-perk"><span className="pd-perk-icon"><Truck aria-hidden="true" /></span><div><p>Fast delivery</p><p>To your doorstep</p></div></div>
-          <div className="pd-perk"><span className="pd-perk-icon"><ShieldCheck aria-hidden="true" /></span><div><p>Fresh &amp; quality assured</p><p>Sourced from trusted farms</p></div></div>
-          {product.isOrganic
-            ? <div className="pd-perk"><span className="pd-perk-icon"><Leaf aria-hidden="true" /></span><div><p>Certified organic</p><p>Grown the natural way</p></div></div>
-            : <div className="pd-perk"><span className="pd-perk-icon"><Lock aria-hidden="true" /></span><div><p>Secure payment</p><p>Pay safely &amp; conveniently</p></div></div>}
-        </m.div>}
 
         <m.aside className="pd-aside" aria-label="Seller" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.15, ease }}>
           {product.seller ? <SellerCard seller={product.seller}><ReportListing product={product} seller={product.seller} /></SellerCard>

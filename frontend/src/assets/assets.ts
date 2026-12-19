@@ -1,5 +1,9 @@
-import { MapPinIcon, PhoneIcon, MailIcon } from "lucide-react";
-import { SiFacebook, SiX, SiInstagram } from "@icons-pack/react-simple-icons";
+/**
+ * Small pieces of storefront content and lookups kept in code: the hero picture and text, the delivery partner sign-in
+ * image, the app promotion text and the order status colours. Module: shared assets.
+ * The old footerData (template placeholders, used only by the Help page) was removed; store contact details come from
+ * Admin → Settings through useStoreContact (hooks/useSiteContent.ts).
+ */
 // WebP copy of hero_image.jpg (60 KB instead of 103 KB); the original stays beside it.
 import hero_bg from "./optimized/hero_image-736.webp";
 
@@ -18,53 +22,6 @@ export const appPromoBannerData = {
   title: "Fresh Produce Delivered Fast",
   description:
     "Download the Green Farm app to shop farm-fresh groceries, track your orders in real time, and enjoy exclusive member discounts.",
-};
-
-export const footerData = {
-    brand: {
-        name: "Instacart",
-        description: "Bringing fresh, organic groceries straight from local farms to your doorstep. Nourish your home with Earth's finest.",
-        socials: [
-            { icon: SiFacebook, link: "#" },
-            { icon: SiX, link: "#" },
-            { icon: SiInstagram, link: "#" },
-        ],
-    },
-
-    sections: [
-        {
-            title: "Quick Links",
-            links: [
-                { label: "All Products", to: "/products" },
-                { label: "Flash Deals", to: "/deals" },
-                { label: "Track Order", to: "/orders" },
-                { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },
-            ],
-        },
-        {
-            title: "Customer Service",
-            links: [
-                { label: "My Account", to: "#" },
-                { label: "Order History", to: "#" },
-                { label: "Addresses", to: "#" },
-                { label: "Help Center", href: "#" },
-            ],
-        },
-    ],
-
-    contact: [
-        { icon: MapPinIcon, text: "123 Green Valley Rd, Portland" },
-        { icon: PhoneIcon, text: "+1 (111) 123-4567" },
-        { icon: MailIcon, text: "hello@example.com" },
-    ],
-
-    bottom: {
-        copyright: "© 2026 Greatstack. All rights reserved.",
-        links: [
-            { label: "Privacy Policy", href: "#" },
-            { label: "Terms of Service", href: "#" },
-        ],
-    },
 };
 
 export const statusColors: Record<string, string> = {

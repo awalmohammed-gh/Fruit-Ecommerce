@@ -1,11 +1,12 @@
 /**
  * Storefront footer, including shopping, customer help and business application links.
  * Seller Center Phase D adds "Seller Application Status" (/sell/status), like the delivery partners' status link.
+ * The phone, email and address come from useStoreContact, shared with the Help page and the product page.
  */
 import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Banknote, Clock, Leaf, Mail, MapPin, Phone, Truck } from "lucide-react";
-import { useSiteContent } from "../hooks/useSiteContent";
+import { useSiteContent, useStoreContact } from "../hooks/useSiteContent";
 import StoreIcon from "../components/brand/StoreIcon";
 import InstallAppButton from "../components/pwa/InstallApp";
 import "./footer.css";
@@ -66,9 +67,7 @@ export default function Footer() {
   const description =
     store?.description ||
     "Your trusted online supermarket for farm-fresh produce, bakery favourites, and everyday essentials delivered across Accra.";
-  const phone = store?.phone || "024 152 9904";
-  const email = store?.email || "info@greenfarm.com";
-  const address = store?.address || "Spintex Road, Accra, Ghana";
+  const { phone, email, address } = useStoreContact();
 
   const handleCategoryClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (pathname !== "/") return;
