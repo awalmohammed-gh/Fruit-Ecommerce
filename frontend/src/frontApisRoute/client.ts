@@ -105,15 +105,20 @@ export function fallbackMessage(status: number) {
  * progress bar). fetch can't report upload progress, so this uses XMLHttpRequest with the same rules as send():
  * cookies included, the X-GreenFarm-Request header, the server's message (or a friendly fallback) on failure, and the
  * same handling of an ended session.
+ * Every upload uses it, so every upload form can show progress and then the server's checks (100% sent means
+ * the server is now checking the file; it is accepted only when the server answers).
  * @param onProgress called with 0–100 while the file is sent.
+ * @param options another method (the profile photo is a PATCH) and extra headers.
  */
-export function uploadRequest<T>(path: string, body: FormData, onProgress?: (percent: number) => void): Promise<T> {
+export function uploadRequest<T>(path: string, body: FormData, onProgress?: (percent: number) => void,
+  options: { method?: "POST" | "PATCH"; headers?: Record<string, string> } = {}): Promise<T> {
   reads.clear();
   return new Promise<T>((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", `${baseUrl}${path}`);
+    request.open(options.method ?? "POST", `${baseUrl}${path}`);
     request.withCredentials = true;
     request.setRequestHeader("X-GreenFarm-Request", "true");
+    for (const [name, value] of Object.entries(options.headers ?? {})) request.setRequestHeader(name, value);
     request.upload.onprogress = (event) => { if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100)); };
     request.onerror = () => { reportNetworkFailure(); reject(new ApiError(unreachableMessage(), 0)); };
     request.onload = () => {

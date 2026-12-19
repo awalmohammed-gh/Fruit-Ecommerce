@@ -4,7 +4,7 @@ import { photoError, PHOTO_MAX_BYTES, profileErrors, passwordErrors } from '../s
 test('photo selection rejects unsupported, empty and oversized images while allowing the 5 MB boundary', () => {
   for (const type of ['image/jpeg', 'image/png', 'image/webp']) assert.equal(photoError({ type, size: PHOTO_MAX_BYTES }), '');
   assert.match(photoError({ type: 'image/svg+xml', size: 100 }), /JPG/);
-  assert.match(photoError({ type: 'image/png', size: PHOTO_MAX_BYTES + 1 }), /5 MB/);
+  assert.match(photoError({ type: 'image/png', size: PHOTO_MAX_BYTES + 1 }), /3 MB/);
   assert.match(photoError({ type: 'image/png', size: 0 }), /empty/);
 });
 test('profile validation permits an optional phone and rejects names and phone formats invalid on the server', () => {

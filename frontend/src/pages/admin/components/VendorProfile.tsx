@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import Panel from '../../../components/admin/Panel';
 import { errorMessage } from '../../../components/toast/toast';
-import { sellerStatusLabel, vendorReviewApi, type SellerReview, type SellerReviewDocument, type SellerStatus } from '../../../frontApisRoute/vendors';
+import { confirmUnscanned, sellerStatusLabel, vendorReviewApi, type DocumentCheck, type SellerReview, type SellerReviewDocument, type SellerStatus } from '../../../frontApisRoute/vendors';
 import { fileSize } from '../../../utils/sellerApplicationForm';
 import type { useResource } from '../../../hooks/useResource';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
@@ -87,12 +87,14 @@ function ApplicationDocuments({ vendorId, documents, canOpen }: { vendorId: stri
   const [links, setLinks] = useState<Partial<Record<SellerReviewDocument['kind'], { url: string; expiresAt: string }>>>({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  async function getLink(kind: SellerReviewDocument['kind']) {
+  async function getLink(kind: SellerReviewDocument['kind'], check?: DocumentCheck) {
     if (busy) return;
+    const acceptUnscanned = check === 'pending';
+    if (acceptUnscanned && !confirmUnscanned()) return;
     setBusy(kind);
     setError('');
     try {
-      const link = await vendorReviewApi.documentLink(vendorId, kind);
+      const link = await vendorReviewApi.documentLink(vendorId, kind, acceptUnscanned);
       setLinks(current => ({ ...current, [kind]: link }));
     } catch (failure) {
       setError(errorMessage(failure, 'Unable to open this document'));
@@ -105,10 +107,12 @@ function ApplicationDocuments({ vendorId, documents, canOpen }: { vendorId: stri
     {documents.length ? <ul className="space-y-2">{documents.map(document => {
       const link = links[document.kind];
       return <li key={document.kind} className="flex flex-wrap items-center justify-between gap-2">
-        <span><strong>{documentLabels[document.kind]}</strong>: {document.name || 'Unnamed file'} ({document.format.toUpperCase()}, {fileSize(document.bytes)}), uploaded {dateTime(document.uploadedAt)}</span>
-        {canOpen && (link
+        <span><strong>{documentLabels[document.kind]}</strong>: {document.name || 'Unnamed file'} ({document.format.toUpperCase()}, {fileSize(document.bytes)}), uploaded {dateTime(document.uploadedAt)}
+          {document.check === 'pending' && <span className="block text-sm opacity-75">Not scanned for malware yet. Opening it asks you to confirm.</span>}
+          {document.check === 'rejected' && <span className="block text-sm opacity-75">Failed the security scan and was removed. Ask the seller to upload it again.</span>}</span>
+        {canOpen && document.check !== 'rejected' && (link
           ? <span><a className="underline" href={link.url} target="_blank" rel="noopener noreferrer">Open {documentLabels[document.kind]}</a> <span className="opacity-75">(link works until {new Date(link.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })})</span></span>
-          : <button type="button" className={`${ui.button} ${ui.ghost}`} disabled={Boolean(busy)} onClick={() => void getLink(document.kind)}>
+          : <button type="button" className={`${ui.button} ${ui.ghost}`} disabled={Boolean(busy)} onClick={() => void getLink(document.kind, document.check)}>
             {busy === document.kind ? 'Getting link…' : 'Get viewing link'}
           </button>)}
       </li>;

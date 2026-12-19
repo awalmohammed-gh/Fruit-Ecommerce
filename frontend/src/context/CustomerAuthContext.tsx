@@ -31,7 +31,7 @@ interface CustomerAuth {
   resendSignUpCode: (email: string) => Promise<SignUpVerification>;
   logout: () => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
-  uploadAvatar: (file: File) => Promise<void>;
+  uploadAvatar: (file: File, onProgress?: (percent: number) => void) => Promise<void>;
   removeAvatar: () => Promise<void>;
   updatePreferences: (input: Partial<CustomerPreferences>) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -121,7 +121,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
     setUser((current) => current?._id === ownerId ? result.user : current);
   };
   const updateProfile = (input: ProfileInput) => updateAccount((ownerId) => authApi.updateProfile(input, ownerId));
-  const uploadAvatar = (file: File) => updateAccount((ownerId) => authApi.uploadAvatar(file, ownerId));
+  const uploadAvatar = (file: File, onProgress?: (percent: number) => void) => updateAccount((ownerId) => authApi.uploadAvatar(file, ownerId, onProgress));
   const removeAvatar = () => updateAccount(authApi.removeAvatar);
   const updatePreferences = (input: Partial<CustomerPreferences>) => updateAccount((ownerId) => authApi.preferences(input, ownerId));
   // A password change ends every other sign-in and gives this browser a fresh one.

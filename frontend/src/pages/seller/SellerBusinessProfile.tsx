@@ -9,7 +9,7 @@
  * (with the seller's own upload call), Notice. State: form (the editable fields), errors, serverError, saving,
  * uploading. Hooks: useSellerWorkspace (the business and reload, so the sidebar and readiness update after saving).
  * API: PATCH /api/vendors/:slug/profile; POST /api/vendors/:slug/uploads/profile-image for the logo and
- * …/uploads/cover-image for the cover image (up to 5 MB, recommended 1600 × 600; seller onboarding redesign).
+ * …/uploads/cover-image for the cover image (recommended 1600 × 600; size limits in utils/uploadRules.ts).
  * States: inline field errors, a server error notice, saving and uploading (the save button waits for uploads),
  * a toast once saved. Not reusable outside the seller workspace.
  *
@@ -123,14 +123,14 @@ export default function SellerBusinessProfile() {
           </div>
         </Panel>
 
-        <Panel title="Photos" description="JPG, PNG or WebP: the logo up to 2 MB, the cover image up to 5 MB. Both are optional; without a cover, your shop shows GreenFarm's default banner.">
+        <Panel title="Photos" description="JPG, PNG or WebP. Both are optional; without a cover, your shop shows GreenFarm's default banner.">
           <div className={pages.stack16}>
             <ImageField label="Logo" optional value={form.logo} onChange={url => set("logo", url)} recommended={{ width: 400, height: 400 }}
               note="Shown as a rounded square on your directory card and seller page." onBusy={busy} uploadedHint="Save the profile to use it."
-              upload={file => sellerApi.uploadImage(seller.slug, "profile", file)} />
+              category="vendor-logo" upload={(file, onProgress) => sellerApi.uploadImage(seller.slug, "profile", file, onProgress)} />
             <ImageField label="Cover image" optional value={form.coverImage} onChange={url => set("coverImage", url)} recommended={{ width: 1600, height: 600 }}
-              note="The wide banner at the top of your seller page." onBusy={busy} uploadedHint="Save the profile to use it." maxBytes={5 * 1024 * 1024}
-              upload={file => sellerApi.uploadImage(seller.slug, "cover", file)} />
+              note="The wide banner at the top of your seller page." onBusy={busy} uploadedHint="Save the profile to use it."
+              category="vendor-cover" upload={(file, onProgress) => sellerApi.uploadImage(seller.slug, "cover", file, onProgress)} />
           </div>
         </Panel>
 

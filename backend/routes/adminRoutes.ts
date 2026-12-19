@@ -13,9 +13,9 @@
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
-import { upload } from '../middleware/multer.js';
+import { acceptUpload } from '../middleware/uploads.js';
 import { customerController as customers } from '../controllers/customerController.js';
-import { uploadController } from '../controllers/uploadController.js';
+import { platformCategory, uploadController } from '../controllers/uploadController.js';
 import { adminOrderController as orders } from '../controllers/adminOrderController.js';
 import { deliveryAdminController } from '../controllers/deliveryAdminController.js';
 import { contentController as content } from '../controllers/contentController.js';
@@ -90,7 +90,7 @@ export function adminRoutes(config: AppConfig) {
   router.get('/customers', readCustomers, customers.list); router.get('/customers/stats', readCustomers, customers.stats);
   router.get('/customers/:id', readCustomers, customers.get); router.patch('/customers/:id/status', can('customers:write'), customers.setStatus);
   // Every upload goes to Cloudinary. Counted before the file is read.
-  router.post('/uploads/image', uploadController.authorize, perAccount('admin-upload', config.requestLimits.adminUpload), upload.single('image'), uploadController.image);
+  router.post('/uploads/image', uploadController.authorize, perAccount('admin-upload', config.requestLimits.adminUpload), acceptUpload(platformCategory, 'image'), uploadController.image);
   const readOrders = can('orders:read', 'orders:write');
   const readReports = can('reports:read');
   const readDelivery = can('delivery:read', 'delivery:write');

@@ -20,7 +20,8 @@ import { apiRequest, uploadRequest } from "./client";
 import type { DocumentKind, Section } from "../utils/sellerApplicationForm";
 
 export type ApplicationStatusValue = "draft" | "pending" | "under_review" | "changes_requested" | "approved" | "rejected";
-export interface ApplicationDocument { kind: DocumentKind | "ghana-card"; format: "jpg" | "png" | "pdf"; name: string; bytes: number; uploadedAt: string }
+/** check: the server's malware scan; "pending" until a scan has passed the document (it stays private meanwhile). */
+export interface ApplicationDocument { kind: DocumentKind | "ghana-card"; format: "jpg" | "png" | "pdf"; name: string; bytes: number; uploadedAt: string; check?: "approved" | "pending" | "rejected" }
 export interface SellerAgreement { key: string; title: string; version: string; summary: string; points: string[] }
 export interface ApplicationEvent { action: string; at: string; sections?: Section[]; reason?: string }
 

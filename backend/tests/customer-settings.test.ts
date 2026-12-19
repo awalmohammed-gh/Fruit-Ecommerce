@@ -12,13 +12,15 @@ import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { createNotification } from '../services/notifications.js';
 import cloudinary from '../config/cloudinary.js';
+import * as fixture from './uploadFixtures.js';
 
 const adminLogin = { email: 'settings-admin@example.com', password: 'Admin-settings-password' };
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), admin: adminLogin, authLimit: 1000, secureCookies: false, sameSite: 'lax' });
 const alice = browser(app), bob = browser(app), admin = browser(app);
 const header = { 'X-GreenFarm-Request': 'true' };
 const password = 'Customer-settings-password';
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5qUAAAAASUVORK5CYII=', 'base64');
+// A real picture: uploads are decoded and rebuilt (services/uploadSecurity.ts).
+const { png } = fixture;
 let database: MongoMemoryReplSet, aliceId: string, bobId: string;
 before(async () => {
   database = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
@@ -81,9 +83,10 @@ test('invalid image types, spoofed content, missing images, oversized and duplic
   await alice.patch('/api/auth/profile/avatar').set(header).attach('image', Buffer.from('<svg/>'), { filename: 'photo.svg', contentType: 'image/svg+xml' }).expect(400);
   await alice.patch('/api/auth/profile/avatar').set(header).attach('image', Buffer.from('not an image'), { filename: 'fake.png', contentType: 'image/png' }).expect(400);
   await alice.patch('/api/auth/profile/avatar').set(header).send({ avatar: 'https://example.com/a.png' }).expect(400);
-  const large = Buffer.alloc(5 * 1024 * 1024 + 1); png.copy(large);
+  // Profile photos: at most 3 MB (config/uploadPolicies.ts).
+  const large = Buffer.alloc(3 * 1024 * 1024 + 1); png.copy(large);
   const oversize = await alice.patch('/api/auth/profile/avatar').set(header).attach('image', large, 'big.png').expect(413);
-  assert.match(oversize.body.message, /5 MB/);
+  assert.match(oversize.body.message, /maximum allowed upload size/);
   await alice.patch('/api/auth/profile/avatar').set(header).attach('image', png, 'a.png').attach('image', png, 'b.png').expect(400);
   await alice.patch('/api/auth/profile/avatar').set(header).set('X-Profile-Owner', bobId).attach('image', png, 'a.png').expect(409);
   assert.equal(upload.mock.callCount(), 0);

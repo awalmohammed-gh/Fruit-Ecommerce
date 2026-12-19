@@ -2,20 +2,10 @@ import type { Request, Response } from "express";
 import User, { safeUser } from "../models/User.js";
 import { bodyObject } from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
-import { isDeclaredImage, uploadImage } from "../services/images.js";
+import cloudinary from "../config/cloudinary.js";
+import { discardUpload, ownedUpload, storeUpload } from "../services/uploadedFiles.js";
+import { checkUpload } from "../services/uploadSecurity.js";
 
-const IMAGE_MAX = 5 * 1024 * 1024;
-function validateImage(file: Express.Multer.File | undefined) {
-  if (!file) throw new HttpError(400, "Choose a photo to upload");
-  if (file.size > IMAGE_MAX)
-    throw new HttpError(413, "Photos must be 5 MB or smaller");
-  if (
-    !["image/png", "image/jpeg", "image/webp"].includes(file.mimetype) ||
-    !isDeclaredImage(file)
-  )
-    throw new HttpError(400, "Choose a valid JPG, PNG or WebP image");
-  return file;
-}
 async function save(
   req: Request,
   res: Response,
@@ -31,25 +21,36 @@ async function save(
     throw new HttpError(401, "Please sign in again", { account: "customer" });
   res.json({ message, user: safeUser(user) });
 }
+/** Deletes a replaced photo, only if it is recorded as this customer's upload. Best effort. */
+async function releaseAvatar(url: string, owner: { kind: "user"; id: string }) {
+  try {
+    const record = await ownedUpload(url, owner);
+    if (record) await discardUpload(record.publicId, "public", owner);
+  } catch { /* an unused photo is left for a later clean-up */ }
+}
 export const customerSettingsController = {
+  /**
+   * A new profile photo: checked and rebuilt (services/uploadSecurity.ts, category "profile-image"), stored under a
+   * random name in the avatars folder. The previous photo is deleted when it was uploaded here by this customer.
+   */
   avatar: async (req: Request, res: Response) => {
-    const file = validateImage(req.file);
-    const uploaded = await uploadImage(file.buffer, {
-      folder: "greenfarm/avatars",
-      allowed_formats: ["jpg", "jpeg", "png", "webp"],
-      transformation: [
-        { width: 512, height: 512, crop: "fill", gravity: "auto" },
-      ],
+    if (!cloudinary.config().cloud_name)
+      throw new HttpError(503, "Image uploads are not configured on the server. Please try again later.");
+    const checked = await checkUpload(req, req.file, "profile-image");
+    const owner = { kind: "user" as const, id: String(req.user._id) };
+    const previous = req.user.avatar;
+    const stored = await storeUpload(req, checked, {
+      owner, folder: "greenfarm/avatars", delivery: "public",
+      transformation: [{ width: 512, height: 512, crop: "fill", gravity: "auto" }],
     });
-    await save(
-      req,
-      res,
-      { avatar: uploaded.secure_url },
-      "Profile photo updated",
-    );
+    await save(req, res, { avatar: stored.url }, "Profile photo updated")
+      .catch(async (error: unknown) => { await discardUpload(stored.publicId, "public"); throw error; });
+    if (previous) await releaseAvatar(previous, owner);
   },
   removeAvatar: async (req: Request, res: Response) => {
+    const previous = req.user.avatar;
     await save(req, res, { avatar: "" }, "Profile photo removed");
+    if (previous) await releaseAvatar(previous, { kind: "user", id: String(req.user._id) });
   },
   preferences: async (req: Request, res: Response) => {
     bodyObject(req.body);

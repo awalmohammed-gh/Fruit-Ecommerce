@@ -11,6 +11,8 @@ import ui from "../../../components/admin/ui.module.css";
 import styles from "./CategoryImageField.module.css";
 import { validCategoryImageUrl } from "../lib/categoryImages";
 import { errorMessage } from "../../../components/toast/toast";
+import { useUploadRule } from "../../../hooks/useUploadRule";
+import { acceptOf, limitLabel, uploadProblem, uploadStage } from "../../../utils/uploadRules";
 
 interface Props {
   value: string;
@@ -25,6 +27,9 @@ interface Props {
 export default function CategoryImageField({ value, original, disabled, onChange, onBusy, onPreviewError }: Props) {
   const [source, setSource] = useState<"upload" | "url">("upload");
   const [uploading, setUploading] = useState(false);
+  // How much has been sent (100: the server is checking the file).
+  const [progress, setProgress] = useState(0);
+  const rule = useUploadRule("hero-banner");
   const [localPreview, setLocalPreview] = useState("");
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -44,10 +49,11 @@ export default function CategoryImageField({ value, original, disabled, onChange
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("Choose a JPG, PNG or WebP image.");
-    if (file.size > 2 * 1024 * 1024) return setError("Images must be 2 MB or smaller.");
+    if (!file || uploading) return;
+    const problem = uploadProblem(file, rule);
+    if (problem) return setError(problem);
     setUploading(true);
+    setProgress(0);
     onBusy(true);
     setError("");
     onPreviewError("");
@@ -55,7 +61,7 @@ export default function CategoryImageField({ value, original, disabled, onChange
       const bitmap = await createImageBitmap(file);
       bitmap.close();
       setLocalPreview(URL.createObjectURL(file));
-      onChange((await uploadsApi.image(file, "content")).url);
+      onChange((await uploadsApi.image(file, "content", setProgress)).url);
     } catch (failure) {
       setError(errorMessage(failure, "The image could not be uploaded. Try another file."));
     } finally {
@@ -83,12 +89,12 @@ export default function CategoryImageField({ value, original, disabled, onChange
         </div>
         <div className={styles.controls}>
           {source === "upload" ? <>
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} hidden />
+            <input ref={fileInput} type="file" accept={acceptOf(rule)} onChange={upload} hidden />
             <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => fileInput.current?.click()}>
               {uploading ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <UploadIcon aria-hidden="true" />}
-              {uploading ? "Uploading…" : value ? "Replace image" : "Choose image"}
+              {uploading ? uploadStage(progress) : value ? "Replace image" : "Choose image"}
             </button>
-            <p className={ui.hint}>JPG, PNG or WebP · Up to 2 MB.<br />Recommended: 400 × 400 px.</p>
+            <p className={ui.hint}>{limitLabel(rule)}.<br />Recommended: 400 × 400 px.</p>
           </> : <div className={ui.field}>
             <label htmlFor="category-image-url" className={ui.label}>Image URL</label>
             <input id="category-image-url" className={ui.input} type="url" maxLength={2048} value={value} placeholder="https://example.com/images/fruits.jpg" aria-invalid={!validCategoryImageUrl(value)}

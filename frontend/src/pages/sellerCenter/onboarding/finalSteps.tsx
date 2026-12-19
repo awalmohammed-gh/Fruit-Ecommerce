@@ -17,7 +17,7 @@ import { AlertCircleIcon, CheckCircle2Icon, LockIcon, PencilIcon } from "lucide-
 import { Link } from "react-router-dom";
 import { sellerApplicationApi, type SellerAgreement, type SellerApplication } from "../../../frontApisRoute/sellerApplication";
 import {
-  DOCUMENT_MAX_BYTES, businessTypes, documentLabels, fileSize, idTypes, labelOf, maskIdentifier, needsCertificate, needsMemberCount,
+  businessTypes, documentLabels, fileSize, idTypes, labelOf, maskIdentifier, needsCertificate, needsMemberCount,
   operationTypes, registrationStatuses, sectionLabels, sections, stepOf,
   type DocumentKind, type FieldErrors, type Section, type VerificationValues,
 } from "../../../utils/sellerApplicationForm";
@@ -66,7 +66,7 @@ export function VerificationStep({ values, errors, update, application, onApplic
       <h3 className="ob-subheading">Documents</h3>
       {items.map((item) => (
         <DocumentUpload key={item.kind} id={item.kind} title={item.title} text={item.text} requirement={item.requirement}
-          document={documents.find((document) => document.kind === item.kind)} maxBytes={DOCUMENT_MAX_BYTES} error={errors[item.kind]}
+          document={documents.find((document) => document.kind === item.kind)} error={errors[item.kind]}
           upload={async (file, onProgress) => onApplication((await sellerApplicationApi.uploadDocument(item.kind, file, onProgress)).application)}
           remove={async () => onApplication((await sellerApplicationApi.removeDocument(item.kind)).application)} />
       ))}

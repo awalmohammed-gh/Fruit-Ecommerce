@@ -13,12 +13,12 @@
  *   number must match the chosen ID type; partnerships and cooperatives give a member count; a registered company
  *   must be registered and give its number; a registration certificate is required from registered companies,
  *   partnerships and cooperatives that say they are registered, and optional for individuals and sole proprietors.
- * - Verification documents (JPG, PNG or PDF, at most 4 MB, checked by their bytes) go to private Cloudinary storage
+ * - Verification documents (JPG, PNG or PDF, checked by services/uploadSecurity.ts) go to private Cloudinary storage
  *   ("authenticated" delivery) in a folder named after the applicant's user ID from the session. Only the storage ID
  *   is kept; nobody gets a public link. Admins get a five-minute signed link (privateDocumentLink).
  * Security: nothing here trusts an ID, owner or status from the request.
  */
-import type { UploadApiResponse } from 'cloudinary';
+import type { Request } from 'express';
 import cloudinary from '../config/cloudinary.js';
 import { regions } from '../config/regions.js';
 import { SELLER_AGREEMENTS, agreementByKey } from '../config/sellerAgreements.js';
@@ -29,7 +29,8 @@ import {
   type ApplicationSection,
 } from '../models/SellerApplication.js';
 import { vendorSlug, verificationDocumentKinds } from '../models/Vendor.js';
-import { imageKind } from './images.js';
+import { discardUpload, documentCheck, documentStatuses, storeUpload } from './uploadedFiles.js';
+import { checkUpload } from './uploadSecurity.js';
 
 type Input = Record<string, unknown>;
 type Mode = 'draft' | 'complete';
@@ -256,25 +257,6 @@ export function firstIncompleteStep(problems: SectionProblems) {
 /** Masks all but the last four characters, for read-only reviewers. */
 export const maskIdentifier = (value?: string | null) => (value ? `${'•'.repeat(Math.max(0, value.length - 4))}${value.slice(-4)}` : '');
 
-export const DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
-const DOCUMENT_TYPES: Record<string, 'jpg' | 'png' | 'pdf'> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
-
-/**
- * Checks a verification document: present, at most 4 MB, declared as JPG, PNG or PDF, and really one by its first
- * bytes (a renamed file is refused).
- * @returns the file format to store.
- */
-export function checkedDocument(file: Express.Multer.File | undefined) {
-  if (!file) throw new HttpError(400, 'Choose a file to upload');
-  if (file.size > DOCUMENT_MAX_BYTES) throw new HttpError(400, 'The file must be 4 MB or smaller');
-  const format = DOCUMENT_TYPES[file.mimetype];
-  if (!format) throw new HttpError(400, 'Upload a PDF, JPG or PNG file');
-  const actual = file.buffer.subarray(0, 5).toString('ascii') === '%PDF-' ? 'pdf'
-    : imageKind(file.buffer) === 'jpeg' ? 'jpg' : imageKind(file.buffer) === 'png' ? 'png' : null;
-  if (actual !== format) throw new HttpError(400, "That file isn't a valid PDF, JPG or PNG");
-  return format;
-}
-
 /** The application document kind named in the request (id-front, id-back, business-certificate, other). */
 export function documentKind(value: unknown): ApplicationDocumentKind {
   const kind = applicationDocumentKinds.find((item) => item === value);
@@ -290,20 +272,20 @@ export function vendorDocumentKind(value: unknown): typeof verificationDocumentK
 }
 
 /**
- * Uploads a verification document to private Cloudinary storage. "authenticated" assets have no public address;
- * the server signs a short-lived link when an admin needs to see one.
- * @param userId the applicant's ID from the session, which names the folder.
+ * Checks a verification document (services/uploadSecurity.ts, category "verification-document": PDF, JPG or PNG,
+ * real format, PDF structure, malware scan) and stores it in private Cloudinary storage. "authenticated" assets have
+ * no public address; the server signs a short-lived link when an admin needs to see one, and only once the document
+ * has passed a malware scan (or an admin chooses to open an unscanned one, which is recorded).
+ * @param userId the applicant's ID from the session, which names the folder and owns the file.
+ * @returns the storage ID, the format and size of the stored copy, and its scan status (approved or pending).
  */
-export async function uploadPrivateDocument(buffer: Buffer, userId: string, kind: ApplicationDocumentKind) {
+export async function uploadPrivateDocument(req: Request, file: Express.Multer.File | undefined, userId: string) {
   if (!cloudinary.config().cloud_name) throw new HttpError(503, "Document uploads aren't available right now. Please try again later.");
-  try {
-    return await new Promise<UploadApiResponse>((resolve, reject) => {
-      cloudinary.uploader.upload_stream({
-        folder: `greenfarm/seller-applications/${userId}/documents`, public_id: `${kind}-${Date.now()}`,
-        type: 'authenticated', resource_type: 'image',
-      }, (error, uploaded) => (error || !uploaded ? reject(error ?? new Error('Upload failed')) : resolve(uploaded))).end(buffer);
-    });
-  } catch { throw new HttpError(502, 'The document could not be uploaded. Please try again.'); }
+  const checked = await checkUpload(req, file, 'verification-document');
+  const stored = await storeUpload(req, checked, {
+    owner: { kind: 'user', id: userId }, folder: `greenfarm/seller-applications/${userId}/documents`, delivery: 'private',
+  });
+  return { publicId: stored.publicId, format: checked.format, bytes: checked.bytes, status: stored.status };
 }
 
 /** How long a platform operator's link to a verification document works. */
@@ -323,14 +305,37 @@ export function privateDocumentLink(document: { publicId: string; format: string
   return { url, expiresAt: new Date(expiresAt * 1000) };
 }
 
-/** Deletes a private document that was replaced or removed. Best effort: a failure leaves an unused private file. */
+/** Deletes a private document that was replaced or removed, with its upload record. Best effort. */
 export async function deletePrivateDocument(publicId: string) {
-  if (!cloudinary.config().cloud_name) return;
-  try { await cloudinary.uploader.destroy(publicId, { type: 'authenticated', resource_type: 'image' }); } catch { /* left for a later clean-up */ }
+  try { await discardUpload(publicId, 'private'); } catch { /* left for a later clean-up */ }
 }
 
-/** Deletes a public picture (logo or cover) that was replaced or removed. Best effort. */
+/** Deletes a public picture (logo or cover) that was replaced or removed, with its upload record. Best effort. */
 export async function deletePublicImage(publicId?: string | null) {
-  if (!publicId || !cloudinary.config().cloud_name) return;
-  try { await cloudinary.uploader.destroy(publicId); } catch { /* left for a later clean-up */ }
+  try { await discardUpload(publicId, 'public'); } catch { /* left for a later clean-up */ }
+}
+
+/** The reason recorded when an admin opens a document that has not passed a malware scan. */
+export const UNSCANNED_VIEW_REASON = 'Opened before a malware scan passed it';
+
+/**
+ * Whether an admin may open a stored document, and its link.
+ * - approved (scanned clean): a five-minute link;
+ * - pending (stored without a scan, or uploaded before scanning existed): refused with 409 { scan: "pending" } unless
+ *   the admin confirms (`acceptUnscanned`, ?unscanned=accept), which the caller records with UNSCANNED_VIEW_REASON;
+ * - rejected (the scan found malware; the file is gone): 410, never a link.
+ */
+export async function reviewDocumentLink(document: { publicId: string; format: string }, acceptUnscanned: boolean) {
+  const scan = documentCheck((await documentStatuses([document.publicId])).get(document.publicId) ?? 'unscanned');
+  if (scan === 'rejected') throw new HttpError(410, 'This document failed our security checks and was removed. Ask the seller to upload it again.', { scan });
+  if (scan === 'pending' && !acceptUnscanned) {
+    throw new HttpError(409, "This document hasn't passed a malware scan yet. Open it only if you can't wait for the scan; opening it will be recorded.", { scan });
+  }
+  return { ...privateDocumentLink(document), scan };
+}
+
+/** The scan state of each stored document, for the people who see the list (applicant and admins). */
+export async function documentChecks(publicIds: string[]) {
+  const statuses = await documentStatuses(publicIds);
+  return new Map([...statuses].map(([id, status]) => [id, documentCheck(status)]));
 }

@@ -6,7 +6,7 @@
  * Seller Center Phase B moved applying to sell (POST /vendors/apply) to ./sellerApplication.ts, with the draft and
  * upload calls of the guided application.
  */
-import { apiRequest } from "./client";
+import { apiRequest, uploadRequest } from "./client";
 import { toQuery } from "./products";
 
 export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
@@ -252,7 +252,15 @@ export interface SellerReviewDocument {
   name: string;
   bytes: number;
   uploadedAt: string;
+  /** The server's malware scan: a pending document opens only after the operator confirms; a rejected one never. */
+  check?: DocumentCheck;
 }
+/** approved: scanned clean. pending: not scanned yet (stored privately). rejected: the scan found something; removed. */
+export type DocumentCheck = "approved" | "pending" | "rejected";
+/** Asks before opening a document that hasn't passed a malware scan. */
+export const confirmUnscanned = () => window.confirm(
+  "This document hasn't passed a malware scan yet. Open it only if you can't wait for the scan; the opening will be recorded. Open it now?",
+);
 
 const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}`;
 export interface VendorDirectoryQuery {
@@ -307,12 +315,14 @@ export const sellerApi = {
   /** The seller's "delete": archives the listing. Restore it with updateProduct({ publicationStatus: "draft" }). */
   archiveProduct: (slug: string, id: string) =>
     apiRequest<{ product: SellerProduct }>(`${workspace(slug)}/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  /** Uploads a listing photo ("product") or a logo or cover ("profile") to this business's image folder. */
-  /** kind "cover": the shop's cover image, which may be up to 5 MB (seller onboarding redesign); the others up to 2 MB. */
-  uploadImage: (slug: string, kind: "product" | "profile" | "cover", file: File) => {
+  /**
+   * Uploads a listing photo ("product"), the logo ("profile") or the cover ("cover") to this business's image folder.
+   * Limits per kind: utils/uploadRules.ts (product-image, vendor-logo, vendor-cover).
+   */
+  uploadImage: (slug: string, kind: "product" | "profile" | "cover", file: File, onProgress?: (percent: number) => void) => {
     const body = new FormData();
     body.append("image", file);
-    return apiRequest<{ url: string }>(`${workspace(slug)}/uploads/${kind}-image`, { method: "POST", body });
+    return uploadRequest<{ url: string }>(`${workspace(slug)}/uploads/${kind}-image`, body, onProgress);
   },
   /** Orders newest first, 50 at a time (before = the cursor). Works for a suspended business too. */
   history: (slug: string, before?: string, stage: SellerOrderStage = "all") =>
@@ -365,9 +375,9 @@ export const vendorReviewApi = {
    * Seller Center Phase C: a link to one private verification document that works for five minutes. Needs
    * vendors:manage; the server records each opening in the seller's activity log.
    */
-  documentLink: (id: string, kind: SellerReviewDocument["kind"]) =>
-    apiRequest<{ url: string; expiresAt: string }>(
-      `/admin/vendors/${encodeURIComponent(id)}/documents/${kind}`,
+  documentLink: (id: string, kind: SellerReviewDocument["kind"], acceptUnscanned = false) =>
+    apiRequest<{ url: string; expiresAt: string; scan: DocumentCheck }>(
+      `/admin/vendors/${encodeURIComponent(id)}/documents/${kind}${acceptUnscanned ? "?unscanned=accept" : ""}`,
     ),
   /**
    * Phase 10: marks a seller as trusted (its new listings and content edits skip review) or not.

@@ -1,5 +1,5 @@
 /** Session API contracts, including the permission summary used for platform navigation. */
-import { apiRequest } from "./client";
+import { apiRequest, uploadRequest } from "./client";
 export interface CustomerPreferences {
   productSort: 'newest' | 'rating' | 'price_asc' | 'price_desc' | 'name';
   notifications: { order: boolean; account: boolean; promotion: boolean; system: boolean };
@@ -80,9 +80,9 @@ export const authApi = {
       body: JSON.stringify(input),
       headers: ownerId ? { 'X-Profile-Owner': ownerId } : {},
     }),
-  uploadAvatar: (file: File, ownerId: string) => {
+  uploadAvatar: (file: File, ownerId: string, onProgress?: (percent: number) => void) => {
     const body = new FormData(); body.append('image', file);
-    return apiRequest<UserResponse>('/auth/profile/avatar', { method: 'PATCH', body, headers: { 'X-Profile-Owner': ownerId } });
+    return uploadRequest<UserResponse>('/auth/profile/avatar', body, onProgress, { method: 'PATCH', headers: { 'X-Profile-Owner': ownerId } });
   },
   removeAvatar: (ownerId: string) => apiRequest<UserResponse>('/auth/profile/avatar', { method: 'DELETE', headers: { 'X-Profile-Owner': ownerId } }),
   preferences: (input: Partial<CustomerPreferences>, ownerId: string) => apiRequest<UserResponse>('/auth/preferences', { method: 'PATCH', body: JSON.stringify(input), headers: { 'X-Profile-Owner': ownerId } }),

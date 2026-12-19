@@ -16,7 +16,8 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (error.name === 'ValidationError' || error.name === 'CastError') return void res.status(400).json({ message: "Some of the details aren't valid. Please check them and try again." });
   if (error.name === 'VersionError') return void res.status(409).json({ message: 'Your details changed in another request. Please refresh and try again.' });
   if (error.type === 'entity.parse.failed') return void res.status(400).json({ message: "We couldn't read that request. Please refresh the page and try again." });
-  if (error.name === 'MulterError') return void res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'Images must be 2 MB or smaller' : 'Please choose one image file to upload' });
+  // Upload routes map their own parser errors (middleware/uploads.ts); this is the fallback.
+  if (error.name === 'MulterError') return void res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'This file exceeds the maximum allowed upload size.' : 'Upload one file at a time.' });
   if (error.type === 'entity.too.large') return void res.status(413).json({ message: 'That is too much to send at once. Please make it smaller and try again.' });
   // Refusals go to the security log (services/securityLog.ts); unexpected errors to the error log, without their message.
   if (error.status === 401 && error.details?.account) securityLog(req, 'unauthenticated', { account: String(error.details.account), status: 401 });

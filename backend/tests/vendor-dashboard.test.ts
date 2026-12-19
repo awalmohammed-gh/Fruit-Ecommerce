@@ -174,16 +174,16 @@ test('sellers filter listings by state and archive instead of deleting, only wit
   await rival.post('/api/vendors/esi-greens/uploads/product-image').set(header).attach('image', Buffer.from('x'), 'a.png').expect(404);
   const fake = await seller.post('/api/vendors/esi-greens/uploads/product-image').set(header)
     .attach('image', Buffer.from('not really a picture'), { filename: 'photo.png', contentType: 'image/png' }).expect(400);
-  assert.match(fake.body.message, /valid JPG, PNG or WebP/);
+  assert.match(fake.body.message, /couldn't verify this file's format/);
   await seller.post('/api/vendors/esi-greens/uploads/product-image').set(header).expect(400);
-  // Seller onboarding redesign: the cover image has its own route with a 5 MB limit, under the same permission.
+  // The cover image has its own route with a larger limit (8 MB, config/uploadPolicies.ts), under the same permission.
   await helper.post('/api/vendors/esi-greens/uploads/cover-image').set(header).attach('image', Buffer.from('x'), 'a.png').expect(403);
   const bigButAllowed = await seller.post('/api/vendors/esi-greens/uploads/cover-image').set(header)
-    .attach('image', Buffer.alloc(3 * 1024 * 1024), { filename: 'cover.png', contentType: 'image/png' }).expect(400);
-  assert.match(bigButAllowed.body.message, /valid JPG, PNG or WebP/, 'over 2 MB is accepted for a cover, then checked as a picture');
+    .attach('image', Buffer.alloc(6 * 1024 * 1024), { filename: 'cover.png', contentType: 'image/png' }).expect(400);
+  assert.match(bigButAllowed.body.message, /couldn't verify this file's format/, 'over the logo limit is accepted for a cover, then checked as a picture');
   const tooBig = await seller.post('/api/vendors/esi-greens/uploads/cover-image').set(header)
-    .attach('image', Buffer.alloc(5 * 1024 * 1024 + 1), { filename: 'cover.png', contentType: 'image/png' }).expect(413);
-  assert.match(tooBig.body.message, /5 MB or smaller/);
+    .attach('image', Buffer.alloc(8 * 1024 * 1024 + 1), { filename: 'cover.png', contentType: 'image/png' }).expect(413);
+  assert.match(tooBig.body.message, /maximum allowed upload size/);
 });
 
 test('sellers see their own orders by stage and order details with only the customer\'s first name and area', async () => {

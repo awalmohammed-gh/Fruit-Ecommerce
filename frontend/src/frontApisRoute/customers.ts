@@ -3,7 +3,7 @@
  * customersApi: list, stats, one customer with their orders and addresses, activate or deactivate (needs the
  * customers permission). uploadsApi: image uploads (stored by the server on Cloudinary) for products, site content and the favicon.
  */
-import { apiRequest } from "./client";
+import { apiRequest, uploadRequest } from "./client";
 import type { AuthUser } from "./auth";
 import type { SavedAddress } from "./addresses";
 import { toQuery, type Pagination } from "./products";
@@ -33,10 +33,10 @@ export const customersApi = {
 
 export type UploadFolder = "products" | "content" | "favicon";
 export const uploadsApi = {
-  // "content" keeps hero and banner pictures apart from product photos; "favicon" also accepts .ico files.
-  image: (file: File, folder: UploadFolder = "products") => {
+  // "content" keeps hero and banner pictures apart from product photos; "favicon" is the tab icon.
+  image: (file: File, folder: UploadFolder = "products", onProgress?: (percent: number) => void) => {
     const body = new FormData();
     body.append("image", file);
-    return apiRequest<{ url: string }>(`/admin/uploads/image?folder=${folder}`, { method: "POST", body });
+    return uploadRequest<{ url: string }>(`/admin/uploads/image?folder=${folder}`, body, onProgress);
   },
 };

@@ -9,6 +9,7 @@ import { createApp } from "../app.js";
 import { connectDatabase } from "../config/database.js";
 import { slugify } from "../models/Category.js";
 import { Writable } from "node:stream";
+import * as fixture from "./uploadFixtures.js";
 import cloudinary from "../config/cloudinary.js";
 
 const adminLogin = {
@@ -416,7 +417,7 @@ test("existing image uploads validate files and supply the same public category 
   await admin
     .post("/api/admin/uploads/image")
     .set(header)
-    .attach("image", Buffer.alloc(2 * 1024 * 1024 + 1), {
+    .attach("image", Buffer.alloc(5 * 1024 * 1024 + 1), {
       filename: "large.png",
       contentType: "image/png",
     })
@@ -433,7 +434,7 @@ test("existing image uploads validate files and supply the same public category 
   const upload = await admin
     .post("/api/admin/uploads/image?folder=content")
     .set(header)
-    .attach("image", imageBytes("image/png"), {
+    .attach("image", fixture.png, {
       filename: "category.png",
       contentType: "image/png",
     })
@@ -453,8 +454,8 @@ test("existing image uploads validate files and supply the same public category 
   await admin.delete(`/api/categories/${category._id}`).set(header).expect(200);
 });
 
-test("favicons upload as PNG, JPG, WebP or ICO up to 1 MB, save with the search settings, and only the admin can change them", async (context) => {
-  const hostedUrl = "https://example.com/cloudinary/favicon.ico";
+test("favicons upload as PNG, JPG or WebP up to 1 MB, save with the search settings, and only the admin can change them", async (context) => {
+  const hostedUrl = "https://example.com/cloudinary/favicon.png";
   const folders: unknown[] = [];
   context.mock.method(cloudinary, "config", () => ({ cloud_name: "test-only" }));
   context.mock.method(cloudinary.uploader, "upload_stream", (...args: unknown[]) => {
@@ -465,24 +466,28 @@ test("favicons upload as PNG, JPG, WebP or ICO up to 1 MB, save with the search 
       final(callback) { done(null, { secure_url: hostedUrl }); callback(); },
     });
   });
-  const icon = (contentType: string, size = 64) => ({ filename: "favicon", contentType, size });
-  const send = (agent: typeof admin, folder: string, file: ReturnType<typeof icon>, bytes = imageBytes(file.contentType, file.size)) =>
-    agent.post(`/api/admin/uploads/image?folder=${folder}`).set(header).attach("image", bytes, { filename: file.filename, contentType: file.contentType });
+  const icons = {
+    "image/png": { filename: "favicon.png", bytes: fixture.png },
+    "image/jpeg": { filename: "favicon.jpg", bytes: fixture.jpeg },
+    "image/webp": { filename: "favicon.webp", bytes: fixture.webp },
+  } as const;
+  const send = (agent: typeof admin, folder: string, contentType: string, bytes: Buffer, filename = "favicon.png") =>
+    agent.post(`/api/admin/uploads/image?folder=${folder}`).set(header).attach("image", bytes, { filename, contentType });
 
   // Shoppers can neither upload nor save one.
-  await send(shopper, "favicon", icon("image/png")).expect(401);
-  for (const type of ["image/x-icon", "image/vnd.microsoft.icon", "image/png", "image/jpeg", "image/webp"]) {
-    assert.equal((await send(admin, "favicon", icon(type)).expect(201)).body.url, hostedUrl);
+  await send(shopper, "favicon", "image/png", fixture.png).expect(401);
+  for (const [type, icon] of Object.entries(icons)) {
+    assert.equal((await send(admin, "favicon", type, icon.bytes, icon.filename).expect(201)).body.url, hostedUrl);
   }
   assert.ok(folders.every((folder) => folder === "greenfarm/favicon"));
-  await send(admin, "favicon", icon("image/svg+xml")).expect(400);
-  await send(admin, "favicon", icon("image/png", 1024 * 1024 + 1)).expect(400);
-  // .ico is for favicons only.
-  await send(admin, "products", icon("image/x-icon")).expect(400);
+  // ICO and SVG files can't be rebuilt safely, so they are not accepted.
+  await send(admin, "favicon", "image/x-icon", imageBytes("image/x-icon"), "favicon.ico").expect(400);
+  await send(admin, "favicon", "image/svg+xml", fixture.svg, "favicon.svg").expect(400);
+  await send(admin, "favicon", "image/png", Buffer.concat([fixture.png, Buffer.alloc(1024 * 1024)])).expect(413);
   // A file that only claims to be an icon or a picture is refused before it reaches Cloudinary.
   const uploads = folders.length;
-  await send(admin, "favicon", icon("image/x-icon"), Buffer.from("<script>alert(1)</script>")).expect(400);
-  await send(admin, "favicon", icon("image/png"), imageBytes("image/jpeg", 64)).expect(400);
+  await send(admin, "favicon", "image/x-icon", Buffer.from("<script>alert(1)</script>"), "favicon.ico").expect(400);
+  await send(admin, "favicon", "image/png", fixture.jpeg).expect(400);
   assert.equal(folders.length, uploads);
 
   const { content } = (await admin.get("/api/admin/content").expect(200)).body;

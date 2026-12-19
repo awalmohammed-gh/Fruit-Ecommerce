@@ -24,7 +24,7 @@ import { errorMessage } from "../../../components/toast/toast";
 import type { AuthUser } from "../../../frontApisRoute/auth";
 import { sellerApplicationApi, type SellerApplication } from "../../../frontApisRoute/sellerApplication";
 import {
-  COVER_MAX_BYTES, LOGO_MAX_BYTES, MAX_ADDITIONAL_CATEGORIES, MIN_DESCRIPTION, businessTypes, ghanaRegions, needsMemberCount,
+  MAX_ADDITIONAL_CATEGORIES, MIN_DESCRIPTION, businessTypes, ghanaRegions, needsMemberCount,
   followsName, operationTypes, registrationStatuses, slugFromName, slugInput, usableSlug,
   type AccountValues, type BusinessValues, type CategoryValues, type FieldErrors, type LocationValues,
 } from "../../../utils/sellerApplicationForm";
@@ -257,12 +257,12 @@ export function BusinessStep({ values, errors, update, application, onApplicatio
         minLength={MIN_DESCRIPTION} error={errors.description} onChange={(description) => update({ description })}
         hint="Shown on your shop page: what you sell, where it comes from, what makes it good." />
       <div className="ob-branding">
-        <ImageUpload kind="logo" title="Logo" url={application.business.logo} maxBytes={LOGO_MAX_BYTES} businessName={values.name}
-          hint="A square JPG, PNG or WebP, up to 2 MB."
+        <ImageUpload kind="logo" title="Logo" url={application.business.logo} businessName={values.name}
+          hint="A square picture."
           upload={async (file, onProgress) => onApplication((await sellerApplicationApi.uploadImage("logo", file, onProgress)).application)}
           remove={async () => onApplication((await sellerApplicationApi.removeImage("logo")).application)} />
-        <ImageUpload kind="cover" title="Cover image" url={application.business.cover} maxBytes={COVER_MAX_BYTES} businessName={values.name}
-          hint="The banner across the top of your shop page. Recommended 1600 × 600 pixels; JPG, PNG or WebP, up to 5 MB. You can change it later from your seller dashboard."
+        <ImageUpload kind="cover" title="Cover image" url={application.business.cover} businessName={values.name}
+          hint="The banner across the top of your shop page, recommended 1600 × 600 pixels. You can change it later from your seller dashboard."
           upload={async (file, onProgress) => onApplication((await sellerApplicationApi.uploadImage("cover", file, onProgress)).application)}
           remove={async () => onApplication((await sellerApplicationApi.removeImage("cover")).application)} />
       </div>

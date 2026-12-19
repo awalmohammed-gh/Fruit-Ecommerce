@@ -27,6 +27,7 @@ import { inBackground } from '../services/background.js';
 import { safeMessage } from '../services/securityLog.js';
 import { browser } from './agent.js';
 import { application } from './partners.js';
+import * as fixture from './uploadFixtures.js';
 
 const credentials = { email: 'platform@example.test', password: 'Security-admin-123' };
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), email: null, admin: credentials });
@@ -38,9 +39,11 @@ const operatorAgent = browser(app);
 let db: MongoMemoryReplSet | undefined;
 let workspace = '';
 let shopperId = '';
+let vendorId = '';
 
 const CLOUD = 'greenfarm-test-cloud';
-const hosted = (name: string) => `https://res.cloudinary.com/${CLOUD}/image/upload/v1/greenfarm/vendors/x/products/${name}.webp`;
+// A picture uploaded for Ama Farm: in its own folder, named after the vendor ID.
+const hosted = (name: string) => `https://res.cloudinary.com/${CLOUD}/image/upload/v1/greenfarm/vendors/${vendorId}/products/${name}.webp`;
 const fields = { description: 'Fresh produce', price: 20, category: 'fruit', unit: 'kg', stock: 9 };
 /** The store's Cloudinary account is configured, as it always is in production. */
 const withCloudinary = (context: TestContext) => context.mock.method(cloudinary, 'config', () => ({ cloud_name: CLOUD }));
@@ -56,6 +59,7 @@ before(async () => {
   shopperId = (await shopper.post('/api/auth/register').set(header)
     .send({ fullName: 'Kofi Shopper', email: 'kofi.shopper@example.test', password: 'Shopper-user-123' }).expect(201)).body.user._id as string;
   const vendor = (await admin.post('/api/admin/vendors').set(header).send({ name: 'Ama Farm', slug: 'ama-farm' }).expect(201)).body.vendor as { _id: string };
+  vendorId = vendor._id;
   await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'approved' }).expect(200);
   await admin.put(`/api/admin/vendors/${vendor._id}/members/${sellerId}`).set(header).send({ active: true }).expect(200);
   workspace = '/api/vendors/ama-farm';
@@ -117,7 +121,7 @@ test('an upload form with extra text fields is refused before anything is upload
   withCloudinary(context);
   const upload = context.mock.method(cloudinary.uploader, 'upload_stream', ((_options: unknown, done: (error: unknown, result: unknown) => void) =>
     ({ end: () => done(undefined, { secure_url: hosted('uploaded-photo') }) })) as never);
-  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.alloc(16)]);
+  const { png } = fixture;
   let request = seller.post(`${workspace}/uploads/product-image`).set(header);
   for (let index = 0; index < 8; index++) request = request.field(`padding${index}`, 'x');
   await request.attach('image', png, { filename: 'a.png', contentType: 'image/png' }).expect(400);

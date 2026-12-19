@@ -1,4 +1,5 @@
 /** Composes the shared GreenFarm API and its distinct platform, customer and vendor routes. */
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -25,6 +26,7 @@ import { useSecurityLogKey } from './services/securityLog.js';
 import { useOrderEmails } from './services/orderEmails.js';
 import { useMarketplaceCheckout } from './config/marketplaceCheckout.js';
 import { useSellerEmails } from './services/sellerEmails.js';
+import { publicUploadPolicies } from './config/uploadPolicies.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
 
@@ -96,6 +98,9 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useSellerEmails(config);
   const app = express(); app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  // A correlation ID for every request, made here (never taken from the request), so a security event, an upload
+  // record and what the visitor reports (the X-Request-Id response header) can be matched up.
+  app.use((req, res, next) => { req.requestId = randomUUID(); res.set('X-Request-Id', req.requestId); next(); });
   app.use(securityHeaders(config));
   // Only the storefront's own origins may call the API with the sign-in cookies: those in CLIENT_ORIGIN, and the
   // address the API itself is served on (on Vercel the storefront shares it, including per-deployment URLs).
@@ -120,6 +125,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     next();
   });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
+  // The formats and limits each upload accepts, so forms can show them and check a file before sending it.
+  app.get('/api/uploads/policies', (_req, res) => { res.set('Cache-Control', 'public, max-age=300').json(publicUploadPolicies()); });
   app.use('/api/auth', authRoutes(config)); app.use('/api/addresses', addressRoutes(config));
   app.use('/api/cart', cartRoutes(config));
   app.use('/api/notifications', notificationRoutes(config, 'customer'));
