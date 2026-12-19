@@ -1,10 +1,25 @@
-/** Orders, checkout pricing and stock operations within a verified seller's scope. */
+/**
+ * Orders, checkout pricing and stock operations within a verified seller's scope.
+ * Module: orders. Used by the checkout, order, admin order, seller order and delivery controllers and services.
+ * Dependencies: models/Order.ts (statuses and ORDER_TRANSITIONS), models/Product.ts, models/Vendor.ts,
+ * config/vendorOwnership.ts (vendorData scopes every read and write to one seller), services/notifications.ts and
+ * services/orderEmails.ts.
+ *
+ * Concurrency and integrity (Phase 12; MARKETPLACE_PHASE_12_ORDERS.md explains each):
+ * - reserveStock: one conditional decrement per line ({stock: {$gte: quantity}} with $inc), so two shoppers can't both
+ *   buy the last unit. It runs inside the checkout transaction, so a later failure puts every decrement back.
+ * - restoreStock: claims the order's stockRestored flag with one conditional update first and only then adds the
+ *   stock back, so a cancelled order restocks exactly once even if two cancels race.
+ * - setStatus: every status change is checked against ORDER_TRANSITIONS for the actor making it.
+ * - transaction: wraps dependent writes; MongoDB rejects the second of two transactions writing the same document,
+ *   and the retry re-reads the new state, so conflicting status changes are serialized.
+ */
 import { randomInt } from "node:crypto";
 import mongoose, { type ClientSession } from "mongoose";
 import { GREENFARM_VENDOR_ID, vendorData } from "../config/vendorOwnership.js";
 import Product, { listingAvailability } from "../models/Product.js";
 import Vendor, { availableVendorStatus, lockSellingVendor } from "../models/Vendor.js";
-import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, type OrderDocument, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, canTransition, paymentStatus, type OrderActor, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import { orderTotals, roundMoney } from "../config/pricing.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
@@ -71,21 +86,37 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
   }
 }
 
+/**
+ * Puts a cancelled order's items back into stock, once. The order's stockRestored flag is claimed first with one
+ * conditional update (only a cancelled order whose flag isn't set matches); only the caller that flips it adds the
+ * stock back. A second cancel, a retry or a racing request finds nothing to claim and changes nothing.
+ * Call it inside the transaction that cancelled the order, after saving it. Returns whether stock was put back.
+ */
 export async function restoreStock(order: OrderDocument, session: ClientSession) {
   const data = vendorData(order.vendorId ?? GREENFARM_VENDOR_ID);
-  const target = data.where({ _id: order._id }, true);
-  const fresh = await Order.findOne(target).select("+stockRestored").session(session);
-  if (!fresh || fresh.stockRestored) return;
+  const claimed = await Order.findOneAndUpdate(
+    data.where({ _id: order._id, status: "Cancelled", stockRestored: { $ne: true } }, true),
+    { $set: { stockRestored: true } },
+    { session, projection: { items: 1 } },
+  );
+  if (!claimed) return false;
   // Scope every referenced product in the bulk. A removed product or a bad historical reference is skipped.
-  if (fresh.items.length) await Product.bulkWrite(fresh.items.map(item => ({ updateOne: {
+  if (claimed.items.length) await Product.bulkWrite(claimed.items.map(item => ({ updateOne: {
     filter: data.where({ _id: item.product }, true), update: { $inc: { stock: item.quantity } },
   } })), { session });
-  await Order.updateOne(target, { stockRestored: true }, { session });
+  return true;
 }
 
 export const newDeliveryOtp = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 
-export function setStatus(order: OrderDocument, status: OrderStatus, note: string) {
+/**
+ * Moves an order to `status` and records it in the status history. Refused (409) unless ORDER_TRANSITIONS lets
+ * `actor` make that change from the order's current status, so no workflow can skip or reverse a step it shouldn't.
+ * Delivered cash orders are marked paid.
+ */
+export function setStatus(order: OrderDocument, status: OrderStatus, note: string, actor: OrderActor) {
+  if (!canTransition(order.status, status, actor))
+    throw new HttpError(409, `This order can't go from "${order.status}" to "${status}"`);
   order.status = status;
   order.statusHistory.push({ status, note, timestamp: new Date() });
   if (status === "Delivered" && order.paymentMethod === "cash" && !order.isPaid) {
@@ -95,9 +126,10 @@ export function setStatus(order: OrderDocument, status: OrderStatus, note: strin
   }
 }
 
-/** Runs `work` in a transaction; the replica set required by connectDatabase makes this available everywhere. */
 /**
- * Runs `work` in a MongoDB transaction. Order emails queued during it (services/orderEmails.ts) are sent only once
+ * Runs `work` in a MongoDB transaction (the replica set required by connectDatabase makes this available
+ * everywhere). Mongoose retries the whole callback on a transient error such as a write conflict, so `work` must
+ * re-read what it changes inside the transaction. Order emails queued during it (services/orderEmails.ts) are sent only once
  * it has committed; each retry of a transaction starts with an empty queue.
  */
 export async function transaction<T>(work: (session: ClientSession) => Promise<T>) {
@@ -121,11 +153,32 @@ type Audience = "customer" | "admin" | "partner";
  * the way, or straight away when their own rider is collecting it (the rider gives it at the store).
  */
 // Accepts populated and unpopulated documents alike.
-export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment">, audience: Audience) {
+export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment" | "isPaid">, audience: Audience) {
   const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
-  return { ...fields, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total) };
+  return { ...fields, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
+}
+
+/** Overall progress of a Phase 11 receipt, worked out from its seller orders. */
+export type ReceiptStatus = "in_progress" | "completed" | "partly_completed" | "cancelled";
+export type ReceiptPayment = "unpaid" | "partly_paid" | "paid" | "void";
+/**
+ * The overall status of a receipt from the combined checkout, from its seller orders (never stored, so it can't go
+ * stale): every order cancelled → cancelled; every order finished with at least one delivered → completed, or
+ * partly_completed when some were cancelled; anything still open → in_progress. Payment: void when nothing is
+ * left to pay for, paid when every order that wasn't cancelled is paid, partly_paid when some are, else unpaid.
+ */
+export function receiptStatus(orders: { status: string; isPaid?: boolean | null }[]) {
+  const count = (status: OrderStatus) => orders.filter(order => order.status === status).length;
+  const delivered = count("Delivered");
+  const cancelled = count("Cancelled");
+  const open = orders.length - delivered - cancelled;
+  const status: ReceiptStatus = open ? "in_progress" : !delivered ? "cancelled" : cancelled ? "partly_completed" : "completed";
+  const due = orders.filter(order => order.status !== "Cancelled");
+  const paid = due.filter(order => order.isPaid).length;
+  const payment: ReceiptPayment = !due.length ? "void" : paid === due.length ? "paid" : paid ? "partly_paid" : "unpaid";
+  return { status, paymentStatus: payment, progress: { total: orders.length, delivered, cancelled, open } };
 }
 
 /**
@@ -144,7 +197,7 @@ export async function cancelUnconfirmedOrders(now = new Date()) {
       // Re-read inside the transaction: the admin may have confirmed it in the meantime.
       const order = await Order.findOne(data.where({ _id, status: "Order Placed" }, true)).session(session);
       if (!order) return false;
-      setStatus(order, "Cancelled", note);
+      setStatus(order, "Cancelled", note, "system");
       await notifyOrder(order, "Cancelled", session, "automatic");
       order.cancelReason = note;
       order.$where = data.where({}, true);

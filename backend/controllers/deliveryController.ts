@@ -1,4 +1,13 @@
-/** Partner requests resolve assigned work from the session, including conditional tracking updates. */
+/**
+ * Partner requests resolve assigned work from the session, including conditional tracking updates.
+ * Module: delivery (rider API). Dependencies: services/delivery.ts (record, syncOrder), services/orders.ts
+ * (transaction), models/DeliveryAssignment.ts, models/Order.ts.
+ *
+ * Phase 12: each delivery change runs in one transaction with its order (changeDelivery), and the order's status
+ * follows ORDER_TRANSITIONS for the 'rider' actor (services/delivery.ts syncOrder). Sending the same step again (a
+ * double tap, a retry after a lost response) returns the delivery unchanged instead of an error.
+ * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
+ */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
@@ -44,8 +53,11 @@ async function ownAssignment(req: Request, session: ClientSession | null = null)
   return assignment;
 }
 
-/** Applies a partner's change to the assignment and its order in one transaction. `work` returns the order note. */
-async function changeDelivery(req: Request, work: (assignment: AssignmentDocument, order: OrderDocument) => string) {
+/**
+ * Applies a partner's change to the assignment and its order in one transaction. `work` returns the order note, or
+ * null when the delivery is already in the requested state: then nothing is written or sent.
+ */
+async function changeDelivery(req: Request, work: (assignment: AssignmentDocument, order: OrderDocument) => string | null) {
   const { assignment, order } = await transaction(async (session) => {
     const assignment = await ownAssignment(req, session);
     const order = await Order.findById(assignment.order).select("+deliveryOtp").session(session);
@@ -53,6 +65,7 @@ async function changeDelivery(req: Request, work: (assignment: AssignmentDocumen
     if (assignment.active && (!order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner)))
       throw new HttpError(409, "This delivery assignment changed");
     const note = work(assignment, order);
+    if (note === null) return { assignment, order };
     syncOrder(order, assignment, note);
     await assignment.save({ session });
     await order.save({ session });
@@ -278,6 +291,7 @@ export function deliveryController(config: AppConfig) {
     advance: async (req: Request, res: Response) => {
       const requested = req.body?.status;
       const delivery = await changeDelivery(req, (assignment) => {
+        if (assignment.status === requested && Object.values(NEXT_STEP).includes(requested)) return null;
         const next = NEXT_STEP[assignment.status as DeliveryStatus];
         if (!next || requested !== next) throw new HttpError(409, next ? `This delivery can only move to ${next} next` : "This delivery can't move forward from here");
         record(assignment, next, "partner");
@@ -289,6 +303,7 @@ export function deliveryController(config: AppConfig) {
     decline: async (req: Request, res: Response) => {
       const reason = validate.text(req.body ?? {}, "reason", { max: 300 });
       const delivery = await changeDelivery(req, (assignment) => {
+        if (assignment.status === "Declined") return null;
         requireStatus(assignment, ["Assigned"], "Only a delivery you haven't accepted yet can be declined");
         assignment.failureReason = reason;
         record(assignment, "Declined", "partner", reason);
@@ -303,6 +318,7 @@ export function deliveryController(config: AppConfig) {
       const details = validate.text(req.body, "note", { required: reason === "Other", max: 300 });
       const summary = details ? `${reason}: ${details}` : reason;
       const delivery = await changeDelivery(req, (assignment) => {
+        if (assignment.status === "Failed Delivery") return null;
         requireStatus(assignment, IN_PROGRESS, "Accept the delivery before reporting a problem");
         assignment.failureReason = summary;
         record(assignment, "Failed Delivery", "partner", summary);
@@ -317,6 +333,7 @@ export function deliveryController(config: AppConfig) {
       await wrongCodes.check(res, key);
       const mismatch = new HttpError(400, "That code doesn't match. Ask the customer to check their order page.");
       const delivery = await changeDelivery(req, (assignment, order) => {
+        if (assignment.status === "Delivered") return null;
         requireStatus(assignment, ["On The Way"], "Start the delivery before marking it delivered");
         const expected = Buffer.from(order.deliveryOtp);
         if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;

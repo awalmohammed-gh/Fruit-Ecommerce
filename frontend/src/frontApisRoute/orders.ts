@@ -16,7 +16,17 @@ export interface QuoteProblem { productId: string; name?: string; reason: "unava
 export interface QuoteGroup { seller: Pick<SellerSummary, "name" | "slug">; items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number }
 export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number; groups?: QuoteGroup[] }
 /** A receipt from the earlier combined checkout as its customer sees it: its number and totals, and one order per seller. */
-export interface Checkout { _id: string; number: string; currency: string; paymentMethod: "cash"; subtotal: number; deliveryFee: number; tax: number; total: number; createdAt: string; orders: Order[] }
+/**
+ * A receipt from the earlier combined checkout. Phase 12: status, paymentStatus and progress are worked out by the
+ * server from the seller orders it holds.
+ */
+export interface Checkout {
+  _id: string; number: string; currency: string; paymentMethod: "cash"; subtotal: number; deliveryFee: number; tax: number; total: number;
+  createdAt: string; orders: Order[];
+  status: ReceiptStatus; paymentStatus: "unpaid" | "partly_paid" | "paid" | "void";
+  progress: { total: number; delivered: number; cancelled: number; open: number };
+}
+export type ReceiptStatus = "in_progress" | "completed" | "partly_completed" | "cancelled";
 
 // Customer orders.
 export const ordersApi = {

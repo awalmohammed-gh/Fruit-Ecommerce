@@ -11,6 +11,15 @@
  * (independent sellers through the registry write lock) and that every line is an available listing that seller
  * owns, and records the seller's name and slug (vendorSnapshot). A receipt's order must also be the same customer's.
  * Writes outside a transaction (test fixtures, platform imports) are trusted platform writes and skip the check.
+ *
+ * Phase 12 (order integrity):
+ * - One Order is both the customer's purchase and the seller's order: it holds the customer, reference (number),
+ *   seller, items, amounts, delivery address and progress, payment method and payment status. Phase 11 receipts
+ *   (CustomerOrder) are the only parents; their overall status is worked out from their orders (services/orders.ts).
+ * - ORDER_TRANSITIONS is the one list of allowed status changes and who may make each. services/orders.ts setStatus
+ *   checks it on every change, whoever makes it (customer, seller, platform staff, rider, automatic cancel).
+ * - Items and amounts are fixed once the order is created (immutable), so prices stay as they were at checkout.
+ * Module: orders. Used by every order controller and services/orders.ts, checkout.ts and delivery.ts.
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
@@ -33,16 +42,53 @@ export const BEFORE_RIDER: OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed
 export const READY_FOR_COLLECTION: OrderStatus[] = ['Confirmed', 'Packed'];
 export const FULFILMENTS = ['delivery', 'pickup'] as const;
 
-const money = { type: Number, required: true, min: 0 };
+/** Who changes an order's status: the customer, the seller's team, platform staff, a GreenFarm rider, or the system. */
+export type OrderActor = 'customer' | 'seller' | 'admin' | 'rider' | 'system';
+/**
+ * The allowed status changes and who may make each. Anything not listed is refused, so an order never moves
+ * backwards except where a delivery goes back to platform staff, and Delivered and Cancelled are final.
+ * - Order Placed → Cancelled by the system: not confirmed in time (services/orders.ts cancelUnconfirmedOrders).
+ * - Confirmed or Packed → Delivered by staff: handed to the customer's own rider after checking the pickup code.
+ * - Confirmed or Packed → Assigned, and Out for Delivery → Assigned: staff assign or reassign a rider.
+ * - Assigned or Out for Delivery → Packed by a rider: the rider declined or the delivery failed; staff assign again.
+ * - Seller cancels are further limited to orders without an active rider (controllers/vendorOrdersController.ts).
+ */
+export const ORDER_TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, readonly OrderActor[]>>> = {
+  'Order Placed': { Confirmed: ['seller', 'admin'], Cancelled: ['customer', 'seller', 'admin', 'system'] },
+  Confirmed: { Packed: ['seller', 'admin'], Assigned: ['admin'], Delivered: ['admin'], Cancelled: ['customer', 'seller', 'admin'] },
+  Packed: { Assigned: ['admin'], Delivered: ['admin'], Cancelled: ['seller', 'admin'] },
+  Assigned: { 'Out for Delivery': ['rider'], Packed: ['rider'], Cancelled: ['admin'] },
+  'Out for Delivery': { Delivered: ['rider'], Packed: ['rider'], Assigned: ['admin'], Cancelled: ['admin'] },
+  Delivered: {},
+  Cancelled: {},
+};
 
-// Items and address are copied onto the order so later product or address edits don't rewrite history.
+/** Whether `actor` may move an order from `from` to `to` (ORDER_TRANSITIONS). */
+export const canTransition = (from: string, to: OrderStatus, actor: OrderActor) =>
+  !!ORDER_TRANSITIONS[from as OrderStatus]?.[to]?.includes(actor);
+
+/** The statuses from which `actor` may move an order to `to`, e.g. what a customer can still cancel. */
+export const statusesAllowing = (to: OrderStatus, actor: OrderActor) =>
+  ORDER_STATUSES.filter(from => canTransition(from, to, actor));
+
+/** unpaid, paid (cash collected), or void: cancelled before any money was taken. Worked out, never stored. */
+export type PaymentStatus = 'unpaid' | 'paid' | 'void';
+export const paymentStatus = (order: { isPaid?: boolean | null; status?: string | null }): PaymentStatus =>
+  order.isPaid ? 'paid' : order.status === 'Cancelled' ? 'void' : 'unpaid';
+
+// Amounts are fixed at checkout: no later change (admin screen, price edit or bug) can rewrite what was charged.
+const money = { type: Number, required: true, min: 0, immutable: true };
+
+// Items and address are copied onto the order so later product or address edits don't rewrite history. Each item
+// field is fixed too, so an update to one line (items.0.price) is ignored like an update to the whole list.
+const fixed = { required: true, immutable: true } as const;
 const item = new mongoose.Schema({
-  product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
-  name: { type: String, required: true },
-  image: { type: String, required: true },
-  unit: { type: String, required: true },
+  product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', ...fixed },
+  name: { type: String, ...fixed },
+  image: { type: String, ...fixed },
+  unit: { type: String, ...fixed },
   price: money,
-  quantity: { type: Number, required: true, min: 1 },
+  quantity: { type: Number, min: 1, ...fixed },
 }, { _id: false });
 
 const schema = new mongoose.Schema({
@@ -57,13 +103,13 @@ const schema = new mongoose.Schema({
   number: { type: String, index: true },
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   customer: { name: { type: String, required: true }, email: { type: String, required: true }, phone: { type: String, default: '' } },
-  items: { type: [item], validate: { validator: (items: unknown[]) => items.length > 0, message: 'An order needs at least one item' } },
+  items: { type: [item], immutable: true, validate: { validator: (items: unknown[]) => items.length > 0, message: 'An order needs at least one item' } },
   shippingAddress: {
     label: String, fullName: String, phone: String, addressLine1: String, addressLine2: String,
     city: String, region: String, digitalAddress: String, landmark: String, country: String,
   },
   deliveryInstructions: { type: String, trim: true, maxlength: 500, default: '' },
-  paymentMethod: { type: String, enum: ['cash'], required: true },
+  paymentMethod: { type: String, enum: ['cash'], required: true, immutable: true },
   isPaid: { type: Boolean, default: false },
   paidAt: { type: Date, default: null },
   subtotal: money, deliveryFee: money, tax: money, total: money,

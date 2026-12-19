@@ -1,4 +1,8 @@
-/** Covers customer orders, fulfilment and the privacy boundary for finished delivery attempts. */
+/**
+ * Covers customer orders, fulfilment and the privacy boundary for finished delivery attempts.
+ * Phase 12: repeated actions (a second cancel, the same rider step again, a second hand-over) return 200 and change
+ * nothing; stock still goes back only once.
+ */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -133,7 +137,10 @@ test('approved partners only see and update their own deliveries, one step at a 
   assert.deepEqual(summary.activity, { total: 1, completed: 0, inProgress: 1 });
   assert.deepEqual(summary.cash, { collected: 0, expected: portal.deliveries[0].order.total });
   assert.deepEqual((await otherRider.get('/api/delivery/summary').expect(200)).body.summary.cash, { collected: 0, expected: 0 });
-  await step('On The Way').expect(409);
+  // Phase 12: sending the same step again (a double tap) returns the delivery unchanged.
+  const historyBefore = (await DeliveryAssignment.findById(deliveryId))!.history.length;
+  assert.equal((await step('On The Way').expect(200)).body.delivery.status, 'On The Way');
+  assert.equal((await DeliveryAssignment.findById(deliveryId))!.history.length, historyBefore, 'nothing recorded twice');
   await rider.patch(`/api/delivery/deliveries/${deliveryId}/location`).set(header).send({ lat: 5.6037, lng: -0.187 }).expect(200);
   assert.equal((await ama.get(`/api/orders/${orderId}`).expect(200)).body.order.liveLocation.lat, 5.6037);
   await ama.post(`/api/orders/${orderId}/cancel`).set(header).expect(409);
@@ -197,7 +204,8 @@ test('cancelling returns stock exactly once and closes any open delivery', async
   assert.equal(await stock(), 1);
   await ama.post(`/api/orders/${first}/cancel`).set(header).expect(200);
   assert.equal(await stock(), 2);
-  await ama.post(`/api/orders/${first}/cancel`).set(header).expect(409);
+  // Phase 12: cancelling again is not an error, and the stock still goes back only once.
+  assert.equal((await ama.post(`/api/orders/${first}/cancel`).set(header).expect(200)).body.message, 'This order is already cancelled');
   assert.equal(await stock(), 2);
 
   const second = await place(2);
@@ -312,7 +320,9 @@ test('customers hear when a rider is assigned, or when none is free, and can sen
   assert.equal(handed.statusHistory.at(-1).note, "Collected by Kwame Boateng, the customer's rider");
   notice = (await ama.get('/api/notifications').expect(200)).body.notifications.find((item: { title: string }) => item.title === 'Order collected');
   assert.equal(notice.message, `Kwame Boateng collected your order #${number}.`);
-  await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({ code }).expect(409);
+  // Phase 12: handing over twice returns the order as it is.
+  const again = (await admin.post(`/api/admin/orders/${id}/handover`).set(header).send({ code }).expect(200)).body.order;
+  assert.equal(again.statusHistory.length, handed.statusHistory.length);
   await ama.delete(`/api/orders/${id}/pickup`).set(header).expect(409);
   assert.equal((await ama.get(`/api/products/${cheese}/reviews/mine`).expect(200)).body.canReview, true, 'collected orders unlock reviews too');
 });

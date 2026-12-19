@@ -5,7 +5,10 @@
  * cash separately. This page shows the checkout's number, date and totals, and one card per seller order with its
  * status, items, what its rider collects and a link to track it (/my-orders/:orderId). "Cancel the rest" cancels
  * every part that can still be cancelled (Order Placed or Confirmed); parts already packed or on the way stay.
- * Placing a checkout from several sellers opens this page.
+ * Placing a checkout from several sellers opens this page. New checkouts are one seller at a time (vendor checkout),
+ * so this page now shows receipts placed while the combined checkout was live.
+ * Phase 12: the header shows the receipt's overall status (In progress, Completed, Partly completed or Cancelled) and
+ * its progress ("1 of 2 delivered"), both worked out by the server from the seller orders.
  *
  * Props: none (the checkout ID comes from the address). State: whether a cancel is running. Hooks: useParams,
  * useResource (the checkout, polled while any part is still on its way), useVisiblePolling.
@@ -24,7 +27,7 @@ import { useVisiblePolling } from "../hooks/useVisiblePolling";
 import { statusColors } from "../assets/assets";
 import { orderStatusLabel } from "../utils/delivery";
 import { sizedImage, vendorPath } from "../utils/links";
-import { sellerName } from "../utils/sellerGroups";
+import { receiptSummary, sellerName } from "../utils/sellerGroups";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 const CANCELLABLE = ["Order Placed", "Confirmed"];
@@ -51,6 +54,8 @@ export default function CheckoutOrder() {
   );
 
   const open = checkout.orders.filter((order) => CANCELLABLE.includes(order.status));
+  // Receipts loaded before the server sent an overall status have none; the header then just leaves it out.
+  const summary = checkout.status ? receiptSummary(checkout) : null;
   const due = checkout.orders.filter((order) => order.status !== "Cancelled" && !order.isPaid).reduce((sum, order) => sum + order.total, 0);
   const cancelRest = async () => {
     const message = open.length === checkout.orders.length
@@ -75,10 +80,14 @@ export default function CheckoutOrder() {
       <Link to="/my-orders" className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-app-green mb-6"><ArrowLeftIcon className="size-4" aria-hidden="true" />Back to Orders</Link>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-ui-page text-gray-800">Order #{checkout.number}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-ui-page text-gray-800">Order #{checkout.number}</h1>
+            {summary && <span className={`px-3 py-1 text-ui-caption font-semibold rounded-full ${summary.className}`}>{summary.label}</span>}
+          </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-ui-body text-app-text-light">
             <span className="inline-flex items-center gap-1.5"><CalendarIcon className="size-4" aria-hidden="true" />{new Date(checkout.createdAt).toLocaleDateString("en-GH", { month: "long", day: "numeric", year: "numeric" })}</span>
             <span className="inline-flex items-center gap-1.5"><Store className="size-4" aria-hidden="true" />{checkout.orders.length} {checkout.orders.length === 1 ? "seller" : "sellers"}</span>
+            {summary && <span>{summary.progress}</span>}
           </p>
         </div>
         {open.length > 0 && <button type="button" onClick={cancelRest} disabled={cancelling} className="self-start sm:self-auto px-4 py-2 text-ui-button font-semibold rounded-full border-2 border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50">

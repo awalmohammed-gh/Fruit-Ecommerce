@@ -6,12 +6,16 @@
  * Customer data (Phase 9, decision 2a): GreenFarm riders deliver, so a seller sees only the customer's first name and
  * delivery area (city and region). Never the full name, phone, email, street address, delivery code or rider's
  * details. Status-history notes are left out too, because platform staff write free text there.
+ *
+ * Phase 12: a seller's status changes are checked against ORDER_TRANSITIONS (models/Order.ts) for the 'seller' actor,
+ * a repeated change returns the order unchanged, and a cancel puts stock back exactly once (services/orders.ts).
+ * Order details carry paymentStatus (unpaid, paid or void).
  */
 import type { Request, Response } from 'express';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { bodyObject, id } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import Order, { type OrderStatus } from '../models/Order.js';
+import Order, { canTransition, paymentStatus } from '../models/Order.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { lockApprovedVendor } from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
@@ -19,11 +23,8 @@ import { notifyOrder } from '../services/notifications.js';
 import { restoreStock, setStatus, transaction } from '../services/orders.js';
 import { roundMoney } from '../config/pricing.js';
 
-const transitions: Partial<Record<OrderStatus, readonly OrderStatus[]>> = {
-  'Order Placed': ['Confirmed', 'Cancelled'],
-  Confirmed: ['Packed', 'Cancelled'],
-  Packed: ['Cancelled'],
-};
+// What the seller workspace can do to an order (each still checked against ORDER_TRANSITIONS).
+const SELLER_ACTIONS = ['Confirmed', 'Packed', 'Cancelled'] as const;
 
 export const vendorOrders = {
   /** Vendor staff may prepare or cancel only unassigned orders owned by the selected seller. */
@@ -38,11 +39,11 @@ export const vendorOrders = {
       if (!found) throw new HttpError(404, 'Order not found');
       if (found.status === status) return found;
       if (!await lockApprovedVendor(vendorId, session)) throw new HttpError(403, 'This vendor cannot update orders');
-      if (!transitions[found.status]?.includes(status) ||
+      if (!canTransition(found.status, status, 'seller') ||
         await DeliveryAssignment.exists({ order: found._id, active: true }).session(session))
         throw new HttpError(409, 'This order can no longer be changed from the seller workspace');
       const note = status === 'Cancelled' ? 'Cancelled by vendor' : `Order ${status.toLowerCase()} by vendor`;
-      setStatus(found, status, note);
+      setStatus(found, status, note, 'seller');
       if (status === 'Cancelled') found.cancelReason = note;
       found.$where = data.where({});
       await found.save({ session });
@@ -73,13 +74,13 @@ export const vendorOrders = {
     const area = [order.shippingAddress?.city, order.shippingAddress?.region].filter(Boolean).join(', ');
     res.json({ order: {
       _id: order._id, number: order.number, status: order.status, items: order.items, subtotal: order.subtotal,
-      isPaid: order.isPaid, fulfilment: order.fulfilment, deliveryStatus: order.deliveryStatus ?? null,
+      isPaid: order.isPaid, paymentStatus: paymentStatus(order), fulfilment: order.fulfilment, deliveryStatus: order.deliveryStatus ?? null,
       cancelReason: order.cancelReason || undefined, createdAt: order.createdAt,
       timeline: (order.statusHistory ?? []).map(entry => ({ status: entry.status, at: entry.timestamp })),
       customer: { firstName: (order.customer?.name ?? '').trim().split(/\s+/)[0] ?? '' },
       deliveryArea: order.fulfilment === 'pickup' ? null : area || null,
       riderAssigned,
-      canUpdate: !riderAssigned && !!transitions[order.status]?.length,
+      canUpdate: !riderAssigned && SELLER_ACTIONS.some(next => canTransition(order.status, next, 'seller')),
     } });
   },
 

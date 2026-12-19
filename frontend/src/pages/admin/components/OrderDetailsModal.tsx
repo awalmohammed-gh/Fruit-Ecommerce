@@ -2,6 +2,9 @@
  * The admin's order window: status, payment, delivery attempts, assigning a rider and handing over to the
  * customer's own rider. Phase 11: an order sold by an independent seller shows the seller and "Collect from" (the
  * seller's pickup location, from the admin order API), so the rider can be told where to go.
+ * Phase 12: the status menu lists only what the server says staff may choose next (order.statusOptions: forward one
+ * step, or cancel; never backwards). Until the full order has loaded the menu shows the current status and is
+ * disabled. The server checks every change again.
  */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -14,7 +17,7 @@ import { Notice } from "../../../components/admin/States";
 import type { Order, OrderStatus } from "../../../types";
 import { adminOrdersApi } from "../../../frontApisRoute/orders";
 import { useResource } from "../../../hooks/useResource";
-import { BEFORE_RIDER, MANAGEMENT_STATUSES, READY_FOR_COLLECTION, READY_FOR_DELIVERY } from "../lib/orders";
+import { BEFORE_RIDER, READY_FOR_COLLECTION, READY_FOR_DELIVERY } from "../lib/orders";
 import { TRANSPORT_LABEL, orderStatusLabel } from "../../../utils/delivery";
 import { date, money } from "../lib/format";
 import AssignPartnerModal from "./AssignPartnerModal";
@@ -49,8 +52,9 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   const canHandOver = !!pickup && READY_FOR_COLLECTION.includes(order.status);
   const attemptFailed = !partner && (order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined");
   const lastAttempt = order.assignments?.[order.assignments.length - 1];
-  // Management sets the early steps; Assigned onwards follows the partner.
-  const statusOptions = MANAGEMENT_STATUSES.includes(order.status) ? MANAGEMENT_STATUSES : [order.status, ...MANAGEMENT_STATUSES.filter((status) => status === "Cancelled")];
+  // The server lists the allowed next steps (forward one step or cancel); list rows don't carry them, so wait for detail.
+  const statusOptions = order.statusOptions ?? [order.status];
+  const choosable = statusOptions.length > 1;
 
   const updated = (next: Order) => { setVersion((value) => value + 1); onChange(next); };
 
@@ -167,10 +171,10 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
         <div className={styles.detailGrid}>
           <div className={ui.field}>
             <label className={ui.label} htmlFor="order-status">Order status</label>
-            <select id="order-status" className={ui.select} value={order.status} disabled={locked || busy} onChange={(event) => changeStatus(event.target.value as OrderStatus)}>
+            <select id="order-status" className={ui.select} value={order.status} disabled={locked || busy || !choosable} onChange={(event) => changeStatus(event.target.value as OrderStatus)}>
               {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
-            <span className={ui.hint}>{locked ? `${order.status} orders can't change.` : "Assigned, Out for Delivery and Delivered update automatically as the delivery partner works."}</span>
+            <span className={ui.hint}>{locked ? `${order.status} orders can't change.` : "Orders move forward one step at a time. Assigned, Out for Delivery and Delivered update automatically as the delivery partner works."}</span>
           </div>
           {pickup ? (
           <div className={ui.field}>

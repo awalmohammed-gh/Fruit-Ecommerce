@@ -8,11 +8,16 @@
  * 'platform-records-read' security log entry, and opening, changing or handing over one such order adds an
  * event to that vendor's activity log (auditPlatformOrder), inside the same transaction for writes.
  * Stock, status history and customer notices go through services/orders.ts and services/notifications.ts.
+ *
+ * Phase 12: staff status changes follow ORDER_TRANSITIONS (models/Order.ts) for the 'admin' actor: forward one step at
+ * a time (Order Placed → Confirmed → Packed), or cancel before delivery; never backwards. The order detail lists the
+ * statuses staff may choose next (statusOptions), so the screen offers only those. A repeated change or hand-over
+ * returns the order unchanged.
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import type { PipelineStage } from "mongoose";
-import Order, { BEFORE_RIDER, FINAL_STATUSES, ORDER_STATUSES, READY_FOR_COLLECTION, type OrderDocument, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, FINAL_STATUSES, ORDER_STATUSES, READY_FOR_COLLECTION, canTransition, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
@@ -37,6 +42,9 @@ const PAGE_SIZE = 15;
 const counted = { status: { $ne: "Cancelled" as OrderStatus } }; // cancelled orders never count as revenue
 // Assigned, Out for Delivery and Delivered come from the delivery partner's progress, never from a dropdown.
 const MANAGEMENT_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Packed", "Cancelled"];
+/** The statuses staff may pick for an order now: its current status, then each allowed next step (ORDER_TRANSITIONS). */
+export const statusOptions = (status: OrderStatus) =>
+  [status, ...MANAGEMENT_STATUSES.filter(next => next !== status && canTransition(status, next, "admin"))];
 
 // Wrong pickup codes per order before handing it over is paused: whoever is at the counter can't guess the six digits.
 const wrongPickupCodes = failureLock("pickup-code", 5, (minutes) => `Too many wrong codes for this order. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}, or call the customer.`);
@@ -70,7 +78,10 @@ export async function adminOrderView(order: OrderDocument) {
     DeliveryAssignment.find({ order: order._id }).sort({ assignedAt: 1 }).populate("deliveryPartner", "fullName phone").lean(),
     pickupPoints([order]),
   ]);
-  return { ...present(order, "admin"), assignments: assignments.map(({ __v: _v, ...fields }) => fields), pickupFrom: pickupFor(points, order) };
+  return {
+    ...present(order, "admin"), assignments: assignments.map(({ __v: _v, ...fields }) => fields), pickupFrom: pickupFor(points, order),
+    statusOptions: statusOptions(order.status as OrderStatus),
+  };
 }
 const respond = async (res: Response, order: OrderDocument, message: string) => {
   res.json({ message, order: await adminOrderView(order) });
@@ -121,10 +132,14 @@ export const adminOrderController = {
       if (!found) throw new HttpError(404, "Order not found");
       if (found.status === status) return found;
       if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()} and can't change`);
+      if (!canTransition(found.status, status, "admin"))
+        throw new HttpError(409, ORDER_STATUSES.indexOf(status) < ORDER_STATUSES.indexOf(found.status as OrderStatus)
+          ? `This order is already ${found.status} and can't go back to ${status}`
+          : `Move this order one step at a time: from ${found.status} it can go to ${statusOptions(found.status as OrderStatus).slice(1).join(" or ")}`);
       if (status !== "Cancelled" && (await DeliveryAssignment.exists({ order: found._id, active: true }).session(session)))
         throw new HttpError(409, "A delivery partner has this order. Reassign the delivery or cancel the order instead.");
       if (status === "Cancelled") await closeForCancelledOrder(found, session);
-      setStatus(found, status, status === "Cancelled" ? "Cancelled by GreenFarm" : `Status updated to ${status}`);
+      setStatus(found, status, status === "Cancelled" ? "Cancelled by GreenFarm" : `Status updated to ${status}`, "admin");
       if (status === "Cancelled") found.cancelReason = "Cancelled by GreenFarm";
       await found.save({ session });
       if (status === "Cancelled") await restoreStock(found, session);
@@ -170,12 +185,14 @@ export const adminOrderController = {
       const found = await Order.findById(id).select("+deliveryOtp").session(session);
       if (!found) throw new HttpError(404, "Order not found");
       if (found.fulfilment !== "pickup" || !found.pickup) throw new HttpError(409, "The customer hasn't chosen to send their own rider for this order");
+      // Pressed twice: already handed over, so return it as it is.
+      if (found.status === "Delivered") return found;
       if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()}`);
       if (!READY_FOR_COLLECTION.includes(found.status as OrderStatus)) throw new HttpError(409, "Confirm the order before handing it over");
       const expected = Buffer.from(found.deliveryOtp);
       if (code.length !== expected.length || !timingSafeEqual(code, expected)) throw mismatch;
       const collector = found.pickup.riderName;
-      setStatus(found, "Delivered", `Collected by ${collector}, the customer's rider`);
+      setStatus(found, "Delivered", `Collected by ${collector}, the customer's rider`, "admin");
       await found.save({ session });
       await auditPlatformOrder(found, req.admin, 'platform-order-handover', session);
       await notifyOrder(found, "Delivered", session, false, { collector });
