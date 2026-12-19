@@ -8,6 +8,9 @@
  * Phase D: /sell/status (signed in) shows where the user's application stands.
  * Phase 10 step 5: /promotions/:slug is a running promotion campaign's page, and /admin/marketplace/promotions the
  * admin's campaign list and editor. Phase 10 step 6: /admin/marketplace/moderation-log is the platform moderation log.
+ * Phase 14 (platform administration): /admin/vendors/:vendorId is one seller's page (profile, products, orders,
+ * performance, activity), /admin/notifications the broadcasts page, /admin/audit-log the platform audit log and
+ * /admin/administrators the super admin's administrator accounts.
  */
 import Toaster from "./components/toast/Toaster";
 import { Suspense, useEffect } from "react";
@@ -93,6 +96,10 @@ const AdminMarketplaceProducts = lazyPage(() => import("./pages/admin/AdminMarke
 const AdminFeatured = lazyPage(() => import("./pages/admin/AdminFeatured"));
 const AdminPromotions = lazyPage(() => import("./pages/admin/AdminPromotions"));
 const AdminModerationLog = lazyPage(() => import("./pages/admin/AdminModerationLog"));
+const AdminVendorDetail = lazyPage(() => import("./pages/admin/AdminVendorDetail"));
+const AdminNotifications = lazyPage(() => import("./pages/admin/AdminNotifications"));
+const AdminAuditLog = lazyPage(() => import("./pages/admin/AdminAuditLog"));
+const AdminAdministrators = lazyPage(() => import("./pages/admin/AdminAdministrators"));
 
 // Delivery partner area
 const DeliveryApply = lazyPage(() => import("./pages/delivery/DeliveryApply"));
@@ -244,6 +251,10 @@ const App = () => {
             <Route path="categories" element={<AdminCategories />} />
             <Route path="customers" element={<AdminCustomers />} />
             <Route path="vendors" element={<AdminVendors />} />
+            <Route path="vendors/:vendorId" element={<AdminVendorDetail />} />
+            <Route path="notifications" element={<AdminNotifications />} />
+            <Route path="audit-log" element={<AdminAuditLog />} />
+            <Route path="administrators" element={<AdminAdministrators />} />
             <Route path="seller-applications" element={<AdminSellerApplications />} />
             <Route path="seller-applications/:id" element={<AdminSellerApplicationDetail />} />
             <Route path="delivery/applications" element={<AdminDeliveryApplications />} />

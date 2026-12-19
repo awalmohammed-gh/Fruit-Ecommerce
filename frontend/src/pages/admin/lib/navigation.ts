@@ -6,9 +6,17 @@
  * Seller onboarding redesign: "Seller Applications" is now the review queue of the new onboarding
  * (/admin/seller-applications, and /admin/seller-applications/:id for one application); the older page at
  * /admin/vendors is "Sellers" (approved businesses, and applications made before the redesign).
+ * Phase 14 (platform administration): the sidebar follows the marketplace administration layout: Overview, Vendors
+ * (Vendors and Vendor Applications), Catalogue, Orders & Delivery, Customers, Marketing, Reports & Analytics,
+ * Notifications, and Administration (Marketplace Settings, Administrators & Permissions, Audit Logs, Moderation Log).
+ * Every earlier address still works. New pages: /admin/notifications (notifications:broadcast), /admin/audit-log
+ * (activity:read), /admin/administrators (the super admin only) and a seller's page /admin/vendors/:id.
  */
 import {
   BadgePercentIcon,
+  BellIcon,
+  HistoryIcon,
+  UserCogIcon,
   BoxesIcon,
   ClipboardCheckIcon,
   FileTextIcon,
@@ -39,51 +47,62 @@ export interface NavSection { title: string; items: NavItem[] }
 export const adminNavigation: NavSection[] = [
   { title: "Overview", items: [{ to: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboardIcon, end: true }] },
   {
-    title: "Commerce",
+    title: "Vendors",
+    items: [
+      { to: "/admin/vendors", label: "Vendors", icon: StoreIcon },
+      { to: "/admin/seller-applications", label: "Vendor Applications", icon: ClipboardCheckIcon },
+    ],
+  },
+  {
+    title: "Catalogue",
     items: [
       { to: "/admin/products", label: "Products", icon: PackageIcon },
       { to: "/admin/marketplace/products", label: "Vendors Products", icon: ShieldCheckIcon, badge: "listingsToCheck" },
       { to: "/admin/categories", label: "Categories", icon: FolderTreeIcon },
-      { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
-      { to: "/admin/customers", label: "Customers", icon: UsersIcon },
-      { to: "/admin/seller-applications", label: "Seller Applications", icon: ClipboardCheckIcon },
-      { to: "/admin/vendors", label: "Sellers", icon: StoreIcon },
-      { to: "/admin/marketplace/moderation-log", label: "Moderation Log", icon: ScrollTextIcon },
-    ],
-  },
-  {
-    title: "Delivery Management",
-    items: [
-      { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
-      { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
-      { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon },
-      { to: "/admin/delivery/rates", label: "Delivery Rates", icon: MapPinnedIcon },
-    ],
-  },
-  {
-    title: "Inventory",
-    items: [
       { to: "/admin/inventory", label: "Stock Management", icon: BoxesIcon, end: true },
       { to: "/admin/inventory/low-stock", label: "Low Stock", icon: TriangleAlertIcon, badge: "lowStock" },
     ],
   },
   {
+    title: "Orders & Delivery",
+    items: [
+      { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
+      { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
+      { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
+      { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon },
+      { to: "/admin/delivery/rates", label: "Delivery Rates", icon: MapPinnedIcon },
+    ],
+  },
+  { title: "Customers", items: [{ to: "/admin/customers", label: "Customers", icon: UsersIcon }] },
+  {
     title: "Marketing",
     items: [
-      { to: "/admin/deals", label: "Deals & Discounts", icon: BadgePercentIcon },
-      { to: "/admin/marketplace/featured", label: "Featured", icon: SparklesIcon },
       { to: "/admin/marketplace/promotions", label: "Promotions", icon: MegaphoneIcon },
+      { to: "/admin/marketplace/featured", label: "Featured", icon: SparklesIcon },
+      { to: "/admin/deals", label: "Deals & Discounts", icon: BadgePercentIcon },
     ],
   },
   {
-    title: "Business",
+    title: "Reports & Analytics",
     items: [
       { to: "/admin/revenue", label: "Revenue", icon: TrendingUpIcon },
       { to: "/admin/reports", label: "Reports", icon: FileTextIcon },
     ],
   },
-  { title: "System", items: [{ to: "/admin/settings", label: "Settings", icon: SettingsIcon }] },
+  { title: "Notifications", items: [{ to: "/admin/notifications", label: "Notifications", icon: BellIcon }] },
+  {
+    title: "Administration",
+    items: [
+      { to: "/admin/settings", label: "Marketplace Settings", icon: SettingsIcon },
+      { to: "/admin/administrators", label: "Administrators & Permissions", icon: UserCogIcon },
+      { to: "/admin/audit-log", label: "Audit Logs", icon: HistoryIcon },
+      { to: "/admin/marketplace/moderation-log", label: "Moderation Log", icon: ScrollTextIcon },
+    ],
+  },
 ];
+
+// Pages only the platform super admin may open (the server refuses everyone else).
+const SUPER_ADMIN_PAGES = new Set(["/admin/administrators"]);
 
 const pagePermissions: Record<string, string[]> = {
   "/admin/products": ["catalog:read", "catalog:write"],
@@ -105,11 +124,14 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/marketplace/moderation-log": ["activity:read"],
   "/admin/revenue": ["reports:read"],
   "/admin/reports": ["reports:read"],
+  "/admin/notifications": ["notifications:broadcast"],
+  "/admin/audit-log": ["activity:read"],
 };
 
 export function visibleAdminNavigation(admin: AdminAccount | null) {
   return adminNavigation.map(section => ({
-    ...section, items: section.items.filter(item => item.to === "/admin/settings" || adminCan(admin, ...(pagePermissions[item.to] ?? []))),
+    ...section, items: section.items.filter(item => item.to === "/admin/settings" ||
+      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" : adminCan(admin, ...(pagePermissions[item.to] ?? [])))),
   })).filter(section => section.items.length);
 }
 
@@ -125,7 +147,8 @@ export function breadcrumbFor(pathname: string): Crumb[] {
   if (path === "/admin" || path === "/admin/dashboard") return [{ label: "Overview" }, { label: "Dashboard" }];
   if (path === "/admin/products/new") return [{ label: "Products", to: "/admin/products" }, { label: "Add product" }];
   if (/^\/admin\/products\/[^/]+\/edit$/.test(path)) return [{ label: "Products", to: "/admin/products" }, { label: "Edit product" }];
-  if (/^\/admin\/seller-applications\/[^/]+$/.test(path)) return [{ label: "Seller Applications", to: "/admin/seller-applications" }, { label: "Application" }];
+  if (/^\/admin\/seller-applications\/[^/]+$/.test(path)) return [{ label: "Vendor Applications", to: "/admin/seller-applications" }, { label: "Application" }];
+  if (/^\/admin\/vendors\/[^/]+$/.test(path)) return [{ label: "Vendors", to: "/admin/vendors" }, { label: "Vendor" }];
   for (const section of adminNavigation) {
     const item = [...section.items].sort((a, b) => b.to.length - a.to.length)
       .find((entry) => path === entry.to || (!entry.end && path.startsWith(`${entry.to}/`)));

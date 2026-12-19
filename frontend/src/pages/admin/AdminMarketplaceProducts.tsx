@@ -21,6 +21,7 @@
  * row, and a reports section in the review panel (ListingReports) where catalog:write can dismiss open reports.
  * Reports never show who sent them. Rejecting or removing a listing closes its open reports on the server.
  * Not reusable elsewhere; ListingReview and ListingReports are internal to this page.
+ * Phase 14: listingState moved to lib/listingState.ts, shared with the seller page's Products tab.
  */
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -32,7 +33,7 @@ import DataTable, { type Column } from "../../components/admin/DataTable";
 import Pagination from "../../components/admin/Pagination";
 import Modal from "../../components/admin/Modal";
 import Thumb from "../../components/admin/Thumb";
-import Badge, { type Tone } from "../../components/admin/Badge";
+import Badge from "../../components/admin/Badge";
 import { SearchInput, Select, Tabs, Toolbar } from "../../components/admin/Filters";
 import { ApiError } from "../../frontApisRoute/client";
 import { categoriesApi } from "../../frontApisRoute/categories";
@@ -46,6 +47,7 @@ import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useResource } from "../../hooks/useResource";
 import { useAdminStats } from "./lib/AdminStats";
+import { listingState } from "./lib/listingState";
 import { date, money, number, relativeDate } from "./lib/format";
 import { sizedImage } from "../../utils/links";
 import ui from "../../components/admin/ui.module.css";
@@ -74,14 +76,6 @@ const EMPTY: Record<ListingState, string> = {
 };
 
 /** A listing's state, in the same order of precedence the server's filters use. */
-function listingState(listing: Pick<MarketplaceListing, "publicationStatus" | "moderationStatus">): { label: string; tone: Tone } {
-  if (listing.moderationStatus === "removed") return { label: "Removed", tone: "danger" };
-  if (listing.publicationStatus === "archived") return { label: "Archived", tone: "neutral" };
-  if (listing.moderationStatus === "rejected") return { label: "Rejected", tone: "warning" };
-  if (listing.publicationStatus === "draft") return { label: "Draft", tone: "neutral" };
-  if (listing.moderationStatus === "pending") return { label: "In review", tone: "info" };
-  return { label: "Live", tone: "success" };
-}
 
 /** Why a seller can't sell right now, if they can't (their listings then stay out of the store). */
 function sellerHold(seller: ListingSeller | null) {

@@ -1,7 +1,11 @@
-/** Presents personal settings and only the platform configuration sections assigned to the operator. */
+/**
+ * Presents personal settings and only the platform configuration sections assigned to the operator.
+ * Phase 14: shown in the sidebar as "Marketplace Settings". Sending notifications moved to its own page
+ * (/admin/notifications); the old ?section=notifications address opens that page.
+ */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
-import { ArrowUpRightIcon, BellIcon, ImageIcon, LayoutTemplateIcon, MegaphoneIcon, SearchIcon, SettingsIcon, SlidersHorizontalIcon, StoreIcon, TagIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { ArrowUpRightIcon, ImageIcon, LayoutTemplateIcon, MegaphoneIcon, SearchIcon, SettingsIcon, SlidersHorizontalIcon, StoreIcon, TagIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { ErrorState, LoadingState } from "../../components/admin/States";
 import Panel from "../../components/admin/Panel";
 import { contentAdminApi, type SiteContent } from "../../frontApisRoute/content";
@@ -17,7 +21,6 @@ import BannerSettings from "./settings/BannerSettings";
 import AdvertSettings from "./settings/AdvertSettings";
 import HomepageSettings from "./settings/HomepageSettings";
 import SeoSettings from "./settings/SeoSettings";
-import NotificationSettings from "./settings/NotificationSettings";
 import ui from "../../components/admin/ui.module.css";
 import s from "./settings/settings.module.css";
 
@@ -31,7 +34,6 @@ const SECTIONS: Section[] = [
   { id: "hero", label: "Homepage hero", icon: ImageIcon, description: "Shape the first thing shoppers see. Edit your hero image, message and links." },
   { id: "banners", label: "Promotions", icon: TagIcon, description: "Create and schedule banners for the homepage and product pages." },
   { id: "ads", label: "Announcements", icon: MegaphoneIcon, description: "Manage your announcement bar, delivery partner invitation and deals section." },
-  { id: "notifications", label: "Notifications", icon: BellIcon, description: "Send store updates to all customers or everyone with an account." },
   { id: "homepage", label: "Homepage sections", icon: LayoutTemplateIcon, description: "Refine store highlights and the headings throughout your homepage." },
   { id: "seo", label: "Search & sharing", icon: SearchIcon, description: "Control how your store appears on Google and when links are shared." },
 ];
@@ -39,7 +41,7 @@ const SECTION_GROUPS = [
   { label: "My account", ids: ["account", "preferences"] },
   { label: "System", ids: ["general"] },
   { label: "Storefront", ids: ["store", "hero", "homepage", "seo"] },
-  { label: "Campaigns", ids: ["banners", "ads", "notifications"] },
+  { label: "Campaigns", ids: ["banners", "ads"] },
 ];
 // Sections that edit the storefront content document (Hero, Store, ...). They stay mounted, so unsaved edits survive switching.
 const CONTENT_SECTIONS = { store: StoreSettings, hero: HeroSettings, ads: AdvertSettings, homepage: HomepageSettings, seo: SeoSettings };
@@ -48,8 +50,7 @@ export default function AdminSettings() {
   const [params, setParams] = useSearchParams();
   const { hash } = useLocation();
   const { admin } = useAdminAuth();
-  const allowed = SECTIONS.filter(({ id }) => ["general", "account", "preferences"].includes(id) ||
-    adminCan(admin, id === "notifications" ? "notifications:broadcast" : "marketplace:manage"));
+  const allowed = SECTIONS.filter(({ id }) => ["general", "account", "preferences"].includes(id) || adminCan(admin, "marketplace:manage"));
   const requested = params.get("section");
   const active = allowed.find((section) => section.id === (hash === "#account" && !requested ? "account" : requested)) ?? allowed[0]!;
   const [opened, setOpened] = useState(() => new Set([active.id]));
@@ -86,6 +87,9 @@ export default function AdminSettings() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [anyDirty]);
+
+  // Phase 14: notifications have their own page now.
+  if (requested === "notifications") return <Navigate to="/admin/notifications" replace />;
 
   const open = (id: string) => {
     setParams(id === "general" ? {} : { section: id });
@@ -125,7 +129,6 @@ export default function AdminSettings() {
         <div id="account" className={s.section} data-settings-section="account" hidden={active.id !== "account"}><AccountSettings onDirty={reportDirty} /></div>
         <div className={s.section} data-settings-section="preferences" hidden={active.id !== "preferences"}><PreferencesSettings onDirty={reportDirty} /></div>
         <div className={s.section} data-settings-section="banners" hidden={active.id !== "banners"}>{wasOpened("banners") && <BannerSettings />}</div>
-        <div className={s.section} data-settings-section="notifications" hidden={active.id !== "notifications"}><NotificationSettings onDirty={reportDirty} /></div>
 
         {Object.entries(CONTENT_SECTIONS).filter(([id]) => wasOpened(id)).map(([id, Editor]) => (
           <div key={id} className={s.section} data-settings-section={id} hidden={active.id !== id}>

@@ -8,6 +8,7 @@
  * Hooks: useResource (GET /api/admin/seller-applications), useSearchParams.
  * Uses ApplicationBadge from ./lib/sellerApplications.tsx (shared with the detail page).
  * Security: the server requires vendors:read to list; nothing here grants or checks access.
+ * Phase 14: titled "Vendor Applications" to match the sidebar; the Sellers page is now "Vendors".
  */
 import { Link, useSearchParams } from "react-router-dom";
 import { BadgeCheckIcon, ClipboardCheckIcon, ClockIcon, EyeIcon, InboxIcon, PencilLineIcon, XCircleIcon } from "lucide-react";
@@ -81,7 +82,7 @@ export default function AdminSellerApplications() {
 
   return (
     <>
-      <PageHeader title="Seller applications"
+      <PageHeader title="Vendor Applications"
         description="Review businesses that applied through seller onboarding. Approving one creates its shop and gives the applicant their seller dashboard."
         count={counts ? `${number(counts.pending + counts.under_review)} waiting for a decision` : undefined} />
 

@@ -2,6 +2,7 @@
  * Seller activity wording (Phase 9): turns an audit event from the vendor activity log into a sentence for the
  * overview's "Recent activity" panel. Module: pages/seller/lib. Pure, no React; used by SellerOverview.
  * The events come from GET /api/vendors/:slug/overview, already limited to this business.
+ * Phase 14: wording for GreenFarm opening the business's orders or performance figures in the admin.
  */
 import type { SellerActivity } from "../../../frontApisRoute/vendors";
 
@@ -21,6 +22,8 @@ const ACTIVITY: Record<string, string> = {
   "settings-updated": "Settings updated",
   "order-updated": "Order updated",
   "platform-vendor-inspected": "GreenFarm reviewed your business details",
+  "platform-vendor-orders-viewed": "GreenFarm viewed your orders",
+  "platform-vendor-performance-viewed": "GreenFarm viewed your performance figures",
   "resubmitted": "Application resubmitted for review",
   "platform-document-viewed": "GreenFarm viewed a verification document",
   "promotion-included": "Listing included in a GreenFarm promotion",

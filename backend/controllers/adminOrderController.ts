@@ -13,6 +13,10 @@
  * a time (Order Placed → Confirmed → Packed), or cancel before delivery; never backwards. The order detail lists the
  * statuses staff may choose next (statusOptions), so the screen offers only those. A repeated change or hand-over
  * returns the order unchanged.
+ *
+ * Phase 14: the list takes an optional ?vendor filter (one seller's orders, for the admin's seller page). The value is
+ * validated as an ObjectId and only narrows the list; GreenFarm's reserved ID also matches its older orders without an
+ * owner. Filtering by an independent seller records "platform-vendor-orders-viewed" in that seller's activity log.
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
@@ -29,8 +33,10 @@ import { createNotification, notifyOrder } from "../services/notifications.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { failureLock } from "../middleware/rateLimit.js";
 import { securityLog } from "../services/securityLog.js";
-import { auditPlatformOrder } from "../models/VendorActivity.js";
-import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
+import VendorActivity, { auditPlatformOrder } from "../models/VendorActivity.js";
+import { GREENFARM_VENDOR_ID, ownedByVendor } from "../config/vendorOwnership.js";
+import Vendor from "../models/Vendor.js";
+import { Types } from "mongoose";
 
 export const STAGES: Record<string, OrderStatus[]> = {
   pending: ["Order Placed", "Confirmed"],
@@ -97,6 +103,11 @@ export const adminOrderController = {
     }
     const payment = param(req, "payment");
     if (payment === "paid" || payment === "unpaid") base.isPaid = payment === "paid";
+    // Phase 14: one seller's orders. Validated here; never trusted as anything but a filter.
+    const vendorParam = param(req, "vendor");
+    const vendorId = vendorParam ? new Types.ObjectId(validate.id(vendorParam, "Vendor ID")) : null;
+    if (vendorId && !vendorId.equals(GREENFARM_VENDOR_ID) && !await Vendor.exists({ _id: vendorId })) throw new HttpError(404, "Vendor not found");
+    if (vendorId) Object.assign(base, ownedByVendor(vendorId));
     const stage = param(req, "stage");
     if (stage && !STAGES[stage]) throw new HttpError(400, "Choose a valid order stage");
     const filter = stage ? { ...base, status: { $in: STAGES[stage] } } : base;
@@ -111,6 +122,8 @@ export const adminOrderController = {
     const counts = Object.fromEntries(Object.entries(STAGES).map(([key, statuses]) => [key, statusCounts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)]));
     if (orders.some(order => order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID)))
       securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
+    if (vendorId && !vendorId.equals(GREENFARM_VENDOR_ID))
+      await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-orders-viewed' });
     res.json({
       orders: orders.map((order) => present(order, "admin")),
       counts: { all: statusCounts.reduce((sum, row) => sum + row.count, 0), ...counts },

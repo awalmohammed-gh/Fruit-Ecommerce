@@ -1,3 +1,9 @@
+/**
+ * The broadcast form: sends a notice to all customers or everyone (POST /api/admin/notifications/broadcast, which the
+ * server allows only with notifications:broadcast). Phase 14: shown on the admin Notifications page
+ * (AdminNotifications.tsx) instead of Settings. Props: onDirty (optional: reports unsaved text), onSent (optional:
+ * called after a broadcast goes out, so the page can refresh its list). Not reusable beyond the admin.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { LoaderCircleIcon, SendIcon } from 'lucide-react';
 import Panel from '../../../components/admin/Panel';
@@ -8,13 +14,13 @@ import s from './settings.module.css';
 import { errorMessage } from '../../../components/toast/toast';
 
 const EMPTY: BroadcastInput = { title: '', message: '', audience: 'customers', type: 'system', link: '' };
-export default function NotificationSettings({ onDirty }: { onDirty: (section: string, dirty: boolean) => void }) {
+export default function NotificationSettings({ onDirty, onSent }: { onDirty?: (section: string, dirty: boolean) => void; onSent?: () => void }) {
   const [draft, setDraft] = useState<BroadcastInput>(EMPTY);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState('');
   const dirty = draft.title !== '' || draft.message !== '' || draft.link !== '';
-  useEffect(() => onDirty('notifications', dirty), [dirty, onDirty]);
+  useEffect(() => onDirty?.('notifications', dirty), [dirty, onDirty]);
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending || !draft.title.trim() || !draft.message.trim() || !draft.type.trim()) return;
@@ -25,6 +31,7 @@ export default function NotificationSettings({ onDirty }: { onDirty: (section: s
       await broadcastNotification(draft);
       setSent(`“${draft.title.trim()}” sent to ${draft.audience === 'customers' ? 'all customers' : 'everyone'}.`);
       setDraft(EMPTY);
+      onSent?.();
     } catch (failure) { setError(errorMessage(failure, 'Unable to send this notification')); }
     finally { setSending(false); }
   };

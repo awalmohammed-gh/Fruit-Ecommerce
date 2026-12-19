@@ -5,13 +5,18 @@
  * its own and has its own loading, error and empty states.
  * The restocking panel appears only for admins with catalogue access, and the Restock button only with
  * catalog:write. These checks only hide controls; the server enforces the same permissions.
+ * Phase 14 (platform administration): the page opens with the marketplace overview (components/MarketplaceOverview):
+ * gross marketplace sales beside GreenFarm's own revenue, orders, customers, sellers, catalogue, delivery performance
+ * and recent administrative activity, each block only for operators whose permissions cover it. It replaces the four
+ * key-figure cards, whose "Total revenue" counted every seller's orders as GreenFarm's revenue. The sales chart is
+ * labelled as marketplace sales for the same reason.
  */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRightIcon, BanknoteIcon, EyeIcon, FileTextIcon, PackageCheckIcon, PackageIcon, PlusIcon, ShoppingBagIcon, UsersIcon } from "lucide-react";
+import { ArrowRightIcon, EyeIcon, FileTextIcon, PackageCheckIcon, PlusIcon, ShoppingBagIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
-import StatCard, { Delta, MiniStat, MiniStatRow } from "../../components/admin/StatCard";
+import { Delta, MiniStat, MiniStatRow } from "../../components/admin/StatCard";
 import DataTable, { type Column } from "../../components/admin/DataTable";
 import RevenueChart from "../../components/admin/RevenueChart";
 import Thumb from "../../components/admin/Thumb";
@@ -23,6 +28,7 @@ import { adminOrdersApi } from "../../frontApisRoute/orders";
 import type { Order } from "../../types";
 import StockModal from "./components/StockModal";
 import OrderDetailsModal from "./components/OrderDetailsModal";
+import MarketplaceOverview from "./components/MarketplaceOverview";
 import { useAdminStats } from "./lib/AdminStats";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
@@ -59,8 +65,6 @@ export default function AdminDashboard() {
   const previousPeriod = series[series.length - 2]?.value ?? 0;
   const figures = summary.data?.summary;
   const products = stats.products;
-  const customers = stats.customers;
-  const loadingValue = <span className={ui.skeletonCell} style={{ width: 90, height: 26 }} aria-label="Loading" />;
 
   const orderColumns: Column<Order>[] = [
     { key: "id", header: "Order ID", primary: true, render: (order) => <button type="button" className={`${styles.linkCell} ${ui.mono}`} onClick={() => setViewing(order)}>#{order.number}</button> },
@@ -76,7 +80,7 @@ export default function AdminDashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        description="Sales, stock and orders that need attention today."
+        description="The marketplace at a glance: sales, sellers, delivery, stock and orders that need attention today."
         actions={
           <>
             <Link to="/admin/reports" className={`${ui.button} ${ui.secondary}`}><FileTextIcon aria-hidden="true" /> Reports</Link>
@@ -87,20 +91,7 @@ export default function AdminDashboard() {
 
       {stats.error && !products && <ErrorState message={stats.error} onRetry={() => stats.refresh()} />}
 
-      <section className={ui.statGrid} aria-label="Key figures">
-        <StatCard label="Total revenue" icon={BanknoteIcon} to="/admin/revenue"
-          value={figures ? money(figures.allTime.revenue) : loadingValue}
-          delta={figures ? change(figures.periods.thisMonth.revenue, figures.periods.lastMonth.revenue) : null} deltaLabel="vs last month" />
-        <StatCard label="Total orders" icon={ShoppingBagIcon} to="/admin/orders"
-          value={figures ? number(figures.orders) : loadingValue}
-          delta={figures ? change(figures.periods.thisMonth.orders, figures.periods.lastMonth.orders) : null} deltaLabel="vs last month" />
-        <StatCard label="Total products" icon={PackageIcon} to="/admin/products"
-          value={products ? number(products.total) : loadingValue}
-          note={products ? `${number(products.inStock)} available to buy` : undefined} />
-        <StatCard label="Total customers" icon={UsersIcon} to="/admin/customers"
-          value={customers ? number(customers.total) : loadingValue}
-          note={customers ? `${number(customers.joinedThisMonth)} joined this month` : undefined} />
-      </section>
+      <MarketplaceOverview />
 
       <div className={styles.overviewGrid}>
         <Panel flush title="Orders" description="By fulfilment stage"
@@ -111,7 +102,7 @@ export default function AdminDashboard() {
             <MiniStat dot="danger" label="Cancelled" value={figures ? number(figures.stages.cancelled) : "–"} note="Not fulfilled" to="/admin/orders?stage=cancelled" />
           </MiniStatRow>
         </Panel>
-        <Panel flush title="Inventory" description={`Low stock means fewer than ${number(threshold)} units`}
+        <Panel flush title="GreenFarm inventory" description={`GreenFarm's own products. Low stock means fewer than ${number(threshold)} units`}
           actions={<Link to="/admin/inventory" className={styles.textLink}>Stock management <ArrowRightIcon aria-hidden="true" /></Link>}>
           <MiniStatRow>
             <MiniStat dot="success" label="Active products" value={products ? number(products.inStock) : "–"} note="In stock and buyable" to="/admin/inventory?stock=in" />
@@ -122,7 +113,7 @@ export default function AdminDashboard() {
       </div>
 
       <div className={styles.mainGrid}>
-        <Panel id="revenue" title="Revenue overview" description="Completed and in-progress orders, excluding cancellations"
+        <Panel id="revenue" title="Marketplace sales" description="Every seller's completed and in-progress orders, excluding cancellations"
           actions={<Segmented label="Revenue period" value={granularity} onChange={setGranularity} options={[{ value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }]} />}>
           {revenue.error ? <ErrorState message={revenue.error} onRetry={revenue.reload} /> : (
             <>

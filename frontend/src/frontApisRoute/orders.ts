@@ -49,7 +49,8 @@ export const ordersApi = {
 };
 
 export type OrderStage = "pending" | "processing" | "completed" | "cancelled";
-export interface AdminOrderQuery { stage?: OrderStage | ""; q?: string; payment?: "paid" | "unpaid" | ""; page?: number; limit?: number }
+// Phase 14: vendor narrows the list to one seller's orders (the admin's seller page).
+export interface AdminOrderQuery { stage?: OrderStage | ""; q?: string; payment?: "paid" | "unpaid" | ""; page?: number; limit?: number; vendor?: string }
 export interface PeriodFigure { revenue: number; orders: number }
 export interface OrderSummary {
   orders: number;

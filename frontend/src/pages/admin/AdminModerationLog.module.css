@@ -1,6 +1,7 @@
 /*
  * Styles for the admin "Moderation Log" page (Phase 10 step 6): the filter bar with the seller chip, the list of
- * decisions (kind, what happened and why, who and when) and the paging footer. Module: AdminModerationLog.tsx only.
+ * decisions (kind, what happened and why, who and when) and the paging footer. Used by AdminModerationLog.tsx and
+ * (Phase 14) AdminAuditLog.tsx, which shows its entries in the same layout.
  * Uses the admin theme variables (adminTheme.css), so light, dark and compact modes follow the rest of the admin.
  */
 .page { display: flex; flex-direction: column; gap: 16px; }

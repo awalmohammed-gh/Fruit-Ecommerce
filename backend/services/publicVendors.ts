@@ -140,7 +140,8 @@ const catalogueTotals = {
   },
 };
 
-async function catalogueStats(vendorId: Types.ObjectId) {
+/** Public listing count, product reviews and their average rating for one seller (also used by the admin, Phase 14). */
+export async function catalogueStats(vendorId: Types.ObjectId) {
   const [totals] = await Product.aggregate<{
     productCount: number;
     reviewCount: number;
