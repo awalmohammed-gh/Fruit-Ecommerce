@@ -1,3 +1,9 @@
+/**
+ * Delivery assignments: one partner's attempt at one order, its status and history. Module: delivery.
+ * Used by services/delivery.ts (assigning, recording each step), the rider API (controllers/deliveryController.ts)
+ * and platform delivery management (controllers/deliveryAdminController.ts).
+ * Phase 16: indexes are chosen from measured queries (backend/DATABASE_INDEXES.md); each says what it serves.
+ */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 
 export const DELIVERY_STATUSES = ['Assigned', 'Accepted', 'Picked Up', 'On The Way', 'Delivered', 'Failed Delivery', 'Declined', 'Reassigned', 'Cancelled'] as const;
@@ -33,7 +39,11 @@ const schema = new mongoose.Schema({
 // An order can only be with one partner at a time.
 schema.index({ order: 1 }, { unique: true, partialFilterExpression: { active: true }, name: 'one_active_assignment_per_order' });
 schema.index({ deliveryPartner: 1, active: 1, assignedAt: -1 });
-schema.index({ status: 1, updatedAt: -1 });
+// Admin delivery assignments, newest change first, by status group or every status (Phase 16: _id completes the
+// page's sort order). Also the failed-attempt and under-way counts of the platform overview.
+schema.index({ status: 1, updatedAt: -1, _id: -1 });
+// A partner's assignments in one status by completion time: delivered count and "delivered today" (Phase 16).
+schema.index({ deliveryPartner: 1, status: 1, completedAt: -1 });
 
 export type AssignmentDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('DeliveryAssignment', schema);

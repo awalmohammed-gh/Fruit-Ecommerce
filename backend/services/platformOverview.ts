@@ -16,13 +16,17 @@
  *   delivery attempts and deliveries under way now.
  * - recent (activity:read): the newest entries of the audit log (services/auditLog.ts).
  * Months and the 30-day window use UTC, which is Ghana's time all year.
+ *
+ * Phase 16 (query performance): sales are one pass over the { status, createdAt, vendorId, total } index (no order
+ * document is read) and customers one pass over the users, instead of several full passes each. See
+ * backend/DATABASE_INDEXES.md.
  */
 import Vendor, { availableVendorStatus } from '../models/Vendor.js';
 import SellerApplication from '../models/SellerApplication.js';
 import Product from '../models/Product.js';
 import ListingReport from '../models/ListingReport.js';
-import User from '../models/User.js';
-import Order from '../models/Order.js';
+import Order, { ORDER_STATUSES } from '../models/Order.js';
+import { customerCounts } from './customerCounts.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
 import type { PlatformPermission } from '../config/platformPermissions.js';
@@ -79,26 +83,30 @@ async function catalogue() {
 }
 
 async function customers(now: Date) {
-  const [total, active, newThisMonth] = await Promise.all([
-    User.countDocuments({}),
-    User.countDocuments({ isActive: true }),
-    User.countDocuments({ createdAt: { $gte: monthStart(now) } }),
-  ]);
-  return { total, active, newThisMonth };
+  const { total, active, joined } = await customerCounts(monthStart(now));
+  return { total, active, newThisMonth: joined };
 }
 
 async function sales(now: Date) {
-  const counted = { status: { $ne: 'Cancelled' } };
-  const figures = (match: Record<string, unknown>) => [
-    { $match: match },
-    { $group: { _id: { $cond: [{ $in: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, [GREENFARM_VENDOR_ID]] }, 'greenFarm', 'sellers'] }, total: { $sum: '$total' }, orders: { $sum: 1 } } },
-  ];
-  const [[result], totalOrders] = await Promise.all([
-    Order.aggregate<{ allTime: { _id: string; total: number; orders: number }[]; thisMonth: { _id: string; total: number; orders: number }[] }>([
-      { $facet: { allTime: figures(counted), thisMonth: figures({ ...counted, createdAt: { $gte: monthStart(now) } }) } },
-    ]),
-    Order.countDocuments({}),
+  // One pass over every order, read from the revenue index alone: each row is one combination of cancelled or not,
+  // GreenFarm or another seller, and this month or earlier. Every order has a status from ORDER_STATUSES.
+  const rows = await Order.aggregate<{ _id: { cancelled: boolean; seller: string; thisMonth: boolean }; total: number; orders: number }>([
+    { $match: { status: { $in: [...ORDER_STATUSES] } } },
+    { $group: {
+      _id: {
+        cancelled: { $eq: ['$status', 'Cancelled'] },
+        seller: { $cond: [{ $eq: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, GREENFARM_VENDOR_ID] }, 'greenFarm', 'sellers'] },
+        thisMonth: { $gte: ['$createdAt', monthStart(now)] },
+      },
+      total: { $sum: '$total' }, orders: { $sum: 1 },
+    } },
   ]);
+  const totalOrders = rows.reduce((sum, row) => sum + row.orders, 0);
+  const sum = (keep: (row: (typeof rows)[number]) => boolean) => ['greenFarm', 'sellers'].map((seller) => {
+    const matching = rows.filter((row) => row._id.seller === seller && !row._id.cancelled && keep(row));
+    return { _id: seller, total: matching.reduce((total, row) => total + row.total, 0), orders: matching.reduce((total, row) => total + row.orders, 0) };
+  });
+  const result = { allTime: sum(() => true), thisMonth: sum((row) => row._id.thisMonth) };
   const period = (rows: { _id: string; total: number; orders: number }[]) => {
     const part = (key: string) => rows.find((row) => row._id === key) ?? { total: 0, orders: 0 };
     const greenFarm = part('greenFarm'), others = part('sellers');

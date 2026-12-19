@@ -1,11 +1,14 @@
-/** Global taxonomy. Public counts and covers follow the enabled marketplace catalogue. */
+/**
+ * Global taxonomy. Public counts and covers follow the enabled marketplace catalogue.
+ * Phase 16: public counts use publicListingSummary, which counts visible listings without joining their sellers.
+ */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
-import { publicListings } from "../services/publicCatalogue.js";
+import { publicListingSummary } from "../services/publicCatalogue.js";
 import type { PipelineStage } from "mongoose";
 
 function validId(req: Request) {
@@ -20,7 +23,8 @@ async function productCounts(publicOnly: boolean) {
     { $sort: { createdAt: -1, _id: -1 } },
     { $group: { _id: "$category", count: { $sum: 1 }, cover: { $first: "$image" } } },
   ];
-  const rows = await (publicOnly ? publicListings<Count>({}, stages) : Product.aggregate<Count>(stages));
+  // Public counts skip the seller join (Phase 16): only the category, a count and a picture leave the database.
+  const rows = await (publicOnly ? publicListingSummary<Count>({}, stages) : Product.aggregate<Count>(stages));
   return new Map(rows.map((row) => [row._id, { count: row.count, cover: row.cover }]));
 }
 

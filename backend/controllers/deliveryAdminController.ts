@@ -7,6 +7,8 @@
  * Suspending a partner ends their sessions at once (endAllSessions). Assigning or inspecting an independent
  * seller's order is written to that vendor's activity log, and pages of cross-vendor assignments are recorded in
  * the security log. The assignment itself is made by services/delivery.ts inside a transaction.
+ * Phase 16: the assignments list always names the statuses it wants, so the page, its total and its tab counts come
+ * from the { status, updatedAt, _id } index (backend/DATABASE_INDEXES.md).
  */
 import type { Request, Response } from "express";
 import DeliveryPartner, {
@@ -14,6 +16,7 @@ import DeliveryPartner, {
   type ApplicationStatus,
 } from "../models/DeliveryPartner.js";
 import DeliveryAssignment, {
+  DELIVERY_STATUSES,
   type DeliveryStatus,
 } from "../models/DeliveryAssignment.js";
 import Order from "../models/Order.js";
@@ -304,24 +307,30 @@ export function deliveryAdminController(config: AppConfig) {
           { deliveryPartner: { $in: partners.map((partner) => partner._id) } },
         ];
       }
-      const filter = group
+      // Every assignment has a status from DELIVERY_STATUSES (required, validated). Naming them for "all" lets MongoDB
+      // read the newest changes straight from the { status, updatedAt, _id } index instead of sorting every assignment.
+      const everyStatus = { ...base, status: { $in: [...DELIVERY_STATUSES] } };
+      const filter: Record<string, unknown> = group
         ? { ...base, status: { $in: TRACKING_GROUPS[group] } }
-        : base;
+        : everyStatus;
       const page = pageOf(req);
       const limit = limitOf(req);
-      const [rows, total, statusCounts] = await Promise.all([
+      const [rows, statusCounts] = await Promise.all([
         DeliveryAssignment.find(filter)
           .sort({ updatedAt: -1, _id: -1 })
           .skip((page - 1) * limit)
           .limit(limit)
           .populate("deliveryPartner", PARTNER_FIELDS)
           .populate("order", ORDER_FIELDS),
-        DeliveryAssignment.countDocuments(filter),
         DeliveryAssignment.aggregate<{ _id: DeliveryStatus; count: number }>([
-          { $match: base },
+          { $match: everyStatus },
           { $group: { _id: "$status", count: { $sum: 1 } } },
         ]),
       ]);
+      // The page's filter is the search plus the group's statuses, so its total is those statuses' counts.
+      const total = statusCounts
+        .filter((row) => !group || TRACKING_GROUPS[group]!.includes(row._id))
+        .reduce((sum, row) => sum + row.count, 0);
       const counts = Object.fromEntries(
         Object.entries(TRACKING_GROUPS).map(([key, statuses]) => [
           key,

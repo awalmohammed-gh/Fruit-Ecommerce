@@ -18,6 +18,9 @@
  *   still be archived. Only moderateVendorProduct can reinstate it.
  * - Sellers must use an existing global category (400 otherwise).
  * - Rejections and removals require a reason, stored on the listing (moderationNote) and in the audit event.
+ *
+ * Phase 16: the public list sorts and pages on the product indexes before joining sellers (services/publicCatalogue.ts),
+ * and "price high to low" breaks ties by newest ID so { category, price, _id } serves it read backwards.
  */
 import mongoose, { type ClientSession, type QueryFilter, type Types } from "mongoose";
 import type { Request, Response } from "express";
@@ -32,7 +35,7 @@ import Category from "../models/Category.js";
 import { notifyVendor } from "../services/notifications.js";
 import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
 import { publicVendorText } from "../services/publicVendors.js";
-import { productKey, publicCardFields, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
+import { countPublicProducts, maskStock, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
 import { closeReportsAsActioned } from "./listingReportController.js";
 
 const PAGE_SIZE = 12;
@@ -42,7 +45,8 @@ const MAX_PAGE_SIZE = 100;
 const sorts: Record<string, Record<string, 1 | -1>> = {
   newest: { createdAt: -1, _id: -1 },
   price_asc: { price: 1, _id: 1 },
-  price_desc: { price: -1, _id: 1 },
+  // Equal prices in newest-ID order, so { category, price, _id } read backwards gives this order (Phase 16).
+  price_desc: { price: -1, _id: -1 },
   rating: { rating: -1, reviewCount: -1, _id: 1 },
   name: { name: 1, _id: 1 },
   updated: { updatedAt: -1, _id: -1 },
@@ -345,7 +349,7 @@ export const productController = productsFor(() => ({ id: GREENFARM_VENDOR_ID, d
 export const marketplaceProducts = {
   /** Totals and category tabs for the deals page, without sending the products behind them. */
   offers: async (_req: Request, res: Response) => {
-    const groups = await publicListings<{ _id: string; count: number; maxDiscount: number }>(
+    const groups = await publicListingSummary<{ _id: string; count: number; maxDiscount: number }>(
       { discount: { $gt: 0 }, stock: { $gt: 0 } },
       [{ $group: { _id: '$category', count: { $sum: 1 }, maxDiscount: { $max: '$discount' } } }],
     );
@@ -376,18 +380,18 @@ export const marketplaceProducts = {
     }
     const sortBySaving = param(req, 'sort') === 'saving';
     const sort = sortBySaving ? { catalogueSaving: -1 as const, _id: 1 as const } : productSort(req);
-    const [result] = await publicListings<{ products: PublicProduct[]; count: { total: number }[] }>(filter, [
-      { $facet: {
-        products: [
-          ...(sortBySaving ? [{ $set: { catalogueSaving: { $subtract: [{ $ifNull: ['$originalPrice', '$price'] }, '$price'] } } }] : []),
-          { $sort: sort }, { $skip: (page - 1) * limit }, { $limit: limit },
-          ...(param(req, 'view') === 'card' ? [{ $project: publicCardFields }] : [{ $unset: 'catalogueSaving' }]),
-        ],
-        count: [{ $count: 'total' }],
-      } },
-    ], location ? publicVendorText(location) : undefined);
-    const total = result?.count[0]?.total ?? 0;
-    res.json({ products: result?.products ?? [], pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
+    // Phase 16: sort and page on the product indexes first; only the page's listings are joined to their seller.
+    // Stock is masked before a stock sort, so the order never reveals an independent seller's quantities.
+    const sellers = location ? publicVendorText(location) : undefined;
+    const [products, total] = await Promise.all([
+      publicListings<PublicProduct>(filter, param(req, 'view') === 'card' ? [{ $project: publicCardFields }] : [], sellers, [
+        ...(sortBySaving ? [{ $set: { catalogueSaving: { $subtract: [{ $ifNull: ['$originalPrice', '$price'] }, '$price'] } } }] : []),
+        ...('stock' in sort ? [maskStock] : []),
+        { $sort: sort }, { $skip: (page - 1) * limit }, { $limit: limit },
+      ]),
+      countPublicProducts(filter, sellers),
+    ]);
+    res.json({ products, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
   },
   get: async (req: Request, res: Response) => {
     const product = await publicProduct(String(req.params.id));

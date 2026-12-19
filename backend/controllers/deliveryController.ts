@@ -7,6 +7,8 @@
  * follows ORDER_TRANSITIONS for the 'rider' actor (services/delivery.ts syncOrder). Sending the same step again (a
  * double tap, a retry after a lost response) returns the delivery unchanged instead of an error.
  * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
+ * Phase 16: the dashboard summary and the history page are read through the partner's own indexes
+ * (backend/DATABASE_INDEXES.md).
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -203,10 +205,12 @@ export function deliveryController(config: AppConfig) {
       const todayRange = { $gte: start, $lt: end };
       const [completed, dashboardRows] = await Promise.all([
         DeliveryAssignment.countDocuments({ ...mine, status: "Delivered" }),
-        DeliveryAssignment.find({ ...mine, $or: [
-          { assignedAt: todayRange },
-          { status: "Delivered", completedAt: todayRange },
-          { active: true },
+        // The partner is named in every branch so each one is read from a partner index (Phase 16): delivered today
+        // through { deliveryPartner, status, completedAt }, not every partner's deliveries through the status index.
+        DeliveryAssignment.find({ $or: [
+          { ...mine, assignedAt: todayRange },
+          { ...mine, status: "Delivered", completedAt: todayRange },
+          { ...mine, active: true },
         ] }).select("order status assignedAt completedAt active").lean(),
       ]);
       const isToday = (date: Date | null | undefined) => !!date && date >= start && date < end;
@@ -242,6 +246,9 @@ export function deliveryController(config: AppConfig) {
         const status = param(req, "status");
         if (status && !FINISHED.includes(status as DeliveryStatus)) throw new HttpError(400, "Choose a valid status");
         filter.status = status || { $in: FINISHED };
+        // Finished assignments are always closed (services/delivery.ts record()). Saying so lets the history page read
+        // the partner's closed assignments newest first from the { deliveryPartner, active, assignedAt } index (Phase 16).
+        filter.active = false;
         const range: Record<string, Date> = {};
         for (const [key, operator] of [["from", "$gte"], ["to", "$lt"]] as const) {
           const value = param(req, key);

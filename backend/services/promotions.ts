@@ -24,6 +24,8 @@
  * - Saves are conditional on the version the admin loaded (updatedAt), so two admins can't overwrite each other.
  * - Sellers hear about their own listings only: one notice per business (catalog:read members) and one activity
  *   event per listing, naming the campaign. GreenFarm's own listings get neither (they are the platform's).
+ *
+ * Phase 16: a campaign's cards are sorted and cut to size before the seller join, and its count skips the join.
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import Category from '../models/Category.js';
@@ -37,7 +39,7 @@ import { categorySlug, slugify } from '../models/Product.js';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { notifyVendor } from './notifications.js';
-import { publicCardFields, publicListings, type PublicProduct } from './publicCatalogue.js';
+import { countPublicProducts, publicCardFields, publicListings, type PublicProduct } from './publicCatalogue.js';
 
 type Admin = { email: string; _id: unknown };
 type Mode = typeof campaignModes[number];
@@ -75,14 +77,13 @@ export async function campaignProducts(rule: Rule, limit: number = CAMPAIGN_LIMI
     const rows = await publicListings<PublicProduct>(qualifying(rule), [{ $project: publicCardFields }]);
     return inOrder(rule.products, rows, (row) => row._id).slice(0, limit);
   }
-  return publicListings<PublicProduct>(qualifying(rule), [{ $sort: { discount: -1, _id: 1 } }, { $limit: limit }, { $project: publicCardFields }]);
+  return publicListings<PublicProduct>(qualifying(rule), [{ $project: publicCardFields }], undefined, [{ $sort: { discount: -1, _id: 1 } }, { $limit: limit }]);
 }
 
 /** How many listings the rule shows shoppers right now (capped at CAMPAIGN_LIMITS.shown, the page's size). */
 async function shownCount(rule: Rule) {
   if (rule.mode === 'products') return (await campaignProducts(rule)).length;
-  const [result] = await publicListings<{ total: number }>(qualifying(rule), [{ $count: 'total' }]);
-  return Math.min(result?.total ?? 0, CAMPAIGN_LIMITS.shown);
+  return Math.min(await countPublicProducts(qualifying(rule)), CAMPAIGN_LIMITS.shown);
 }
 
 /** The public face of a campaign: no rules, history or authors. */
@@ -368,7 +369,7 @@ async function tellSellers(campaign: CampaignDocument, admin: Admin, session: Cl
     }
   }
 
-  const shown = await publicListings<{ _id: Types.ObjectId }>(qualifying(rule), [{ $project: { _id: 1 } }, { $limit: CAMPAIGN_LIMITS.shown }]);
+  const shown = await publicListings<{ _id: Types.ObjectId }>(qualifying(rule), [{ $project: { _id: 1 } }], undefined, [{ $limit: CAMPAIGN_LIMITS.shown }]);
   const already = new Set((campaign.notifiedProducts as Types.ObjectId[]).map(String));
   const fresh = shown.map((row) => row._id).filter((item) => !already.has(String(item)));
   if (!fresh.length) return;

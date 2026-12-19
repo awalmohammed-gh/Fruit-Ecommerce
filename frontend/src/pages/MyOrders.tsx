@@ -4,15 +4,18 @@
  * Phase 11: a checkout from several sellers placed one order per seller. Those orders sit together under the
  * checkout's number with a link to its page (/my-orders/checkout/:id), and each card says which seller it is from;
  * an independent seller's order on its own says so too. Orders placed before Phase 11 stand alone, as before.
- * Props: none. State: the active tab. Hooks: useResource (GET /api/orders).
+ * Props: none. State: the active tab and the older pages loaded. Hooks: useResource (GET /api/orders).
  * Tabs: All, Processing (placed, confirmed, packed or with a rider assigned), Out for Delivery, Delivered and
  * Cancelled, each with its count, so every order is under one tab besides All. Total Spent leaves out cancelled orders.
+ * Phase 16: orders come 20 at a time, newest first; "Show older orders" adds the next 20 under the list. Each tab is
+ * asked from the server on its own, and the counts and totals come from the server too, so they cover every order
+ * even before all of them are shown. A checkout split over two pages comes together once its other part loads.
  * Loading: the shared Loading screen. Error: a message with Try again. Empty: "No Orders Yet" with a link to shop; a tab
  * with no orders says so, with a way back to all orders.
  * Not reusable: one page.
  */
 import { useState } from "react";
-import type { Order } from "../types";
+import type { Order, OrderStatus } from "../types";
 import { Link } from "react-router-dom";
 import Loading from "../components/card/Loading";
 import {
@@ -27,7 +30,8 @@ import {
   XCircleIcon,
 } from "lucide-react";
 import { statusColors } from "../assets/assets";
-import { ordersApi } from "../frontApisRoute/orders";
+import { ordersApi, type MyOrdersPage, type MyOrdersTab } from "../frontApisRoute/orders";
+import { errorMessage } from "../components/toast/toast";
 import { useResource } from "../hooks/useResource";
 import { sizedImage } from "../utils/links";
 import { orderStatusLabel } from "../utils/delivery";
@@ -35,7 +39,7 @@ import { checkoutNumber, groupOrders, isGreenFarmOrder, sellerName } from "../ut
 
 type TabKey = "all" | "processing" | "out" | "delivered" | "cancelled";
 /** The status tabs. Processing gathers every stage before the rider sets off, so no order is left without a tab. */
-const tabs: { key: TabKey; label: string; statuses: string[] }[] = [
+const tabs: { key: TabKey; label: string; statuses: OrderStatus[] }[] = [
   { key: "all", label: "All Orders", statuses: [] },
   { key: "processing", label: "Processing", statuses: ["Order Placed", "Confirmed", "Packed", "Assigned"] },
   { key: "out", label: "Out for Delivery", statuses: ["Out for Delivery"] },
@@ -45,15 +49,36 @@ const tabs: { key: TabKey; label: string; statuses: string[] }[] = [
 
 const MyOrders = () => {
   const [activeTab, setActiveTab] = useState<TabKey>("all");
-  const result = useResource("my-orders", () => ordersApi.mine());
-  const orders: Order[] = result.data?.orders ?? [];
+  const status: MyOrdersTab | undefined = activeTab === "all" ? undefined : activeTab;
+  const result = useResource(`my-orders:${activeTab}`, () => ordersApi.mine({ status }));
+  // Older pages belong to the first page they continue: a reload or another tab starts again from the newest.
+  const [older, setOlder] = useState<{ first: MyOrdersPage; orders: Order[]; next: string | null } | null>(null);
+  const [olderState, setOlderState] = useState<{ loading: boolean; error: string }>({ loading: false, error: "" });
+  const first = result.data;
+  const extra = older && first && older.first === first ? older : null;
+  const filteredOrders: Order[] = [...(first?.orders ?? []), ...(extra?.orders ?? [])];
+  const next = extra ? extra.next : first?.next ?? null;
   const loading = !result.data && !result.error;
 
-  const inTab = (key: TabKey) => (key === "all" ? orders : orders.filter((order) => tabs.find((tab) => tab.key === key)!.statuses.includes(order.status)));
-  const filteredOrders = inTab(activeTab);
+  const summary = first?.summary;
+  const totalOrders = summary?.orders ?? 0;
+  const countOf = (key: TabKey) => (key === "all" ? totalOrders : tabs.find((tab) => tab.key === key)!.statuses.reduce((sum, name) => sum + (summary?.byStatus[name] ?? 0), 0));
   const activeLabel = tabs.find((tab) => tab.key === activeTab)!.label;
-  // What the customer paid or will pay: cancelled orders are left out.
-  const spent = orders.filter((order) => order.status !== "Cancelled").reduce((sum, order) => sum + order.total, 0);
+  // What the customer paid or will pay: cancelled orders are left out (added up by the server).
+  const spent = summary?.spent ?? 0;
+
+  /** Adds the next 20 older orders of this tab under the list. */
+  const showOlder = async () => {
+    if (!first || !next || olderState.loading) return;
+    setOlderState({ loading: true, error: "" });
+    try {
+      const page = await ordersApi.mine({ status, before: next });
+      setOlder({ first, orders: [...(extra?.orders ?? []), ...page.orders], next: page.next });
+      setOlderState({ loading: false, error: "" });
+    } catch (error) {
+      setOlderState({ loading: false, error: errorMessage(error, "We couldn't load older orders. Please try again.") });
+    }
+  };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -197,8 +222,8 @@ const MyOrders = () => {
           <div className="hidden sm:block">
             <span className="text-ui-body bg-white px-4 py-2 rounded-xl shadow-sm border border-app-border/50">
               Total:{" "}
-              <span className="font-semibold text-app-green">{orders.length}</span>{" "}
-              {orders.length === 1 ? "order" : "orders"}
+              <span className="font-semibold text-app-green">{totalOrders}</span>{" "}
+              {totalOrders === 1 ? "order" : "orders"}
             </span>
           </div>
         </div>
@@ -210,7 +235,7 @@ const MyOrders = () => {
             return (
               <button
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => { setActiveTab(tab.key); setOlderState({ loading: false, error: "" }); }}
                 key={tab.key}
                 aria-pressed={active}
                 className={`flex items-center gap-2 px-5 py-2.5 text-ui-button font-medium rounded-xl whitespace-nowrap transition-all duration-300 ${
@@ -221,7 +246,7 @@ const MyOrders = () => {
               >
                 {tab.label}
                 <span className={`text-ui-caption px-2 py-0.5 rounded-full ${active ? "bg-white/20 text-white" : "bg-app-cream text-gray-700"}`}>
-                  {inTab(tab.key).length}
+                  {countOf(tab.key)}
                 </span>
               </button>
             );
@@ -229,7 +254,8 @@ const MyOrders = () => {
         </div>
 
         {/* Orders List */}
-        <div className="space-y-4">
+        {/* While another tab loads, the previous list stays in place, dimmed. */}
+        <div className={`space-y-4 transition-opacity ${result.loading ? "opacity-60" : ""}`} aria-busy={result.loading}>
           {filteredOrders.length > 0 ? (
             groupOrders(filteredOrders).map((group) => group.checkoutId && group.orders.length > 1 ? (
               <section key={group.checkoutId} aria-label={`Order ${checkoutNumber(group.checkoutId)}`} className="rounded-2xl border border-app-green/15 bg-white/60 p-3 space-y-3">
@@ -241,7 +267,7 @@ const MyOrders = () => {
                 {[...group.orders].sort((a, b) => a._id.localeCompare(b._id)).map((order) => orderCard(order, true))}
               </section>
             ) : group.orders.map((order) => orderCard(order, !isGreenFarmOrder(order))))
-          ) : orders.length > 0 ? (
+          ) : totalOrders > 0 ? (
             <div className="text-center py-14 bg-white rounded-2xl border border-app-border/50">
               <p className="text-ui-section text-gray-800 mb-2">No {activeLabel.toLowerCase()} orders</p>
               <p className="text-ui-body text-app-text-light mb-5">Orders appear here when they reach this stage.</p>
@@ -271,24 +297,38 @@ const MyOrders = () => {
           )}
         </div>
 
+        {next && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={showOlder}
+              disabled={olderState.loading}
+              className="px-6 py-2.5 rounded-xl border border-app-green/40 bg-white text-ui-button font-semibold text-app-green hover:bg-green-50 disabled:opacity-60"
+            >
+              {olderState.loading ? "Loading older orders…" : "Show older orders"}
+            </button>
+            {olderState.error && <p role="alert" className="text-ui-caption text-red-600">{olderState.error}</p>}
+          </div>
+        )}
+
         {/* Order Summary Stats */}
-        {orders.length > 0 && (
+        {totalOrders > 0 && (
           <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
               <p className="text-ui-stat font-bold text-app-green">
-                {orders.length}
+                {totalOrders}
               </p>
               <p className="text-ui-caption text-app-text-light">Total Orders</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
               <p className="text-ui-stat font-bold text-orange-500">
-                {orders.filter((o) => o.status === "Out for Delivery").length}
+                {summary?.byStatus["Out for Delivery"] ?? 0}
               </p>
               <p className="text-ui-caption text-app-text-light">In Transit</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
               <p className="text-ui-stat font-bold text-green-600">
-                {orders.filter((o) => o.status === "Delivered").length}
+                {summary?.byStatus.Delivered ?? 0}
               </p>
               <p className="text-ui-caption text-app-text-light">Delivered</p>
             </div>

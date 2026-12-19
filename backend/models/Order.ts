@@ -20,6 +20,9 @@
  *   checks it on every change, whoever makes it (customer, seller, platform staff, rider, automatic cancel).
  * - Items and amounts are fixed once the order is created (immutable), so prices stay as they were at checkout.
  * Module: orders. Used by every order controller and services/orders.ts, checkout.ts and delivery.ts.
+ *
+ * Phase 16: indexes are chosen from measured queries (backend/DATABASE_INDEXES.md); each says what it serves.
+ * The single-field user and status indexes were dropped from the schema: compound indexes start with those fields.
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
@@ -101,7 +104,8 @@ const schema = new mongoose.Schema({
   }, { _id: false }), immutable: true },
   // Short reference shown to people ("#D67DAC12") and searchable by admins.
   number: { type: String, index: true },
-  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  // No single-field index: { user, createdAt, _id } and { user, checkoutKey } both start with user (Phase 16).
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   customer: { name: { type: String, required: true }, email: { type: String, required: true }, phone: { type: String, default: '' } },
   items: { type: [item], immutable: true, validate: { validator: (items: unknown[]) => items.length > 0, message: 'An order needs at least one item' } },
   shippingAddress: {
@@ -113,7 +117,8 @@ const schema = new mongoose.Schema({
   isPaid: { type: Boolean, default: false },
   paidAt: { type: Date, default: null },
   subtotal: money, deliveryFee: money, tax: money, total: money,
-  status: { type: String, enum: ORDER_STATUSES, default: 'Order Placed', index: true },
+  // No single-field index: { status, createdAt, vendorId, total } starts with status (Phase 16).
+  status: { type: String, enum: ORDER_STATUSES, default: 'Order Placed' },
   statusHistory: [{ _id: false, status: { type: String, enum: ORDER_STATUSES, required: true }, note: { type: String, default: '' }, timestamp: { type: Date, default: Date.now } }],
   cancelReason: { type: String, default: '' },
   // The current partner and assignment. Past assignments stay in the DeliveryAssignment collection.
@@ -185,13 +190,19 @@ schema.pre('validate', async function () {
   this.vendorSnapshot = { name: vendor.name, slug: vendor.slug };
 });
 
-schema.index({ createdAt: -1 });
+// Phase 16: each index names the requests it serves; backend/DATABASE_INDEXES.md has the measurements behind them.
+// All orders newest first (admin Orders page). _id breaks ties, so the index gives the page's whole sort order.
+schema.index({ createdAt: -1, _id: -1 });
 schema.index({ user: 1, checkoutKey: 1 }, { unique: true, partialFilterExpression: { checkoutKey: { $type: 'string' } } });
-schema.index({ status: 1, createdAt: 1 });
+// Revenue figures (admin order summary, revenue chart, platform overview sales): status first for the equality or
+// $ne, then the date range; vendorId and total are only carried so those sums are read from the index alone.
+schema.index({ status: 1, createdAt: 1, vendorId: 1, total: 1 });
 schema.index({ 'customer.email': 1 });
 schema.index({ vendorId: 1, _id: -1 }); // bounded vendor order history by cursor
-schema.index({ user: 1, createdAt: -1 }); // the customer's order history, newest first (My Orders)
+// The customer's order history, newest first (My Orders), paged by (createdAt, _id).
+schema.index({ user: 1, createdAt: -1, _id: -1 });
 schema.index({ vendorId: 1, status: 1, _id: -1 }); // a seller's orders at one stage (Seller Center filters)
+schema.index({ vendorId: 1, createdAt: -1 }); // a seller's orders in a date range (Seller Center analytics)
 schema.index({ parentOrderId: 1, vendorId: 1 }, { unique: true, partialFilterExpression: { parentOrderId: { $type: 'objectId' } } });
 
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof schema>>;
