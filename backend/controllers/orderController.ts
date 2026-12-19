@@ -9,6 +9,10 @@
  * now takes one seller's lines only (409 otherwise) and places that seller's order the same way. Receipts written by
  * Phase 11's combined checkout (CustomerOrder) stay readable and cancellable through /api/orders/checkouts/:id.
  *
+ * Phase 12: cancelling checks ORDER_TRANSITIONS (models/Order.ts) through setStatus, puts stock back exactly once
+ * (restoreStock), and is idempotent: cancelling an order (or receipt) that is already cancelled returns it with 200 and
+ * changes nothing. Receipts carry an overall status worked out from their seller orders (services/orders.ts).
+ *
  * Security: the customer comes from the session (customerAuth), and every order read or changed here is filtered by
  * that customer. The request body names product IDs and quantities only: prices, totals, stock and each line's seller
  * are read from the database (services/checkout.ts), and any price, total or vendor ID sent is ignored.
@@ -16,7 +20,7 @@
 import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import type { ClientSession, Types } from "mongoose";
-import Order, { BEFORE_RIDER, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, statusesAllowing, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import CustomerOrder from "../models/CustomerOrder.js";
 import * as validate from "../middleware/validate.js";
@@ -29,8 +33,8 @@ import { present, restoreStock, setStatus, transaction, withPartner } from "../s
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
 
-// Customers can cancel until someone has been sent to pack or deliver the order.
-const CUSTOMER_CANCELLABLE: OrderStatus[] = ["Order Placed", "Confirmed"];
+// Customers can cancel until the order is packed (ORDER_TRANSITIONS: Order Placed and Confirmed).
+const CUSTOMER_CANCELLABLE: OrderStatus[] = statusesAllowing("Cancelled", "customer");
 
 /**
  * The customer's own order, read inside a transaction, while it can still change how it reaches them: not finished,
@@ -131,10 +135,13 @@ export const orderController = {
     const cancelled = await transaction(async (session) => {
       const parent = await CustomerOrder.findOne({ _id: id, user: req.user._id }).session(session);
       if (!parent) throw new HttpError(404, "Order not found");
-      const open = await Order.find({ parentOrderId: parent._id, user: req.user._id, status: { $in: CUSTOMER_CANCELLABLE } }).sort({ _id: 1 }).session(session);
+      const children = await Order.find({ parentOrderId: parent._id, user: req.user._id }).sort({ _id: 1 }).session(session);
+      const open = children.filter(order => CUSTOMER_CANCELLABLE.includes(order.status as OrderStatus));
+      // Sent again after everything was cancelled: nothing to do, and not an error.
+      if (!open.length && children.every(order => order.status === "Cancelled")) return 0;
       if (!open.length) throw new HttpError(409, "Every part of this order is already being prepared, delivered or cancelled, so nothing can be cancelled here");
       for (const order of open) {
-        setStatus(order, "Cancelled", "Cancelled by customer");
+        setStatus(order, "Cancelled", "Cancelled by customer", "customer");
         order.cancelReason = "Cancelled by customer";
         await order.save({ session });
         await restoreStock(order, session);
@@ -144,7 +151,8 @@ export const orderController = {
     });
     const parent = await CustomerOrder.findById(id);
     const orders = await withPartner(Order.find({ parentOrderId: id, user: req.user._id }).sort({ _id: 1 }).select("+deliveryOtp"));
-    res.json({ message: cancelled === 1 ? "1 order cancelled" : `${cancelled} orders cancelled`, checkout: presentCheckout(parent!, orders) });
+    const message = !cancelled ? "This order is already cancelled" : cancelled === 1 ? "1 order cancelled" : `${cancelled} orders cancelled`;
+    res.json({ message, checkout: presentCheckout(parent!, orders) });
   },
   mine: async (req: Request, res: Response) => {
     const orders = await withPartner(Order.find({ user: req.user._id }).sort({ createdAt: -1 }).select("+deliveryOtp"));
@@ -156,21 +164,31 @@ export const orderController = {
     if (!order) throw new HttpError(404, "Order not found");
     res.json({ order: present(order, "customer") });
   },
+  /**
+   * POST /api/orders/:id/cancel: the customer cancels their own order while it is Order Placed or Confirmed. In one
+   * transaction: the status change (checked against ORDER_TRANSITIONS), stock put back once, and the notices.
+   * Idempotent: an order that is already cancelled (by anyone) is returned with 200 and nothing changes.
+   * Errors: 404 not this customer's order, 409 already packed, on its way or delivered.
+   */
   cancel: async (req: Request, res: Response) => {
     const id = validate.id(req.params.id, "Order ID");
+    let already = false;
     const order = await transaction(async (session) => {
+      already = false;
       const found = await Order.findOne({ _id: id, user: req.user._id }).session(session);
       if (!found) throw new HttpError(404, "Order not found");
+      if (found.status === "Cancelled") { already = true; return found; }
       if (!CUSTOMER_CANCELLABLE.includes(found.status as OrderStatus))
         throw new HttpError(409, "This order is already being prepared or delivered, so it can't be cancelled here");
-      setStatus(found, "Cancelled", "Cancelled by customer");
+      setStatus(found, "Cancelled", "Cancelled by customer", "customer");
       found.cancelReason = "Cancelled by customer";
       await found.save({ session });
       await restoreStock(found, session);
       await notifyOrder(found, "Cancelled", session, true);
       return found;
     });
-    res.json({ message: "Order cancelled", order: present(order, "customer") });
+    const fresh = already ? await withPartner(Order.findOne({ _id: id, user: req.user._id }).select("+deliveryOtp")) : order;
+    res.json({ message: already ? "This order is already cancelled" : "Order cancelled", order: present(fresh ?? order, "customer") });
   },
   /**
    * The customer sends their own rider to collect the order (or changes who is coming). The rider gives the order

@@ -1,10 +1,16 @@
+/**
+ * Order helpers for the admin dashboard: status lists that mirror the API's rules for which buttons to show, the
+ * stage grouping used by the order tabs, and chart labels for the revenue buckets.
+ * Module: admin orders (pure helpers, no React, no requests; reused by the order pages and dashboard).
+ * Phase 12: the statuses staff may pick for an order come from the server (order.statusOptions), so no copy of the
+ * status rules lives here. These lists only decide what to show; the server checks every change.
+ */
 import type { OrderStatus } from "../../../types";
 import type { Granularity, OrderStage, RevenueBucketResponse } from "../../../frontApisRoute/orders";
 
 export type { Granularity, OrderStage };
 export const ORDER_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered", "Cancelled"];
-// Statuses management sets by hand. Assigned, Out for Delivery and Delivered follow the delivery partner.
-export const MANAGEMENT_STATUSES: OrderStatus[] = ["Order Placed", "Confirmed", "Packed", "Cancelled"];
+// The statuses staff may choose come from the server with each order (statusOptions, Phase 12).
 // Same rule as the API: a partner can be assigned once the order is confirmed.
 export const READY_FOR_DELIVERY: OrderStatus[] = ["Confirmed", "Packed", "Assigned", "Out for Delivery"];
 // Same rules as the API: before any GreenFarm rider has the order, management can tell the customer none is free yet;

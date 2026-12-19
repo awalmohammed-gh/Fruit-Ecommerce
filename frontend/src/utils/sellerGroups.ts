@@ -7,9 +7,11 @@
  * - groupOrders: a customer's orders under the checkout they were placed in (parentOrderId).
  * - sellerName, isGreenFarmOrder, checkoutNumber: labels for seller orders and checkouts.
  * - checkoutStartPath: where /checkout without a seller goes (vendor checkout is one seller at a time).
+ * - receiptSummary: the label and colour for a receipt's overall status, which the server works out (Phase 12).
  * Security: display only. Totals shown here come from the server; nothing computed here is sent back as a price.
  */
 import { GREENFARM_SLUG } from "./orderLimits.ts";
+import type { Checkout } from "../frontApisRoute/orders.ts";
 
 export interface SellerSummary { name: string; slug: string; verified?: boolean }
 export interface SellerTotals { subtotal: number; deliveryFee: number; tax: number; total: number }
@@ -78,4 +80,21 @@ export function groupOrders<T extends SellerOrder>(orders: T[]) {
     groups.push(group);
   }
   return groups;
+}
+
+const RECEIPT_STYLE: Record<Checkout["status"], { label: string; className: string }> = {
+  in_progress: { label: "In progress", className: "bg-indigo-100 text-indigo-700" },
+  completed: { label: "Completed", className: "bg-green-100 text-green-700" },
+  partly_completed: { label: "Partly completed", className: "bg-amber-100 text-amber-800" },
+  cancelled: { label: "Cancelled", className: "bg-red-100 text-red-700" },
+};
+
+/**
+ * How a receipt's overall status reads (Phase 12): the server's status as a label and badge colour, and its progress
+ * as a sentence, e.g. "1 of 2 delivered · 1 cancelled". Display only; the server works the status out.
+ */
+export function receiptSummary(checkout: Pick<Checkout, "status" | "progress">) {
+  const { total, delivered, cancelled } = checkout.progress;
+  const parts = [`${delivered} of ${total} delivered`, ...(cancelled ? [`${cancelled} cancelled`] : [])];
+  return { ...RECEIPT_STYLE[checkout.status], progress: parts.join(" · ") };
 }

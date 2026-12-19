@@ -42,7 +42,7 @@ import Product from '../models/Product.js';
 import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
 import { deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
 import { notifyOrder } from './notifications.js';
-import { newDeliveryOtp, present, quoteCart, reserveStock, withPartner, type CartLine } from './orders.js';
+import { newDeliveryOtp, present, quoteCart, receiptStatus, reserveStock, withPartner, type CartLine } from './orders.js';
 
 type SellerPriced = Awaited<ReturnType<typeof quoteCart>>;
 type Problem = SellerPriced['problems'][number];
@@ -337,10 +337,15 @@ type Receipt = Pick<InstanceType<typeof CustomerOrder>, '_id' | 'currency' | 'pa
   & { createdAt?: Date };
 
 /** A receipt from the earlier combined checkout as its customer sees it: its totals, number, and each seller's order. */
+/**
+ * A Phase 11 receipt as its customer sees it: the amounts as placed, every seller order, and (Phase 12) the overall
+ * status, payment status and progress worked out from those orders (services/orders.ts receiptStatus).
+ */
 export function presentCheckout(parent: Receipt, orders: OrderDocument[]) {
   return {
     _id: parent._id, number: checkoutNumber(parent._id), currency: parent.currency, paymentMethod: parent.paymentMethod,
     subtotal: parent.subtotal, deliveryFee: parent.deliveryFee, tax: parent.tax, total: parent.total, createdAt: parent.createdAt,
+    ...receiptStatus(orders),
     orders: orders.map((order) => present(order, 'customer')),
   };
 }

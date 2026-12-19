@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkoutNumber, checkoutStartPath, groupCartItems, groupOrders, isGreenFarmOrder, sellerName } from "../src/utils/sellerGroups.ts";
+import { checkoutNumber, checkoutStartPath, groupCartItems, groupOrders, isGreenFarmOrder, receiptSummary, sellerName } from "../src/utils/sellerGroups.ts";
 import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../src/utils/orderLimits.ts";
 
 const lake = { name: "Lake Farm", slug: "lake-farm" };
@@ -66,4 +66,14 @@ test("/checkout without a seller goes to the only seller, an older link's seller
   assert.equal(checkoutStartPath([], null), "/cart");
   assert.equal(checkoutStartPath([{ seller: lake }, { seller: greenFarm }], "greenfarm"), "/checkout/greenfarm");
   assert.equal(checkoutStartPath([], "a b"), "/checkout/a%20b");
+});
+
+test("a receipt's overall status reads as a label and its progress (Phase 12)", () => {
+  const progress = (delivered: number, cancelled: number, total = 2) => ({ total, delivered, cancelled, open: total - delivered - cancelled });
+  assert.deepEqual(receiptSummary({ status: "in_progress", progress: progress(1, 0) }),
+    { label: "In progress", className: "bg-indigo-100 text-indigo-700", progress: "1 of 2 delivered" });
+  assert.equal(receiptSummary({ status: "partly_completed", progress: progress(1, 1) }).progress, "1 of 2 delivered · 1 cancelled");
+  assert.equal(receiptSummary({ status: "partly_completed", progress: progress(1, 1) }).label, "Partly completed");
+  assert.equal(receiptSummary({ status: "completed", progress: progress(2, 0) }).label, "Completed");
+  assert.equal(receiptSummary({ status: "cancelled", progress: progress(0, 2) }).progress, "0 of 2 delivered · 2 cancelled");
 });

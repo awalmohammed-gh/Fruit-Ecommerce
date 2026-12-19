@@ -1,4 +1,8 @@
-// Shapes returned by the GreenFarm API.
+/**
+ * Shapes returned by the GreenFarm API, shared across the storefront, account, seller, rider and admin screens.
+ * Module: shared types (no runtime code). Phase 12: orders carry paymentStatus, and the admin order detail carries
+ * statusOptions (the steps staff may choose next). Both are worked out by the server.
+ */
 
 export interface Category {
     slug: string;
@@ -106,6 +110,10 @@ export interface Order {
     paymentMethod: "cash";
     isPaid: boolean;
     paidAt: string | null;
+    /** Phase 12, from the server: unpaid, paid (cash collected) or void (cancelled before any payment). */
+    paymentStatus?: "unpaid" | "paid" | "void";
+    /** Admin order detail only (Phase 12): the current status and the steps staff may choose next, from the server. */
+    statusOptions?: OrderStatus[];
     subtotal: number;
     deliveryFee: number;
     tax: number;

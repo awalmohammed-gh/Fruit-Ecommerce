@@ -433,7 +433,9 @@ test('receipts from the earlier combined checkout stay readable and cancellable 
   assert.equal((await oldCheckout(abena.agent, abena.home, lines([yam, 1]), key).expect(200)).body.checkout._id, String(receipt._id));
   const cancelled = (await abena.agent.post(`/api/orders/checkouts/${receipt._id}/cancel`).set(header).expect(200)).body;
   assert.equal(cancelled.message, '2 orders cancelled');
-  await abena.agent.post(`/api/orders/checkouts/${receipt._id}/cancel`).set(header).expect(409);
+  assert.deepEqual([cancelled.checkout.status, cancelled.checkout.paymentStatus], ['cancelled', 'void']);
+  // Phase 12: cancelling again changes nothing and isn't an error.
+  assert.equal((await abena.agent.post(`/api/orders/checkouts/${receipt._id}/cancel`).set(header).expect(200)).body.message, 'This order is already cancelled');
 });
 
 test('with the switch off, only GreenFarm can be checked out, without a receipt', async () => {

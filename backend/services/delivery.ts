@@ -3,6 +3,9 @@
  * Phase 11: an independent seller's order is collected from that seller, so a partner's current delivery (and the
  * admin's order view) carries the seller's private pickup location (pickupPoints). It comes from the seller's
  * registry record, is read only for the orders being shown, and is never sent for finished or reassigned work.
+ * Phase 12: the order's status follows the rider's progress through setStatus with the 'rider' actor (and 'admin'
+ * when staff assign), so ORDER_TRANSITIONS (models/Order.ts) checks every move; a failed or declined delivery goes
+ * back to Packed for staff to assign again.
  */
 import type { ClientSession, Types } from "mongoose";
 import Vendor from "../models/Vendor.js";
@@ -37,12 +40,13 @@ export function syncOrder(order: OrderDocument, assignment: AssignmentDocument, 
   const status = assignment.status as DeliveryStatus;
   order.deliveryStatus = status;
   const target = ORDER_STATUS_FOR[status];
-  if (target && order.status !== target) setStatus(order, target, note);
+  // The rider's progress drives the order; ORDER_TRANSITIONS allows each of these moves for a rider.
+  if (target && order.status !== target) setStatus(order, target, note, "rider");
   if (status === "Failed Delivery" || status === "Declined") {
     // Back with management, ready for another partner. deliveryStatus keeps the flag until then.
     order.deliveryPartner = null;
     order.assignment = null;
-    setStatus(order, "Packed", note);
+    setStatus(order, "Packed", note, "rider");
   }
 }
 
@@ -75,7 +79,7 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   order.riderNotice = null;
   const note = `${current ? "Reassigned" : "Assigned"} to ${partner.fullName}`;
   if (order.status === "Assigned") order.statusHistory.push({ status: "Assigned", note, timestamp: new Date() });
-  else setStatus(order, "Assigned", note);
+  else setStatus(order, "Assigned", note, "admin");
   await order.save({ session });
   await notifyOrder(order, "Assigned", session, false, { rider: partner.fullName, transport: transportWords(partner.transportType) });
   await createNotification({
