@@ -1,6 +1,6 @@
 /**
  * Compact product card for the home page shelves (through landing/ProductShelf.tsx) and related products on
- * the product page (common/RelatedProduct.tsx). Feature: storefront. Reusable.
+ * the product page (product/ProductShelves.tsx). Feature: storefront. Reusable.
  * Props: product (a public listing with its seller and checkoutAvailable) and an optional homepage shelf variant.
  * Uses useCart() for the full-width "Add to cart" button, which becomes a quantity stepper once the product is in
  * the basket. Shows the seller with VendorLink. Listings whose seller
