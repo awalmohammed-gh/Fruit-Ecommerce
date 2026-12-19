@@ -95,6 +95,27 @@ export function perAccount(name: string, { max, windowMs }: RequestLimit): Reque
 }
 
 /**
+ * At most `limit.max` requests every `limit.windowMs` for one seller business, counted across its whole team
+ * (Phase 18), so a seller with many staff accounts or scripts can't crowd out other sellers. Goes after vendorAuth,
+ * which resolves the business (req.vendorAccess). Use it beside perAccount, which keeps each person's own budget.
+ */
+export function perVendor(name: string, { max, windowMs }: RequestLimit): RequestHandler {
+  const counter = new Counter(`vendor:${name}`, max, windowMs);
+  return async (req, res, next) => {
+    const vendor = req.vendorAccess?.id;
+    if (!vendor) throw new Error(`perVendor('${name}') must run after vendorAuth`);
+    const entry = await counter.add(String(vendor));
+    if (entry.count > max) {
+      const seconds = secondsLeft(entry.expiresAt);
+      const minutes = Math.ceil(seconds / 60);
+      const wait = seconds < 60 ? 'Please wait a moment' : `Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+      throw tooMany(res, seconds, `Your business's team has sent a lot of requests in a short time. ${wait} and try again.`);
+    }
+    next();
+  };
+}
+
+/**
  * A quiet allowance: counts each call for `id` and says whether it is still within `limit`. For limits that
  * must not answer differently when reached, e.g. reset emails to an address, where a 429 would tell a stranger
  * something about that address.

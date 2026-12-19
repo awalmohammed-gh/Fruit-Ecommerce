@@ -14,7 +14,8 @@
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
 import { authorizedVendor, vendorAuth as can } from '../middleware/vendorAuth.js';
-import { ipLimit, perAccount } from '../middleware/rateLimit.js';
+import { ipLimit, perAccount, perVendor } from '../middleware/rateLimit.js';
+import { listingQuota } from '../middleware/vendorQuotas.js';
 import { productsFor } from '../controllers/productController.js';
 import { uploadController } from '../controllers/uploadController.js';
 import { acceptUpload } from '../middleware/uploads.js';
@@ -32,6 +33,10 @@ export function vendorRoutes(config: AppConfig) {
   const workspace = Router({ mergeParams: true });
   const products = productsFor(authorizedVendor);
   const changes = perAccount('vendor-write', { max: 120, windowMs: 60_000 });
+  // Phase 18: inside a business's workspace, each change also counts towards that business's shared budget, and
+  // the pages that summarise many records have one too (config/rateLimits.ts vendorWrites, vendorReports).
+  const teamChanges = [changes, perVendor('vendor-write', config.requestLimits.vendorWrites)];
+  const reports = perVendor('vendor-reports', config.requestLimits.vendorReports);
   const directorySearch = ipLimit('vendor-search', config.requestLimits.search);
   router.get('/', (req, res, next) => {
     const { q, view, category, minRating, sort } = req.query;
@@ -67,34 +72,35 @@ export function vendorRoutes(config: AppConfig) {
   workspace.use(customerAuth(config));
   router.get('/:vendorSlug/profile', vendorController.profile);
   // Any active member of an approved vendor; the handler includes only the sections their permissions allow.
-  workspace.get('/overview', can(null), vendorOverview.overview);
+  workspace.get('/overview', can(null), reports, vendorOverview.overview);
   workspace.get('/products', can('catalog:read'), products.list);
-  workspace.get('/products/stats', can('catalog:read'), products.stats);
+  workspace.get('/products/stats', can('catalog:read'), reports, products.stats);
   workspace.get('/products/:id', can('catalog:read'), products.get);
-  workspace.post('/products', can('catalog:write', 'selling'), changes, products.create);
-  workspace.patch('/products/:id', can('catalog:write', 'selling'), changes, products.update);
+  workspace.post('/products', can('catalog:write', 'selling'), teamChanges, listingQuota(config.vendorQuotas), products.create);
+  workspace.patch('/products/:id', can('catalog:write', 'selling'), teamChanges, products.update);
   // "Delete" archives: the listing leaves the store, past orders keep their link to it.
-  workspace.delete('/products/:id', can('catalog:write', 'selling'), changes, products.archive);
+  workspace.delete('/products/:id', can('catalog:write', 'selling'), teamChanges, products.archive);
   // Photos go to a Cloudinary folder named after the resolved vendor; counted before the file is read.
   const uploads = perAccount('vendor-upload', config.requestLimits.vendorUpload);
-  workspace.post('/uploads/product-image', can('catalog:write', 'selling'), uploads, acceptUpload('product-image', 'image'), uploadController.vendorImage('products'));
-  workspace.post('/uploads/profile-image', can('settings:write'), uploads, acceptUpload('vendor-logo', 'image'), uploadController.vendorImage('profile'));
+  const teamUploads = [uploads, perVendor('vendor-upload', config.requestLimits.vendorUploads)];
+  workspace.post('/uploads/product-image', can('catalog:write', 'selling'), teamUploads, acceptUpload('product-image', 'image'), uploadController.vendorImage('products'));
+  workspace.post('/uploads/profile-image', can('settings:write'), teamUploads, acceptUpload('vendor-logo', 'image'), uploadController.vendorImage('profile'));
   // The shop's cover image has a larger limit than the logo (config/uploadPolicies.ts).
-  workspace.post('/uploads/cover-image', can('settings:write'), uploads, acceptUpload('vendor-cover', 'image'), uploadController.vendorImage('cover'));
+  workspace.post('/uploads/cover-image', can('settings:write'), teamUploads, acceptUpload('vendor-cover', 'image'), uploadController.vendorImage('cover'));
   workspace.get('/orders', can('orders:read'), vendorController.orders);
-  workspace.patch('/orders/:orderId/status', can('orders:write'), changes, vendorOrders.status);
-  workspace.get('/analytics', can('analytics:read'), vendorOrders.analytics);
+  workspace.patch('/orders/:orderId/status', can('orders:write'), teamChanges, vendorOrders.status);
+  workspace.get('/analytics', can('analytics:read'), reports, vendorOrders.analytics);
   workspace.get('/members', can('members:invite'), vendorStaff.members);
   workspace.post('/members/invitations', can('members:invite'), perAccount('vendor-invitations', { max: 20, windowMs: 60 * 60_000 }), vendorStaff.invite);
-  workspace.patch('/members/:memberId', can('members:invite'), changes, vendorStaff.change);
+  workspace.patch('/members/:memberId', can('members:invite'), teamChanges, vendorStaff.change);
   workspace.get('/settings', can('settings:read'), vendorController.settings);
-  workspace.patch('/settings', can('settings:write'), changes, vendorController.updateSettings);
-  workspace.patch('/profile', can('settings:write'), changes, onboarding.updateProfile);
+  workspace.patch('/settings', can('settings:write'), teamChanges, vendorController.updateSettings);
+  workspace.patch('/profile', can('settings:write'), teamChanges, onboarding.updateProfile);
   workspace.get('/activity', can('activity:read'), vendorController.activity);
   workspace.get('/notifications', can(null, 'history'), vendorNotifications.list);
   workspace.get('/notifications/unread-count', can(null, 'history'), vendorNotifications.count);
-  workspace.patch('/notifications/read-all', can(null, 'history'), changes, vendorNotifications.readAll);
-  workspace.patch('/notifications/:id/read', can(null, 'history'), changes, vendorNotifications.read);
+  workspace.patch('/notifications/read-all', can(null, 'history'), teamChanges, vendorNotifications.readAll);
+  workspace.patch('/notifications/:id/read', can(null, 'history'), teamChanges, vendorNotifications.read);
   router.use('/:vendorSlug', workspace);
   return router;
 }

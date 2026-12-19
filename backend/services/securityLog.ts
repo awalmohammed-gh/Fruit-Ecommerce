@@ -42,7 +42,7 @@ const accountOf = (req: Request) => req.admin ? { account: 'admin', accountId: S
     : req.deliveryPartner ? { account: 'partner', accountId: String(req.deliveryPartner._id) } : {};
 
 // The path only: query strings can hold search text and other personal input.
-const pathOf = (req: Request) => (req.originalUrl || req.url || '').split('?')[0]!.slice(0, 200);
+export const pathOf = (req: Request) => (req.originalUrl || req.url || '').split('?')[0]!.slice(0, 200);
 
 export function securityLog(req: Request, event: SecurityEvent, details: { account?: string; subject?: string; status?: number; reason?: string } = {}) {
   console.warn(JSON.stringify({
@@ -73,13 +73,17 @@ export function safeMessage(error: unknown) {
     .slice(0, 200);
 }
 
-/** For unexpected (500) errors: where it happened, never the error's message, which can contain user data. */
-export function errorLog(req: Request, error: { name?: unknown; code?: unknown; stack?: unknown }) {
+/**
+ * For unexpected (500) errors, and the database outages answered with 503 (`status`, Phase 18): where it happened,
+ * never the error's message, which can contain user data.
+ */
+export function errorLog(req: Request, error: { name?: unknown; code?: unknown; stack?: unknown }, { status = 500 } = {}) {
   const frames = typeof error.stack === 'string'
     ? error.stack.split('\n').filter((line) => line.trim().startsWith('at ') && !line.includes('node_modules')).slice(0, 3).map((line) => line.trim())
     : [];
   console.error(JSON.stringify({
-    type: 'error', at: new Date().toISOString(), method: req.method, path: pathOf(req),
+    type: 'error', at: new Date().toISOString(), method: req.method, path: pathOf(req), status,
+    ...(req.requestId && { requestId: req.requestId }),
     error: typeof error.name === 'string' ? error.name : 'Error', ...(error.code !== undefined && { code: String(error.code) }), frames,
   }));
 }

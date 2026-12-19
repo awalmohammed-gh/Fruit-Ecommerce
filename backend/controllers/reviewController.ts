@@ -8,6 +8,7 @@ import Vendor, { availableVendorStatus } from "../models/Vendor.js";
 import Order from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
+import { pageOffset } from "../middleware/pagination.js";
 import { publicProduct } from "../services/publicCatalogue.js";
 
 const PAGE_SIZE = 10;
@@ -41,9 +42,12 @@ const hasReceived = (userId: mongoose.Types.ObjectId, productId: mongoose.Types.
 export const reviewController = {
   list: async (req: Request, res: Response) => {
     const product = await findProduct(req);
-    const page = Math.max(1, Number(req.query.page) || 1);
+    // A whole page number; anything else (1.5, 1e400, text) is page 1. The depth is capped (middleware/pagination.ts).
+    const requested = Number(req.query.page);
+    const page = Number.isSafeInteger(requested) && requested > 1 ? requested : 1;
+    const offset = pageOffset(page, PAGE_SIZE);
     const [reviews, total, distribution] = await Promise.all([
-      Review.find({ product: product._id }).sort({ createdAt: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).select("-user -__v"),
+      Review.find({ product: product._id }).sort({ createdAt: -1 }).skip(offset).limit(PAGE_SIZE).select("-user -__v"),
       Review.countDocuments({ product: product._id }),
       Review.aggregate<{ _id: number; count: number }>([{ $match: { product: product._id } }, { $group: { _id: "$rating", count: { $sum: 1 } } }]),
     ]);

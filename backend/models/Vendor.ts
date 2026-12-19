@@ -116,6 +116,11 @@ const schema = new mongoose.Schema(
     // Phase 10: a trusted seller's new listings and content edits go live without waiting for review. Set only by a
     // platform operator with vendors:manage, with a reason recorded in VendorActivity ("trust-changed").
     trustedSeller: { type: Boolean, default: false },
+    // Phase 18: how many listings (drafts and published, not archived) this seller may keep, when it differs from
+    // the platform's default (AppConfig.vendorQuotas, middleware/vendorQuotas.ts). Unset for almost every seller.
+    // There is no screen for it: a platform operator sets it in the database for an unusually large seller (a
+    // supermarket) after checking the extra load is acceptable. Private, like the other administration fields.
+    listingLimit: { type: Number, min: 1, max: 1_000_000, validate: Number.isInteger, select: false },
     status: {
       type: String,
       enum: vendorStatuses,
