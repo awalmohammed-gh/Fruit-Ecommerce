@@ -4,7 +4,9 @@
  * Loads an existing product through the management endpoint (getManaged), so a listing that is hidden from
  * the public can still be edited. How it is sold (units, sizes, prices, stock, SKUs) is edited with
  * SellingOptionsEditor; only changed options are sent, and their stock only when it was edited (utils/optionForm.ts),
- * so a sale made meanwhile is never overwritten. Fields are checked in the browser for quick feedback, and the server checks
+ * so a sale made meanwhile is never overwritten. What the product is (ProductTypePicker, suggested from its name) decides
+ * the units and sizes offered; a new product needs one, a product from before types existed can stay without.
+ * Fields are checked in the browser for quick feedback, and the server checks
  * them again. Shows a loading state, an error with retry, and inline field errors.
  */
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
@@ -15,6 +17,7 @@ import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import SeoFields from "../../components/admin/SeoFields";
 import { OptionsStockBadge } from "../../components/admin/Badge";
+import ProductTypePicker, { TypeSuggestion } from "../../components/admin/ProductTypePicker";
 import SellingOptionsEditor from "../../components/admin/SellingOptionsEditor";
 import { ConfirmDialog } from "../../components/admin/Modal";
 import { ErrorState, LoadingState, Notice } from "../../components/admin/States";
@@ -26,6 +29,8 @@ import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
 import { useUploadRule } from "../../hooks/useUploadRule";
 import { useSellingUnits } from "../../hooks/useSellingUnits";
+import { useProductTypes } from "../../hooks/useProductTypes";
+import { categoryOf, hasTypes, type ProductCatalogue } from "../../utils/productTypes";
 import { ApiError } from "../../frontApisRoute/client";
 import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type SellingUnit } from "../../utils/optionForm";
 import { optionsOf } from "../../utils/sellingOptions";
@@ -34,27 +39,28 @@ import { date, money } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
-interface FormState { name: string; description: string; category: string; image: string; isOrganic: boolean; seoTitle: string; seoDescription: string; gallery: string[]; storage: string }
+interface FormState { name: string; description: string; category: string; productType: string; image: string; isOrganic: boolean; seoTitle: string; seoDescription: string; gallery: string[]; storage: string }
 
 // Extra photos shown after the main image on the product page (the API allows the same number).
 const MAX_GALLERY_PHOTOS = 4;
 
-const blank: FormState = { name: "", description: "", category: "", image: "", isOrganic: false, seoTitle: "", seoDescription: "", gallery: [], storage: "" };
+const blank: FormState = { name: "", description: "", category: "", productType: "", image: "", isOrganic: false, seoTitle: "", seoDescription: "", gallery: [], storage: "" };
 
 function fromProduct(product: AdminProduct): FormState {
   return {
-    name: product.name, description: product.description, category: product.category, image: product.image, isOrganic: product.isOrganic,
+    name: product.name, description: product.description, category: product.category, productType: product.productType ?? "", image: product.image, isOrganic: product.isOrganic,
     seoTitle: product.seoTitle ?? "", seoDescription: product.seoDescription ?? "",
     gallery: product.gallery ?? [], storage: product.storage ?? "",
   };
 }
 
 // Same rules the API enforces, checked first so the admin gets field-level messages.
-function validate(form: FormState) {
+function validate(form: FormState, needsType: boolean) {
   const errors: Partial<Record<keyof FormState, string>> = {};
   if (!form.name.trim()) errors.name = "Enter a product name";
   if (!form.description.trim()) errors.description = "Add a short description";
   if (!form.category) errors.category = "Choose a category";
+  else if (needsType && !form.productType) errors.productType = 'Choose what kind of product this is. If it isn\'t listed, choose "Something else".';
   if (!/^https?:\/\/\S+$/i.test(form.image.trim())) errors.image = "Upload an image or paste an image URL";
   return errors;
 }
@@ -63,11 +69,12 @@ export default function AdminProductForm() {
   const { id } = useParams();
   const product = useResource(`product:${id ?? "new"}`, async () => (id ? (await productsApi.getManaged(id)).product : null), id ?? "new");
 
-  // The options need the selling units' names, so the form waits for both.
+  // The options need the selling units and product types, so the form waits for all of them.
   const { units, error: unitsError, reload: reloadUnits } = useSellingUnits();
+  const types = useProductTypes();
 
-  if ((id && !product.data) || !units) {
-    const failed = id && product.error ? product : unitsError ? { error: unitsError, reload: reloadUnits } : null;
+  if ((id && !product.data) || !units || !types.catalogue) {
+    const failed = id && product.error ? product : unitsError ? { error: unitsError, reload: reloadUnits } : types.error ? types : null;
     return (
       <>
         <PageHeader title={id ? "Edit product" : "Add product"} description={id ? "Update details, pricing, stock and the product image." : "Create a product customers can find and order."} />
@@ -75,18 +82,23 @@ export default function AdminProductForm() {
       </>
     );
   }
-  return <ProductForm key={product.data?._id ?? "new"} units={units} product={product.data ?? null} />;
+  return <ProductForm key={product.data?._id ?? "new"} units={units} catalogue={types.catalogue} product={product.data ?? null} />;
 }
 
-/** The form itself. Props: units (the selling units), product (null when adding). */
-function ProductForm({ units, product }: { units: SellingUnit[]; product: AdminProduct | null }) {
+/** The form itself. Props: units (the selling units), catalogue (subcategories and product types), product (null when adding). */
+function ProductForm({ units, catalogue, product }: { units: SellingUnit[]; catalogue: ProductCatalogue; product: AdminProduct | null }) {
   const navigate = useNavigate();
   const stats = useAdminStats();
   const threshold = useLowStockThreshold();
   const categories = useCategories();
   const [form, setForm] = useState<FormState>(product ? fromProduct(product) : blank);
-  const [drafts, setDrafts] = useState(() => (product ? optionsOf(product).map((option) => draftOf(option, units)) : [blankOption("new-1")]));
-  const optionCheck = checkOptions(drafts, units);
+  // The product's type decides the units and sizes offered. Changing it holds every option to the new one.
+  const type = catalogue.types.find((entry) => entry.code === form.productType) ?? null;
+  const rules = { type, changed: form.productType !== (product?.productType ?? "") };
+  // A product from before types existed may stay without one; a type that was set is never left empty.
+  const needsType = hasTypes(catalogue, form.category) && (!product || !!product.productType);
+  const [drafts, setDrafts] = useState(() => (product ? optionsOf(product).map((option) => draftOf(option, units, type)) : [blankOption("new-1")]));
+  const optionCheck = checkOptions(drafts, units, rules);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -100,12 +112,14 @@ function ProductForm({ units, product }: { units: SellingUnit[]; product: AdminP
   const [uploadProgress, setUploadProgress] = useState(0);
   const photoRule = useUploadRule("product-image");
 
-  const errors = validate(form);
+  const errors = validate(form, needsType);
   const shown = (key: keyof FormState) => (submitted ? errors[key] : undefined);
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
+  /** Another category can't keep the type, which belongs to one category. Nothing else that was typed changes. */
+  const setCategory = (category: string, productType = type && categoryOf(catalogue, type) === category ? form.productType : "") => setForm((current) => ({ ...current, category, productType }));
   // What is typed, as a product, for the summary beside the form.
   const onSale = drafts.filter((draft) => draft.isActive);
-  const typed = onSale.map((draft) => ({ _id: draft.key, label: shownLabel(draft, units), sellingUnit: draft.sellingUnit, price: Number(draft.price), stock: Math.max(0, Number(draft.stock) || 0) }));
+  const typed = onSale.map((draft) => ({ _id: draft.key, label: shownLabel(draft, units, type), sellingUnit: draft.sellingUnit, price: Number(draft.price), stock: Math.max(0, Number(draft.stock) || 0) }));
   const prices = onSale.filter((draft) => draft.price.trim() && Number.isFinite(Number(draft.price))).map((draft) => Number(draft.price));
   const lowest = Math.min(...prices), highest = Math.max(...prices);
   const categoryMissing = !!form.category && !categories.options.some((option) => option.value === form.category);
@@ -154,10 +168,11 @@ function ProductForm({ units, product }: { units: SellingUnit[]; product: AdminP
     setSubmitted(true);
     setServerError("");
     if (Object.keys(errors).length || Object.keys(optionCheck.errors).length || optionCheck.general) return void toast.error("Check the highlighted fields");
-    const variants = optionInputs(drafts, units);
+    const variants = optionInputs(drafts, units, type);
     const input: ProductInput = {
       name: form.name.trim(), description: form.description.trim(), category: form.category, image: form.image.trim(),
       isOrganic: form.isOrganic, ...(variants.length && { variants }),
+      ...(form.productType && rules.changed && { productType: form.productType }),
       seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(),
       gallery: form.gallery, storage: form.storage.trim(),
     };
@@ -213,6 +228,7 @@ function ProductForm({ units, product }: { units: SellingUnit[]; product: AdminP
                   <label className={ui.label} htmlFor="product-name">Product name</label>
                   <input id="product-name" className={ui.input} maxLength={120} value={form.name} onChange={(event) => set("name", event.target.value)} placeholder="e.g. Cheese" {...field("name")} />
                   {error("name")}
+                  <TypeSuggestion catalogue={catalogue} name={form.name} value={form.productType} categories={categories.data?.categories ?? []} onUse={setCategory} />
                 </div>
                 <div className={`${ui.field} ${ui.span2}`}>
                   <label className={ui.label} htmlFor="product-description">Description</label>
@@ -228,13 +244,14 @@ function ProductForm({ units, product }: { units: SellingUnit[]; product: AdminP
                 </div>
                 <div className={ui.field}>
                   <label className={ui.label} htmlFor="product-category">Category</label>
-                  <select id="product-category" className={ui.select} value={form.category} onChange={(event) => set("category", event.target.value)} {...field("category")}>
+                  <select id="product-category" className={ui.select} value={form.category} onChange={(event) => setCategory(event.target.value)} {...field("category")}>
                     <option value="">{categories.data ? "Select a category" : "Loading categories…"}</option>
                     {categoryMissing && <option value={form.category}>{categories.nameOf(form.category)}</option>}
                     {categories.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                   {error("category") || <span className={ui.hint}>Missing one? <Link to="/admin/categories" className={styles.textLink}>Manage categories</Link></span>}
                 </div>
+                <ProductTypePicker catalogue={catalogue} category={form.category} value={form.productType} onChange={(code) => set("productType", code)} required={needsType} error={shown("productType")} />
                 <div className={ui.field}>
                   <span className={ui.label}>Organic status</span>
                   <label className={ui.switchRow}>
@@ -246,7 +263,7 @@ function ProductForm({ units, product }: { units: SellingUnit[]; product: AdminP
             </Panel>
 
             <Panel title="Product selling options" description={`How customers can buy this product: by the bag, the olonka, the kilogram... Each option has its own price and stock, and is flagged as low stock below ${threshold}.`}>
-              <SellingOptionsEditor drafts={drafts} units={units} errors={submitted ? optionCheck.errors : {}} general={submitted ? optionCheck.general : undefined}
+              <SellingOptionsEditor drafts={drafts} units={units} rules={rules} errors={submitted ? optionCheck.errors : {}} general={submitted ? optionCheck.general : undefined}
                 threshold={threshold} onChange={setDrafts} />
             </Panel>
             <Panel title="Search and sharing" description="How this product appears on Google and in shared links.">

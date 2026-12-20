@@ -14,6 +14,7 @@
  * ever looked up inside that product.
  */
 import mongoose, { type QueryFilter } from 'mongoose';
+import type { SizeName } from '../config/productTypes.js';
 import { measuredUnits, type MeasurementUnit, type SellingUnitFields } from '../config/sellingUnits.js';
 import { HttpError } from '../middleware/errors.js';
 import type { Availability } from '../models/preorderOptions.js';
@@ -32,6 +33,9 @@ export interface OptionInput {
   packageQuantity?: number | null;
   measurementUnit?: MeasurementUnit | null;
   approximate?: boolean;
+  itemCount?: number | null;
+  itemUnit?: string | null;
+  sizeName?: SizeName | null;
   price?: number;
   originalPrice?: number | null;
   stock?: number;
@@ -58,9 +62,26 @@ export function originalPriceFor(price: number, requested: number | null | undef
   return originalPrice;
 }
 
+/**
+ * Checks what a pack holds: a number and a thing together, and a thing that is a selling unit or what this product itself
+ * is called (`noun`, from its type). Text saved before passes, so a type that changes never blocks a price edit.
+ */
+function checkItems(option: ProductOption, unit: SellingUnitFields, units: ReadonlyMap<string, SellingUnitFields>, noun: string | undefined, saved: string | null | undefined) {
+  const { itemCount, itemUnit } = option;
+  if (!itemCount && !itemUnit) return;
+  const name = unit.name.toLowerCase();
+  if (measuredUnits[unit.code]) throw new HttpError(400, `Something sold by the ${name} can't hold separate items. Choose a pack, carton or other container.`);
+  if (!itemCount) throw new HttpError(400, `Enter how many are in the ${name}`);
+  if (!itemUnit) throw new HttpError(400, `Choose what the ${name} holds`);
+  const known = itemUnit === noun || itemUnit === saved || itemUnit === 'piece' || (units.get(itemUnit)?.isActive && !measuredUnits[itemUnit]);
+  if (!known) throw new HttpError(400, `Choose what the ${name} holds from the list`);
+  if (option.measurementUnit === 'pieces') throw new HttpError(400, `The number of items already says how many are in the ${name}. Give the size of each in kg, g, litres or ml, or leave it empty.`);
+}
+
 /** Checks the unit and size together and fills in what follows from the unit. @throws 400 naming what to fix. */
 function checkSize(option: ProductOption, unit: SellingUnitFields) {
   const measured = measuredUnits[unit.code];
+  if (measured && unit.code !== 'piece' && option.sizeName) throw new HttpError(400, `Small, medium and large can't be used for something sold by the ${unit.name.toLowerCase()}`);
   if (measured) {
     if (!option.packageQuantity) throw new HttpError(400, `Enter how many ${unit.name.toLowerCase()}s are in one`);
     option.measurementUnit = measured;
@@ -77,18 +98,19 @@ function checkSize(option: ProductOption, unit: SellingUnitFields) {
 /** A product as read or created through its model. */
 export type ListingDocument = InstanceType<typeof Product>;
 
-const sizeFields = ['sellingUnit', 'packageQuantity', 'measurementUnit', 'approximate', 'label'] as const;
+const sizeFields = ['sellingUnit', 'packageQuantity', 'measurementUnit', 'approximate', 'itemCount', 'itemUnit', 'sizeName', 'label'] as const;
 
 /**
  * Applies a form's options to a product document (not saved yet). Options the form leaves out stay as they are; none
  * is ever removed. `units` is every selling unit by code: a newly chosen unit must be switched on, while an option
- * keeps a unit that was switched off after it was chosen.
+ * keeps a unit that was switched off after it was chosen. `noun` is what one of the product is called ("egg"), from its type;
+ * whether the options suit that type is checked afterwards (services/productTypes.ts checkOptionsForType).
  * @returns whether anything shoppers read changed (an option added, or its label, unit or size), which sends an
  *   independent seller's listing back to review. Price and stock changes don't.
  * @throws 400 for a bad unit, size, price, duplicate or too many options; 404 for an option of another product;
  *   409 when the stock changed since the form was opened.
  */
-export function applyOptions(product: ListingDocument, inputs: readonly OptionInput[], units: ReadonlyMap<string, SellingUnitFields>): boolean {
+export function applyOptions(product: ListingDocument, inputs: readonly OptionInput[], units: ReadonlyMap<string, SellingUnitFields>, noun?: string): boolean {
   const saved = hasOptions(product);
   const only = inputs[0];
   // A quick price or stock change on a product that has no saved options yet: no need to ask for its unit.
@@ -103,10 +125,10 @@ export function applyOptions(product: ListingDocument, inputs: readonly OptionIn
   }
   const options: ProductOption[] = product.isNew ? [] : optionsOf(product).map((option) => ({
     _id: option._id, label: option.label, sellingUnit: option.sellingUnit, packageQuantity: option.packageQuantity ?? null, measurementUnit: option.measurementUnit ?? null,
-    approximate: option.approximate ?? false, price: option.price, originalPrice: option.originalPrice ?? null, stock: option.stock, sku: option.sku ?? null, isActive: option.isActive !== false,
+    approximate: option.approximate ?? false, itemCount: option.itemCount ?? null, itemUnit: option.itemUnit ?? null, sizeName: option.sizeName ?? null, price: option.price, originalPrice: option.originalPrice ?? null, stock: option.stock, sku: option.sku ?? null, isActive: option.isActive !== false,
     availability: option.availability ?? null, preorder: option.preorder ? plainPreorder(option.preorder) : null,
   }));
-  const textOf = (option: ProductOption) => JSON.stringify([option.label, option.preorder?.note ?? '', ...(saved ? [option.sellingUnit, option.packageQuantity ?? null, option.measurementUnit ?? null, !!option.approximate] : [])]);
+  const textOf = (option: ProductOption) => JSON.stringify([option.label, option.preorder?.note ?? '', ...(saved ? [option.sellingUnit, option.packageQuantity ?? null, option.measurementUnit ?? null, !!option.approximate, option.itemCount ?? null, option.itemUnit ?? null, option.sizeName ?? null] : [])]);
   const before = new Map(options.map((option) => [String(option._id), textOf(option)]));
   for (const input of inputs) {
     let option = input._id ? options.find((entry) => String(entry._id) === input._id!.toLowerCase()) : undefined;
@@ -131,8 +153,15 @@ export function applyOptions(product: ListingDocument, inputs: readonly OptionIn
     if (input.packageQuantity !== undefined) option.packageQuantity = input.packageQuantity;
     if (input.measurementUnit !== undefined) option.measurementUnit = input.measurementUnit;
     if (input.approximate !== undefined) option.approximate = input.approximate;
+    const savedItem = option.itemUnit;
+    if (input.itemCount !== undefined) option.itemCount = input.itemCount;
+    if (input.itemUnit !== undefined) option.itemUnit = input.itemUnit;
+    if (input.sizeName !== undefined) option.sizeName = input.sizeName;
+    checkItems(option, unit, units, noun, savedItem);
     checkSize(option, unit);
-    if (input.label !== undefined || !option.label) option.label = input.label || suggestedLabel(unit, option.packageQuantity, option.measurementUnit, option.approximate);
+    if (input.label !== undefined || !option.label) option.label = input.label || suggestedLabel(unit, option.packageQuantity, option.measurementUnit, option.approximate, {
+      itemCount: option.itemCount, itemName: option.itemUnit && (units.get(option.itemUnit)?.name.toLowerCase() ?? option.itemUnit), sizeName: option.sizeName, noun: noun && units.has(noun) ? undefined : noun,
+    });
     if (input.price !== undefined) option.price = input.price;
     option.originalPrice = originalPriceFor(option.price, input.originalPrice, current);
     if (input.sku !== undefined) option.sku = input.sku;

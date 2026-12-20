@@ -110,6 +110,10 @@ const item = new mongoose.Schema({
   packageQuantity: { type: Number, immutable: true },
   measurementUnit: { type: String, immutable: true, maxlength: 10 },
   approximate: { type: Boolean, immutable: true },
+  // A pack's contents (12 bottles; packageQuantity is then the size of each) and "small", "medium" or "large".
+  itemCount: { type: Number, immutable: true },
+  itemUnit: { type: String, immutable: true, maxlength: 40 },
+  sizeName: { type: String, immutable: true, maxlength: 10 },
   sku: { type: String, immutable: true, maxlength: 40 },
 }, { _id: false });
 

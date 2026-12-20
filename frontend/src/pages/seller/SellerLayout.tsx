@@ -8,6 +8,7 @@
  * account is required) and outside the store layout. Children: SellerOverview, SellerProducts, SellerOrders,
  * SellerAnalytics, SellerBusinessProfile, SellerNotifications and the rest, through SellerPageGate, which shows a "not available" state instead of
  * a page the member's role or the business status doesn't allow.
+ * On phones and tablets a bar at the bottom (SellerBar) opens the pages sellers use most, and "More" opens the full menu.
  * State: menuOpen (the mobile drawer). Hooks: useCustomerAuth, useResource (sellerApi.mine and the unread count),
  * useParams, useLocation, useAdminTheme("light") to switch the shared palette on while the workspace is open.
  * API: GET /api/vendors/mine (the signed-in user's own memberships with their permissions), and
@@ -62,6 +63,8 @@ import {
   type Seller,
 } from "../../frontApisRoute/vendors";
 import {
+  isProductForm,
+  sellerBarPages,
   sellerPageFor,
   sellerReady,
   visibleSellerNavigation,
@@ -203,6 +206,7 @@ export default function SellerLayout() {
           onOpenMenu={() => setMenuOpen(true)}
         />
         <main className={shell.content}>{content}</main>
+        {seller && <SellerBar seller={seller} unread={unreadCount} menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />}
       </div>
     </div>
   );
@@ -345,6 +349,38 @@ function SellerSidebar({
         </div>
       </aside>
     </>
+  );
+}
+
+/**
+ * The bar at the bottom of a phone or tablet. Props as SellerHeader's, and unread (a dot on More, where Notifications
+ * is). It takes its own room at the end of the page, so it never covers anything. The product form has its own buttons
+ * there, so this bar gives way to them.
+ */
+function SellerBar({ seller, unread, menuOpen, onOpenMenu }: { seller: Seller; unread: number | null; menuOpen: boolean; onOpenMenu: () => void }) {
+  const { pathname } = useLocation();
+  const slug = encodeURIComponent(seller.slug);
+  if (isProductForm(pathname, slug)) return null;
+  const current = sellerPageFor(pathname, slug);
+  const pages = sellerBarPages(seller);
+  const elsewhere = !!current && !pages.includes(current);
+  return (
+    <nav className={styles.bar} aria-label="Main pages">
+      {pages.map((item) => {
+        const Icon = icons[item.icon];
+        return (
+          <Link key={item.path} to={`/seller/${slug}/${item.path}`} className={styles.barItem} aria-current={item === current ? "page" : undefined}>
+            <Icon aria-hidden="true" />
+            {item.icon === "add" ? "Add" : item.label}
+          </Link>
+        );
+      })}
+      <button type="button" className={styles.barItem} data-current={elsewhere || undefined} onClick={onOpenMenu} aria-expanded={menuOpen} aria-controls="seller-sidebar"
+        aria-label={unread ? `More, ${unread} unread notifications` : "More"}>
+        <span className={styles.barIcon}><MenuIcon aria-hidden="true" />{!!unread && <span className={styles.barDot} aria-hidden="true" />}</span>
+        More
+      </button>
+    </nav>
   );
 }
 

@@ -33,6 +33,12 @@ export const measuredUnits: Readonly<Record<string, MeasurementUnit>> = {
   kilogram: 'kg', gram: 'g', litre: 'l', millilitre: 'ml', piece: 'pieces',
 };
 
+/**
+ * Containers that come in many sizes, by unit code. A new option in one needs its size, or "small", "medium" or "large"
+ * (services/productTypes.ts). A gallon is one of them: local gallons aren't one fixed number of litres.
+ */
+export const unstandardUnits: ReadonlySet<string> = new Set(['bag', 'sack', 'basket', 'crate', 'container', 'gallon']);
+
 export interface SellingUnitFields {
   /** Permanent identifier, stored on options and orders. */
   code: string;
@@ -51,7 +57,7 @@ export const defaultSellingUnits: readonly SellingUnitFields[] = [
   ...unit('weight', ['Kilogram|kg', 'Gram|g']),
   ...unit('volume', ['Litre|L', 'Millilitre|ml', 'Gallon|gal']),
   ...unit('individual', ['Piece|pc', 'Tuber', 'Finger', 'Loaf']),
-  ...unit('packaging', ['Bag', 'Sack', 'Carton|ctn', 'Pack|pk', 'Bottle|btl', 'Can', 'Tin', 'Jar', 'Sachet', 'Tub', 'Container']),
-  ...unit('market', ['Olonka', 'Basket', 'Bowl', 'Bucket', 'Crate']),
+  ...unit('packaging', ['Bag', 'Sack', 'Carton|ctn', 'Box', 'Pack|pk', 'Bottle|btl', 'Can', 'Tin', 'Jar', 'Sachet', 'Tub', 'Container']),
+  ...unit('market', ['Olonka', 'Cup', 'Basket', 'Bowl', 'Bucket', 'Crate']),
   ...unit('grouped', ['Bunch', 'Bundle', 'Dozen|doz', 'Tray']),
 ].map((entry, index) => ({ ...entry, code: entry.name.toLowerCase(), isActive: true, sortOrder: (index + 1) * 10 }));

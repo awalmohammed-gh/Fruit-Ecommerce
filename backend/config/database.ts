@@ -17,6 +17,7 @@ import CustomerOrder from "../models/CustomerOrder.js";
 import DeliveryRate from "../models/DeliveryRate.js";
 import DeliverySettings from "../models/DeliverySettings.js";
 import SellingUnit from "../models/SellingUnit.js";
+import ProductType from "../models/ProductType.js";
 import DeliveryPartner from "../models/DeliveryPartner.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import Review from "../models/Review.js";
@@ -137,6 +138,7 @@ export async function prepareDatabase() {
       DeliveryRate,
       DeliverySettings,
       SellingUnit,
+      ProductType,
       Review,
       Session,
       RateLimit,

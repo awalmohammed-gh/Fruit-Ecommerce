@@ -68,6 +68,8 @@ const TITLES: Record<string, string> = {
   "delivery-rate-saved": "Changed a delivery rate",
   "delivery-settings-saved": "Changed the delivery fee",
   "selling-unit-saved": "Changed a selling unit",
+  "subcategory-saved": "Changed a subcategory",
+  "product-type-saved": "Changed a product type",
   "preorder-arrival": "Recorded pre-ordered goods",
   "preorder-date-changed": "Changed a pre-order's expected date",
   "broadcast-sent": "Sent a broadcast notification",

@@ -102,7 +102,7 @@ export default function SellerInventory() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Inventory" description={`Stock for your listings, lowest first. Each selling option has its own stock. Low stock means fewer than ${number(threshold)}.`} />
+      <PageHeader title="Stock" description={`Stock for your listings, lowest first. Each selling option has its own stock. Low stock means fewer than ${number(threshold)}.`} />
       {stats.error && !figures ? <ErrorState message={stats.error} onRetry={stats.reload} /> : (
         <section className={ui.statGrid} aria-label="Stock figures">
           <StatCard label="In stock" icon={PackageCheckIcon} value={figures ? number(figures.inStock) : loadingValue}
@@ -119,7 +119,7 @@ export default function SellerInventory() {
         <Segmented label="Stock level" value={view} onChange={value => setFilter("stock", value)} options={VIEWS} />
         <SearchInput label="Search listings" placeholder="Search by name" value={q} onChange={value => setFilter("q", value)} />
       </Toolbar>
-      <DataTable label="Inventory" columns={columns} rows={products.data ? optionRows(products.data.products, stockFilter(view, threshold)) : null} rowKey={row => row.key}
+      <DataTable label="Stock" columns={columns} rows={products.data ? optionRows(products.data.products, stockFilter(view, threshold)) : null} rowKey={row => row.key}
         loading={products.loading} error={products.error} onRetry={products.reload}
         rowTone={({ option }) => { const state = optionStatus(option, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
         empty={{ icon: BoxesIcon, title: view === "all" && !q ? "No listings yet" : "Nothing here",

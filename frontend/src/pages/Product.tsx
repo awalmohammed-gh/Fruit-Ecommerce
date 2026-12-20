@@ -6,6 +6,8 @@
  * session before loading. Products come from the public product list, paginated by the server.
  * Children: CatalogFilters (sidebar or mobile drawer) and CatalogProductCard. Shows placeholders while
  * loading, a retry message on error, and an empty state with a link to clear the filters.
+ * The category menu also leads here: ?subcategory=rice-grains or ?type=rice shows only that part of a category, under its
+ * name. The names come from GET /product-types (useProductTypes), requested only for such an address.
  * An address for one of the retired categories (e.g. /category/fruits-vegetables) leads to its main category
  * once the store no longer lists it, so saved links keep working.
  */
@@ -37,7 +39,9 @@ import PromoBanners from "../components/landing/PromoBanner";
 import ContentLink from "../components/common/ContentLink";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
+import { useProductTypes } from "../hooks/useProductTypes";
 import { useStoreCategories } from "../hooks/useStoreCategories";
+import { labelFromSlug } from "../frontApisRoute/categories";
 import { useSiteContent } from "../hooks/useSiteContent";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
 import {
@@ -128,6 +132,15 @@ function Catalogue({ search }: { search: boolean }) {
     (item) => item.slug === category,
   );
   const categoryPending = !!category && categoryResource.loading;
+  // The part of the category being shown: one product type (Rice), or one subcategory (Rice & Grains).
+  const shelfCode = query.type ?? query.subcategory;
+  const { catalogue, loading: shelfLoading } = useProductTypes(!!shelfCode);
+  const nameIn = (list: { code: string; name: string }[] | undefined, code = "") =>
+    list?.find((entry) => entry.code === code)?.name ??
+    (shelfLoading ? "" : labelFromSlug(code));
+  const subcategoryName = nameIn(catalogue?.subcategories, query.subcategory);
+  const typeName = nameIn(catalogue?.types, query.type);
+  const shelf = query.type ? typeName : subcategoryName;
   const badBudget = invalidCatalogBudget(params);
   const ready =
     (search || !sessionLoading || searchParams.has("sort")) &&
@@ -258,6 +271,15 @@ function Catalogue({ search }: { search: boolean }) {
     return next;
   };
   const clearFilters = () => applyParams(reset(params));
+  /** Back to the whole category, keeping the other filters. */
+  const leaveShelf = () =>
+    applyParams(
+      changeCatalogFilter(
+        changeCatalogFilter(params, "type", ""),
+        "subcategory",
+        "",
+      ),
+    );
   const goToPage = (value: number) => {
     updateFilter("page", String(value));
     document
@@ -276,6 +298,8 @@ function Catalogue({ search }: { search: boolean }) {
     (categoryResource.error || !selectedCategory);
   const labels: Record<string, string> = {
     category: nameOf(category),
+    subcategory: subcategoryName,
+    type: typeName,
     organic: "Organic",
     inStock: "In stock",
     availability: "Pre-order",
@@ -366,9 +390,19 @@ function Catalogue({ search }: { search: boolean }) {
                   <>
                     <Link to="/products">Products</Link>
                     <ChevronRight size={13} aria-hidden="true" />
-                    <span aria-current="page">
-                      {categoryPending ? "Loading..." : nameOf(category)}
-                    </span>
+                    {shelfCode && !categoryPending ? (
+                      <>
+                        <Link to={categoryPath(category)}>
+                          {nameOf(category)}
+                        </Link>
+                        <ChevronRight size={13} aria-hidden="true" />
+                        <span aria-current="page">{shelf || "Loading..."}</span>
+                      </>
+                    ) : (
+                      <span aria-current="page">
+                        {categoryPending ? "Loading..." : nameOf(category)}
+                      </span>
+                    )}
                   </>
                 ) : (
                   <span aria-current="page">Products</span>
@@ -391,7 +425,7 @@ function Catalogue({ search }: { search: boolean }) {
                   {categoryPending ? (
                     "Your fresh picks..."
                   ) : category ? (
-                    selectedCategory?.name || "Explore the market"
+                    shelf || selectedCategory?.name || "Explore the market"
                   ) : (
                     <>
                       Fresh from the farm,{" "}
@@ -487,7 +521,7 @@ function Catalogue({ search }: { search: boolean }) {
                   <>
                     <strong>{total}</strong>{" "}
                     {total === 1 ? "product" : "products"} in{" "}
-                    {category ? nameOf(category) : "All Groceries"}
+                    {shelf || (category ? nameOf(category) : "All Groceries")}
                   </>
                 )}
               </p>
@@ -586,9 +620,17 @@ function Catalogue({ search }: { search: boolean }) {
                 <p>
                   {badBudget
                     ? "The minimum price must be less than the maximum price."
-                    : "Try another department or adjust your filters."}
+                    : shelf && category
+                      ? `Nothing is listed under ${shelf} right now.`
+                      : "Try another department or adjust your filters."}
                 </p>
-                <button onClick={clearFilters}>Clear filters</button>
+                {shelf && category && !badBudget ? (
+                  <button onClick={leaveShelf}>
+                    View all {nameOf(category)}
+                  </button>
+                ) : (
+                  <button onClick={clearFilters}>Clear filters</button>
+                )}
               </div>
             )}
             {!results.loading &&

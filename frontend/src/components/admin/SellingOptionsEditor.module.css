@@ -10,4 +10,14 @@
 .subtitle { margin: 0; font-size: var(--gf-type-body); font-weight: 600; color: var(--gf-ink); }
 .switches { display: grid; gap: 10px; margin-top: 14px; }
 .error { font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-danger); }
+/* The product type's usual sizes, as buttons that fill in an option. */
+.usual { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* "Change size" and "More choices", which unfold the rest of a card. */
+.folds { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.folds + div { margin-top: 14px; }
+/* An option that doesn't suit the product type. */
+.problem { margin-bottom: 14px; }
+.problem p { margin: 0 0 8px; }
+.preview { margin: 14px 0 0; font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-text-2); overflow-wrap: anywhere; }
+.preview strong { font-weight: 600; color: var(--gf-ink); }
 .foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

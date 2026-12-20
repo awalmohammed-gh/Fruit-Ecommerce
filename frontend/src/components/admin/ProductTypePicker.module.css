@@ -1,0 +1,6 @@
+/* The product type suggested from a product's name (ProductTypePicker.tsx). */
+.live:empty { display: none; }
+.suggestion { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 8px 10px 8px 12px; border: 1px solid var(--gf-border); border-radius: 10px; background: var(--gf-accent-soft); font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-text); }
+.suggestion > svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--gf-accent); }
+.suggestion span { flex: 1 1 160px; min-width: 0; }
+.suggestion strong { font-weight: 600; }

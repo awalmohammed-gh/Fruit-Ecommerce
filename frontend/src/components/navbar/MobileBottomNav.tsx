@@ -1,18 +1,17 @@
 /**
- * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Products, Categories (a sheet of categories),
+ * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Products, Categories (a sheet with CategoryAccordion),
  * Vendors and Deals. The basket is in the header on phones (layout/Navbar.tsx). Module: components/navbar; rendered by the store layout.
  * Tapping the tab of the page already open goes back to its top; other tabs leave scrolling to ScrollMemory.
- * Props: path (the current address). Hooks: useMenuCategoryResource, useActiveCategory.
+ * Props: path (the current address).
  */
 import {
-  HouseIcon, LayoutGridIcon, ListIcon, ShoppingBasketIcon, StoreIcon, TagIcon, XIcon,
+  HouseIcon, LayoutGridIcon, ListIcon, StoreIcon, TagIcon, XIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { sizedImage } from "../../utils/links";
+import CategoryAccordion from "./CategoryAccordion";
 import { activeMobileTab, phoneViewport } from "./navConfig";
-import { useActiveCategory, useMenuCategoryResource } from "./useMenuCategories";
 import "./mobileNavigation.css";
 
 // Tapping the tab of the page already open goes back to its top. A tab for another page is left to ScrollMemory
@@ -81,33 +80,6 @@ function MobileSheet({ id, title, close, children }: {
   );
 }
 
-function CategoryLinks({ close }: { close: () => void }) {
-  const activeSlug = useActiveCategory();
-  const { categories, loading, error, reload } = useMenuCategoryResource(true);
-  return (
-    <>
-      {loading && !categories.length && <p className="store-mobile-sheet-message" role="status">Loading categories…</p>}
-      {error && <div className="store-mobile-sheet-message" role="status">
-        Categories are unavailable. <button type="button" className="underline" onClick={reload}>Retry</button>
-      </div>}
-      {!loading && !error && !categories.length && <p className="store-mobile-sheet-message">No categories are available.</p>}
-      <ul className="store-mobile-category-list">
-        {categories.map(({ slug, name, photo }) => (
-          <li key={slug}>
-            <Link to={`/category/${encodeURIComponent(slug)}`} className="store-mobile-sheet-link"
-              aria-current={activeSlug === slug ? "page" : undefined} onClick={(event) => { close(); scrollToTop(event); }}>
-              <span className="store-mobile-category-photo" aria-hidden="true">
-                {photo ? <img src={sizedImage(photo, 96)} alt="" width={36} height={36} loading="lazy" /> : <ShoppingBasketIcon size={18} />}
-              </span>
-              <span>{name}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 export default function MobileBottomNav({ path }: { path: string }) {
   const { search, key } = useLocation();
   const [openedAt, setOpenedAt] = useState<string | null>(null);
@@ -131,7 +103,7 @@ export default function MobileBottomNav({ path }: { path: string }) {
         <TabLink to="/deals" label="Deals" icon={TagIcon} current={active === "deals"} />
       </nav>
       {open && <MobileSheet id={sheetId} title="Categories" close={close}>
-        <CategoryLinks close={close} />
+        <CategoryAccordion onNavigate={(event) => { close(); scrollToTop(event); }} />
       </MobileSheet>}
     </>
   );

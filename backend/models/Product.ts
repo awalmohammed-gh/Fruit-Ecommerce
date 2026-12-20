@@ -58,6 +58,9 @@ const schema = new mongoose.Schema({
   storage: { type: String, trim: true, default: '', maxlength: 600 },
   // Free-form slug rather than an enum so new categories don't need a schema change.
   category: { type: String, required: true, trim: true, lowercase: true, maxlength: 60, match: categorySlug },
+  // What the product is (config/productTypes.ts), chosen by its seller. It also says which subcategory it is in. Missing on
+  // listings from before types existed and in categories that have none. Never sent to shoppers.
+  productType: { type: String, trim: true, lowercase: true, maxlength: 60, match: categorySlug },
   // With options: the label of the one whose price is shown.
   unit: { type: String, required: true, trim: true, maxlength: MAX_OPTION_LABEL },
   stock: { type: Number, required: true, default: 0, min: 0, validate: wholeNumber },

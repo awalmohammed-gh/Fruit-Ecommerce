@@ -50,6 +50,7 @@ export interface PublicPreorder {
 /** A selling option as shoppers see it: never its SKU, and an independent seller's stock only as 1 or 0. */
 export interface PublicOption {
   _id: mongoose.Types.ObjectId; label: string; sellingUnit?: string; packageQuantity?: number; measurementUnit?: string; approximate?: boolean;
+  itemCount?: number; itemUnit?: string; sizeName?: string;
   price: number; originalPrice: number; discount: number; stock: number;
   availability?: Availability; preorder?: PublicPreorder;
 }
@@ -98,7 +99,7 @@ const publicPreorder = (stopped: mongoose.Types.ObjectId[], now: Date) => ({ $co
 }, '$$REMOVE'] });
 const publicOptions = (stopped: mongoose.Types.ObjectId[], now: Date) => ({ $map: { input: '$onSale', as: 'option', in: {
   _id: '$$option._id', label: '$$option.label', sellingUnit: '$$option.sellingUnit', packageQuantity: '$$option.packageQuantity',
-  measurementUnit: '$$option.measurementUnit', approximate: '$$option.approximate', price: optionPrice,
+  measurementUnit: '$$option.measurementUnit', approximate: '$$option.approximate', itemCount: '$$option.itemCount', itemUnit: '$$option.itemUnit', sizeName: '$$option.sizeName', price: optionPrice,
   originalPrice: { $cond: [ownPrice, optionPrice, { $ifNull: ['$$option.originalPrice', '$$option.price'] }] }, discount: { $cond: [ownPrice, 0, { $ifNull: ['$$option.discount', 0] }] },
   stock: { $cond: [legacy, optionStock, { $cond: [{ $gt: [optionStock, 0] }, 1, 0] }] },
   availability: { $ifNull: ['$$option.availability', '$$REMOVE'] }, preorder: publicPreorder(stopped, now),

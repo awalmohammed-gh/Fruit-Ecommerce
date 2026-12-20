@@ -53,7 +53,8 @@ async function sellingVendor(vendorId: mongoose.Types.ObjectId, session: ClientS
 export const quotedItem = (product: { _id: mongoose.Types.ObjectId; name: string; image: string }, option: ProductOption, quantity: number, price: number) => ({
   product: product._id, variant: option._id, name: product.name, image: product.image, unit: option.label, price, quantity,
   sellingUnit: option.sellingUnit || undefined, packageQuantity: option.packageQuantity ?? undefined, measurementUnit: option.measurementUnit ?? undefined,
-  approximate: option.approximate || undefined, sku: option.sku ?? undefined,
+  approximate: option.approximate || undefined, itemCount: option.itemCount ?? undefined, itemUnit: option.itemUnit ?? undefined, sizeName: option.sizeName ?? undefined,
+  sku: option.sku ?? undefined,
 });
 
 /**
