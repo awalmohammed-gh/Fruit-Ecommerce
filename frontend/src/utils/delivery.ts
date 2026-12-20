@@ -23,9 +23,9 @@ export const isMotorised = (transport: string) => transport === "motorbike" || t
 // The one action that moves each open delivery forward.
 export const NEXT_ACTION: Partial<Record<DeliveryStatus, { label: string; next: "Accepted" | "Picked Up" | "On The Way" | "Delivered" }>> = {
   Assigned: { label: "Accept Delivery", next: "Accepted" },
-  Accepted: { label: "Mark as Picked Up", next: "Picked Up" },
+  Accepted: { label: "Picked Up", next: "Picked Up" },
   "Picked Up": { label: "Start Delivery", next: "On The Way" },
-  "On The Way": { label: "Mark as Delivered", next: "Delivered" },
+  "On The Way": { label: "Delivered", next: "Delivered" },
 };
 export const FINISHED_STATUSES: DeliveryStatus[] = ["Delivered", "Failed Delivery", "Declined", "Reassigned", "Cancelled"];
 

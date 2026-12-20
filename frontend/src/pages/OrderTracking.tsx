@@ -13,7 +13,8 @@
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
  * Mobile money on this page (MomoPay, backend/services/paystack.ts): once the rider has arrived the customer can pay
- * through Paystack; the page refreshes every 5 seconds while that payment is open.
+ * through Paystack. While a rider is on the way with an unpaid order (or a payment is open) the page refreshes every 5
+ * seconds, so the Pay button appears soon after the rider chooses mobile money at the door.
  * Phase 15: Cancel asks first in a ConfirmDialog, and the order data is scoped to the order in the address, so going
  * back or forward to another order never shows (or cancels) the previous one.
  * Not reusable: one page.
@@ -69,7 +70,8 @@ const OrderTracking = () => {
   const checking = order?.payment?.state === "checking";
   const { reload, update } = result;
   // Status, rider and live location change while the order is on its way.
-  useVisiblePolling(reload, order?.momo?.pending ? 5_000 : active ? 15_000 : 60_000, active || checking);
+  const atTheDoor = !!order?.momo?.online && order.status === "Out for Delivery";
+  useVisiblePolling(reload, atTheDoor ? 5_000 : active ? 15_000 : 60_000, active || checking);
 
   if (!order && !result.error) {
     return <Loading />;
