@@ -15,9 +15,9 @@ import type { Request, Response } from 'express';
 import Category from '../models/Category.js';
 import CommissionRate, { rateKey } from '../models/CommissionRate.js';
 import { HISTORY_KEPT } from '../models/DeliveryRate.js';
-import FinanceSettings, { COMMISSION_NOTICE_DAYS, MAX_COMMISSION, MAX_HOLD_DAYS, MAX_TAX, isPercent, type FinanceValues } from '../models/FinanceSettings.js';
+import FinanceSettings, { MAX_COMMISSION, MAX_HOLD_DAYS, MAX_TAX, isPercent, type FinanceValues } from '../models/FinanceSettings.js';
 import Order from '../models/Order.js';
-import { recordOperation } from '../models/PlatformOperation.js';
+import PlatformOperation, { recordOperation } from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
 import { optionsOf } from '../models/productOptions.js';
 import Refund, { REFUND_BEARERS } from '../models/Refund.js';
@@ -29,10 +29,12 @@ import Vendor from '../models/Vendor.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { auditPlatformOrder } from '../models/VendorActivity.js';
 import { roundMoney } from '../config/pricing.js';
+import { COMMISSION_NOTICE_DAYS, PAYMENT_DAYS } from '../config/sellerAgreements.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import { rateFor, rateSheet } from '../services/commission.js';
+import { noticeDay, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRule } from '../services/commission.js';
+import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { createNotification } from '../services/notifications.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
@@ -40,7 +42,7 @@ import { transaction } from '../services/orders.js';
 import { operatorCan } from '../services/platformOverview.js';
 import { isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrowRefundReference, type RefundBearer, type RefundPick } from '../services/refunds.js';
 import { cashHeld, shortagesLeft } from '../services/riderPayments.js';
-import { cancelPayout, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
+import { cancelPayout, emptyBalance, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
 import { tellSellers } from '../services/sellerNotices.js';
 
 const DAY = 86_400_000;
@@ -64,9 +66,9 @@ function yesNo(value: unknown, message: string) {
 }
 
 /** Saves values on a settings document with a history entry; someone else's save in between is refused, never lost. */
-async function keep(document: { set: (values: object) => unknown; history: { push: (entry: never) => unknown; length: number; splice: (start: number, count: number) => unknown }; save: () => Promise<unknown> }, values: object, by: string) {
+async function keep<T extends object>(document: { set: (values: object) => unknown; history: { push: (entry: never) => unknown; length: number; splice: (start: number, count: number) => unknown }; save: () => Promise<unknown> }, values: T, by: string, entry: object = values) {
   document.set({ ...values, updatedBy: by });
-  document.history.push({ ...values, by, at: new Date() } as never);
+  document.history.push({ ...entry, by, at: new Date() } as never);
   if (document.history.length > HISTORY_KEPT) document.history.splice(0, document.history.length - HISTORY_KEPT);
   await document.save().catch((error: unknown) => {
     if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000)
@@ -78,7 +80,7 @@ async function keep(document: { set: (values: object) => unknown; history: { pus
 async function shownSettings() {
   const [current, saved] = await Promise.all([financeSettings(), FinanceSettings.findById('finance').lean()]);
   return {
-    ...current, commissionOn: commissionOn(current), noticeDays: COMMISSION_NOTICE_DAYS,
+    ...current, commissionOn: commissionOn(current), noticeDays: COMMISSION_NOTICE_DAYS, earliestStart: noticeDay().toISOString().slice(0, 10),
     updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse(),
   };
 }
@@ -118,6 +120,12 @@ function readPicks(body: Record<string, unknown>) {
   return { picks, withDelivery: yesNo(body.deliveryFee, 'Choose whether the delivery fee goes back'), paidBy };
 }
 
+/** The day an increase saved now would start; null when it counts with the rest because the percentages haven't started. */
+const increaseDay = (settings: FinanceValues, now = new Date()) => (settings.commissionStartsAt && settings.commissionStartsAt < noticeDay(now) ? noticeDay(now) : null);
+/** A planned increase that hasn't started, as the page shows it. */
+const plannedOf = (row: { next?: { rate?: number | null; sizes: { variant: unknown; rate: number }[]; from: Date } | null } | undefined) =>
+  (row?.next && row.next.from > new Date() ? { rate: row.next.rate ?? null, sizes: row.next.sizes, from: row.next.from } : null);
+
 async function shownRates() {
   const [categories, rows, settings] = await Promise.all([
     Category.find().select('name slug isActive').sort({ name: 1 }).lean(),
@@ -127,20 +135,25 @@ async function shownRates() {
   const byKey = new Map(rows.map((row) => [row._id, row]));
   const shown = (key: string) => {
     const row = byKey.get(key);
-    return { rate: row?.rate ?? null, updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse() };
+    return { rate: row ? ruleAt(row, new Date()).rate : null, next: plannedOf(row), updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse() };
   };
   return {
     normal: shown(rateKey.normal), max: MAX_COMMISSION,
     categories: categories.map(({ name, slug, isActive }) => ({ name, slug, isActive, ...shown(rateKey.category(slug)) })),
-    startsAt: settings.commissionStartsAt, on: settings.commissionOn,
+    startsAt: settings.commissionStartsAt, on: settings.commissionOn, raisesFrom: increaseDay(settings),
   };
 }
 
-/** Tells the sellers a changed percentage matters to, once a start date has been announced. */
-async function announceRate(where: string, rate: number | null, sizes: number, vendorIds?: Types.ObjectId[]) {
-  const settings = await financeSettings();
+/**
+ * Tells the sellers a changed percentage matters to, once a start date has been announced. `starts` is the day of an
+ * increase that waits; `stopped` says an increase they were told about won't happen.
+ */
+function announceRate(settings: FinanceValues, where: string, { rate, sizes: { length: sizes } }: RateRule, starts: Date | null, stopped: boolean, vendorIds?: Types.ObjectId[]) {
   if (!settings.commissionStartsAt || vendorIds?.length === 0) return;
-  const from = commissionOn(settings) ? 'It counts for new orders from now on; orders already placed keep theirs.' : `It starts on ${day(settings.commissionStartsAt)}.`;
+  if (starts) return void tellSellers({ title: "GreenFarm's percentage will change", message: sizes
+    ? `From ${day(starts)} GreenFarm changes its percentage for sizes of ${where}. Open the product to see what you will receive.` : rate === null ? `From ${day(starts)} ${where} no longer has its own percentage, so the more general one counts.` : `From ${day(starts)} GreenFarm keeps ${rate}% of your price on ${where}.`,
+    more: ['Orders placed before that day are not affected.', 'You decide whether to continue selling. If you have questions, contact GreenFarm before that day.'] }, vendorIds);
+  const from = (stopped ? 'The change planned before is cancelled. ' : '') + (commissionOn(settings) ? 'It counts for new orders from now on; orders already placed keep theirs.' : `It starts on ${day(settings.commissionStartsAt)}.`);
   void tellSellers({ title: "GreenFarm's percentage changed", message: sizes
     ? `GreenFarm changed its percentage for sizes of ${where}. Open the product to see what you will receive. ${from}` : rate === null ? `${where} no longer has its own percentage, so the more general one counts. ${from}` : `GreenFarm keeps ${rate}% of your price on ${where}. ${from}` }, vendorIds);
 }
@@ -193,7 +206,7 @@ export const financeController = {
         mobileMoneyToCheck: { amount: money(unchecked[0]?.amount), count: unchecked[0]?.count ?? 0 },
         shortages: roundMoney([...shortages.values()].reduce((sum, left) => sum + left, 0)),
         sellers: { waiting: roundMoney(owed.waiting), holding: roundMoney(owed.holding), ready: roundMoney(owed.ready), corrections: roundMoney(owed.corrections),
-          sending: money(sending?.amount), total: roundMoney(owed.waiting + owed.holding + owed.ready + owed.corrections + (sending?.amount ?? 0)) },
+          late: [...balances.values()].filter((balance) => balance.late).length, sending: money(sending?.amount), total: roundMoney(owed.waiting + owed.holding + owed.ready + owed.corrections + (sending?.amount ?? 0)) },
       },
       payoutsOpen: settings.payoutsOpen, commissionStartsAt: settings.commissionStartsAt, commissionOn: settings.commissionOn,
     });
@@ -202,7 +215,7 @@ export const financeController = {
   settings: async (_req: Request, res: Response) => res.json({ settings: await shownSettings() }),
   /**
    * PUT (Super Admin): every finance rule at once. Body: { taxEnabled, taxRate, riderShare, commissionStartsAt:
-   * "YYYY-MM-DD" | null, payoutsOpen, holdDays }. A new start date is at least COMMISSION_NOTICE_DAYS away, because
+   * "YYYY-MM-DD" | null, payoutsOpen, holdDays }. A new start date gives sellers COMMISSION_NOTICE_DAYS whole days, because
    * sellers were promised time to decide; they are told at once. New orders use the rest straight away.
    */
   saveSettings: async (req: Request, res: Response) => {
@@ -219,7 +232,7 @@ export const financeController = {
     if (sameStart) commissionStartsAt = current.commissionStartsAt;
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);
     if (!sameStart && commissionStartsAt) {
-      if (commissionStartsAt.getTime() < today.getTime() + COMMISSION_NOTICE_DAYS * DAY) throw new HttpError(400, `Sellers need at least ${COMMISSION_NOTICE_DAYS} days' notice. Choose ${day(new Date(today.getTime() + COMMISSION_NOTICE_DAYS * DAY))} or later.`);
+      if (commissionStartsAt < noticeDay()) throw new HttpError(400, `Sellers need at least ${COMMISSION_NOTICE_DAYS} days' notice. Choose ${day(noticeDay())} or later.`);
       if (commissionStartsAt.getTime() > today.getTime() + 366 * DAY) throw new HttpError(400, 'Choose a date within the next year');
     }
     const holdDays = body.holdDays;
@@ -246,6 +259,25 @@ export const financeController = {
     res.json({ message: 'Finance settings saved', settings: await shownSettings() });
   },
 
+  /** GET: who on GreenFarm has accepted the seller agreement as it reads now. */
+  agreements: async (_req: Request, res: Response) => {
+    const { waitingIds: _ids, ...progress } = await agreementProgress();
+    res.json(progress);
+  },
+  /** POST (Super Admin): asks every seller who hasn't accepted to read it, in Seller Center and by email. Once a day. */
+  remindAgreements: async (req: Request, res: Response) => {
+    const { waitingIds } = await agreementProgress();
+    if (!waitingIds.length) throw new HttpError(409, 'Every seller has accepted the agreement');
+    if (await PlatformOperation.exists({ action: 'seller-agreement-reminder', createdAt: { $gt: new Date(Date.now() - DAY) } })) throw new HttpError(409, 'Sellers were already reminded today. Try again tomorrow.');
+    const asked = `${waitingIds.length} ${waitingIds.length === 1 ? 'seller' : 'sellers'}`;
+    await recordOperation(req.admin, 'seller-agreement-reminder', { kind: 'finance', id: 'agreements', label: asked });
+    void tellSellers({
+      title: 'Please read the new seller agreement', message: 'GreenFarm changed the seller agreement: how your money is kept safe, when you are paid, the percentage and refunds. Read it and accept it in Seller Center.',
+      more: ['Only the owner of the business can accept it.', 'You decide whether to continue selling. If you have questions, contact GreenFarm.'], page: 'agreements',
+    }, waitingIds);
+    res.json({ message: `${asked} asked to read the agreement` });
+  },
+
   rates: async (_req: Request, res: Response) => res.json(await shownRates()),
   /** GET ?search&own=true&page: sellers' products with the percentage each size has now and where it comes from. */
   products: async (req: Request, res: Response) => {
@@ -257,10 +289,11 @@ export const financeController = {
       Product.find(filter).sort({ name: 1, _id: 1 }).skip((page - 1) * PAGE).limit(PAGE).select('name image category vendorId unit price stock variants').lean(),
       Product.countDocuments(filter),
     ]);
-    const [sheet, sellers, saved] = await Promise.all([
-      rateSheet(products), Vendor.find({ _id: { $in: products.map((product) => product.vendorId!) } }).select('name').lean(),
-      CommissionRate.find({ _id: { $in: products.map((product) => rateKey.product(product._id)) } }).select('updatedBy updatedAt history').lean(),
+    const [rates, sellers, saved] = await Promise.all([
+      rateRows(products), Vendor.find({ _id: { $in: products.map((product) => product.vendorId!) } }).select('name').lean(),
+      CommissionRate.find({ _id: { $in: products.map((product) => rateKey.product(product._id)) } }).select('next updatedBy updatedAt history').lean(),
     ]);
+    const sheet = sheetAt(rates, new Date());
     const names = new Map(sellers.map((seller) => [String(seller._id), seller.name])), rows = new Map(saved.map((row) => [row._id, row]));
     res.json({
       products: products.map((product) => {
@@ -268,7 +301,7 @@ export const financeController = {
         return {
           _id: product._id, name: product.name, image: product.image, category: product.category, seller: names.get(String(product.vendorId)) ?? '', rate: set?.rate ?? null,
           sizes: optionsOf(product).map((option) => ({ _id: option._id, label: option.label, price: option.price, own: set?.sizes.get(String(option._id)) ?? null, now: rateFor(sheet, product, option._id) })),
-          updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse(),
+          next: plannedOf(row), updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse(),
         };
       }), pagination: pagination(page, total),
     });
@@ -277,20 +310,22 @@ export const financeController = {
    * PUT (Super Admin) /rates/normal, /rates/category/:id or /rates/product/:id. Body: { rate: number | null, sizes? }.
    * null takes the percentage away, so the more general one counts; 0 means GreenFarm takes nothing there. `sizes` (a
    * product only): [{ variant, rate }] for the sizes with their own.
+   * While the percentages count, or start within days, a change that costs a seller more waits for noticeDay and the
+   * old one counts until then. Anything else counts at once and replaces an increase that was still waiting.
    */
   saveRate: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
     const scope = String(req.params.scope);
     const rate = req.body.rate === null ? null : percentage(req.body.rate, MAX_COMMISSION, 'a percentage');
-    let key: string, where: string, fixed: object = {}, sizes: { variant: Types.ObjectId; rate: number }[] = [], sellers: Types.ObjectId[] | undefined, label: string;
+    let key: string, where: string, fixed: { category?: string; product?: Types.ObjectId; vendorId?: Types.ObjectId | null | undefined } = {}, about = { _id: '' as unknown, category: '' }, parts: unknown[] = [''], sizes: { variant: Types.ObjectId; rate: number }[] = [], sellers: Types.ObjectId[] | undefined, label: string;
     if (scope === 'normal') { key = rateKey.normal; where = 'products without another percentage'; label = 'All other products'; }
     else if (scope === 'category') {
       const category = await Category.findOne({ slug: String(req.params.id) }).select('name slug').lean();
       if (!category) throw new HttpError(404, 'Category not found');
-      key = rateKey.category(category.slug); where = label = category.name; fixed = { category: category.slug };
+      key = rateKey.category(category.slug); where = label = category.name; fixed = { category: category.slug }; about = { _id: '', category: category.slug };
       sellers = (await Product.distinct('vendorId', { category: category.slug, vendorId: independent, publicationStatus: { $ne: 'archived' } })) as Types.ObjectId[];
     } else if (scope === 'product') {
-      const product = await Product.findOne({ _id: validate.id(req.params.id, 'Product ID'), vendorId: independent }).select('name vendorId unit price stock variants').lean();
+      const product = await Product.findOne({ _id: validate.id(req.params.id, 'Product ID'), vendorId: independent }).select('name category vendorId unit price stock variants').lean();
       if (!product) throw new HttpError(404, "Seller's product not found");
       const options = optionsOf(product), given: unknown = req.body.sizes ?? [];
       if (!Array.isArray(given) || given.length > options.length) throw new HttpError(400, 'Choose the sizes again');
@@ -302,15 +337,20 @@ export const financeController = {
       });
       if (new Set(sizes.map((size) => String(size.variant))).size !== sizes.length) throw new HttpError(400, 'Choose the sizes again');
       key = rateKey.product(product._id); where = label = product.name; fixed = { product: product._id, vendorId: product.vendorId }; sellers = [product.vendorId!];
+      about = product; parts = options.map((option) => option._id);
     } else throw new HttpError(404, 'Choose what the percentage is for');
-    const existing = await CommissionRate.findById(key);
-    const same = (existing?.rate ?? null) === rate && (existing?.sizes.length ?? 0) === sizes.length && sizes.every((size) => existing!.sizes.some((entry) => entry.variant.equals(size.variant) && entry.rate === size.rate));
-    if (same) return void res.json({ message: 'Nothing changed' });
+    const now = new Date();
+    const [existing, rows, settings] = await Promise.all([CommissionRate.findById(key), rateRows([about]), financeSettings()]);
+    const same = (rule: RateRule) => rule.rate === rate && rule.sizes.length === sizes.length && sizes.every((size) => rule.sizes.some((entry) => String(entry.variant) === String(size.variant) && entry.rate === size.rate));
+    const current: RateRule = existing ? ruleAt(existing, now) : { rate: null, sizes: [] };
+    const planned = existing?.next && existing.next.from > now ? existing.next : null;
+    if (planned ? same({ rate: planned.rate ?? null, sizes: planned.sizes }) : same(current)) return void res.json({ message: 'Nothing changed' });
+    const starts = raises(rows, { _id: key, scope: scope as 'normal', category: fixed.category ?? null, product: fixed.product ?? null }, { rate, sizes }, about, parts, now) ? increaseDay(settings, now) : null;
     const by = req.admin.email;
-    await keep(existing ?? new CommissionRate({ _id: key, scope, ...fixed, rate, sizes, updatedBy: by }), { rate, sizes }, by);
-    await recordOperation(req.admin, 'commission-rate-saved', { kind: 'finance', id: key.slice(0, 60), label }, `${rate === null ? 'not set' : `${rate}%`}${sizes.length ? `, ${sizes.length} sizes` : ''}`);
-    await announceRate(where, rate, sizes.length, sellers);
-    res.json({ message: rate === null && !sizes.length ? `${label}: percentage removed` : `${label}: percentage saved` });
+    await keep(existing ?? new CommissionRate({ _id: key, scope, ...fixed, updatedBy: by }), starts ? { ...current, next: { rate, sizes, from: starts } } : { rate, sizes, next: undefined }, by, { rate, sizes, ...(starts && { from: starts }) });
+    await recordOperation(req.admin, 'commission-rate-saved', { kind: 'finance', id: key.slice(0, 60), label }, `${rate === null ? 'not set' : `${rate}%`}${sizes.length ? `, ${sizes.length} sizes` : ''}${starts ? `, from ${starts.toISOString().slice(0, 10)}` : ''}`);
+    announceRate(settings, where, { rate, sizes }, starts, !!planned, sellers);
+    res.json({ message: `${label}: percentage ${rate === null && !sizes.length ? 'removed' : 'saved'}${starts ? `. It starts on ${day(starts)}, because sellers get ${COMMISSION_NOTICE_DAYS} days' notice` : ''}` });
   },
 
   /** GET: every seller with something owed, being sent or set up, the most ready money first. */
@@ -320,11 +360,11 @@ export const financeController = {
     ]);
     const sending = new Map(open.map((payout) => [String(payout.vendorId), payout.amount])), ready = new Set(details.map((entry) => String(entry._id)));
     const vendors = await Vendor.find({ _id: { $in: [...new Set([...balances.keys(), ...sending.keys(), ...ready])], $ne: GREENFARM_VENDOR_ID } }).select('name slug status').lean();
-    const none = { waiting: { orders: 0, amount: 0 }, holding: { orders: 0, amount: 0 }, ready: { orders: 0, amount: 0 }, corrections: 0, available: 0 };
     res.json({
-      sellers: vendors.map(({ _id, name, slug, status }) => ({ _id, name, slug, status, balance: balances.get(String(_id)) ?? none, sending: sending.get(String(_id)) ?? 0, hasDetails: ready.has(String(_id)) }))
-        .sort((a, b) => b.balance.available - a.balance.available || a.name.localeCompare(b.name)),
-      payoutsOpen: settings.payoutsOpen, holdDays: settings.holdDays,
+      sellers: vendors.map(({ _id, name, slug, status }) => ({ _id, name, slug, status, balance: balances.get(String(_id)) ?? emptyBalance(), sending: sending.get(String(_id)) ?? 0, hasDetails: ready.has(String(_id)) }))
+        // The money that has to go first comes first.
+        .sort((a, b) => (a.balance.payBy?.getTime() ?? Infinity) - (b.balance.payBy?.getTime() ?? Infinity) || b.balance.available - a.balance.available || a.name.localeCompare(b.name)),
+      payoutsOpen: settings.payoutsOpen, holdDays: settings.holdDays, paymentDays: PAYMENT_DAYS,
     });
   },
   /** GET: one seller's money: the balance, what the next payment covers, orders still waiting, where it goes, and past payments. */

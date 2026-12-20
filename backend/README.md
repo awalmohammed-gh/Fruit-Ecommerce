@@ -94,9 +94,10 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | GET | `/api/admin/delivery/applications/:id` | Admin: everything an applicant submitted, review history and workload |
 | PATCH | `/api/admin/delivery/applications/:id/status` | Admin: Pending → Approved/Rejected, Approved → Suspended, Suspended → Approved (`status`, optional `reason`) |
 | GET | `/api/admin/delivery/partners` | Admin: approved and suspended partners with active/completed deliveries (`available=true`: only those who can take one now) |
+| GET | `/api/admin/delivery/orders`, `/:id` | Admin (delivery): confirmed orders nobody carries yet (`page`); one order that is or was delivery's work |
 | GET | `/api/admin/delivery/assignments` | Admin: delivery tracking (`status` = assigned, picked-up, on-the-way, delivered, failed or closed; `q`; `page`) |
 | GET | `/api/admin/delivery/assignments/:id` | Admin: one delivery with its timeline and every attempt on the same order |
-| GET | `/api/admin/delivery/cash` | Admin: cash each rider holds, mobile money to check and the payment settings |
+| GET | `/api/admin/delivery/cash` | Admin (finance): cash each rider holds, mobile money to check and the payment settings (only the Super Admin changes those: PUT `/delivery/payment-settings`) |
 | GET | `/api/admin/delivery/cash/:partnerId` | Admin: the cash orders one rider still has to hand in |
 | POST | `/api/admin/delivery/cash/:partnerId/hand-in` | Admin: record the cash counted (`orders`, `counted`, `reason` when it differs) |
 | GET | `/api/admin/delivery/hand-ins` | Admin: every hand-in (`page`) |
@@ -111,6 +112,8 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | POST | `/api/admin/finance/payouts/:id/paid`, `/cancel` | What happened to a payment being sent (`finance:write`) |
 | GET, POST | `/api/admin/finance/refunds...` | Refunds, the sums for one, and recording it (`finance:write`) |
 | GET | `/api/vendors/:slug/commission`, `/earnings` | Seller: the percentages that count for them; their own money (`earnings:read`) |
+| GET, POST | `/api/vendors/:slug/agreements` | Seller: the agreements and which are accepted; only the owner accepts (`accepted: [{ key, version }]`) |
+| GET, POST | `/api/admin/finance/agreements`, `/remind` | Admin: who accepted the current agreement; asking the others, once a day (POST: Super Admin) |
 | PUT | `/api/vendors/:slug/payout-details` | Seller's owner: where their money goes (asks for the password) |
 | PUT | `/api/admin/delivery/payment-settings` | Admin: GreenFarm's mobile money account and the riders' cash limit |
 | POST | `/api/admin/orders/:id/complete` | Admin: complete a delivery when the customer can't give the code (`reason`, `itemsChecked`, `payment`) |

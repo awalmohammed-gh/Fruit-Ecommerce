@@ -1,7 +1,7 @@
 /**
  * GreenFarm's percentage, tax, sellers' money, refunds and missing rider cash (services/finance.ts, commission.ts,
  * sellerEarnings.ts, refunds.ts; controllers/financeController.ts and sellerEarningsController.ts).
- * Covers: which percentage counts, with 0% as a real one; tax switched off and changed; sums fixed on the order; who may
+ * Covers: which percentage counts, with 0% as a real one; increases waiting for the promised notice; tax switched off and changed; sums fixed on the order; who may
  * change what, and what customers, riders and other sellers never see; money waiting, held, ready and paid once only;
  * payment details behind a password; refunds bit by bit and never more than was paid; the overview kept apart.
  */
@@ -13,6 +13,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
+import CommissionRate from '../models/CommissionRate.js';
 import FinanceSettings from '../models/FinanceSettings.js';
 import Notification from '../models/Notification.js';
 import Order from '../models/Order.js';
@@ -22,7 +23,8 @@ import RiderShortage from '../models/RiderShortage.js';
 import SellerPayout from '../models/SellerPayout.js';
 import Vendor from '../models/Vendor.js';
 import VendorMembership from '../models/VendorMembership.js';
-import { commissionOf, rateFor, type RateSheet } from '../services/commission.js';
+import { commissionOf, noticeDay, raises, rateFor, type RateRow, type RateSheet } from '../services/commission.js';
+import { sellerBalances } from '../services/sellerEarnings.js';
 import { refundSums } from '../services/refunds.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
@@ -227,8 +229,49 @@ test('percentages wait for a start date that sellers are told about, then are fi
   const own = (await admin.get('/api/admin/finance/rates/products?own=true').expect(200)).body.products;
   assert.deepEqual(own.map((row: { name: string }) => row.name), ['Honey', 'Rice']);
   assert.deepEqual(own[1].sizes.map((size: { now: object }) => size.now), [{ rate: 5, from: 'product' }, { rate: 2.5, from: 'size' }]);
-  assert.equal((await saveRate(`product/${honey}`, { rate: null }).expect(200)).body.message, 'Honey: percentage removed');
+  assert.equal((await saveRate(`product/${honey}`, { rate: null }).expect(200)).body.message.startsWith('Honey: percentage removed. It starts on '), true, "0% taken away leaves the category's 8%, which is more");
   await saveRate(`product/${honey}`, { rate: 0 }).expect(200);
+});
+
+test('an increase waits for the notice sellers were promised; a decrease counts at once', async () => {
+  // The rule itself.
+  const now = new Date('2027-03-10T15:00:00Z'), soon = new Date('2027-03-13T00:00:00Z'), [p, s1, s2] = ['p1', 's1', 's2'];
+  assert.equal(noticeDay(now).toISOString(), '2027-03-18T00:00:00.000Z', 'seven whole days, then the next midnight');
+  const row = (scope: 'normal' | 'category' | 'product', rate: number | null, extra: object = {}) =>
+    ({ _id: scope === 'normal' ? 'normal' : scope === 'category' ? 'category:rice' : 'product:p1', scope, category: 'rice', product: p, rate, sizes: [], ...extra }) as unknown as RateRow;
+  const more = (rows: RateRow[], target: RateRow, rate: number | null, sizes: { variant: string; rate: number }[] = []) => raises(rows, target, { rate, sizes }, { _id: p, category: 'rice' }, [s1, s2], now);
+  const normal = row('normal', 10), category = row('category', 5), product = row('product', 3);
+  assert.deepEqual([more([normal], normal, 11), more([normal], normal, 10), more([normal], normal, 0), more([normal], normal, null)], [true, false, false, false]);
+  assert.deepEqual([more([], normal, 0), more([], normal, 0.5)], [false, true], 'the first percentage is an increase from nothing');
+  assert.deepEqual([more([normal, category], category, null), more([normal, category], category, 4)], [true, false], 'without its own 5% the category pays the normal 10%');
+  assert.deepEqual([more([normal, category, product], product, null), more([normal, category, product], product, 3, [{ variant: s2, rate: 4 }]), more([normal, category, product], product, 3, [{ variant: s2, rate: 1 }])], [true, true, false]);
+  const rising = row('normal', 10, { next: { rate: 20, sizes: [], from: soon } });
+  assert.equal(more([rising, row('category', 12)], row('category', 12), null), true, 'lower today, but 20% in three days');
+  assert.equal(more([rising], rising, 10), false, 'calling off a planned increase is not one');
+
+  const category8 = () => admin.get('/api/admin/finance/rates').expect(200).then(({ body }) => ({ ...body.categories.find((entry: { slug: string }) => entry.slug === 'fruits-vegetables'), raisesFrom: body.raisesFrom }));
+  const told = (title: RegExp) => Notification.countDocuments({ vendorId: lakeId, type: 'vendor-money', title });
+  const before = await told(/will change/);
+  assert.match((await saveRate('category/fruits-vegetables', { rate: 12 }).expect(200)).body.message, /saved\. It starts on .+, because sellers get 7 days' notice/);
+  const shown = await category8();
+  assert.deepEqual([shown.rate, shown.next.rate, shown.next.from, shown.history[0].from], [8, 12, shown.raisesFrom, shown.raisesFrom]);
+  assert.ok(new Date(shown.next.from).getTime() - Date.now() >= 7 * 86_400_000);
+  assert.equal((await saveRate('category/fruits-vegetables', { rate: 12 }).expect(200)).body.message, 'Nothing changed');
+  await until(async () => (await told(/will change/)) === before + 1);
+  const charged = async () => (await buy('lake-farm', [avocado, 1])).items[0]!.commissionRate;
+  assert.equal(await charged(), 8, 'the old percentage until the day');
+  const info = (await lakeOwner.get(`/api/vendors/lake-farm/commission?product=${rice}`).expect(200)).body;
+  assert.deepEqual([info.categories, info.upcoming.length, info.upcoming[0].categories, info.upcoming[0].product], [{ 'fruits-vegetables': 8 }, 1, { 'fruits-vegetables': 12 }, { rate: 5, sizes: { [large]: 2.5 } }]);
+
+  // The day comes without anything having to run.
+  await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { 'next.from': new Date(Date.now() - 1000) } });
+  assert.equal(await charged(), 12);
+  assert.deepEqual([(await category8()).rate, (await category8()).next], [12, null]);
+  assert.equal((await saveRate('category/fruits-vegetables', { rate: 12 }).expect(200)).body.message, 'Nothing changed');
+  await saveRate('category/fruits-vegetables', { rate: 15 }).expect(200);
+  assert.doesNotMatch((await saveRate('category/fruits-vegetables', { rate: 8 }).expect(200)).body.message, /starts on/);
+  assert.deepEqual([await charged(), (await category8()).next], [8, null], 'a decrease counts at once and calls off the planned increase');
+  await Order.updateMany({ vendorId: lakeId, status: 'Confirmed' }, { $set: { status: 'Cancelled' } });
 });
 
 test("a seller's money waits for the cash, then for the waiting days, and is paid once", async () => {
@@ -247,6 +290,10 @@ test("a seller's money waits for the cash, then for the waiting days, and is pai
   await paidAgo(cash, 3); await paidAgo(momo, 3);
   const ready = await sellerMoney();
   assert.deepEqual([ready.balance.ready, ready.next.amount, ready.details], [{ orders: 2, amount: 55.2 }, 55.2, null]);
+  // Promised within 7 days of being ready. The waiting days ended yesterday, but GreenFarm got the money only now.
+  assert.ok(Math.abs(new Date(ready.balance.payBy).getTime() - Date.now() - 7 * 86_400_000) < 60_000, ready.balance.payBy);
+  const inDays = async (days: number) => (await sellerBalances(lakeId, new Date(Date.now() + days * 86_400_000))).get(String(lakeId))!.late;
+  assert.deepEqual([ready.balance.late, await inDays(6.9), await inDays(7.1)], [false, false, true]);
 
   // Closed: the seller sees what was earned, without promises.
   const closed = await earnings();

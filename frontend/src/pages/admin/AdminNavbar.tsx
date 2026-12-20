@@ -9,7 +9,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, LoaderCircleIcon, LogOutIcon, MenuIcon, SearchIcon, SettingsIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
 import { breadcrumbFor } from "./lib/navigation";
+import { jobTitle } from "./lib/staffJobs";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminNavbar.module.css";
 import NotificationBell from "../../components/notifications/NotificationBell";
@@ -26,7 +28,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
   const [query, setQuery] = useState("");
   const account = useRef<HTMLDetailsElement>(null);
   const name = admin?.fullName || "Administrator";
-  const crumbs = breadcrumbFor(pathname);
+  const crumbs = breadcrumbFor(pathname, admin);
   const current = crumbs[crumbs.length - 1]!;
 
   const closeAccount = () => { if (account.current) account.current.open = false; };
@@ -71,10 +73,11 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
         </ol>
       </nav>
 
-      <form role="search" className={styles.search} onSubmit={search}>
+      {/* Only for people who may open the product list it searches. */}
+      {adminCan(admin, "catalog:read", "catalog:write") && <form role="search" className={styles.search} onSubmit={search}>
         <SearchIcon aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products…" aria-label="Search products" />
-      </form>
+      </form>}
 
       {admin && <NotificationBell account="admin" ownerId={admin._id} />}
       <details ref={account} className={styles.account} onKeyDown={(event) => {
@@ -87,7 +90,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
       }}>
         <summary className={styles.accountButton} aria-label="Admin account options">
           <span className={styles.avatar}>{admin?.avatar ? <img src={sizedImage(admin.avatar, 96)} alt="" width={34} height={34} decoding="async" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : name.charAt(0).toUpperCase()}</span>
-          <span className={styles.accountText}><strong>{name}</strong><span>Administrator</span></span>
+          <span className={styles.accountText}><strong>{name}</strong><span>{admin ? jobTitle(admin) : "Administrator"}</span></span>
           <ChevronDownIcon size={15} className={styles.chevron} aria-hidden="true" />
         </summary>
         <div className={styles.dropdown}>

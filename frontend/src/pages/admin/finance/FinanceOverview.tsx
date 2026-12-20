@@ -89,6 +89,7 @@ export default function FinanceOverview() {
       {data && !data.commissionOn && <Notice tone="info">
         {data.commissionStartsAt ? `GreenFarm starts keeping its percentage on ${date(data.commissionStartsAt)}. Until then sellers receive their full price.` : "GreenFarm keeps no percentage yet, so sellers receive their full price."} <Link to="/admin/finance/settings" className={styles.textLink}>Tax & money settings</Link>
       </Notice>}
+      {!!data?.now.sellers.late && <Notice>{plural(data.now.sellers.late, "seller")} should have been paid already. <Link to="/admin/finance/sellers" className={styles.textLink}>Pay sellers</Link></Notice>}
       {data ? <div aria-busy={loading} className={styles.stack16}><Figures data={data} /></div> : error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Adding up the money" />}
     </>
   );

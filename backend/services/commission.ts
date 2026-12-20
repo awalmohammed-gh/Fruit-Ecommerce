@@ -7,12 +7,14 @@
  * It is taken out of the price the customer actually paid for the goods, never added to it, and never taken from
  * delivery or tax. GreenFarm's own products have none. Before the start date every order carries 0.
  *
+ * An increase counts only from the day sellers were told about (ruleAt, raises, noticeDay). Anything else counts at once.
  * It is worked out once, here on the server, when the order is placed and saved on each line. Later changes to a
  * percentage never reach a placed order.
  */
 import type { ClientSession, Types } from 'mongoose';
-import CommissionRate, { rateKey } from '../models/CommissionRate.js';
+import CommissionRate, { rateKey, type CommissionRateFields } from '../models/CommissionRate.js';
 import Product from '../models/Product.js';
+import { COMMISSION_NOTICE_DAYS } from '../config/sellerAgreements.js';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
 
 const pesewas = (value: number) => Math.round(value * 100);
@@ -28,17 +30,52 @@ export interface RateSheet {
   products: Map<string, { rate: number | null; sizes: Map<string, number> }>;
 }
 
+export interface RateRule { rate: number | null; sizes: { variant: unknown; rate: number }[] }
+type SavedRule = { rate?: number | null; sizes: { variant: unknown; rate: number }[] };
+export type RateRow = Pick<CommissionRateFields, '_id' | 'scope' | 'category' | 'product'> & SavedRule & { next?: (SavedRule & { from: Date }) | null };
+
+/** What a saved percentage says at a moment: the planned one once its day has come, else the one before it. */
+export function ruleAt(row: SavedRule & { next?: (SavedRule & { from: Date }) | null }, at: Date): RateRule {
+  const { rate, sizes } = row.next && row.next.from <= at ? row.next : row;
+  return { rate: rate ?? null, sizes };
+}
+
 /** Every percentage that can matter for these products, in one read by _id. */
-export async function rateSheet(products: { _id: unknown; category: string }[], session: ClientSession | null = null): Promise<RateSheet> {
-  const keys = [rateKey.normal, ...new Set(products.flatMap((product) => [rateKey.category(product.category), rateKey.product(product._id)]))];
-  const rows = await CommissionRate.find({ _id: { $in: keys } }).select('scope category product rate sizes').session(session).lean();
+export const rateRows = (products: { _id: unknown; category: string }[], session: ClientSession | null = null): Promise<RateRow[]> =>
+  CommissionRate.find({ _id: { $in: [rateKey.normal, ...new Set(products.flatMap((product) => [rateKey.category(product.category), rateKey.product(product._id)]))] } })
+    .select('scope category product rate sizes next').session(session).lean();
+
+export function sheetAt(rows: RateRow[], at: Date): RateSheet {
   const sheet: RateSheet = { normal: null, categories: new Map(), products: new Map() };
   for (const row of rows) {
-    if (row.scope === 'normal') sheet.normal = row.rate ?? null;
-    else if (row.scope === 'category') { if (row.rate != null) sheet.categories.set(row.category!, row.rate); }
-    else sheet.products.set(String(row.product), { rate: row.rate ?? null, sizes: new Map(row.sizes.map((size) => [String(size.variant), size.rate])) });
+    const { rate, sizes } = ruleAt(row, at);
+    if (row.scope === 'normal') sheet.normal = rate;
+    else if (row.scope === 'category') { if (rate !== null) sheet.categories.set(row.category!, rate); }
+    else sheet.products.set(String(row.product), { rate, sizes: new Map(sizes.map((size) => [String(size.variant), size.rate])) });
   }
   return sheet;
+}
+export const rateSheet = async (products: { _id: unknown; category: string }[], session: ClientSession | null = null) => sheetAt(await rateRows(products, session), new Date());
+
+const DAY = 86_400_000;
+/** The first midnight (Ghana time is UTC) that gives sellers the whole notice they were promised. */
+export const noticeDay = (now = new Date()) => new Date(Math.ceil((now.getTime() + COMMISSION_NOTICE_DAYS * DAY) / DAY) * DAY);
+/** The days on which a planned increase among these starts, soonest first. */
+export const plannedDays = (rows: RateRow[], now: Date) =>
+  [...new Set(rows.flatMap((row) => (row.next && row.next.from > now ? [row.next.from.getTime()] : [])))].sort((a, b) => a - b).map((time) => new Date(time));
+
+/**
+ * Whether saving `change` for `target` would make any of its `sizes` cost the seller more than now, today or once an
+ * increase planned elsewhere starts. Taking away a product's 5% is an increase when its category says 10%.
+ * `rows` are the saved percentages that matter for the target, its own one included.
+ */
+export function raises(rows: RateRow[], target: Pick<RateRow, '_id' | 'scope' | 'category' | 'product'>, change: RateRule, product: { _id: unknown; category: string }, sizes: unknown[], now = new Date()) {
+  const own = rows.find((row) => row._id === target._id), others = rows.filter((row) => row !== own);
+  const before: RateRow = { ...target, ...(own ? ruleAt(own, now) : { rate: null, sizes: [] }) }, after: RateRow = { ...target, ...change };
+  return [now, ...plannedDays(others, now)].some((at) => {
+    const was = sheetAt([...others, before], at), will = sheetAt([...others, after], at);
+    return sizes.some((size) => rateFor(will, product, size).rate > rateFor(was, product, size).rate);
+  });
 }
 
 /** The percentage for one size of one product, and where it comes from. */

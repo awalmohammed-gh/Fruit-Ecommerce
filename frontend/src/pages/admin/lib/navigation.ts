@@ -13,6 +13,9 @@
  * are managed under Catalogue, with the categories permission.
  * Pre-orders (every seller's, and GreenFarm's own) are under Orders & Delivery, with the orders permission.
  * Finance (what GreenFarm earns, percentages, paying sellers, refunds and the money settings) needs finance:read.
+ * Every operator has a dashboard, with the parts their permissions cover. Rider Payments, where riders' cash is counted, is
+ * Finance's, so it sits there though its address starts with /admin/delivery. Each page belongs to one duty
+ * (lib/staffJobs.ts); adminMayOpen keeps the others from opening it by its address.
  * Every earlier address still works. New pages: /admin/notifications (notifications:broadcast), /admin/audit-log
  * (activity:read), /admin/administrators (the super admin only) and a seller's page /admin/vendors/:id.
  */
@@ -86,7 +89,6 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
       { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
       { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon },
-      { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon },
       { to: "/admin/delivery/rates", label: "Delivery Fee & Rates", icon: MapPinnedIcon },
     ],
   },
@@ -96,6 +98,7 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/finance", label: "Money Overview", icon: CoinsIcon, end: true },
       { to: "/admin/finance/percentages", label: "Percentages", icon: PercentIcon },
       { to: "/admin/finance/sellers", label: "Pay Sellers", icon: HandCoinsIcon },
+      { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon },
       { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },
       { to: "/admin/finance/settings", label: "Tax & Money Settings", icon: SlidersHorizontalIcon },
     ],
@@ -145,7 +148,7 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/delivery/applications": ["delivery:read", "delivery:write"],
   "/admin/delivery/partners": ["delivery:read", "delivery:write"],
   "/admin/delivery/assignments": ["delivery:read", "delivery:write"],
-  "/admin/delivery/cash": ["delivery:read", "delivery:write"],
+  "/admin/delivery/cash": ["finance:read", "finance:write"],
   "/admin/delivery/rates": ["delivery:read", "delivery:write"],
   "/admin/finance": ["finance:read", "finance:write"],
   "/admin/finance/percentages": ["finance:read", "finance:write"],
@@ -164,11 +167,25 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/audit-log": ["activity:read"],
 };
 
+/** Without marketplace:manage the settings page holds only the person's own account and preferences, so it is named that. */
+const ownSettings = (admin: AdminAccount | null) => !!admin && !adminCan(admin, "marketplace:manage");
+const MY_SETTINGS = "My Settings";
+
 export function visibleAdminNavigation(admin: AdminAccount | null) {
   return adminNavigation.map(section => ({
     ...section, items: section.items.filter(item => item.to === "/admin/settings" ||
-      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" : adminCan(admin, ...(pagePermissions[item.to] ?? [])))),
+      (item.to === "/admin/dashboard" && !!admin && !admin.mustChangePassword && admin.permissions.length > 0) ||
+      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" : adminCan(admin, ...(pagePermissions[item.to] ?? []))))
+      .map(item => item.to === "/admin/settings" && ownSettings(admin) ? { ...item, label: MY_SETTINGS } : item),
   })).filter(section => section.items.length);
+}
+
+/** Whether this person may open an address: their own pages, and any address the menu doesn't know (the server decides). */
+export function adminMayOpen(admin: AdminAccount | null, pathname: string) {
+  const path = pathname.replace(/\/+$/, "");
+  const page = adminNavigation.flatMap(section => section.items.map(item => item.to))
+    .filter(to => path === to || path.startsWith(`${to}/`)).sort((a, b) => b.length - a.length)[0];
+  return !page || page === "/admin/dashboard" || visibleAdminNavigation(admin).some(section => section.items.some(item => item.to === page));
 }
 
 export function adminLanding(admin: AdminAccount) {
@@ -178,8 +195,9 @@ export function adminLanding(admin: AdminAccount) {
 
 export interface Crumb { label: string; to?: string }
 
-export function breadcrumbFor(pathname: string): Crumb[] {
+export function breadcrumbFor(pathname: string, admin: AdminAccount | null = null): Crumb[] {
   const path = pathname.replace(/\/+$/, "") || "/admin";
+  if (path === "/admin/settings" && ownSettings(admin)) return [{ label: MY_SETTINGS }];
   if (path === "/admin" || path === "/admin/dashboard") return [{ label: "Overview" }, { label: "Dashboard" }];
   if (path === "/admin/products/new") return [{ label: "Products", to: "/admin/products" }, { label: "Add product" }];
   if (/^\/admin\/products\/[^/]+\/edit$/.test(path)) return [{ label: "Products", to: "/admin/products" }, { label: "Edit product" }];

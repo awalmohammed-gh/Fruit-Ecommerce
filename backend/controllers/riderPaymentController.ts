@@ -5,7 +5,9 @@
  * - mobileMoney, checkMobileMoney: payments riders recorded, checked against GreenFarm's mobile money statement.
  * - saveSettings: the cash limit and GreenFarm's mobile money account.
  * - complete: finishing a delivery without the customer's code, after phoning them, with a reason.
- * Routes: routes/adminRoutes.ts (delivery:read to look, delivery:write to change). Rules: services/riderPayments.ts.
+ * Routes: routes/adminRoutes.ts. Cash and mobile money are Finance's (finance:read to look, finance:write to change),
+ * completing a delivery is Delivery's (delivery:write), and the settings the Super Admin's alone: customers send money to
+ * that number. Rules: services/riderPayments.ts.
  * Riders have separate accounts and no route here, and staff who also ride can't count their own cash.
  * Every change is written to the platform operations log (or the seller's log for a seller's order) with who made it.
  */
@@ -27,8 +29,8 @@ import { record } from '../services/delivery.js';
 import { createNotification, notifyOrder } from '../services/notifications.js';
 import { setStatus, transaction } from '../services/orders.js';
 import { cashHeld, handIn, heldOrders, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, settleShortage, shortagesLeft } from '../services/riderPayments.js';
-import { operatorCan } from '../services/platformOverview.js';
 import { adminOrderView } from './adminOrderController.js';
+import { forStaff } from '../services/staffOrders.js';
 
 const PAGE = 20;
 /** The most orders one hand-in can cover; the rest stay held for the next count. */
@@ -131,13 +133,12 @@ export const riderPaymentController = {
   },
   /**
    * POST: the rider repaid missing cash, or GreenFarm lets it go. Body: { kind: "repaid" | "let-go", amount, note }.
-   * Letting money go needs finance:write and a note. Nobody settles their own shortage.
+   * Letting money go needs a note. Nobody settles their own shortage.
    */
   settleShortage: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
     const kind = req.body.kind as 'repaid' | 'let-go';
     if (kind !== 'repaid' && kind !== 'let-go') throw new HttpError(400, 'Choose whether the rider repaid it or GreenFarm lets it go');
-    if (kind === 'let-go' && !operatorCan(req.admin, 'finance:write')) throw new HttpError(403, 'Only staff who handle finance can let missing cash go');
     const paid = amount(req.body.amount, 1_000_000, 'the amount');
     const note = validate.text(req.body, 'note', { required: kind === 'let-go', max: 300 });
     const id = validate.id(req.params.id, 'Shortage');
@@ -279,6 +280,6 @@ export const riderPaymentController = {
       }, session);
       return order;
     }).catch(rethrowUsedReference);
-    res.json({ message: `Order #${order.number} marked as delivered and paid`, order: await adminOrderView(order) });
+    res.json({ message: `Order #${order.number} marked as delivered and paid`, order: forStaff(await adminOrderView(order), req.admin) });
   },
 };

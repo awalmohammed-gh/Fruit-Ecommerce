@@ -1,8 +1,9 @@
 /**
  * AssignPartnerModal: choose the delivery partner for an order. Module: pages/admin/components; used by the order and
  * delivery windows. Only approved partners who have activated their account are offered, with their transport,
- * current load and the cash they still hold; a rider at the cash limit can be chosen, with a warning. Props: order, currentPartnerId, onClose, onAssigned. API: deliveryAdminApi.partners and
- * adminOrdersApi.assign (needs orders:write; the server checks the partner can take it).
+ * current load and whether they must hand in cash first; such a rider can be chosen, with a warning. How much cash it is
+ * shows only to people who look after the money. Props: order, currentPartnerId, onClose, onAssigned.
+ * API: deliveryAdminApi.partners and adminOrdersApi.assign (needs delivery:write; the server checks the partner can take it).
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -35,7 +36,7 @@ export default function AssignPartnerModal({ order, currentPartnerId, onClose, o
   const [busy, setBusy] = useState(false);
   const list = partners.data?.partners ?? [];
   const destination = order.shippingAddress;
-  const limit = partners.data?.cashLimit ?? Infinity;
+  const limit = partners.data?.cashLimit;
   const chosen = list.find((partner) => partner._id === selected);
 
   const assign = async () => {
@@ -90,14 +91,16 @@ export default function AssignPartnerModal({ order, currentPartnerId, onClose, o
                         {current ? <Badge tone="neutral" dot={false}>Current partner</Badge>
                           : partner.region === destination.region ? <Badge tone="success" dot={false}>Same region</Badge> : null}
                         <span>{number(partner.activeDeliveries)} active {partner.activeDeliveries === 1 ? "delivery" : "deliveries"}</span>
-                        {partner.cashHeld > 0 && (partner.cashHeld >= limit ? <Badge tone="warning">Holds {money(partner.cashHeld)}</Badge> : <span>Holds {money(partner.cashHeld)}</span>)}
+                        {partner.atCashLimit ? <Badge tone="warning">{partner.cashHeld === null ? "Must hand in cash first" : `Holds ${money(partner.cashHeld)}`}</Badge>
+                          : !!partner.cashHeld && <span>Holds {money(partner.cashHeld)}</span>}
                       </span>
                     </label>
                   );
                 })}
               </div>
             </fieldset>
-            {chosen && chosen.cashHeld > 0 && chosen.cashHeld >= limit && <Notice tone="warning">{chosen.fullName} already holds {money(chosen.cashHeld)} in cash (your limit is {money(limit)}). Ask them to hand it in before this delivery.</Notice>}
+            {chosen?.atCashLimit && <Notice tone="warning">{chosen.fullName} {typeof chosen.cashHeld === "number" && typeof limit === "number"
+              ? `already holds ${money(chosen.cashHeld)} in cash (your limit is ${money(limit)}).` : "is holding as much cash as a rider may."} Ask them to hand it in before this delivery.</Notice>}
             <div className={ui.field}>
               <label className={ui.label} htmlFor="assign-notes">Delivery notes for the partner <span className={ui.optional}>optional</span></label>
               <textarea id="assign-notes" className={ui.textarea} maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} style={{ minHeight: 72 }}

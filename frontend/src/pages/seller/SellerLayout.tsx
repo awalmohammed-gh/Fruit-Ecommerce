@@ -35,6 +35,7 @@ import {
   BellIcon,
   CalendarClockIcon,
   ChevronRightIcon,
+  FileCheckIcon,
   LayoutDashboardIcon,
   MenuIcon,
   PackageIcon,
@@ -53,6 +54,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  Notice,
 } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
@@ -71,8 +73,9 @@ import {
   visibleSellerNavigation,
   type SellerIcon,
 } from "./lib/navigation";
-import { SellerGate, SellerWorkspaceProvider } from "./lib/SellerWorkspace";
+import { SellerGate, SellerWorkspaceProvider, useSellerWorkspace } from "./lib/SellerWorkspace";
 import "../admin/adminTheme.css";
+import pages from "../admin/pages.module.css";
 import shell from "../admin/AdminLayout.module.css";
 import bar from "../admin/AdminNavbar.module.css";
 import styles from "./SellerLayout.module.css";
@@ -89,6 +92,7 @@ const icons: Record<SellerIcon, LucideIcon> = {
   earnings: BanknoteIcon,
   promotions: TagIcon,
   profile: BusinessIcon,
+  agreements: FileCheckIcon,
   settings: SettingsIcon,
 };
 
@@ -110,8 +114,15 @@ function statusBadge(seller: Seller): { tone: Tone; label: string } {
 function SellerPageGate() {
   const { pathname } = useLocation();
   const { slug = "" } = useParams();
+  const { seller, path } = useSellerWorkspace();
   const page = sellerPageFor(pathname, encodeURIComponent(slug));
-  return page ? <SellerGate page={page}><Outlet /></SellerGate> : <Outlet />;
+  return <>
+    {/* Changed wording of the seller agreements, for the owner, on every page but the agreements themselves. */}
+    {!!seller.agreementsToAccept && page?.path !== "agreements" && <div style={{ marginBottom: 16 }}>
+      <Notice>GreenFarm changed the seller agreement. <Link to={path("agreements")} className={pages.textLink}>Read and accept it</Link></Notice>
+    </div>}
+    {page ? <SellerGate page={page}><Outlet /></SellerGate> : <Outlet />}
+  </>;
 }
 
 export default function SellerLayout() {

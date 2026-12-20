@@ -56,8 +56,12 @@ export interface Seller extends SellerProfile {
   reviewReason?: string;
   /** A trusted seller's listings go live without GreenFarm's review (Phase 10). */
   trustedSeller?: boolean;
+  /** How many seller agreements have new wording the owner hasn't accepted. Only sent to the owner. */
+  agreementsToAccept?: number;
   permissions: string[];
 }
+/** One seller agreement (GET /vendors/:slug/agreements). acceptedAt is null while the current wording isn't accepted. */
+export interface SellerAgreementState { key: string; title: string; version: string; summary: string; points: string[]; acceptedAt: string | null }
 export type SellerProfileInput = Omit<SellerProfile, "slug" | "name"> & {
   businessName: string;
 };
@@ -365,6 +369,10 @@ export const sellerApi = {
     apiRequest<{ notifications: SellerNotification[]; unreadCount: number; nextBefore: number | null }>(
       `${workspace(slug)}/notifications${toQuery({ before })}`,
     ),
+  agreements: (slug: string) => apiRequest<{ agreements: SellerAgreementState[]; canAccept: boolean }>(`${workspace(slug)}/agreements`),
+  /** The owner only; each at the version that was on screen. */
+  acceptAgreements: (slug: string, accepted: { key: string; version: string }[]) =>
+    apiRequest<{ message: string }>(`${workspace(slug)}/agreements`, json("POST", { accepted })),
   notificationCount: (slug: string) => apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/unread-count`),
   readNotification: (slug: string, id: string) =>
     apiRequest<{ unreadCount: number }>(`${workspace(slug)}/notifications/${encodeURIComponent(id)}/read`, json("PATCH", {})),

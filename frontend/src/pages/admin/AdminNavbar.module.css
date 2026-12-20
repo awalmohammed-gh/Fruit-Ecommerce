@@ -15,6 +15,9 @@
 .search input::placeholder { color: var(--gf-faint); }
 .search input:focus { outline: none; background: var(--gf-surface); border-color: var(--gf-focus); box-shadow: 0 0 0 3px var(--gf-accent-soft); }
 
+/* Without the product search, the bell and the account still keep to the right. */
+.breadcrumb:has(+ :not(.search)) { margin-right: auto; }
+.breadcrumb:has(+ :not(.search)) ~ .account { margin-left: 0; }
 .account { position: relative; flex-shrink: 0; }
 .accountButton { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; border-radius: 10px; padding: 6px 8px 6px 6px; }
 .accountButton::-webkit-details-marker { display: none; }

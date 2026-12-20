@@ -2,7 +2,7 @@
  * VendorPerformanceTab: the Performance tab of the admin seller page (/admin/vendors/:vendorId?tab=performance).
  * Phase 15, taken out of pages/admin/AdminVendorDetail.tsx. Module: pages/admin/components.
  *
- * Gross sales (cancelled orders left out; GreenFarm charges sellers no commission), orders, average order, rating,
+ * Gross sales (cancelled orders left out; before GreenFarm's percentage), orders, average order, rating,
  * delivered and cancellation rates, time to confirm, reported listings and orders by status. All figures are the
  * server's (services/vendorPerformance.ts). Props: vendorId.
  * API: GET /api/admin/vendors/:vendorId/performance, which records "platform-vendor-performance-viewed".
@@ -106,9 +106,9 @@ export default function VendorPerformanceTab({ vendorId }: { vendorId: string })
         </dl>
       </Panel>
       <p className={styles.note}>
-        Sales are order totals with cancelled orders left out. GreenFarm charges
-        sellers no commission. Opening these figures is recorded in the seller's
-        activity.
+        Sales are order totals with cancelled orders left out, before
+        GreenFarm's percentage. Opening these figures is recorded in the
+        seller's activity.
       </p>
     </div>
   );

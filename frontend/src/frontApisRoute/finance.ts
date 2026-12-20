@@ -9,7 +9,7 @@ import { toQuery, type Pagination } from "./products";
 
 export interface FinanceRules { taxEnabled: boolean; taxRate: number; riderShare: number; commissionStartsAt: string | null; payoutsOpen: boolean; holdDays: number }
 export interface FinanceSettings extends FinanceRules {
-  commissionOn: boolean; noticeDays: number; updatedBy: string | null; updatedAt: string | null;
+  commissionOn: boolean; noticeDays: number; /** The first day ("YYYY-MM-DD") that still gives sellers their notice. */ earliestStart: string; updatedBy: string | null; updatedAt: string | null;
   /** Recent changes, newest first. */
   history: (FinanceRules & { by: string; at: string })[];
 }
@@ -19,14 +19,16 @@ export interface FinanceOverview {
   delivery: { fees: number; riders: number; refunded: number }; tax: { on: boolean; collected: number; refunded: number };
   income: number; refunds: { count: number; total: number }; paidToSellers: { amount: number; count: number };
   now: { cashWithRiders: number; mobileMoneyToCheck: { amount: number; count: number }; shortages: number;
-    sellers: { waiting: number; holding: number; ready: number; corrections: number; sending: number; total: number } };
+    sellers: { waiting: number; holding: number; ready: number; corrections: number; late: number; sending: number; total: number } };
   payoutsOpen: boolean; commissionStartsAt: string | null; commissionOn: boolean;
 }
 
-interface Change { updatedBy: string | null; updatedAt: string | null; history: { rate: number | null; sizes: { variant: string; rate: number }[]; by: string; at: string }[] }
-export interface Rate extends Change { rate: number | null }
+interface Rule { rate: number | null; sizes: { variant: string; rate: number }[] }
+interface Change { updatedBy: string | null; updatedAt: string | null; history: (Rule & { from?: string; by: string; at: string })[] }
+/** `next`: an increase sellers were told about, with the day it starts. */
+export interface Rate extends Change { rate: number | null; next: (Rule & { from: string }) | null }
 export interface CategoryRate extends Rate { name: string; slug: string; isActive: boolean }
-export interface Rates { normal: Rate; categories: CategoryRate[]; max: number; startsAt: string | null; on: boolean }
+export interface Rates { normal: Rate; categories: CategoryRate[]; max: number; startsAt: string | null; on: boolean; /** The day an increase saved now would start; null when it needs no notice. */ raisesFrom: string | null }
 export type RateSource = "size" | "product" | "category" | "normal" | "none";
 export interface ProductRate extends Rate {
   _id: string; name: string; image: string; category: string; seller: string;
@@ -34,7 +36,9 @@ export interface ProductRate extends Rate {
 }
 
 interface Part { orders: number; amount: number }
-export interface SellerBalance { waiting: Part; holding: Part; ready: Part; corrections: number; available: number }
+/** payBy: the last moment the agreement allows for sending what is ready. */
+export interface SellerBalance { waiting: Part; holding: Part; ready: Part; corrections: number; available: number; payBy: string | null; late: boolean }
+export interface AgreementProgress { sellers: number; accepted: number; /** At most 50 that haven't accepted. */ waiting: { _id: string; name: string }[] }
 export interface SellerRow { _id: string; name: string; slug: string; status: string; balance: SellerBalance; sending: number; hasDetails: boolean }
 export interface Payout {
   _id: string; amount: number; status: "sending" | "paid" | "cancelled"; to: { method: string; provider: string; number: string; name: string; branch?: string };
@@ -70,12 +74,14 @@ export const financeApi = {
   overview: (days: number) => apiRequest<FinanceOverview>(`${base}/overview${toQuery({ days })}`),
   settings: () => apiRequest<{ settings: FinanceSettings }>(`${base}/settings`),
   saveSettings: (input: FinanceRules) => apiRequest<{ message: string; settings: FinanceSettings }>(`${base}/settings`, send("PUT", input)),
+  agreements: () => apiRequest<AgreementProgress>(`${base}/agreements`),
+  remindAgreements: () => apiRequest<{ message: string }>(`${base}/agreements/remind`, send("POST", {})),
   rates: () => apiRequest<Rates>(`${base}/rates`),
   products: (query: { search?: string; own?: boolean; page?: number }) =>
     apiRequest<{ products: ProductRate[]; pagination: Pagination }>(`${base}/rates/products${toQuery({ search: query.search, own: query.own ? "true" : undefined, page: query.page })}`),
   /** `path`: "normal", "category/<slug>" or "product/<id>". A null rate takes the percentage away. */
   saveRate: (path: string, input: { rate: number | null; sizes?: { variant: string; rate: number }[] }) => apiRequest<{ message: string }>(`${base}/rates/${path}`, send("PUT", input)),
-  sellers: () => apiRequest<{ sellers: SellerRow[]; payoutsOpen: boolean; holdDays: number }>(`${base}/sellers`),
+  sellers: () => apiRequest<{ sellers: SellerRow[]; payoutsOpen: boolean; holdDays: number; paymentDays: number }>(`${base}/sellers`),
   seller: (seller: string) => apiRequest<SellerMoney>(`${base}/sellers/${id(seller)}`),
   pay: (seller: string, input: { expected: number; detailsAt: string }) => apiRequest<{ message: string; payout: Payout }>(`${base}/sellers/${id(seller)}/payouts`, send("POST", input)),
   markPaid: (payout: string, reference: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/paid`, send("POST", { reference })),

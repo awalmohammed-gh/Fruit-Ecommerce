@@ -15,9 +15,9 @@ export interface SellerPayment {
 }
 export interface SellerEarnings {
   /** GreenFarm has opened payments: states, balances and payments are shown. */
-  open: boolean; holdDays: number; percentage: { on: boolean; startsAt: string | null };
+  open: boolean; holdDays: number; paymentDays: number; percentage: { on: boolean; startsAt: string | null };
   totals: { orders: number; sales: number; commission: number; earned: number };
-  balance: { waiting: Part; holding: Part; ready: Part; corrections: number; available: number } | null;
+  balance: { waiting: Part; holding: Part; ready: Part; corrections: number; available: number; payBy: string | null; late: boolean } | null;
   orders: { _id: string; number: string; at: string; sales: number; commission: number; receive: number; state?: MoneyState }[];
   corrections: { _id: string; kind: "refund" | "correction"; amount: number; note: string; createdAt: string }[];
   payouts: SellerPayment[]; details: PayoutDetails | null; canChangeDetails: boolean; networks: { key: string; label: string }[];

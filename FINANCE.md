@@ -7,14 +7,18 @@ account numbers masked. Nobody can handle the money of a business they belong to
 **No money moves by itself.** Staff send payments and refunds from GreenFarm's own mobile money or bank, and the system
 records them.
 
+To give someone this work, add them with the **Finance** job (STAFF_DASHBOARDS.md). They get a finance dashboard, and also count
+riders' cash and check mobile money.
+
 ## To start (Admin > Finance)
 
 Everything starts as it was before: tax 10%, no percentage, the whole delivery fee to GreenFarm, paying sellers closed.
 
 1. **Percentages**: set the normal one, then any category, product or size that differs.
-2. **Tax & Money Settings**: choose the first day. Sellers get at least 7 days' notice, in Seller Center and by email.
-   Before choosing it, update the seller agreement "Marketplace fees and commissions", which still says there are none.
-3. When GreenFarm is ready to pay sellers, switch on **Open payments to sellers**. Owners then add where to be paid.
+2. **Tax & Money Settings > The seller agreement**: see who accepted the current wording. **Ask them to accept** sends the
+   others a message and an email (once a day). Nothing is blocked while someone hasn't accepted.
+3. On the same page, choose the first day. Sellers get at least 7 whole days' notice, in Seller Center and by email.
+4. When GreenFarm is ready to pay sellers, switch on **Open payments to sellers**. Owners then add where to be paid.
 
 ## The percentage
 
@@ -24,6 +28,10 @@ Everything starts as it was before: tax 10%, no percentage, the whole delivery f
 - GreenFarm's own products have none: their whole price is already GreenFarm's.
 - Percentages are from 0 to 50, with up to two decimals. Each item is rounded to the nearest pesewa.
 - The product form tells the seller "You will receive GH₵…" while they type a price.
+- **An increase waits.** Once the percentages count (or start within days), a change that costs a seller more starts after
+  7 whole days, because the seller agreement promises that. The old percentage counts until then, the sellers it matters
+  to are told, and the product form shows both. Taking away a product's 5% when its category says 10% is an increase too.
+- A decrease counts at once. Saving another percentage replaces an increase that is still waiting.
 
 ## Tax and delivery
 
@@ -47,6 +55,10 @@ percentage.
 3. Send the money yourself.
 4. **I sent the money**: record the transaction ID. The seller is told. Or **It wasn't sent**: the orders are ready again.
 
+The seller agreement promises the money **within 7 days after it is ready**. "Pay by" on Pay Sellers is that day for the
+seller's oldest money, the soonest first, and turns into **Late** after it; the Money Overview says so too. It is only a
+reminder: nothing is sent by itself. The days run even while paying sellers is closed.
+
 An order belongs to one payment only, and a transaction ID can be used once, so the same earnings can't be paid twice.
 "Correct a mistake" adds to or takes from the next payment, with a reason the seller reads.
 
@@ -67,6 +79,16 @@ Refunds are for whole items (2 of the 3 boxes), not an amount of your choice. Go
 A short hand-in puts the difference under **Rider Payments > Missing cash** until the rider repays it, or staff with
 "Pay sellers and refund" let it go with a reason. The seller is paid in full either way.
 
+## The seller agreement
+
+Its words are in `backend/config/sellerAgreements.ts` and, for everyone to read, on `/sell/terms`. A new seller accepts them
+when applying. When an agreement gets a new `version`, the owner of each business sees a notice on every Seller Center page
+until they accept it under **Agreements**; what they accepted before stays on record with its date.
+
+**What GreenFarm has to do itself**: keep sellers' money in an account of its own and never spend from it. The system can
+show what is owed, but it can't see or protect GreenFarm's accounts. The wording names Ghanaian laws; a lawyer should read it,
+and say whether collecting money for sellers needs a licence from the Bank of Ghana.
+
 ## What the overview means
 
 GreenFarm's income = its own goods + percentages + delivery fees − riders' part − refunds GreenFarm paid for − percentages given back on refunds. Sellers'
@@ -79,11 +101,12 @@ goods and tax are never counted as income. Ask an accountant how tax must be reg
 | Rules in force | `backend/services/finance.ts`, `models/FinanceSettings.ts` |
 | Which percentage counts, and the sums | `backend/services/commission.ts`, `models/CommissionRate.ts` |
 | Saved on each order at checkout | `backend/services/checkout.ts`, `models/Order.ts` (`taxRate`, `commission`, `riderShare`, per-item `commissionRate`) |
+| The agreement, and who accepted it | `backend/config/sellerAgreements.ts`, `services/vendorAgreements.ts`, `controllers/sellerAgreementController.ts` |
 | What sellers are owed, and paying once | `backend/services/sellerEarnings.ts`, `models/SellerPayout.ts`, `models/SellerAdjustment.ts` |
 | Refunds | `backend/services/refunds.ts`, `models/Refund.ts` |
 | Missing cash | `backend/services/riderPayments.ts`, `models/RiderShortage.ts` |
 | Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx`, `pages/seller/PayoutDetailsDialog.tsx` |
-| Tests | `backend/tests/finance.test.ts`, `frontend/tests/commission.test.ts` |
+| Tests | `backend/tests/finance.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts` |
 
 Balances are worked out from the orders each time instead of being stored, so they can't drift. Customers and riders
 never receive the percentage, GreenFarm's part or the rider's part (`present` in `backend/services/orders.ts`).

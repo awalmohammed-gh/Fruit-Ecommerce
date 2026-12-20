@@ -1,6 +1,6 @@
 /**
  * Pay sellers (/admin/finance/sellers). Module: admin, finance.
- * Every seller with money to settle, the most that can be paid first, and behind a second tab every payment so far.
+ * Every seller with money to settle, the one that has to be paid first at the top ("Pay by" follows the seller agreement), and behind a second tab every payment so far.
  * Props: none. State: the tab (kept in the address) and the page. API: GET /admin/finance/sellers and /payouts
  * (finance:read). One seller's money and paying them is FinanceSeller.tsx.
  */
@@ -17,7 +17,7 @@ import { Tabs } from "../../../components/admin/Filters";
 import { Notice } from "../../../components/admin/States";
 import { financeApi, type SellerRow } from "../../../frontApisRoute/finance";
 import { useResource } from "../../../hooks/useResource";
-import { money, plural } from "../lib/format";
+import { date, money, plural } from "../lib/format";
 import { payoutColumns } from "./payouts";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "../pages.module.css";
@@ -26,6 +26,7 @@ const columns: Column<SellerRow>[] = [
   { key: "seller", header: "Seller", primary: true, render: (seller) => <div className={ui.cellStack}><Link className={styles.linkCell} to={`/admin/finance/sellers/${seller._id}`}>{seller.name}</Link>
     {(seller.status !== "approved" || !seller.hasDetails) && <span className={styles.badgeRow}>{seller.status !== "approved" && <Badge tone="warning">Suspended</Badge>}{!seller.hasDetails && <Badge tone="neutral">No account to pay yet</Badge>}</span>}</div> },
   { key: "ready", header: "Can be paid", align: "right", render: (seller) => <strong className={ui.num}>{money(seller.balance.available)}</strong> },
+  { key: "payBy", header: "Pay by", render: (seller) => !seller.balance.payBy ? <span className={ui.cellSecondary}>–</span> : seller.balance.late ? <Badge tone="danger">Late: {date(seller.balance.payBy)}</Badge> : <span className={ui.num}>{date(seller.balance.payBy)}</span> },
   { key: "holding", header: "Waiting days", align: "right", render: (seller) => <span className={ui.num}>{money(seller.balance.holding.amount)}</span> },
   { key: "waiting", header: "Not with GreenFarm yet", align: "right", render: (seller) => <span className={ui.num}>{money(seller.balance.waiting.amount)}</span> },
   { key: "sending", header: "Being sent", align: "right", render: (seller) => seller.sending ? <Badge tone="info">{money(seller.sending)}</Badge> : <span className={ui.cellSecondary}>–</span> },
@@ -48,11 +49,13 @@ export default function FinanceSellers() {
   const [query, setQuery] = useSearchParams();
   const tab = query.get("tab") === "payments" ? "payments" : "sellers";
   const { data, error, loading, reload } = useResource("admin-finance-sellers", financeApi.sellers);
+  const late = data?.sellers.filter((seller) => seller.balance.late).length ?? 0;
   const sum = (pick: (seller: SellerRow) => number) => data ? money(Math.round(data.sellers.reduce((total, seller) => total + pick(seller), 0) * 100) / 100) : "–";
   return (
     <>
       <PageHeader title="Pay sellers" description="What each seller is owed for goods that were delivered and paid, after GreenFarm's percentage." />
       {data && !data.payoutsOpen && <Notice tone="info">Paying sellers is closed, so this is for information only. <Link className={styles.textLink} to="/admin/finance/settings">Tax & money settings</Link></Notice>}
+      {late > 0 && <Notice>{plural(late, "seller")} should have been paid already. The seller agreement promises the money within {data!.paymentDays} days after it is ready.</Notice>}
       <section className={ui.statGrid} aria-label="Sellers' money">
         <StatCard label="Can be paid" icon={HandCoinsIcon} value={sum((seller) => Math.max(0, seller.balance.available))} note={data ? `${plural(data.sellers.filter((seller) => seller.balance.available > 0).length, "seller")}` : undefined} />
         <StatCard label="In the waiting days" icon={ClockIcon} value={sum((seller) => seller.balance.holding.amount)} note={data ? `${plural(data.holdDays, "day")} after the customer paid` : undefined} />

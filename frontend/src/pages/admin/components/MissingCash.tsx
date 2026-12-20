@@ -1,8 +1,8 @@
 /**
  * Cash missing from riders' hand-ins, until the rider repays it or GreenFarm lets it go. Module: pages/admin/components;
  * a tab of AdminRiderCash. The seller is paid in full either way: this is between GreenFarm and the rider.
- * Props: canWrite (delivery:write: record a repayment), canLetGo (finance:write: give up the money), onChanged.
- * API: riderPaymentsApi.shortages and settle. The server checks both permissions and that nobody settles their own.
+ * Props: canWrite (finance:write: record a repayment or give up the money), onChanged.
+ * API: riderPaymentsApi.shortages and settle. The server checks the permission and that nobody settles their own.
  */
 import { useState } from "react";
 import { HandCoinsIcon } from "lucide-react";
@@ -17,7 +17,7 @@ import { useSubmit } from "../../../hooks/useSubmit";
 import { date, money } from "../lib/format";
 import ui from "../../../components/admin/ui.module.css";
 
-function SettleDialog({ shortage, canLetGo, onClose, onSaved }: { shortage: Shortage; canLetGo: boolean; onClose: () => void; onSaved: () => void }) {
+function SettleDialog({ shortage, onClose, onSaved }: { shortage: Shortage; onClose: () => void; onSaved: () => void }) {
   const rider = shortage.partner?.fullName ?? "The rider";
   const [kind, setKind] = useState<"repaid" | "let-go">("repaid");
   const [amount, setAmount] = useState(String(shortage.left));
@@ -29,17 +29,17 @@ function SettleDialog({ shortage, canLetGo, onClose, onSaved }: { shortage: Shor
     <FormDialog title={`${money(shortage.left)} missing from ${rider}`} description={`Hand-in of ${date(shortage.createdAt, true)}: ${shortage.reason}`} submitLabel={kind === "repaid" ? "Record repayment" : "Let it go"} danger={kind === "let-go"}
       busy={busy} error={error} disabled={!ok || (kind === "let-go" && !note.trim())} onClose={onClose}
       onSubmit={() => { void submit(() => riderPaymentsApi.settle(shortage._id, { kind, amount: value, note: note.trim() }), onSaved); }}>
-      {canLetGo && <RadioList label="What happened?" value={kind} onChange={setKind} disabled={busy} choices={[
-        { value: "repaid", label: `${rider} repaid it`, hint: "You have the money in your hands" }, { value: "let-go", label: "GreenFarm lets it go", hint: "GreenFarm loses this money" }]} />}
+      <RadioList label="What happened?" value={kind} onChange={setKind} disabled={busy} choices={[
+        { value: "repaid", label: `${rider} repaid it`, hint: "You have the money in your hands" }, { value: "let-go", label: "GreenFarm lets it go", hint: "GreenFarm loses this money" }]} />
       <NumberField label="Amount" unit="GHS" value={amount} onChange={setAmount} disabled={busy} invalid={!ok} hint={`Up to ${money(shortage.left)}. A part is fine: the rest stays missing.`} />
       <TextField label={kind === "let-go" ? "Why?" : "Note (optional)"} value={note} onChange={setNote} lines={2} disabled={busy} />
     </FormDialog>
   );
 }
 
-interface MissingCashProps { canWrite: boolean; canLetGo: boolean; onChanged: () => void }
+interface MissingCashProps { canWrite: boolean; onChanged: () => void }
 
-export default function MissingCash({ canWrite, canLetGo, onChanged }: MissingCashProps) {
+export default function MissingCash({ canWrite, onChanged }: MissingCashProps) {
   const [state, setState] = useState<"open" | "settled">("open");
   const [page, setPage] = useState(1);
   const list = useResource(`admin-shortages:${state}:${page}`, () => riderPaymentsApi.shortages(state, page));
@@ -61,7 +61,7 @@ export default function MissingCash({ canWrite, canLetGo, onChanged }: MissingCa
       <DataTable label="Missing cash" columns={columns} rows={list.data?.shortages ?? null} rowKey={(shortage) => shortage._id} loading={list.loading} error={list.error} onRetry={list.reload}
         empty={{ icon: HandCoinsIcon, title: state === "open" ? "No cash is missing" : "Nothing settled yet", text: "When a hand-in is short, the missing cash is kept here until it is settled." }} />
       {list.data && <Pagination page={list.data.pagination.page} totalPages={list.data.pagination.totalPages} total={list.data.pagination.total} pageSize={list.data.pagination.limit} noun="shortages" onChange={setPage} />}
-      {settling && <SettleDialog shortage={settling} canLetGo={canLetGo} onClose={() => setSettling(null)} onSaved={saved} />}
+      {settling && <SettleDialog shortage={settling} onClose={() => setSettling(null)} onSaved={saved} />}
     </>
   );
 }

@@ -8,7 +8,7 @@
  * A delivered order's money goes through these states:
  * - waiting: GreenFarm doesn't have it yet (the rider holds the cash, or mobile money isn't confirmed);
  * - holding: GreenFarm has it, and the waiting days after payment aren't over (FinanceSettings.holdDays);
- * - ready: it can be paid to the seller;
+ * - ready: it can be paid to the seller, and the seller agreement promises it within PAYMENT_DAYS;
  * - then it belongs to a payout (Order.payout).
  * Corrections (refunds and mistakes put right, models/SellerAdjustment.ts) are added to what is ready. When they are
  * more than that, nothing is paid until new orders cover them.
@@ -23,6 +23,7 @@ import SellerPayout, { type SellerPayoutDocument } from '../models/SellerPayout.
 import SellerPayoutDetails from '../models/SellerPayoutDetails.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { roundMoney } from '../config/pricing.js';
+import { PAYMENT_DAYS } from '../config/sellerAgreements.js';
 import { HttpError } from '../middleware/errors.js';
 import { financeSettings } from './finance.js';
 
@@ -39,30 +40,39 @@ export const earningOrders = (vendorId?: Types.ObjectId) => ({
   $or: [{ commission: { $type: 'number' as const } }, { payment: { $exists: true } }],
 });
 
-/** Adds `state`, `net` and `part` (GreenFarm's) to orders not paid to their seller yet. The one place that decides them. */
-const withState = (cutoff: Date): PipelineStage.AddFields => ({ $addFields: {
+/**
+ * Adds `state`, `net`, `part` (GreenFarm's) and `readyAt` to orders not paid to their seller yet. The one place that decides them.
+ * readyAt, for a ready order: when the waiting days ended, or when the money reached GreenFarm if that was later. A cash
+ * hand-in's ID carries the moment it was made.
+ */
+const withState = (holdDays: number, now: Date): PipelineStage.AddFields => ({ $addFields: {
+  readyAt: { $max: [{ $add: ['$paidAt', holdDays * DAY] }, { $toDate: '$payment.handIn' }, '$payment.check.at'] },
   part: { $ifNull: ['$commission', 0] },
   net: { $round: [{ $subtract: ['$subtotal', { $ifNull: ['$commission', 0] }] }, 2] },
   state: { $switch: { branches: [
     // No payment record: collected at the GreenFarm counter, so the money is already there.
     { case: { $and: [{ $eq: ['$payment.method', 'cash'] }, { $eq: [{ $ifNull: ['$payment.handIn', null] }, null] }] }, then: 'waiting' },
     { case: { $and: [{ $eq: ['$payment.method', 'mobile-money'] }, { $ne: ['$payment.check.state', 'confirmed'] }] }, then: 'waiting' },
-    { case: { $gt: ['$paidAt', cutoff] }, then: 'holding' },
+    { case: { $gt: ['$paidAt', new Date(now.getTime() - holdDays * DAY)] }, then: 'holding' },
   ], default: 'ready' } },
 } });
-const cutoffFor = (holdDays: number, now: Date) => new Date(now.getTime() - holdDays * DAY);
 
 interface Part { orders: number; amount: number }
-export interface SellerBalance { waiting: Part; holding: Part; ready: Part; corrections: number; available: number }
-const emptyBalance = (): SellerBalance => ({ waiting: { orders: 0, amount: 0 }, holding: { orders: 0, amount: 0 }, ready: { orders: 0, amount: 0 }, corrections: 0, available: 0 });
+export interface SellerBalance {
+  waiting: Part; holding: Part; ready: Part; corrections: number; available: number;
+  /** The last moment the oldest ready money should be sent; null when there is nothing to send. */
+  payBy: Date | null;
+  late: boolean;
+}
+export const emptyBalance = (): SellerBalance => ({ waiting: { orders: 0, amount: 0 }, holding: { orders: 0, amount: 0 }, ready: { orders: 0, amount: 0 }, corrections: 0, available: 0, payBy: null, late: false });
 
 /** What each seller is owed now, by seller ID: one seller, or everyone with something to settle. */
 export async function sellerBalances(vendorId?: Types.ObjectId, now = new Date()) {
   const { holdDays } = await financeSettings();
   const [orders, corrections] = await Promise.all([
-    Order.aggregate<{ _id: { vendor: Types.ObjectId; state: MoneyState }; orders: number; amount: number }>([
-      { $match: { ...earningOrders(vendorId), payout: null } }, withState(cutoffFor(holdDays, now)),
-      { $group: { _id: { vendor: '$vendorId', state: '$state' }, orders: { $sum: 1 }, amount: { $sum: '$net' } } },
+    Order.aggregate<{ _id: { vendor: Types.ObjectId; state: MoneyState }; orders: number; amount: number; since: Date | null }>([
+      { $match: { ...earningOrders(vendorId), payout: null } }, withState(holdDays, now),
+      { $group: { _id: { vendor: '$vendorId', state: '$state' }, orders: { $sum: 1 }, amount: { $sum: '$net' }, since: { $min: '$readyAt' } } },
     ]),
     SellerAdjustment.aggregate<{ _id: Types.ObjectId; amount: number }>([
       { $match: { payout: null, ...(vendorId && { vendorId }) } }, { $group: { _id: '$vendorId', amount: { $sum: '$amount' } } },
@@ -77,6 +87,12 @@ export async function sellerBalances(vendorId?: Types.ObjectId, now = new Date()
   for (const row of orders) of(row._id.vendor)[row._id.state] = { orders: row.orders, amount: roundMoney(row.amount) };
   for (const row of corrections) of(row._id).corrections = roundMoney(row.amount);
   for (const balance of balances.values()) balance.available = roundMoney(balance.ready.amount + balance.corrections);
+  for (const { _id, since } of orders) {
+    const balance = of(_id.vendor);
+    if (_id.state !== 'ready' || !since || balance.available <= 0) continue;
+    balance.payBy = new Date(since.getTime() + PAYMENT_DAYS * DAY);
+    balance.late = balance.payBy < now;
+  }
   return balances;
 }
 export const sellerBalance = async (vendorId: Types.ObjectId) => (await sellerBalances(vendorId)).get(String(vendorId)) ?? emptyBalance();
@@ -86,7 +102,7 @@ export interface EarnedOrder { _id: Types.ObjectId; number: string; paidAt: Date
 export async function unpaidOrders(vendorId: Types.ObjectId, { state, limit, session = null }: { state?: MoneyState; limit: number; session?: ClientSession | null }) {
   const { holdDays } = await financeSettings(session);
   return Order.aggregate<EarnedOrder>([
-    { $match: { ...earningOrders(vendorId), payout: null } }, withState(cutoffFor(holdDays, new Date())),
+    { $match: { ...earningOrders(vendorId), payout: null } }, withState(holdDays, new Date()),
     ...(state ? [{ $match: { state } }] : []), { $sort: { paidAt: 1, _id: 1 } }, { $limit: limit },
     { $project: { number: 1, paidAt: 1, subtotal: 1, part: 1, net: 1, state: 1 } },
   ]).session(session);

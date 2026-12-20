@@ -57,7 +57,7 @@ import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFresh
 import { optionsOf } from "../../utils/sellingOptions";
 import { sellerApi, type SellerProduct, type SellerProductInput } from "../../frontApisRoute/vendors";
 import { earningsApi } from "../../frontApisRoute/earnings";
-import { commissionRate, percentText, split } from "../../utils/commission";
+import { commissionRate, nextCommission, percentText, split } from "../../utils/commission";
 import ImageField from "../admin/settings/ImageField";
 import pages from "../admin/pages.module.css";
 import { date, money } from "../admin/lib/format";
@@ -144,10 +144,13 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   // Helps only: without it the line about what the seller keeps isn't shown, and the form works as before.
   const { data: commission } = useResource(`seller-commission:${seller.slug}:${product?._id ?? "new"}`, () => earningsApi.commission(seller.slug, product?._id));
   const receives = (price: number, size: string | null) => {
-    const rate = commission?.startsAt ? commissionRate(commission, form.category, size) : 0;
-    if (!commission || !rate) return null;
-    const { receive } = split(price, rate);
-    return commission.on ? `You will receive ${money(receive)}. GreenFarm keeps ${percentText(rate)}.` : `From ${date(commission.startsAt!)} you will receive ${money(receive)}. GreenFarm will keep ${percentText(rate)}.`;
+    if (!commission?.startsAt) return null;
+    const rate = commissionRate(commission, form.category, size), next = nextCommission(commission, form.category, size);
+    const from = (day: string, percent: number) => `From ${date(day)} you will receive ${money(split(price, percent).receive)}. GreenFarm will keep ${percentText(percent)}.`;
+    return [
+      rate ? commission.on ? `You will receive ${money(split(price, rate).receive)}. GreenFarm keeps ${percentText(rate)}.` : from(commission.startsAt, rate) : "",
+      next ? from(next.from, next.rate) : "",
+    ].filter(Boolean).join(" ") || null;
   };
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [serverError, setServerError] = useState("");

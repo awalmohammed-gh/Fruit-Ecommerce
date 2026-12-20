@@ -1,7 +1,7 @@
 /**
  * Admin "Revenue" page (/admin/revenue, reports:read): sales over time and by product, from the admin order summaries.
  * Phase 14: the figures are every seller's order totals (cancelled orders left out), so they are labelled as gross
- * marketplace sales; GreenFarm's own revenue (its store sales, no seller commission) is on the dashboard overview.
+ * marketplace sales; GreenFarm's own revenue (its store sales and its percentage) is on the dashboard overview.
  */
 import { useMemo, useState } from "react";
 import { BanknoteIcon, CalendarDaysIcon, CalendarIcon, CalendarRangeIcon, DownloadIcon, TrendingUpIcon } from "lucide-react";

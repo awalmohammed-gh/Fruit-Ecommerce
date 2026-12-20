@@ -27,6 +27,7 @@ import { vendorOrders } from '../controllers/vendorOrdersController.js';
 import { vendorOverview } from '../controllers/vendorOverviewController.js';
 import { vendorNotifications } from '../controllers/vendorNotificationsController.js';
 import { sellerPreorders } from '../controllers/preorderController.js';
+import { sellerAgreements } from '../controllers/sellerAgreementController.js';
 import { sellerEarnings } from '../controllers/sellerEarningsController.js';
 import type { AppConfig } from '../types.js';
 
@@ -103,6 +104,9 @@ export function vendorRoutes(config: AppConfig) {
   workspace.get('/commission', can('catalog:read'), sellerEarnings.commission);
   workspace.get('/earnings', can('earnings:read', 'history'), reports, sellerEarnings.earnings);
   workspace.put('/payout-details', can('payouts:write', 'history'), perAccount('vendor-payout-details', { max: 10, windowMs: 15 * 60_000 }), sellerEarnings.payoutDetails);
+  // The agreements: every member may read them, only the owner (payouts:write) accepts. Open while suspended, like the money.
+  workspace.get('/agreements', can(null, 'history'), sellerAgreements.list);
+  workspace.post('/agreements', can('payouts:write', 'history'), teamChanges, sellerAgreements.accept);
   workspace.get('/members', can('members:invite'), vendorStaff.members);
   workspace.post('/members/invitations', can('members:invite'), perAccount('vendor-invitations', { max: 20, windowMs: 60 * 60_000 }), vendorStaff.invite);
   workspace.patch('/members/:memberId', can('members:invite'), teamChanges, vendorStaff.change);

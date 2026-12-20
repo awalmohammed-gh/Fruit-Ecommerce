@@ -3,6 +3,8 @@
  * replacement activation codes), the partner list, assigning a partner to an order and tracking assignments.
  * Module: delivery (platform side). Reached through routes/adminRoutes.ts after adminAuth and the
  * delivery:read or delivery:write platform permission.
+ * Delivery staff don't use the Orders page: orders that need a rider are listed here (waiting), and only orders that are
+ * or were delivery's work open (order). The cash a rider holds is Finance's; others only see that the limit is reached.
  * Delivery partners belong to the platform, not to vendors, so they can carry any seller's order.
  * Suspending a partner ends their sessions at once (endAllSessions). Assigning or inspecting an independent
  * seller's order is written to that vendor's activity log, and pages of cross-vendor assignments are recorded in
@@ -22,15 +24,19 @@ import DeliveryAssignment, {
 import Order from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
-import { transaction } from "../services/orders.js";
+import { present, transaction, withPartner } from "../services/orders.js";
 import { auditPlatformOrder } from '../models/VendorActivity.js';
 import { securityLog } from '../services/securityLog.js';
 import {
   applicationRow,
   assignOrder,
+  pickupFor,
+  pickupPoints,
   workloadFor,
 } from "../services/delivery.js";
 import { adminOrderView } from "./adminOrderController.js";
+import { NEEDS_RIDER, forStaff, isDeliveryWork } from "../services/staffOrders.js";
+import { operatorCan } from "../services/platformOverview.js";
 import { hashReference, newReference } from "./deliveryController.js";
 import { endAllSessions } from "../middleware/auth.js";
 import type { AppConfig } from "../types.js";
@@ -254,11 +260,14 @@ export function deliveryAdminController(_config: AppConfig) {
           : { applicationStatus: { $in: ["Approved", "Suspended"] } },
       ).sort({ fullName: 1 });
       const ids = partners.map((partner) => partner._id);
-      // The cash each still holds, so staff see it before giving a rider more orders.
+      // Whether each is at the cash limit, so staff see it before giving a rider more orders. The amounts are Finance's.
+      const finance = operatorCan(req.admin, "finance:read", "finance:write");
       const [workload, held, { cashLimit }] = await Promise.all([workloadFor(ids), cashHeld(ids), riderPayments()]);
+      const cash = (partner: (typeof partners)[number]) => held.get(String(partner._id))?.amount ?? 0;
       const rows = partners.map((partner) => ({
         ...applicationRow(partner),
-        cashHeld: held.get(String(partner._id))?.amount ?? 0,
+        cashHeld: finance ? cash(partner) : null,
+        atCashLimit: cash(partner) > 0 && cash(partner) >= cashLimit,
         ...(workload.get(String(partner._id)) ?? {
           activeDeliveries: 0,
           completedDeliveries: 0,
@@ -266,7 +275,29 @@ export function deliveryAdminController(_config: AppConfig) {
       }));
       if (available)
         rows.sort((a, b) => a.activeDeliveries - b.activeDeliveries);
-      res.json({ partners: rows, cashLimit });
+      res.json({ partners: rows, cashLimit: finance ? cashLimit : null });
+    },
+
+    /** GET ?page: confirmed orders nobody carries, the oldest first. */
+    waiting: async (req: Request, res: Response) => {
+      const page = pageOf(req), limit = limitOf(req);
+      const [orders, total] = await Promise.all([
+        withPartner(Order.find(NEEDS_RIDER).sort({ createdAt: 1, _id: 1 }).skip((page - 1) * limit).limit(limit)),
+        Order.countDocuments(NEEDS_RIDER),
+      ]);
+      const points = await pickupPoints(orders);
+      if (orders.length) securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
+      res.json({
+        orders: orders.map((order) => ({ ...forStaff(present(order, "admin"), req.admin), pickupFrom: pickupFor(points, order) })),
+        pagination: pagination(page, total, limit),
+      });
+    },
+    /** One order, only if it is or was delivery's work; any other is "not found". */
+    order: async (req: Request, res: Response) => {
+      const order = await Order.findById(validate.id(req.params.id, "Order ID"));
+      if (!order || !await isDeliveryWork(order)) throw new HttpError(404, "Order not found");
+      await auditPlatformOrder(order, req.admin, 'platform-order-inspected');
+      res.json({ order: forStaff(await adminOrderView(order), req.admin) });
     },
 
     assign: async (req: Request, res: Response) => {
@@ -286,7 +317,7 @@ export function deliveryAdminController(_config: AppConfig) {
       });
       res.json({
         message: `Delivery assigned to ${partner.fullName}`,
-        order: await adminOrderView(order),
+        order: forStaff(await adminOrderView(order), req.admin),
       });
     },
 

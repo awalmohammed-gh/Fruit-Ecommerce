@@ -69,6 +69,7 @@ const SellerPreorders = lazyPage(() => import("./pages/seller/SellerPreorders"))
 const SellerOrders = lazyPage(() => import("./pages/seller/SellerOrders"));
 const SellerOrderDetail = lazyPage(() => import("./pages/seller/SellerOrderDetail"));
 const SellerAnalytics = lazyPage(() => import("./pages/seller/SellerAnalytics"));
+const SellerAgreements = lazyPage(() => import("./pages/seller/SellerAgreements"));
 const SellerEarnings = lazyPage(() => import("./pages/seller/SellerEarnings"));
 const SellerBusinessProfile = lazyPage(() => import("./pages/seller/SellerBusinessProfile"));
 const SellerPromotions = lazyPage(() => import("./pages/seller/SellerPromotions"));
@@ -243,6 +244,7 @@ const App = () => {
             <Route path="preorders" element={<SellerPreorders />} />
             <Route path="analytics" element={<SellerAnalytics />} />
             <Route path="earnings" element={<SellerEarnings />} />
+            <Route path="agreements" element={<SellerAgreements />} />
             <Route path="notifications" element={<SellerNotifications />} />
             <Route path="promotions" element={<SellerPromotions />} />
             <Route path="profile" element={<SellerBusinessProfile />} />

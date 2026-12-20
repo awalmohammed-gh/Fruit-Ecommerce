@@ -216,7 +216,7 @@ export interface Order {
     };
     /** Customer only, once the money is certain (backend/services/receipts.ts). */
     receipt?: { number: string; paidBy: string };
-    /** Customer only, while a rider has the order: GreenFarm's mobile money account to pay to. */
+    /** While a rider has the order (customer, and the admin's order window): GreenFarm's mobile money account to pay to. */
     payTo?: { network: string; number: string; name: string };
     /** Phase 12, from the server: unpaid, paid (cash collected) or void (cancelled before any payment). */
     paymentStatus?: "unpaid" | "paid" | "void";

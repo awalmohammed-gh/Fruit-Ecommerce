@@ -22,6 +22,9 @@ export const requireSuperAdmin: RequestHandler = superAdminOnly('manage administ
 /** Percentages, tax, the rider's part and opening payments to sellers. No permission can be given for these. */
 export const requireFinanceOwner: RequestHandler = superAdminOnly('change the finance rules');
 
+/** GreenFarm's mobile money number and the riders' cash limit. Customers send money to this number, so no permission can be given for it. */
+export const requirePaymentOwner: RequestHandler = superAdminOnly("change GreenFarm's mobile money number and the cash limit");
+
 export const requirePlatformPasswordRotation: RequestHandler = (req, _res, next) => {
   if (!req.admin || req.admin.mustChangePassword) throw new HttpError(403, 'Change your temporary password first');
   next();

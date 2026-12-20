@@ -8,7 +8,8 @@
  * Orders already placed never change: each one keeps the rules it was placed under.
  */
 import { useState } from "react";
-import { LoaderCircleIcon, SaveIcon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BellIcon, LoaderCircleIcon, SaveIcon } from "lucide-react";
 import PageHeader from "../../../components/admin/PageHeader";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
@@ -16,11 +17,10 @@ import { ConfirmDialog } from "../../../components/admin/Modal";
 import { NumberField } from "../../../components/admin/FormDialog";
 import { ErrorState, LoadingState, Notice } from "../../../components/admin/States";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
-import { financeApi, type FinanceRules, type FinanceSettings as Settings } from "../../../frontApisRoute/finance";
+import { financeApi, type AgreementProgress, type FinanceRules, type FinanceSettings as Settings } from "../../../frontApisRoute/finance";
 import { useResource } from "../../../hooks/useResource";
 import { useSubmit } from "../../../hooks/useSubmit";
 import { percentText, readPercent } from "../../../utils/commission";
-import { addDays, today } from "../../../utils/preorders";
 import { date, money, plural } from "../lib/format";
 import ChangeHistory from "./ChangeHistory";
 import ui from "../../../components/admin/ui.module.css";
@@ -40,7 +40,28 @@ const Switch = ({ title, text, checked, onChange }: SwitchProps) => (
   </label>
 );
 
-function SettingsForm({ settings, canWrite, onSaved }: { settings: Settings; canWrite: boolean; onSaved: () => void }) {
+/** Who accepted the seller agreement as it reads now, and a reminder for the others. Props: progress; canWrite shows the button. */
+function Agreements({ progress, canWrite }: { progress: AgreementProgress; canWrite: boolean }) {
+  const { sellers, accepted, waiting } = progress, missing = sellers - accepted;
+  const [sent, setSent] = useState(false);
+  const { busy, error, submit } = useSubmit("Unable to remind the sellers");
+  return (
+    <Panel title="The seller agreement" description="It says how sellers' money is kept, when they are paid, and what GreenFarm's percentage is."
+      actions={<Badge tone={missing ? "warning" : "success"}>{accepted} of {sellers} accepted</Badge>}>
+      <div className={styles.stack16}>
+        {missing > 0 ? <p className={ui.hint} style={{ margin: 0 }}>Not accepted yet: {waiting.map((seller) => seller.name).join(", ")}{missing > waiting.length && ` and ${missing - waiting.length} more`}. They can still sell. Ask them before GreenFarm keeps a percentage.</p>
+          : <p className={ui.hint} style={{ margin: 0 }}>Every seller on GreenFarm accepted the current wording.</p>}
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className={styles.inlineStatus}>
+          {canWrite && missing > 0 && <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy || sent} onClick={() => { void submit(financeApi.remindAgreements, () => setSent(true)); }}><BellIcon aria-hidden="true" /> {sent ? "Sellers were asked" : "Ask them to accept"}</button>}
+          <Link to="/sell/terms" target="_blank" rel="noopener" className={styles.textLink}>Read the seller terms</Link>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Settings; missing: number; canWrite: boolean; onSaved: () => void }) {
   const [taxEnabled, setTaxEnabled] = useState(settings.taxEnabled);
   const [tax, setTax] = useState(String(settings.taxRate));
   const [rider, setRider] = useState(String(settings.riderShare));
@@ -55,7 +76,7 @@ function SettingsForm({ settings, canWrite, onSaved }: { settings: Settings; can
   const holdDays = /^\d{1,2}$/.test(hold.trim()) && Number(hold) <= 60 ? Number(hold) : null;
   const from = percentages ? start : "";
   const newStart = from !== dayOf(settings.commissionStartsAt);
-  const earliest = addDays(today(), settings.noticeDays);
+  const earliest = settings.earliestStart;
   const startWrong = percentages && (!start || (newStart && start < earliest));
   const changed = taxEnabled !== settings.taxEnabled || taxRate !== settings.taxRate || riderShare !== settings.riderShare || newStart || payoutsOpen !== settings.payoutsOpen || holdDays !== settings.holdDays;
   const ready = changed && taxRate !== null && riderShare !== null && holdDays !== null && !startWrong;
@@ -88,7 +109,7 @@ function SettingsForm({ settings, canWrite, onSaved }: { settings: Settings; can
             </div>}
           </div>
         </Panel>
-        <Panel title="Paying sellers" description="You decide when each seller gets their money. Nothing is sent by itself." actions={<Badge tone={settings.payoutsOpen ? "success" : "neutral"}>{settings.payoutsOpen ? "Open" : "Closed"}</Badge>}>
+        <Panel title="Paying sellers" description="You decide when each seller gets their money, within 7 days after it is ready: the seller agreement promises that. Nothing is sent by itself." actions={<Badge tone={settings.payoutsOpen ? "success" : "neutral"}>{settings.payoutsOpen ? "Open" : "Closed"}</Badge>}>
           <div className={styles.stack16}>
             <Switch title="Open payments to sellers" text="Off: the amounts are still worked out here, but nobody can be paid and sellers don't see a balance" checked={payoutsOpen} onChange={setPayoutsOpen} />
             <NumberField label="Waiting days" unit="days" value={hold} onChange={setHold} invalid={holdDays === null} hint="From 0 to 60. How long after the customer paid before the seller's money can be sent, so there is time for complaints." />
@@ -103,7 +124,7 @@ function SettingsForm({ settings, canWrite, onSaved }: { settings: Settings; can
       <ChangeHistory by={settings.updatedBy} at={settings.updatedAt} history={settings.history} describe={describe} />
       <ConfirmDialog open={asking} tone="primary" busy={busy} onClose={() => setAsking(false)} onConfirm={save} title="Tell every seller?" confirmLabel="Save and tell sellers"
         message={<div className={styles.stack16}>
-          {newStart && <p style={{ margin: 0 }}>{from ? <>From <strong>{date(`${from}T00:00:00.000Z`)}</strong> GreenFarm keeps its percentage on new orders. Check the Percentages page before this day.</> : "GreenFarm stops keeping a percentage on new orders."}</p>}
+          {newStart && <p style={{ margin: 0 }}>{from ? <>From <strong>{date(`${from}T00:00:00.000Z`)}</strong> GreenFarm keeps its percentage on new orders. Check the Percentages page before this day.{missing > 0 && <> <strong>{plural(missing, "seller")} {missing === 1 ? "hasn't" : "haven't"} accepted the seller agreement yet.</strong></>}</> : "GreenFarm stops keeping a percentage on new orders."}</p>}
           {opening && <p style={{ margin: 0 }}>Sellers will see what they are owed and can say where their money should go. You still pay each one yourself.</p>}
           <p style={{ margin: 0 }}>Every seller gets a notification and an email about this now.</p>
         </div>} />
@@ -114,12 +135,15 @@ function SettingsForm({ settings, canWrite, onSaved }: { settings: Settings; can
 export default function FinanceSettings() {
   const { admin } = useAdminAuth();
   const { data, error, reload } = useResource("admin-finance-settings", financeApi.settings);
+  // Helps only: the settings work without it.
+  const { data: progress } = useResource("admin-seller-agreements", financeApi.agreements);
   const canWrite = admin?.platformRole === "super-admin";
   return (
     <>
       <PageHeader title="Tax & money settings" description="Tax, the rider's part of delivery, GreenFarm's percentage, and when sellers are paid." />
       {!canWrite && <Notice tone="info">You can look at these settings. Only the Super Admin can change them.</Notice>}
-      {data ? <SettingsForm key={data.settings.updatedAt ?? "start"} settings={data.settings} canWrite={canWrite} onSaved={reload} /> : error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading the settings" />}
+      {progress && progress.sellers > 0 && <Agreements progress={progress} canWrite={canWrite} />}
+      {data ? <SettingsForm key={data.settings.updatedAt ?? "start"} settings={data.settings} missing={progress ? progress.sellers - progress.accepted : 0} canWrite={canWrite} onSaved={reload} /> : error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading the settings" />}
     </>
   );
 }

@@ -25,13 +25,15 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
-import Order, { BEFORE_RIDER, FINAL_STATUSES, NOT_SALES, ORDER_STATUSES, READY_FOR_COLLECTION, canTransition, type OrderDocument, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, FINAL_STATUSES, NOT_SALES, ORDER_STATUSES, READY_FOR_COLLECTION, STAGES, canTransition, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { roundMoney } from "../config/pricing.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { pickupFor, pickupPoints } from "../services/delivery.js";
+import { riderPayments } from "../services/riderPayments.js";
+import { forStaff } from "../services/staffOrders.js";
 import { closeForCancelledOrder } from "../services/delivery.js";
 import { createNotification, notifyOrder } from "../services/notifications.js";
 import { fieldName } from "../middleware/fieldName.js";
@@ -42,13 +44,6 @@ import { GREENFARM_VENDOR_ID, ownedByVendor } from "../config/vendorOwnership.js
 import Vendor from "../models/Vendor.js";
 import { Types } from "mongoose";
 
-export const STAGES: Record<string, OrderStatus[]> = {
-  preorders: ["Pre-ordered"],
-  pending: ["Order Placed", "Confirmed"],
-  processing: ["Packed", "Assigned", "Out for Delivery"],
-  completed: ["Delivered"],
-  cancelled: ["Cancelled"],
-};
 const PAGE_SIZE = 15;
 // Cancelled orders never count as revenue, and neither do pre-orders whose goods haven't come.
 const counted = { status: { $nin: NOT_SALES } };
@@ -98,21 +93,23 @@ async function findOrder(id: unknown) {
 }
 /**
  * The admin view of an order: current partner plus every delivery attempt, oldest first, and (Phase 11) where a
- * rider collects it when an independent seller sold it (pickupFrom; null for GreenFarm's own orders).
+ * rider collects it when an independent seller sold it (pickupFrom; null for GreenFarm's own orders). While a rider is
+ * out with it, also GreenFarm's mobile money account, as the customer sees it: staff may have to record how they paid.
  */
 export async function adminOrderView(order: OrderDocument) {
   await order.populate("deliveryPartner", "fullName phone transportType");
-  const [assignments, points] = await Promise.all([
+  const [assignments, points, payTo] = await Promise.all([
     DeliveryAssignment.find({ order: order._id }).sort({ assignedAt: 1 }).populate("deliveryPartner", "fullName phone").lean(),
     pickupPoints([order]),
+    order.status === "Out for Delivery" ? riderPayments().then((settings) => settings.mobileMoney) : null,
   ]);
   return {
     ...present(order, "admin"), assignments: assignments.map(({ __v: _v, ...fields }) => fields), pickupFrom: pickupFor(points, order),
-    statusOptions: statusOptions(order.status as OrderStatus),
+    statusOptions: statusOptions(order.status as OrderStatus), ...(payTo && { payTo }),
   };
 }
-const respond = async (res: Response, order: OrderDocument, message: string) => {
-  res.json({ message, order: await adminOrderView(order) });
+const respond = async (req: Request, res: Response, order: OrderDocument, message: string) => {
+  res.json({ message, order: forStaff(await adminOrderView(order), req.admin) });
 };
 
 export const adminOrderController = {
@@ -148,7 +145,7 @@ export const adminOrderController = {
     if (vendorId && !vendorId.equals(GREENFARM_VENDOR_ID))
       await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-orders-viewed' });
     res.json({
-      orders: orders.map((order) => present(order, "admin")),
+      orders: orders.map((order) => forStaff(present(order, "admin"), req.admin)),
       counts: { all: statusCounts.reduce((sum, row) => sum + row.count, 0), ...counts },
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
@@ -156,7 +153,7 @@ export const adminOrderController = {
   get: async (req: Request, res: Response) => {
     const order = await findOrder(req.params.id);
     await auditPlatformOrder(order, req.admin, 'platform-order-inspected');
-    await respond(res, order, "Order");
+    await respond(req, res, order, "Order");
   },
   updateStatus: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
@@ -185,7 +182,7 @@ export const adminOrderController = {
       await notifyOrder(found, status, session);
       return found;
     });
-    await respond(res, order, `Order marked ${status}`);
+    await respond(req, res, order, `Order marked ${status}`);
   },
   /**
    * Tells the customer no GreenFarm rider is free for their order yet, with an optional note (sent again, it
@@ -208,7 +205,7 @@ export const adminOrderController = {
       await notifyOrder(found, "No Rider", session, false, { note });
       return found;
     });
-    await respond(res, order, "The customer has been told no rider is free yet");
+    await respond(req, res, order, "The customer has been told no rider is free yet");
   },
   /**
    * Hands the order to the customer's own rider. The rider gives the order number and the pickup code from the
@@ -249,7 +246,7 @@ export const adminOrderController = {
       throw error;
     });
     await wrongPickupCodes.clear(id);
-    await respond(res, order, `Order #${order.number} handed over to ${order.pickup?.riderName ?? "the rider"}`);
+    await respond(req, res, order, `Order #${order.number} handed over to ${order.pickup?.riderName ?? "the rider"}`);
   },
   // Headline figures: orders by status, all-time revenue and the current vs previous day, week and month.
   summary: async (_req: Request, res: Response) => {

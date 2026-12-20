@@ -45,6 +45,14 @@ import { DELIVERY_STATUSES } from './DeliveryAssignment.js';
 // Pre-ordered waits for goods that haven't come; every other order starts at Order Placed.
 export const ORDER_STATUSES = ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery', 'Delivered', 'Cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/** The stages the admin pages group orders by. */
+export const STAGES: Record<string, OrderStatus[]> = {
+  preorders: ["Pre-ordered"],
+  pending: ["Order Placed", "Confirmed"],
+  processing: ["Packed", "Assigned", "Out for Delivery"],
+  completed: ["Delivered"],
+  cancelled: ["Cancelled"],
+};
 export const FINAL_STATUSES: OrderStatus[] = ['Delivered', 'Cancelled'];
 /** Orders no sales figure counts: cancelled ones, and pre-orders whose goods haven't come. */
 export const NOT_SALES: OrderStatus[] = ['Pre-ordered', 'Cancelled'];

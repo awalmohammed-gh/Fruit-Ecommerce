@@ -31,7 +31,7 @@ import { promotionController as promotions } from '../controllers/promotionContr
 import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
-import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner } from '../middleware/platformAuth.js';
+import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 import { riderPaymentController as riderPayments } from '../controllers/riderPaymentController.js';
@@ -120,13 +120,17 @@ export function adminRoutes(config: AppConfig) {
   // The delivery fee for every route: on or off, the default fee and the free-delivery level.
   router.put('/delivery/settings', writeDelivery, perAccount('admin-delivery-settings', { max: 30, windowMs: 60_000 }), deliveryRates.saveSettings);
   // Payment at the door: rider cash, hand-ins, mobile money checks, and completing a delivery without the code.
-  const paymentChanges = [writeDelivery, perAccount('admin-rider-payment', { max: 120, windowMs: 60_000 })];
-  router.get('/delivery/cash', readDelivery, riderPayments.cash); router.get('/delivery/cash/:partnerId', readDelivery, riderPayments.riderCash);
-  router.post('/delivery/cash/:partnerId/hand-in', paymentChanges, riderPayments.handIn); router.get('/delivery/hand-ins', readDelivery, riderPayments.handIns);
-  router.get('/delivery/mobile-money', readDelivery, riderPayments.mobileMoney); router.patch('/delivery/mobile-money/:id', paymentChanges, riderPayments.checkMobileMoney);
-  router.put('/delivery/payment-settings', paymentChanges, riderPayments.saveSettings);
+  // Each duty has its own part: cash and mobile money are Finance's, completing a delivery is Delivery's, and GreenFarm's
+  // number and the cash limit are the Super Admin's alone.
+  const readCash = can('finance:read', 'finance:write');
+  const paymentLimit = perAccount('admin-rider-payment', { max: 120, windowMs: 60_000 });
+  const paymentChanges = [writeDelivery, paymentLimit], cashChanges = [can('finance:write'), paymentLimit];
+  router.get('/delivery/cash', readCash, riderPayments.cash); router.get('/delivery/cash/:partnerId', readCash, riderPayments.riderCash);
+  router.post('/delivery/cash/:partnerId/hand-in', cashChanges, riderPayments.handIn); router.get('/delivery/hand-ins', readCash, riderPayments.handIns);
+  router.get('/delivery/mobile-money', readCash, riderPayments.mobileMoney); router.patch('/delivery/mobile-money/:id', cashChanges, riderPayments.checkMobileMoney);
+  router.put('/delivery/payment-settings', requirePaymentOwner, paymentLimit, riderPayments.saveSettings);
   router.post('/orders/:id/complete', paymentChanges, riderPayments.complete);
-  router.get('/delivery/shortages', readDelivery, riderPayments.shortages); router.post('/delivery/shortages/:id/settle', paymentChanges, riderPayments.settleShortage);
+  router.get('/delivery/shortages', readCash, riderPayments.shortages); router.post('/delivery/shortages/:id/settle', cashChanges, riderPayments.settleShortage);
   // Finance. Looking needs finance:read; paying sellers and refunds finance:write; the rules and percentages are the Super Admin's alone.
   const readFinance = can('finance:read', 'finance:write');
   const financeChanges = perAccount('admin-finance', { max: 120, windowMs: 60_000 });
@@ -134,6 +138,7 @@ export function adminRoutes(config: AppConfig) {
   const ownFinance = [requireFinanceOwner, financeChanges];
   router.get('/finance/overview', readFinance, finance.overview);
   router.get('/finance/settings', readFinance, finance.settings); router.put('/finance/settings', ownFinance, finance.saveSettings);
+  router.get('/finance/agreements', readFinance, finance.agreements); router.post('/finance/agreements/remind', ownFinance, finance.remindAgreements);
   router.get('/finance/rates', readFinance, finance.rates); router.get('/finance/rates/products', readFinance, finance.products);
   router.put('/finance/rates/:scope', ownFinance, finance.saveRate); router.put('/finance/rates/:scope/:id', ownFinance, finance.saveRate);
   router.get('/finance/sellers', readFinance, finance.sellers); router.get('/finance/sellers/:vendorId', readFinance, finance.seller);
@@ -145,6 +150,8 @@ export function adminRoutes(config: AppConfig) {
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);
   router.get('/delivery/partners', readDelivery, delivery.partners);
+  // Orders that need a rider, for delivery staff, who don't have the Orders page.
+  router.get('/delivery/orders', readDelivery, delivery.waiting); router.get('/delivery/orders/:id', readDelivery, delivery.order);
   router.get('/delivery/assignments', readDelivery, delivery.assignments); router.get('/delivery/assignments/:id', readDelivery, delivery.assignment);
   // The units products are sold in (kilogram, bag, olonka...), under the same permission as categories.
   const taxonomy = can('categories:manage');

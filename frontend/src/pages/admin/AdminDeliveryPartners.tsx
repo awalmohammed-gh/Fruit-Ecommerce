@@ -11,12 +11,14 @@ import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
 import ActionMenu from "../../components/admin/ActionMenu";
-import { ApplicationStatusBadge } from "../../components/admin/Badge";
+import Badge, { ApplicationStatusBadge } from "../../components/admin/Badge";
 import { SearchInput, Tabs, Toolbar } from "../../components/admin/Filters";
 import ApplicationModal from "./components/ApplicationModal";
 import ReviewDialog from "./components/ReviewDialog";
 import { deliveryAdminApi, type PartnerRow } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
 import { useAdminStats } from "./lib/AdminStats";
 import { TRANSPORT_LABEL } from "../../utils/delivery";
 import { date, money, number } from "./lib/format";
@@ -27,6 +29,8 @@ import styles from "./pages.module.css";
 export default function AdminDeliveryPartners() {
   const partners = useResource("admin-partners", () => deliveryAdminApi.partners());
   const stats = useAdminStats();
+  const { admin } = useAdminAuth();
+  const canMoney = adminCan(admin, "finance:read", "finance:write");
   const [filter, setFilter] = useState<"" | "Approved" | "Suspended">("");
   const [search, setSearch] = useState("");
   const [viewing, setViewing] = useState<string | null>(null);
@@ -56,8 +60,10 @@ export default function AdminDeliveryPartners() {
     { key: "transport", header: "Transport", render: (partner) => TRANSPORT_LABEL[partner.transportType] },
     { key: "active", header: "Active deliveries", align: "right", render: (partner) => <strong className={ui.num}>{number(partner.activeDeliveries)}</strong> },
     { key: "completed", header: "Completed", align: "right", render: (partner) => <span className={ui.num}>{number(partner.completedDeliveries)}</span> },
-    { key: "cash", header: "Cash held", align: "right", render: (partner) => partner.cashHeld > 0
-      ? <Link to="/admin/delivery/cash" className={styles.textLink}>{money(partner.cashHeld)}</Link> : <span className={ui.cellSecondary}>None</span> },
+    // How much a rider holds is for the people who look after the money; delivery staff see only that they must hand it in.
+    { key: "cash", header: canMoney ? "Cash held" : "Cash", align: canMoney ? "right" : undefined, render: (partner) => partner.cashHeld
+      ? <Link to="/admin/delivery/cash" className={styles.textLink}>{money(partner.cashHeld)}</Link>
+      : partner.atCashLimit ? <Badge tone="warning">Must hand in cash</Badge> : <span className={ui.cellSecondary}>{canMoney ? "None" : "Fine"}</span> },
     { key: "status", header: "Status", render: (partner) => <ApplicationStatusBadge status={partner.applicationStatus} activated={partner.accountActivated} /> },
     {
       key: "actions", header: "", align: "right", render: (partner) => (

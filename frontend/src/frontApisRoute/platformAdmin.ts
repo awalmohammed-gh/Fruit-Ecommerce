@@ -20,8 +20,10 @@ export interface PlatformOverview {
   catalogue?: { live: number; greenFarm: number; sellers: number; awaitingReview: number; reported: number };
   customers?: { total: number; active: number; newThisMonth: number };
   sales?: { totalOrders: number; commissionRate: number; allTime: SalesPeriod; thisMonth: SalesPeriod };
+  /** Orders by stage (orders:read or orders:write). */
+  orders?: { stages: Record<"preorders" | "pending" | "processing" | "completed" | "cancelled", number> };
   delivery?: { windowDays: number; finished: number; delivered: number; cancelled: number; deliveredRate: number | null; cancellationRate: number | null;
-    averageDeliveryHours: number | null; failedAttempts: number; underWay: number };
+    averageDeliveryHours: number | null; failedAttempts: number; underWay: number; /** Confirmed orders nobody carries yet. */ waiting: number };
   recent?: AuditEntry[];
 }
 
@@ -92,13 +94,13 @@ export const PLATFORM_PERMISSIONS: { key: string; label: string; description: st
   { key: "customers:read", label: "View customers", description: "Customer accounts and their orders." },
   { key: "customers:write", label: "Manage customers", description: "Suspend and reactivate customer accounts." },
   { key: "orders:read", label: "View orders", description: "Every order and its details." },
-  { key: "orders:write", label: "Manage orders", description: "Change order status and cancel orders." },
-  { key: "delivery:read", label: "View delivery", description: "Delivery partners, applications, assignments and rates." },
-  { key: "delivery:write", label: "Manage delivery", description: "Approve partners, assign riders and set delivery rates." },
-  { key: "finance:read", label: "View finance", description: "What GreenFarm earns, percentages, sellers' money and refunds." },
-  { key: "finance:write", label: "Pay sellers and refund", description: "Record payments to sellers, refunds and corrections, and write off missing cash." },
-  { key: "reports:read", label: "View reports", description: "Sales, revenue and reports." },
+  { key: "orders:write", label: "Manage orders", description: "Change order status and cancel orders. Riders are Manage delivery." },
+  { key: "delivery:read", label: "View delivery", description: "Riders, applications, orders that need a rider, deliveries and fees." },
+  { key: "delivery:write", label: "Manage delivery", description: "Approve riders, give them orders and set delivery fees." },
+  { key: "finance:read", label: "View finance", description: "What GreenFarm earns, percentages, sellers' money, riders' cash and refunds." },
+  { key: "finance:write", label: "Pay sellers and refund", description: "Record payments to sellers, refunds and corrections, count riders' cash and check mobile money." },
+  { key: "reports:read", label: "View reports", description: "The shop's total sales and revenue, and their reports." },
   { key: "marketplace:manage", label: "Manage marketplace", description: "Store settings, homepage, featured items and promotions." },
   { key: "notifications:broadcast", label: "Send notifications", description: "Send notices to all customers or everyone." },
-  { key: "activity:read", label: "View audit logs", description: "The audit log, moderation log and seller activity." },
+  { key: "activity:read", label: "View audit logs", description: "Shows what every staff member and seller does. Best kept to yourself." },
 ];

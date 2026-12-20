@@ -1,5 +1,8 @@
 /**
- * Admin home page (/admin): the order summary, revenue chart, recent orders and products that need
+ * Admin home page (/admin/dashboard), for every operator: each part shows only to people in charge of it, so someone in
+ * Finance has a finance dashboard and someone in Delivery a delivery dashboard (lib/staffJobs.ts). The Super Admin sees
+ * the whole marketplace. Parts: the operator's own pages as tiles (components/StaffPages), the finance summary
+ * (components/FinanceSummary), the marketplace overview, the order summary, revenue chart, recent orders and products that need
  * restocking. Feature: platform administration.
  * Data comes from the admin order endpoints and the GreenFarm catalogue management list. Each panel loads on
  * its own and has its own loading, error and empty states.
@@ -22,22 +25,26 @@ import RevenueChart from "../../components/admin/RevenueChart";
 import Thumb from "../../components/admin/Thumb";
 import { OrderStatusBadge, PaymentBadge, StockBadge } from "../../components/admin/Badge";
 import { Segmented } from "../../components/admin/Filters";
-import { EmptyState, ErrorState } from "../../components/admin/States";
+import { EmptyState, ErrorState, Notice } from "../../components/admin/States";
 import { productsApi, type AdminProduct } from "../../frontApisRoute/products";
 import { adminOrdersApi } from "../../frontApisRoute/orders";
+import { platformAdminApi } from "../../frontApisRoute/platformAdmin";
 import type { Order } from "../../types";
 import { optionRows } from "../../utils/sellingOptions";
 import { stockFilter } from "./lib/stock";
 import StockModal from "./components/StockModal";
 import OrderDetailsModal from "./components/OrderDetailsModal";
 import MarketplaceOverview from "./components/MarketplaceOverview";
+import FinanceSummary from "./components/FinanceSummary";
+import StaffPages from "./components/StaffPages";
 import { useAdminStats } from "./lib/AdminStats";
+import { jobsOf, jobTitle } from "./lib/staffJobs";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { labelBuckets, type Granularity } from "./lib/orders";
-import { change, date, money, number } from "./lib/format";
+import { change, date, money, number, plural } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
@@ -51,13 +58,18 @@ export default function AdminDashboard() {
   const { admin } = useAdminAuth();
   const canReadCatalog = adminCan(admin, "catalog:read", "catalog:write");
   const canRestock = adminCan(admin, "catalog:write");
+  const canOrders = adminCan(admin, "orders:read", "orders:write"), canReports = adminCan(admin, "reports:read");
+  const superAdmin = admin?.platformRole === "super-admin";
+  const jobs = admin && !superAdmin ? jobsOf(admin.permissions) : [];
   const threshold = useLowStockThreshold();
   const stats = useAdminStats();
   const [granularity, setGranularity] = useState<Granularity>("daily");
   const [version, setVersion] = useState(0);
-  const summary = useResource(`order-summary:${version}`, () => adminOrdersApi.summary());
-  const revenue = useResource(`revenue:${granularity}:${version}`, () => adminOrdersApi.revenue(granularity));
-  const recent = useResource(`recent-orders:${version}`, () => adminOrdersApi.list({ limit: 6 }));
+  // Each is asked for only by people allowed to see it, and never shown to the next administrator on this computer.
+  const operator = admin?._id ?? null;
+  const overview = useResource(admin ? `platform-overview:${operator}:${version}` : null, () => platformAdminApi.overview(), operator);
+  const revenue = useResource(canReports ? `revenue:${operator}:${granularity}:${version}` : null, () => adminOrdersApi.revenue(granularity), operator);
+  const recent = useResource(canOrders ? `recent-orders:${operator}:${version}` : null, () => adminOrdersApi.list({ limit: 6 }), operator);
   const restock = useResource(canReadCatalog ? `dashboard-restock:${admin?._id}:${threshold}` : null, () => productsApi.listManaged({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }), admin?._id ?? null);
   const [viewing, setViewing] = useState<Order | null>(null);
   const [restocking, setRestocking] = useState<{ product: AdminProduct; optionId: string } | null>(null);
@@ -65,7 +77,9 @@ export default function AdminDashboard() {
   const series = useMemo(() => labelBuckets(revenue.data?.buckets ?? [], granularity), [revenue.data, granularity]);
   const currentPeriod = series[series.length - 1]?.value ?? 0;
   const previousPeriod = series[series.length - 2]?.value ?? 0;
-  const figures = summary.data?.summary;
+  const stages = overview.data?.overview.orders?.stages;
+  // Only people who look after delivery get this number.
+  const waiting = overview.data?.overview.delivery?.waiting ?? 0;
   const products = stats.products;
 
   const orderColumns: Column<Order>[] = [
@@ -81,9 +95,10 @@ export default function AdminDashboard() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        description="The marketplace at a glance: sales, sellers, delivery, stock and orders that need attention today."
-        actions={
+        title={jobs.length === 1 ? `${jobs[0]!.name} dashboard` : "Dashboard"}
+        description={superAdmin || !admin ? "The marketplace at a glance: sales, sellers, delivery, stock and orders that need attention today."
+          : jobs.length ? `You are the ${jobTitle(admin)}. Everything you look after is here.` : "Everything you look after is here."}
+        actions={superAdmin &&
           <>
             <Link to="/admin/reports" className={`${ui.button} ${ui.secondary}`}><FileTextIcon aria-hidden="true" /> Reports</Link>
             <Link to="/admin/products/new" className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link>
@@ -93,29 +108,33 @@ export default function AdminDashboard() {
 
       {stats.error && !products && <ErrorState message={stats.error} onRetry={() => stats.refresh()} />}
 
-      <MarketplaceOverview />
+      {waiting > 0 && <Notice>{plural(waiting, "order")} {waiting === 1 ? "is" : "are"} waiting for a rider. <Link to="/admin/delivery/assignments?status=waiting" className={styles.textLink}>See {waiting === 1 ? "it" : "them"}</Link></Notice>}
+      {admin && !superAdmin && <StaffPages admin={admin} />}
+      {/* The Super Admin has Money Overview in the menu and the whole marketplace below. */}
+      {!superAdmin && adminCan(admin, "finance:read", "finance:write") && <FinanceSummary />}
+      <MarketplaceOverview result={overview} />
 
-      <div className={styles.overviewGrid}>
-        <Panel flush title="Orders" description="By fulfilment stage"
+      {(canOrders || canReadCatalog) && <div className={canOrders && canReadCatalog ? styles.overviewGrid : undefined}>
+        {canOrders && <Panel flush title="Orders" description="By fulfilment stage"
           actions={<Link to="/admin/orders" className={styles.textLink}>All orders <ArrowRightIcon aria-hidden="true" /></Link>}>
           <MiniStatRow>
-            <MiniStat dot="warning" label="Pending" value={figures ? number(figures.stages.pending) : "–"} note="Awaiting confirmation" to="/admin/orders?stage=pending" />
-            <MiniStat dot="success" label="Completed" value={figures ? number(figures.stages.completed) : "–"} note="Delivered" to="/admin/orders?stage=completed" />
-            <MiniStat dot="danger" label="Cancelled" value={figures ? number(figures.stages.cancelled) : "–"} note="Not fulfilled" to="/admin/orders?stage=cancelled" />
+            <MiniStat dot="warning" label="Pending" value={stages ? number(stages.pending) : "–"} note="Awaiting confirmation" to="/admin/orders?stage=pending" />
+            <MiniStat dot="success" label="Completed" value={stages ? number(stages.completed) : "–"} note="Delivered" to="/admin/orders?stage=completed" />
+            <MiniStat dot="danger" label="Cancelled" value={stages ? number(stages.cancelled) : "–"} note="Not fulfilled" to="/admin/orders?stage=cancelled" />
           </MiniStatRow>
-        </Panel>
-        <Panel flush title="GreenFarm inventory" description={`GreenFarm's own products. Low stock means fewer than ${number(threshold)} units`}
+        </Panel>}
+        {canReadCatalog && <Panel flush title="GreenFarm inventory" description={`GreenFarm's own products. Low stock means fewer than ${number(threshold)} units`}
           actions={<Link to="/admin/inventory" className={styles.textLink}>Stock management <ArrowRightIcon aria-hidden="true" /></Link>}>
           <MiniStatRow>
             <MiniStat dot="success" label="Active products" value={products ? number(products.inStock) : "–"} note="In stock and buyable" to="/admin/inventory?stock=in" />
             <MiniStat dot="warning" label="Low stock" value={products ? number(products.lowStock) : "–"} note="Restock soon" to="/admin/inventory/low-stock" />
             <MiniStat dot="danger" label="Out of stock" value={products ? number(products.outOfStock) : "–"} note="Can't be ordered" to="/admin/inventory?stock=out" />
           </MiniStatRow>
-        </Panel>
-      </div>
+        </Panel>}
+      </div>}
 
-      <div className={styles.mainGrid}>
-        <Panel id="revenue" title="Marketplace sales" description="Every seller's completed and in-progress orders, excluding cancellations"
+      {(canReports || canReadCatalog) && <div className={canReports && canReadCatalog ? styles.mainGrid : undefined}>
+        {canReports && <Panel id="revenue" title="Marketplace sales" description="Every seller's completed and in-progress orders, excluding cancellations"
           actions={<Segmented label="Revenue period" value={granularity} onChange={setGranularity} options={[{ value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }]} />}>
           {revenue.error ? <ErrorState message={revenue.error} onRetry={revenue.reload} /> : (
             <>
@@ -132,7 +151,7 @@ export default function AdminDashboard() {
               <RevenueChart buckets={series} label={PERIOD[granularity].chart} />
             </>
           )}
-        </Panel>
+        </Panel>}
 
         {canReadCatalog && <Panel flush id="restock" title="Needs restocking" description="Lowest stock first"
           actions={products && products.lowStock + products.outOfStock > 0 ? <span className={ui.countChip}>{number(products.lowStock + products.outOfStock)}</span> : undefined}>
@@ -156,14 +175,14 @@ export default function AdminDashboard() {
             )}
           <Link to="/admin/inventory/low-stock" className={styles.panelFooterLink}>View all low stock <ArrowRightIcon aria-hidden="true" /></Link>
         </Panel>}
-      </div>
+      </div>}
 
-      <Panel flush id="recent-orders" title="Recent orders" description="The latest orders placed in your store"
+      {canOrders && <Panel flush id="recent-orders" title="Recent orders" description="The latest orders placed in your store"
         actions={<Link to="/admin/orders" className={styles.textLink}>View all <ArrowRightIcon aria-hidden="true" /></Link>}>
         <DataTable label="Recent orders" columns={orderColumns} rows={recent.data?.orders ?? null} rowKey={(order) => order._id}
           loading={recent.loading} error={recent.error} onRetry={recent.reload} skeletonRows={4}
           empty={{ icon: ShoppingBagIcon, title: "No orders yet", text: "New orders will appear here as customers check out." }} />
-      </Panel>
+      </Panel>}
 
       {viewing && (
         <OrderDetailsModal order={viewing} onClose={() => setViewing(null)}

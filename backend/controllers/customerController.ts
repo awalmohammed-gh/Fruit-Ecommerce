@@ -12,6 +12,7 @@ import { HttpError } from "../middleware/errors.js";
 import { endAllSessions } from "../middleware/auth.js";
 import Order, { NOT_SALES } from "../models/Order.js";
 import { present } from "../services/orders.js";
+import { forStaff } from "../services/staffOrders.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { customerCounts } from "../services/customerCounts.js";
 import { recordOperation } from "../models/PlatformOperation.js";
@@ -90,7 +91,7 @@ export const customerController = {
     ]);
     res.json({
       customer: { ...safeUser(user), ...(stats.get(String(user._id)) ?? { orders: 0, totalSpent: 0 }) },
-      orders: orders.map((order) => present(order, "admin")),
+      orders: orders.map((order) => forStaff(present(order, "admin"), req.admin)),
       addresses: addresses.map((address) => safeAddress(address, user.defaultAddress)),
     });
   },

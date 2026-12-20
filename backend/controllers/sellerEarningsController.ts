@@ -19,10 +19,12 @@ import SellerPayoutDetails, { maskedNumber } from '../models/SellerPayoutDetails
 import User from '../models/User.js';
 import VendorActivity from '../models/VendorActivity.js';
 import { roundMoney } from '../config/pricing.js';
+import { PAYMENT_DAYS } from '../config/sellerAgreements.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
+import { plannedDays, sheetAt } from '../services/commission.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { transaction } from '../services/orders.js';
 import { earningOrders, sellerBalance, unpaidOrders } from '../services/sellerEarnings.js';
@@ -40,20 +42,21 @@ export const sellerEarnings = {
    * GET ?product=id: { on, startsAt, normal, categories: { slug: rate }, product: { rate, sizes: { optionId: rate } } | null }.
    * The page works out the percentage the same way checkout does: size, product, category, normal. Before the start date
    * `on` is false and the seller receives the whole price. GreenFarm's own store has none.
+   * `upcoming`: the same percentages from each day a planned increase starts, soonest first.
    */
   commission: async (req: Request, res: Response) => {
     const { id: vendorId, data } = authorizedVendor(req);
     const settings = await financeSettings();
-    if (vendorId.equals(GREENFARM_VENDOR_ID) || !settings.commissionStartsAt) return void res.json({ on: false, startsAt: null, normal: null, categories: {}, product: null });
+    if (vendorId.equals(GREENFARM_VENDOR_ID) || !settings.commissionStartsAt) return void res.json({ on: false, startsAt: null, normal: null, categories: {}, product: null, upcoming: [] });
     const productId = typeof req.query.product === 'string' && req.query.product ? validate.id(req.query.product, 'Product ID') : null;
     const mine = productId && await Product.exists(data.where({ _id: productId }, true));
-    const rows = await CommissionRate.find({ $or: [{ scope: { $in: ['normal', 'category'] } }, ...(mine ? [{ _id: rateKey.product(productId) }] : [])] }).select('scope category rate sizes').lean();
-    const product = rows.find((row) => row.scope === 'product');
-    res.json({
-      on: commissionOn(settings), startsAt: settings.commissionStartsAt, normal: rows.find((row) => row.scope === 'normal')?.rate ?? null,
-      categories: Object.fromEntries(rows.flatMap((row) => (row.scope === 'category' && row.rate != null ? [[row.category, row.rate]] : []))),
-      product: product ? { rate: product.rate ?? null, sizes: Object.fromEntries(product.sizes.map((size) => [String(size.variant), size.rate])) } : null,
-    });
+    const rows = await CommissionRate.find({ $or: [{ scope: { $in: ['normal', 'category'] } }, ...(mine ? [{ _id: rateKey.product(productId) }] : [])] }).select('scope category product rate sizes next').lean();
+    const at = (moment: Date) => {
+      const sheet = sheetAt(rows, moment), product = productId ? sheet.products.get(productId) : undefined;
+      return { normal: sheet.normal, categories: Object.fromEntries(sheet.categories), product: product ? { rate: product.rate, sizes: Object.fromEntries(product.sizes) } : null };
+    };
+    const now = new Date();
+    res.json({ on: commissionOn(settings), startsAt: settings.commissionStartsAt, ...at(now), upcoming: plannedDays(rows, now).map((from) => ({ from, ...at(from) })) });
   },
 
   /** GET: totals for all time, the orders not paid yet, corrections and payments. States and balances only once payments are open. */
@@ -69,7 +72,7 @@ export const sellerEarnings = {
       SellerPayout.find({ vendorId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1, _id: -1 }).limit(24).lean(), shownDetails(vendorId),
     ]);
     res.json({
-      open: settings.payoutsOpen, holdDays: settings.holdDays, percentage: { on: commissionOn(settings), startsAt: settings.commissionStartsAt },
+      open: settings.payoutsOpen, holdDays: settings.holdDays, paymentDays: PAYMENT_DAYS, percentage: { on: commissionOn(settings), startsAt: settings.commissionStartsAt },
       totals: { orders: totals?.orders ?? 0, sales: roundMoney(totals?.sales ?? 0), commission: roundMoney(totals?.commission ?? 0), earned: roundMoney((totals?.sales ?? 0) - (totals?.commission ?? 0)) },
       balance,
       orders: orders.map(({ _id, number, paidAt, subtotal, part, net, state }) => ({ _id, number, at: paidAt, sales: subtotal, commission: part, receive: net, ...(settings.payoutsOpen && { state }) })),

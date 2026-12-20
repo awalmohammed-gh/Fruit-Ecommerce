@@ -81,13 +81,15 @@ banner.
 
 ## Decisions taken for this version
 
-- **No payment or settlement step.** GreenFarm is cash on delivery and has no seller payouts. The "fees" agreement
-  says there are no seller fees for now and that GreenFarm will give notice before introducing any.
+- **No payment step.** Owners add where to be paid later, on their Earnings page (FINANCE.md). Since 2026-12-20 the
+  agreements say how sellers' money is kept ("your-money"), when they are paid ("payments"), what GreenFarm's percentage is
+  ("fees") and who pays for a refund. Businesses that already sell accept changed wording in Seller Center > Agreements.
 - **ID for everyone.** The certificate is required only from registered companies, partnerships and cooperatives
   that say they are registered. It is optional for individuals and sole proprietors.
 - **Email confirmation.** It is required only when email is configured on the server. Accounts created through the
   code-verified sign-up count as confirmed (`User.emailVerifiedAt`).
-- **Seller terms version 2026-12-19.** Section 7 now says the owner's ID is required.
+- **Seller terms version 2026-12-20.** Sections 5 to 8 say the same as those agreements (a test compares them), and
+  section 10 says the owner's ID is required.
 
 ## Older data
 

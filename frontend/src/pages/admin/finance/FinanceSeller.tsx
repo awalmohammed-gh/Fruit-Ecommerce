@@ -117,10 +117,11 @@ export default function FinanceSeller() {
     <>
       <PageHeader title={seller.name} description="Money from goods that were delivered and paid, after GreenFarm's percentage." actions={<>{back}{canWrite && <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setDialog("correct")}><ScaleIcon aria-hidden="true" /> Correct a mistake</button>}</>} />
       <section className={ui.statGrid} aria-label="This seller's money">
-        <StatCard label="Can be paid" icon={HandCoinsIcon} value={money(balance.available)} note={plural(balance.ready.orders, "order")} />
+        <StatCard label="Can be paid" icon={HandCoinsIcon} value={money(balance.available)} note={`${plural(balance.ready.orders, "order")}${balance.payBy ? `, pay by ${date(balance.payBy)}` : ""}`} {...(balance.late && { tone: "warning" as const })} />
         <StatCard label="In the waiting days" icon={ClockIcon} value={money(balance.holding.amount)} note={`${plural(data.holdDays, "day")} after the customer paid`} />
         <StatCard label="Not with GreenFarm yet" icon={BanknoteIcon} tone="warning" value={money(balance.waiting.amount)} note={plural(balance.waiting.orders, "order")} />
       </section>
+      {balance.late && <Notice>This money should have been sent by {date(balance.payBy!)}. The seller agreement promises it.</Notice>}
       {sending && <Panel title={`${money(sending.amount)} is being sent`} description={`Started ${date(sending.createdAt, true)} by ${sending.startedBy}, for ${plural(sending.orders.length, "order")}.`} actions={<Badge tone="info">Being sent</Badge>}>
         <div className={styles.stack16}>
           <Where to={sending.to} />

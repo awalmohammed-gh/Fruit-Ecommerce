@@ -13,7 +13,7 @@
  * platform audit log (services/auditLog.ts).
  * Pre-orders: "preorder-arrival" and "preorder-date-changed" (the seller's team; reason says what), and
  * "payout-details-changed": the owner changed where their money is sent (never the number). "platform-order-refunded":
- * GreenFarm gave a customer money back.
+ * GreenFarm gave a customer money back. "agreements-accepted": the owner accepted new wording of the seller agreements.
  * "preorders-suspended" and "preorders-allowed" (a platform operator, with the reason).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
@@ -36,7 +36,7 @@ const schema = new mongoose.Schema({
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
       'platform-vendor-inspected', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
-      'preorder-arrival', 'preorder-date-changed', 'preorders-suspended', 'preorders-allowed', 'payout-details-changed',
+      'preorder-arrival', 'preorder-date-changed', 'preorders-suspended', 'preorders-allowed', 'payout-details-changed', 'agreements-accepted',
       ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

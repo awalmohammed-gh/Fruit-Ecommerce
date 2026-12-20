@@ -1,8 +1,8 @@
 /**
  * AdminOrders (/admin/orders): every order on the marketplace (feature: platform administration, orders). Module:
- * pages/admin. Tabs by stage, search, CSV export and OrderDetailsModal to change status, assign a rider or hand over to
- * the customer's own rider. Below about 840px of panel width each order shows as a compact card.
- * API: adminOrdersApi.list and all (need the orders permission; changes need orders:write, checked by the server).
+ * pages/admin. Tabs by stage, search, CSV export and OrderDetailsModal to change the status. Giving an order to a rider is
+ * Delivery's work, so only they (and the Super Admin) have the button; the others read that it waits for a rider. Below about 840px of panel width each order shows as a compact card.
+ * API: adminOrdersApi.list and all (need the orders permission; changes need orders:write, riders delivery:write; checked by the server).
  */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
@@ -19,6 +19,8 @@ import OrderDetailsModal from "./components/OrderDetailsModal";
 import { adminOrdersApi, type OrderStage } from "../../frontApisRoute/orders";
 import type { Order } from "../../types";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
 import { orderStatusLabel } from "../../utils/delivery";
 import { shortExpected } from "../../utils/preorders";
 import { downloadCsv } from "./lib/csv";
@@ -31,6 +33,8 @@ const itemCount = (order: Order) => order.items.reduce((sum, item) => sum + item
 
 export default function AdminOrders() {
   const { preferences } = useAdminPreferences();
+  const { admin } = useAdminAuth();
+  const canDeliver = adminCan(admin, "delivery:write");
   const pageSize = preferences.pageSize;
   const [params, setParams] = useSearchParams();
   const [viewing, setViewing] = useState<Order | null>(null);
@@ -102,7 +106,7 @@ export default function AdminOrders() {
         : order.status === "Pre-ordered" ? <span className={css.muted}>{order.preorder ? `Expected ${shortExpected(order.preorder)}` : "Waiting for goods"}</span>
         : order.status === "Order Placed" ? <span className={css.muted}>Confirm first</span>
         : <div className={css.stack}>
-            <button type="button" className={styles.textLink} onClick={() => setViewing(order)}><TruckIcon aria-hidden="true" /> {order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined" ? "Reassign" : "Assign"}</button>
+            {!canDeliver ? <span className={css.muted}>Waiting for a rider</span> : <button type="button" className={styles.textLink} onClick={() => setViewing(order)}><TruckIcon aria-hidden="true" /> {order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined" ? "Reassign" : "Assign"}</button>}
             {order.riderNotice && <span className={css.muted}>Told: no rider yet</span>}
           </div>,
     },
@@ -122,7 +126,7 @@ export default function AdminOrders() {
     <>
       <PageHeader
         title="Orders"
-        description="Review orders, update their status and assign deliveries."
+        description={canDeliver ? "Review orders, update their status and assign deliveries." : "Review orders and update their status. The delivery team gives them to riders."}
         count={counts ? `${number(counts.all)} orders` : undefined}
         actions={
           <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={exporting || !pagination?.total}>
