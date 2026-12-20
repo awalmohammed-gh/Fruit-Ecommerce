@@ -1,7 +1,7 @@
 /**
  * AssignmentDetailsModal: one delivery in the admin (Delivery Assignments): the order, destination, partner, timeline
  * and every earlier attempt on the same order. Module: pages/admin/components. While the order is still open the
- * current attempt can be reassigned, or a failed or declined one handed to someone new (AssignPartnerModal).
+ * current attempt can be reassigned (with delivery:write), or a failed or declined one handed to someone new (AssignPartnerModal).
  * Props: id, onClose, onChanged. API: deliveryAdminApi.assignment.
  */
 import { useState } from "react";
@@ -10,6 +10,8 @@ import Modal from "../../../components/admin/Modal";
 import { DeliveryStatusBadge, OrderStatusBadge, PaymentBadge } from "../../../components/admin/Badge";
 import { ErrorState, LoadingState, Notice } from "../../../components/admin/States";
 import { deliveryAdminApi } from "../../../frontApisRoute/delivery";
+import { useAdminAuth } from "../../../context/AdminAuthContext";
+import { adminCan } from "../../../frontApisRoute/auth";
 import { useResource } from "../../../hooks/useResource";
 import { TRANSPORT_LABEL } from "../../../utils/delivery";
 import { date, money, time } from "../lib/format";
@@ -32,7 +34,8 @@ export default function AssignmentDetailsModal({ id, onClose, onChanged }: Props
   const partner = assignment?.deliveryPartner;
   const latest = attempts[attempts.length - 1]?._id === id;
   // Reassign the current attempt, or hand a failed/declined one to someone new, while the order is still open.
-  const canReassign = !!order && latest && order.status !== "Delivered" && order.status !== "Cancelled" && assignment?.status !== "Delivered";
+  const { admin } = useAdminAuth();
+  const canReassign = adminCan(admin, "delivery:write") && !!order && latest && order.status !== "Delivered" && order.status !== "Cancelled" && assignment?.status !== "Delivered";
 
   if (reassigning && order) {
     return (

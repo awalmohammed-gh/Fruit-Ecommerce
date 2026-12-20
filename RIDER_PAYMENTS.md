@@ -32,7 +32,7 @@ receipt too. There are no text messages (SMS), because GreenFarm has no SMS prov
 If the office can't find the money, the customer still reads "being checked"; staff should call them. If it turns out to be
 cash, or a confirmed payment is checked again, the customer is told.
 
-## In the office (Admin > Rider Payments)
+## In the office (Admin > Finance > Rider Payments)
 
 - **Cash with riders**: what each rider holds. "Count cash" lists the orders; a difference needs a reason. Riders can't
   confirm their own cash, and get a message with the amount counted.
@@ -41,10 +41,12 @@ cash, or a confirmed payment is checked again, the customer is told.
 - **Hand-ins**: every count, newest first. These can't be changed.
 - **Missing cash**: when a count is short, the difference stays here until the rider repays it, or staff who handle
   finance let it go with a reason (see `FINANCE.md`). The rider sees it on their dashboard.
-- **Settings**: GreenFarm's mobile money number and the cash limit (GH₵1,000 until changed). Without a number, riders
+- **Settings**: GreenFarm's mobile money number and the cash limit (GH₵1,000 until changed). Only the Super Admin can change
+  these, because customers send money to that number. Without a number, riders
   and customers are offered cash only.
 
-Looking needs the `delivery:read` permission, and changing anything `delivery:write`.
+This is Finance's work: looking needs `finance:read`, and counting or checking `finance:write`. Delivery staff see only that a
+rider must hand in cash, not how much. Completing a delivery without the code is theirs (`delivery:write`).
 
 ## Rules
 

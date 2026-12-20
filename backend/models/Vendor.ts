@@ -61,7 +61,9 @@ const administration = new mongoose.Schema({
   operationType: { type: String, enum: ["physical_shop", "warehouse", "farm", "home", "online"] },
   alternativePhone: { type: String, trim: true, maxlength: 25 },
   agreements: {
-    type: [new mongoose.Schema({ key: String, version: String, acceptedAt: Date }, { _id: false })],
+    type: [new mongoose.Schema({ key: String, version: String, acceptedAt: Date,
+      // The owner's account, when accepted in Seller Center after the business was approved. Older versions stay listed.
+      acceptedBy: { type: String, maxlength: 40 } }, { _id: false })],
     default: undefined,
   },
 }, { _id: false });

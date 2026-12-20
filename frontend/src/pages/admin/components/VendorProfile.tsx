@@ -77,6 +77,7 @@ function TrustSeller({ vendorId, trusted, onChanged }: { vendorId: string; trust
  * error, message. Calls adminPreorders.suspend; the server checks vendors:manage, logs it and tells the seller why.
  */
 function SellerPreorderSwitch({ vendorId, suspended, onChanged }: { vendorId: string; suspended: PreordersSuspended | null | undefined; onChanged: (suspended: PreordersSuspended | null) => void }) {
+  const { admin } = useAdminAuth();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -102,7 +103,7 @@ function SellerPreorderSwitch({ vendorId, suspended, onChanged }: { vendorId: st
     <h3 id="seller-preorders-heading" className="font-semibold">Pre-orders: {suspended ? 'New ones stopped' : 'Allowed'}</h3>
     <p>{suspended
       ? `Stopped ${dateTime(suspended.at)}: ${suspended.reason}`
-      : 'If this seller keeps letting customers down, you can stop their new pre-orders. Everything else they sell stays open.'} <Link to={`/admin/preorders?vendor=${vendorId}`} className="underline">See their pre-orders</Link></p>
+      : 'If this seller keeps letting customers down, you can stop their new pre-orders. Everything else they sell stays open.'} {adminCan(admin, 'orders:read', 'orders:write') && <Link to={`/admin/preorders?vendor=${vendorId}`} className="underline">See their pre-orders</Link>}</p>
     <label className="block space-y-1">
       <span>Reason (required, shown to the seller)</span>
       <textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={500} className="block w-full rounded-lg border border-current/20 bg-transparent p-2" />

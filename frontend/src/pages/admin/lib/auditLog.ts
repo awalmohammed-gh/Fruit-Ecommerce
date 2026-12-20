@@ -79,6 +79,7 @@ const TITLES: Record<string, string> = {
   "seller-payout-paid": "Paid a seller",
   "seller-payout-cancelled": "Cancelled a payment to a seller",
   "seller-correction-added": "Corrected a seller's balance",
+  "seller-agreement-reminder": "Asked sellers to accept the agreement",
   "delivery-rate-saved": "Changed a delivery rate",
   "delivery-settings-saved": "Changed the delivery fee",
   "selling-unit-saved": "Changed a selling unit",

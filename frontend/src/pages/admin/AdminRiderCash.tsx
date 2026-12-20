@@ -1,10 +1,10 @@
 /**
- * Rider cash and mobile money (/admin/delivery/cash). Module: admin, delivery management.
+ * Rider cash and mobile money (/admin/delivery/cash, under Finance in the menu). Module: admin, finance.
  * Five parts behind tabs: the cash each rider still holds and handing it in; mobile money to check against GreenFarm's
  * statement; past hand-ins; cash missing from them (components/MissingCash.tsx); and the settings (GreenFarm's number and the cash limit).
  *
  * Props: none. State: the tab (kept in the address, so a link or a reload opens the same one), pages and dialogs.
- * Hooks: useResource, useAdminAuth (whether this person may change things; the server checks delivery:write again).
+ * Hooks: useResource, useAdminAuth (whether this person may change things; the server checks again: cash and mobile money need finance:write; GreenFarm's number and the limit, only the Super Admin).
  * API: frontApisRoute/riderPayments.ts. Loading, error with Retry and empty states come from DataTable.
  */
 import { useState } from "react";
@@ -36,7 +36,7 @@ const Stack = ({ top, bottom }: { top: string; bottom: string }) => <div classNa
 
 export default function AdminRiderCash() {
   const { admin } = useAdminAuth();
-  const canWrite = adminCan(admin, "delivery:write");
+  const canWrite = adminCan(admin, "finance:write"), superAdmin = admin?.platformRole === "super-admin";
   const [query, setQuery] = useSearchParams();
   const tab = TABS.find((key) => key === query.get("tab")) ?? "riders";
   const setTab = (next: Tab) => setQuery(next === "riders" ? {} : { tab: next }, { replace: true });
@@ -62,9 +62,9 @@ export default function AdminRiderCash() {
         <StatCard label="Mobile money to check" icon={SmartphoneIcon} tone="warning" value={data ? number(data.momo.toCheck) : "–"} note="Payments riders recorded" />
         <StatCard label="Money not found" icon={TriangleAlertIcon} tone="danger" value={data ? number(data.momo.problems) : "–"} note="Payments to sort out" />
       </section>
-      {!canWrite && <Notice tone="info">You can look at rider cash. Counting it and checking payments need the delivery management permission.</Notice>}
+      {!canWrite && <Notice tone="info">You can look at rider cash. Counting it and checking payments need permission to pay sellers and refund.</Notice>}
       {data && !data.settings.momoNumber && tab !== "settings" && <Notice tone="info">
-        Riders take cash only for now. To accept mobile money too, <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setTab("settings")}>add GreenFarm's number</button>
+        Riders take cash only for now. {superAdmin ? <>To accept mobile money too, <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setTab("settings")}>add GreenFarm's number</button></> : "To accept mobile money too, the Super Admin adds GreenFarm's number."}
       </Notice>}
       <Panel flush>
         <Tabs label="Rider cash sections" value={tab} onChange={setTab} tabs={[
@@ -79,9 +79,9 @@ export default function AdminRiderCash() {
           empty={{ icon: BanknoteIcon, title: "No rider is holding cash", text: "Cash appears here when a rider delivers an order paid in cash." }} />}
         {tab === "mobile-money" && <MobileMoney canWrite={canWrite} onChanged={cash.reload} />}
         {tab === "hand-ins" && <HandIns />}
-        {tab === "missing" && <MissingCash canWrite={canWrite} canLetGo={adminCan(admin, "finance:write")} onChanged={cash.reload} />}
+        {tab === "missing" && <MissingCash canWrite={canWrite} onChanged={cash.reload} />}
       </Panel>
-      {tab === "settings" && data && <RiderPaymentSettingsPanel key={data.settings.updatedAt ?? "default"} settings={data.settings} canWrite={canWrite} onSaved={cash.reload} />}
+      {tab === "settings" && data && <RiderPaymentSettingsPanel key={data.settings.updatedAt ?? "default"} settings={data.settings} canWrite={superAdmin} onSaved={cash.reload} />}
       {counting && <HandInDialog rider={counting} onClose={() => { setCounting(null); cash.reload(); }} onSaved={() => { setCounting(null); cash.reload(); }} />}
     </>
   );

@@ -1,7 +1,8 @@
 /**
  * Admin reports page (/admin/reports): CSV downloads of the product catalogue, restock list, category summary,
  * customer list, orders and revenue by product.
- * Feature: platform reporting.
+ * Feature: platform reporting. A download shows only to people whose work it is: the list of customers to Customers, the
+ * orders to Orders, the rest to Reports. The Super Admin has them all. The server checks each one again.
  * Product reports use the report endpoint, which needs the reports:read permission on the server. Category
  * names come from the management list when the admin has categories:manage, and otherwise from the public list,
  * so admins without category rights can still export. Failed exports are reported with a toast.
@@ -26,7 +27,7 @@ import { number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
-interface Report { id: string; title: string; description: string; icon: LucideIcon; rows?: number; run: () => Promise<number> }
+interface Report { id: string; /** Any of these permissions, besides reports:read for the page. */ needs?: string[]; title: string; description: string; icon: LucideIcon; rows?: number; run: () => Promise<number> }
 
 export default function AdminReports() {
   const threshold = useLowStockThreshold();
@@ -62,7 +63,7 @@ export default function AdminReports() {
       },
     },
     {
-      id: "categories", title: "Category summary", icon: FolderTreeIcon,
+      id: "categories", title: "Category summary", icon: FolderTreeIcon, needs: ["categories:manage"],
       description: "Each category with its product count, including slugs that have no category record.",
       run: async () => {
         const { categories, unlisted } = await categoriesApi.manage();
@@ -72,7 +73,7 @@ export default function AdminReports() {
       },
     },
     {
-      id: "customers", title: "Customer list", icon: UsersIcon, rows: customers?.total,
+      id: "customers", title: "Customer list", icon: UsersIcon, needs: ["customers:read", "customers:write"], rows: customers?.total,
       description: "Customer names, contact details, account status and join dates.",
       run: async () => {
         const rows = await customersApi.all();
@@ -81,7 +82,7 @@ export default function AdminReports() {
       },
     },
     {
-      id: "orders", title: "Orders", icon: ShoppingBagIcon,
+      id: "orders", title: "Orders", icon: ShoppingBagIcon, needs: ["orders:read", "orders:write"],
       description: "Every order with customer, totals, payment and fulfilment status.",
       run: async () => {
         const rows = await adminOrdersApi.all();
@@ -117,7 +118,7 @@ export default function AdminReports() {
     <>
       <PageHeader title="Reports" description="Download store data as CSV files for spreadsheets and accounting." />
       <div className={styles.cardGrid}>
-        {reports.map((report) => (
+        {reports.filter((report) => !report.needs || adminCan(admin, ...report.needs)).map((report) => (
           <article key={report.id} className={styles.reportCard}>
             <span className={styles.reportIcon}><report.icon aria-hidden="true" /></span>
             <h3>{report.title}</h3>

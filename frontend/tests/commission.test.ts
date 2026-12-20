@@ -1,9 +1,9 @@
 /** Percentages on screen (utils/commission.ts) follow the server's rules (backend/services/commission.ts). */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commissionRate, percentText, readPercent, split, taxLabel, type CommissionInfo } from '../src/utils/commission.ts';
+import { commissionRate, nextCommission, percentText, readPercent, split, taxLabel, type CommissionInfo } from '../src/utils/commission.ts';
 
-const info: CommissionInfo = { on: true, startsAt: '2027-01-01T00:00:00.000Z', normal: 10, categories: { grains: 5, fruit: 0 }, product: { rate: 8, sizes: { big: 0, small: 12.5 } } };
+const info: CommissionInfo = { on: true, startsAt: '2027-01-01T00:00:00.000Z', normal: 10, categories: { grains: 5, fruit: 0 }, product: { rate: 8, sizes: { big: 0, small: 12.5 } }, upcoming: [] };
 
 test('the most exact percentage counts, and 0 is a real one', () => {
   assert.equal(commissionRate(info, 'grains', 'small'), 12.5);
@@ -15,6 +15,17 @@ test('the most exact percentage counts, and 0 is a real one', () => {
   assert.equal(commissionRate({ ...info, product: null }, 'tubers', null), 10);
   assert.equal(commissionRate({ ...info, product: { rate: null, sizes: {} } }, 'grains', 'big'), 5);
   assert.equal(commissionRate({ ...info, product: null, normal: null }, 'tubers', null), 0);
+});
+
+test('an announced increase shows only where it changes something', () => {
+  const planned: CommissionInfo = { ...info, product: null, upcoming: [
+    { from: '2027-02-01T00:00:00.000Z', normal: 12, categories: { grains: 5, fruit: 0 }, product: null },
+    { from: '2027-02-05T00:00:00.000Z', normal: 12, categories: { grains: 6, fruit: 0 }, product: null },
+  ] };
+  assert.deepEqual(nextCommission(planned, 'tubers', null), { from: '2027-02-01T00:00:00.000Z', rate: 12 });
+  assert.deepEqual(nextCommission(planned, 'grains', null), { from: '2027-02-05T00:00:00.000Z', rate: 6 });
+  assert.equal(nextCommission(planned, 'fruit', null), null);
+  assert.equal(nextCommission(info, 'grains', null), null);
 });
 
 test('a price splits to the pesewa, and the two parts always make the price', () => {

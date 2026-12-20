@@ -1,7 +1,7 @@
 /**
  * RiderPaymentSettingsPanel: GreenFarm's mobile money number and how much cash a rider may hold before staff are warned.
- * Module: pages/admin/components; used by AdminRiderCash. Props: settings (from the server), canWrite (delivery:write;
- * otherwise read-only), onSaved. State: the form, saving, error.
+ * Module: pages/admin/components; used by AdminRiderCash. Props: settings (from the server), canWrite (only the
+ * Super Admin, as customers send money to this number; everyone else reads it), onSaved. State: the form, saving, error.
  * API: PUT /api/admin/delivery/payment-settings, which validates again and keeps who changed what. Without a number,
  * mobile money is never offered to customers or riders.
  */
@@ -80,6 +80,7 @@ export default function RiderPaymentSettingsPanel({ settings, canWrite, onSaved 
           </div>
         </fieldset>
         {error && <Notice tone="error">{error}</Notice>}
+        {!canWrite && <Notice tone="info">Only the Super Admin can change these.</Notice>}
         {canWrite && <div className={styles.inlineStatus} style={{ flexWrap: "wrap" }}>
           <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!changed || saving || !!missing}>
             {saving ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <SaveIcon aria-hidden="true" />} {saving ? "Saving…" : "Save settings"}

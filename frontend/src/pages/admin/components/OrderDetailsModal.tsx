@@ -5,6 +5,9 @@
  * Phase 12: the status menu lists only what the server says staff may choose next (order.statusOptions: forward one
  * step, or cancel; never backwards). Until the full order has loaded the menu shows the current status and is
  * disabled. The server checks every change again.
+ * Each duty has its own part: Orders changes the status, Delivery gives it to a rider, hands it over and completes it,
+ * Finance sees where the money is. Delivery loads the order from its own address (deliveryAdminApi.order). The Super Admin
+ * has all of it. The server leaves the rest out and refuses it too (backend/services/staffOrders.ts).
  * Payment at the door: says how the order was paid, and while a rider is out with it staff can complete it without the
  * customer's code (CompleteDeliveryDialog).
  * Phase 15: choosing Cancelled asks first in the admin ConfirmDialog (instead of the browser's confirm box), and the
@@ -19,6 +22,7 @@ import Thumb from "../../../components/admin/Thumb";
 import { DeliveryStatusBadge, OrderStatusBadge, PaymentBadge } from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
 import type { Order, OrderStatus } from "../../../types";
+import { deliveryAdminApi } from "../../../frontApisRoute/delivery";
 import { adminOrdersApi } from "../../../frontApisRoute/orders";
 import { useResource } from "../../../hooks/useResource";
 import { BEFORE_RIDER, READY_FOR_COLLECTION, READY_FOR_DELIVERY } from "../lib/orders";
@@ -44,13 +48,15 @@ const FINAL: OrderStatus[] = ["Delivered", "Cancelled"];
 export default function OrderDetailsModal({ order: initial, onClose, onChange }: OrderDetailsModalProps) {
   // List rows don't carry the delivery attempts, so load the full order.
   const [version, setVersion] = useState(0);
-  const detail = useResource(`admin-order:${initial._id}:${version}`, () => adminOrdersApi.get(initial._id), initial._id);
+  const { admin } = useAdminAuth();
+  const canOrders = adminCan(admin, "orders:read", "orders:write"), canChange = adminCan(admin, "orders:write");
+  const canFollow = adminCan(admin, "delivery:read", "delivery:write"), canDeliver = adminCan(admin, "delivery:write");
+  const canMoney = adminCan(admin, "finance:read", "finance:write");
+  const detail = useResource(`admin-order:${initial._id}:${version}`, () => (canOrders ? adminOrdersApi.get(initial._id) : deliveryAdminApi.order(initial._id)), initial._id);
   const order = detail.data?.order ?? initial;
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [completing, setCompleting] = useState(false);
-  const { admin } = useAdminAuth();
-  const canDeliver = adminCan(admin, "delivery:write");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [tellingNoRider, setTellingNoRider] = useState(false);
   const [noRiderNote, setNoRiderNote] = useState("");
@@ -60,9 +66,9 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   const partner = order.deliveryPartner;
   // The customer's own rider is collecting the order: no GreenFarm rider, and handing over needs their pickup code.
   const pickup = order.fulfilment === "pickup" ? order.pickup : null;
-  const canAssign = !locked && !pickup && READY_FOR_DELIVERY.includes(order.status);
-  const canTellNoRider = !locked && !pickup && !partner && BEFORE_RIDER.includes(order.status);
-  const canHandOver = !!pickup && READY_FOR_COLLECTION.includes(order.status);
+  const canAssign = canDeliver && !locked && !pickup && READY_FOR_DELIVERY.includes(order.status);
+  const canTellNoRider = canDeliver && !locked && !pickup && !partner && BEFORE_RIDER.includes(order.status);
+  const canHandOver = canDeliver && !!pickup && READY_FOR_COLLECTION.includes(order.status);
   const attemptFailed = !partner && (order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined");
   const lastAttempt = order.assignments?.[order.assignments.length - 1];
   // The server lists the allowed next steps (forward one step or cancel); list rows don't carry them, so wait for detail.
@@ -141,7 +147,8 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           {order.deliveryStatus && <DeliveryStatusBadge status={order.deliveryStatus} />}
           <span className={ui.hint}>{paymentText(order)}{order.paidAt ? ` · paid ${date(order.paidAt, true)}` : ""}</span>
         </div>
-        {order.payment && <p className={ui.hint}>
+        {order.payment && !canMoney && order.payment.reference && <p className={ui.hint}>Transaction ID {order.payment.reference}</p>}
+        {order.payment && canMoney && <p className={ui.hint}>
           {order.payment.method === "cash" ? order.payment.handIn ? "The rider handed in this cash." : "The rider still has to hand in this cash."
             : `Transaction ID ${order.payment.reference}: ${{ pending: "not checked yet", confirmed: "money received", problem: "money not found" }[order.payment.check?.state ?? "pending"]}.`}
           {" "}<Link to={`/admin/delivery/cash${order.payment.method === "cash" ? "" : "?tab=mobile-money"}`} className={styles.textLink}>Rider payments</Link>
@@ -154,7 +161,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
         {attemptFailed && !locked && !pickup && (
           <Notice tone="error">
             {order.deliveryStatus === "Declined" ? "The delivery partner declined this delivery" : "The last delivery attempt failed"}
-            {lastAttempt?.failureReason ? ` (${lastAttempt.failureReason})` : ""}. Assign a partner to try again.
+            {lastAttempt?.failureReason ? ` (${lastAttempt.failureReason})` : ""}. {canDeliver ? "Assign a partner to try again." : "The delivery team has to give it to another rider."}
           </Notice>
         )}
 
@@ -162,7 +169,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           <div className={styles.detailBlock}>
             <h3>Customer</h3>
             <p className={ui.cellPrimary}>{order.customer.name}</p>
-            <p className={ui.cellSecondary}>{order.customer.email}{order.customer.phone ? ` · ${order.customer.phone}` : ""}</p>
+            <p className={ui.cellSecondary}>{[order.customer.email, order.customer.phone].filter(Boolean).join(" · ")}</p>
           </div>
           <div className={styles.detailBlock}>
             <h3>{pickup ? "Customer's address" : "Deliver to"}</h3>
@@ -181,7 +188,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
         </div>
 
         <div className={ui.panel}>
-          <table className={ui.table}>
+          <table className={`${ui.table} ${styles.orderItems}`}>
             <caption className="sr-only">Items in this order</caption>
             <thead><tr><th scope="col">Item</th><th scope="col" className={ui.alignRight}>Qty</th><th scope="col" className={ui.alignRight}>Total</th></tr></thead>
             <tbody>
@@ -204,14 +211,14 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           {order.status === "Delivered" && order.isPaid && adminCan(admin, "finance:write") && <Link className={styles.panelFooterLink} to={`/admin/finance/refunds?order=${order.number}`}>Give the customer a refund</Link>}
         </div>
 
-        <div className={styles.detailGrid}>
-          <div className={ui.field}>
+        <div className={canChange ? styles.detailGrid : undefined}>
+          {canChange && <div className={ui.field}>
             <label className={ui.label} htmlFor="order-status">Order status</label>
             <select id="order-status" className={ui.select} value={order.status} disabled={locked || busy || !choosable} onChange={(event) => changeStatus(event.target.value as OrderStatus)}>
               {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
             <span className={ui.hint}>{locked ? `${order.status} orders can't change.` : "Orders move forward one step at a time. Assigned, Out for Delivery and Delivered update automatically as the delivery partner works."}</span>
-          </div>
+          </div>}
           {pickup ? (
           <div className={ui.field}>
             <span className={ui.label}>Customer's own rider</span>
@@ -235,7 +242,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                 </div>
               </form>
             ) : (
-              <span className={ui.hint}>{order.status === "Order Placed" ? "Confirm the order before the rider can collect it." : order.status === "Delivered" ? "Collected." : "Not collected."}</span>
+              <span className={ui.hint}>{order.status === "Order Placed" ? "Confirm the order before the rider can collect it." : order.status === "Delivered" ? "Collected." : order.status === "Cancelled" || canDeliver ? "Not collected." : "The delivery team hands it over when the rider comes."}</span>
             )}
           </div>
           ) : (
@@ -249,7 +256,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                   <span className={ui.cellSecondary}>{partner.phone} · {TRANSPORT_LABEL[partner.transportType]}</span>
                 </span>
               </div>
-            ) : <span className={ui.hint}>{waiting ? "Needed once the goods are here." : order.status === "Order Placed" ? "Confirm the order before assigning a delivery partner." : locked ? "No partner." : "Not assigned yet."}</span>}
+            ) : <span className={ui.hint}>{waiting ? "Needed once the goods are here." : order.status === "Order Placed" ? "Confirm the order before assigning a delivery partner." : locked ? "No partner." : canDeliver ? "Not assigned yet." : "Not assigned yet. The delivery team chooses the rider."}</span>}
             {canAssign && (
               <div>
                 <button type="button" className={`${ui.button} ${partner ? ui.secondary : ui.primary} ${ui.small}`} onClick={() => setAssigning(true)} disabled={busy}>
@@ -307,7 +314,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                 </li>
               ))}
             </ol>
-            <Link to={`/admin/delivery/assignments?q=${order.number}`} className={styles.textLink} style={{ marginTop: 10 }}>Track in Delivery Assignments</Link>
+            {canFollow && <Link to={`/admin/delivery/assignments?q=${order.number}`} className={styles.textLink} style={{ marginTop: 10 }}>Track in Delivery Assignments</Link>}
           </div>
         )}
 

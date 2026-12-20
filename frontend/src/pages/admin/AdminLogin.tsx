@@ -1,7 +1,7 @@
 /**
  * AdminLogin: the platform administration sign-in (feature: authentication). Module: pages/admin.
  * Shown only at the secret sign-in address (ADMIN_LOGIN_PATH, see routes/AdminEntry.tsx); `entry` is that address,
- * which the server needs with the sign-in. Signing in opens /admin/dashboard; AdminRoute sends an operator
+ * which the server needs with the sign-in. Signing in opens /admin/dashboard, which shows each operator their own work; AdminRoute sends an operator
  * without the dashboard on to the first page they may open.
  * API: through useAdminAuth (POST /api/auth/admin/login, which sets the HTTP-only adminToken cookie).
  */

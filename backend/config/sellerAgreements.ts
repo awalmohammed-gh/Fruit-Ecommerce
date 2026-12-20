@@ -5,14 +5,22 @@
  *
  * Every agreement is mandatory. Each has its own version: when an agreement's wording changes, change its version
  * too. An application stores { key, version, acceptedAt } for each acceptance, and an acceptance of an older version
- * no longer counts, so a seller who has not submitted yet must accept the new wording before submitting.
+ * no longer counts: an applicant accepts the new wording before submitting, and a business that already sells is asked
+ * to accept it in Seller Center (services/vendorAgreements.ts).
  * The seller terms keep the version from config/sellerTerms.ts so earlier records stay comparable.
  *
- * Fees: GreenFarm has not set seller fees or commissions yet. The "fees" agreement says so and promises notice
- * before any are introduced. Payment: GreenFarm only takes cash on delivery and has no seller payouts, so the
- * onboarding has no settlement step (see SELLER_ONBOARDING.md).
+ * "your-money", "fees", "payments" and "cancellations-refunds" are also printed on the public terms page
+ * (frontend/src/pages/sellerCenter/SellerTerms.tsx): change both together, tests/seller-agreements.test.ts compares them.
+ * Approved by the owner on 2026-12-20; a lawyer should still read them. The two numbers below are promises the system helps
+ * to keep: raised percentages wait (controllers/financeController.ts), and late payments are shown to staff
+ * (services/sellerEarnings.ts).
  */
 import { SELLER_TERMS_VERSION } from './sellerTerms.js';
+
+/** Sellers hear about GreenFarm's percentage, and about any increase, at least this many days before it counts. */
+export const COMMISSION_NOTICE_DAYS = 7;
+/** A seller's money is sent within this many days after it is ready. */
+export const PAYMENT_DAYS = 7;
 
 export interface SellerAgreement {
   key: string;
@@ -69,11 +77,37 @@ export const SELLER_AGREEMENTS: readonly SellerAgreement[] = [
     ],
   },
   {
-    key: 'cancellations-refunds', title: 'Cancellation and refund policy', version: '2026-12-19',
+    key: 'your-money', title: 'Your money is safe with GreenFarm', version: '2026-12-20',
+    summary: 'GreenFarm will never run away with your money.',
+    points: [
+      'Your share of every sale belongs to you, not to GreenFarm. GreenFarm receives it for you and holds it in trust until we pay you.',
+      'We keep sellers\u2019 money separate from GreenFarm\u2019s own money. We do not spend it, lend it or use it to run our business.',
+      'We take only what this agreement allows: our percentage, your share of refunds that came from your side, and corrections we explain to you.',
+      'If you stop selling, if we close your shop, or if GreenFarm itself closes, we still owe you your money and must pay it.',
+      'Ghanaian law protects you. Under sections 128 and 129 of the Criminal Offences Act, 1960 (Act 29), a person who dishonestly takes money they hold in trust for someone else commits a crime called fraudulent breach of trust.',
+      'This agreement counts even though you accept it online. Section 23 of the Electronic Transactions Act, 2008 (Act 772) says an agreement made electronically is valid.',
+      'If we disagree about money, contact us first. We can then both agree to use a mediator under the Alternative Dispute Resolution Act, 2010 (Act 798). You can always report to the police or go to court.',
+    ],
+  },
+  {
+    key: 'payments', title: 'How you are paid', version: '2026-12-20',
+    summary: 'When and how you receive your money.',
+    points: [
+      'Customers pay GreenFarm by cash or mobile money when their order is delivered.',
+      'Your money is ready after GreenFarm has received the payment and the waiting days are over. Your Earnings page shows the number of waiting days.',
+      `We send it within ${PAYMENT_DAYS} days after it is ready, to the mobile money or bank account you added. You must give the correct account details.`,
+      'If a rider loses or does not hand in the cash, you still receive your full share.',
+      'Your Earnings page shows every order, GreenFarm\u2019s part, refunds and payments. Each payment has a reference you can check.',
+    ],
+  },
+  {
+    key: 'cancellations-refunds', title: 'Cancellation and refund policy', version: '2026-12-20',
     summary: 'How cancellations and refunds are handled.',
     points: [
       'Shoppers may cancel an order before it is confirmed. You may decline an order you cannot fulfil, with a reason.',
-      'Shoppers pay in cash on delivery. If a delivered product is wrong, damaged or spoiled, GreenFarm decides the outcome and you cooperate with any refund or replacement.',
+      'Customers pay by cash or mobile money on delivery. If a product is wrong, damaged or spoiled, GreenFarm looks at what happened and decides on the refund. You agree to help.',
+      'If the problem came from your side, your share of the refunded goods is taken from your next payment. GreenFarm also gives up its percentage on those goods.',
+      'If it did not come from your side, GreenFarm pays for the refund and you keep your money.',
       'Repeated cancellations or quality complaints can lead to suspension.',
     ],
   },
@@ -87,11 +121,16 @@ export const SELLER_AGREEMENTS: readonly SellerAgreement[] = [
     ],
   },
   {
-    key: 'fees', title: 'Marketplace fees and commissions', version: '2026-12-19',
+    key: 'fees', title: 'Marketplace fees and commissions', version: '2026-12-20',
     summary: 'What it costs to sell on GreenFarm.',
     points: [
-      'GreenFarm charges no seller fees or commissions at this time.',
-      'Before introducing any fee or commission, GreenFarm will notify you in Seller Center and by email, with time to decide whether to continue selling.',
+      'It is free to join and to list your products. There is no monthly fee.',
+      'GreenFarm keeps a percentage of the price of the goods you sell. It starts on a day we announce. Orders placed before that day have no percentage.',
+      'The percentage comes out of your price. It is not added to what the customer pays, and it is never taken from the delivery fee or tax.',
+      'It can be different for each category, product or size. When you set a price, Seller Center shows how much you will receive.',
+      'For example, if you sell goods for GH\u20b5100 and the percentage is 10%, GreenFarm keeps GH\u20b510 and you receive GH\u20b590.',
+      `We will tell you in Seller Center and by email at least ${COMMISSION_NOTICE_DAYS} days before the percentage starts, and at least ${COMMISSION_NOTICE_DAYS} days before any increase. You can decide whether to continue selling.`,
+      'A change never affects orders already placed.',
     ],
   },
 ];

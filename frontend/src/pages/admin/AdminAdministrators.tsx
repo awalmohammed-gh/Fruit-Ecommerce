@@ -1,6 +1,7 @@
 /**
  * Admin "Administrators & Permissions" page (/admin/administrators, Phase 14): the platform super admin adds
- * administrators, chooses each one's permissions, deactivates or reactivates them, resets a forgotten password (the
+ * administrators, gives each one a job (Finance, Delivery...; lib/staffJobs.ts) or exact permissions, which decide their
+ * dashboard and menu, deactivates or reactivates them, resets a forgotten password (the
  * administrator must choose a new one at next sign-in) and signs them out everywhere. Recent account changes are listed
  * below. Module: platform administration.
  *
@@ -26,6 +27,9 @@ import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useResource } from "../../hooks/useResource";
 import { PLATFORM_PERMISSIONS, administratorsApi, type Administrator, type AdministratorEvent } from "../../frontApisRoute/platformAdmin";
 import { date } from "./lib/format";
+import { visibleAdminNavigation } from "./lib/navigation";
+import { STAFF_JOBS, extraPermissions, jobsOf, toggleJob } from "./lib/staffJobs";
+import type { AdminAccount } from "../../frontApisRoute/auth";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminAdministrators.module.css";
 
@@ -33,6 +37,35 @@ const permissionLabel = Object.fromEntries(PLATFORM_PERMISSIONS.map((permission)
 const EVENT_LABEL: Record<AdministratorEvent["action"], string> = {
   created: "Added", changed: "Access changed", "credentials-reset": "Password reset", "sessions-revoked": "Signed out everywhere",
 };
+
+/** The menu a person with these permissions gets, from the menu itself, so the preview is always right. */
+const pagesFor = (permissions: string[]) => visibleAdminNavigation({ platformRole: "platform-admin", mustChangePassword: false, permissions } as AdminAccount)
+  .flatMap((section) => section.items).map((item) => item.label);
+
+/** One card per job, and what the person will see. Props: value (chosen permission keys), onChange. */
+function JobChoice({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+  const jobs = jobsOf(value);
+  return (
+    <>
+      <fieldset className={styles.permissions}>
+        <legend className={ui.label}>What will they be in charge of?</legend>
+        {STAFF_JOBS.map((job) => (
+          <label key={job.key} className={styles.permission}>
+            <input type="checkbox" checked={jobs.includes(job)} onChange={() => onChange(toggleJob(value, job))} />
+            <span><strong>{job.name}</strong><small>{job.does}</small></span>
+          </label>
+        ))}
+      </fieldset>
+      <p className={ui.hint} role="status">{value.length
+        ? <><strong>{jobs.length === 1 ? `They get a ${jobs[0]!.name} dashboard.` : "They get a dashboard for this work."}</strong> Their menu: {pagesFor(value).join(", ")}.</>
+        : "Choose one or more. Each person gets a dashboard and a menu with only their own work."}</p>
+      <details open={extraPermissions(value).length > 0 || undefined}>
+        <summary className={styles.exact}>Choose exact permissions instead</summary>
+        <PermissionChecklist value={value} onChange={onChange} />
+      </details>
+    </>
+  );
+}
 
 /** Checkboxes for every platform permission. Props: value (chosen keys), onChange. */
 function PermissionChecklist({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
@@ -68,6 +101,7 @@ function AdministratorDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onC
     if (busy) return;
     setError("");
     if (dialog.kind !== "access" && password.length < 8) { setError("The temporary password needs at least 8 characters."); return; }
+    if (dialog.kind === "add" && !permissions.length) { setError("Choose what they will be in charge of."); return; }
     setBusy(true);
     try {
       if (dialog.kind === "add") {
@@ -116,7 +150,7 @@ function AdministratorDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onC
             <input className={ui.input} type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} required autoComplete="new-password" />
             <span className={ui.hint}>At least 8 characters. Share it privately; it works only until they choose their own.</span></label>
         )}
-        {dialog.kind !== "password" && <PermissionChecklist value={permissions} onChange={setPermissions} />}
+        {dialog.kind !== "password" && <JobChoice value={permissions} onChange={(next) => { setPermissions(next); setError(""); }} />}
       </form>
     </Modal>
   );
@@ -158,9 +192,12 @@ function AdministratorRow({ admin, onEdit, onChanged }: { admin: Administrator; 
           </p>
         </div>
       </div>
-      <ul className={styles.chips} aria-label={`${admin.fullName}'s permissions`}>
+      <ul className={styles.chips} aria-label={`What ${admin.fullName} is in charge of`}>
         {admin.permissions.length
-          ? admin.permissions.map((permission) => <li key={permission}>{permissionLabel[permission] ?? permission}</li>)
+          ? <>
+            {jobsOf(admin.permissions).map((job) => <li key={job.key} className={styles.job}>{job.name}</li>)}
+            {extraPermissions(admin.permissions).map((permission) => <li key={permission}>{permissionLabel[permission] ?? permission}</li>)}
+          </>
           : <li className={styles.none}>No permissions</li>}
       </ul>
       <div className={styles.actions}>
@@ -224,7 +261,7 @@ export default function AdminAdministrators() {
         actions={<button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setDialog({ kind: "add" })}><PlusIcon aria-hidden="true" />Add administrator</button>} />
       <Panel icon={ShieldCheckIcon} title="You are the super admin" description="Your account is set on the server and has every permission. Only you can see this page.">
         <p className={styles.note}>
-          Give each administrator only the permissions their work needs. Every change is recorded and signs them out, so new
+          Choose what each person is in charge of. They get a dashboard and a menu with only that work. Every change is recorded and signs them out, so new
           access applies at once. Their actions appear on the <Link to="/admin/audit-log">Audit Logs</Link>.
         </p>
       </Panel>

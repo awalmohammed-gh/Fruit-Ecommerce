@@ -20,8 +20,6 @@ export const percent = (max: number) => ({
 export const MAX_TAX = 50;
 export const MAX_COMMISSION = 50;
 export const MAX_HOLD_DAYS = 60;
-/** Sellers hear about GreenFarm's percentage at least this many days before it starts (config/sellerAgreements.ts "fees"). */
-export const COMMISSION_NOTICE_DAYS = 7;
 
 export interface FinanceValues {
   taxEnabled: boolean; taxRate: number;

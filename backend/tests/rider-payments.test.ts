@@ -200,9 +200,9 @@ test('the office counts cash once, for the orders on screen, and a difference ne
   assert.equal(logged.reason, 'Gave change twice');
 });
 
-test('riders, customers and staff without the delivery permission cannot count, check or complete', async () => {
+test('each duty has its own part: Finance counts and checks, Delivery completes, only the Super Admin changes the number', async () => {
   const order = await onTheWay(yaw, yawId);
-  const viewer = await operator('viewer@greenfarm.test', ['delivery:read']);
+  const viewer = await operator('viewer@greenfarm.test', ['delivery:read']), rides = await operator('rides@greenfarm.test', ['delivery:read', 'delivery:write']);
   const sales = await operator('sales@greenfarm.test', ['orders:write']);
   const calls: [string, string, object][] = [
     ['post', `/api/admin/delivery/cash/${yawId}/hand-in`, { orders: [order.id], counted: 0, reason: 'x' }],
@@ -214,13 +214,59 @@ test('riders, customers and staff without the delivery permission cannot count, 
     for (const [agent, status] of [[viewer, 403], [sales, 403], [yaw, 401], [ama, 401]] as const)
       await agent[method as 'post'](path).set(header).send(body).expect(status);
   }
-  await viewer.get('/api/admin/delivery/cash').expect(200);
+  for (const [method, path, body] of calls.slice(0, 3)) await rides[method as 'post'](path).set(header).send(body).expect(403);
+  for (const agent of [viewer, rides]) for (const path of ['cash', 'mobile-money', 'hand-ins', 'shortages']) await agent.get(`/api/admin/delivery/${path}`).expect(403);
   await sales.get('/api/admin/delivery/cash').expect(403);
+  // Delivery sees that a rider is at the limit, never how much they hold.
+  const seen = (await rides.get('/api/admin/delivery/partners?available=true').expect(200)).body;
+  assert.equal(seen.cashLimit, null);
+  assert.ok(seen.partners.length && seen.partners.every((partner: { cashHeld: unknown; atCashLimit: unknown }) => partner.cashHeld === null && typeof partner.atCashLimit === 'boolean'));
+  // Finance looks after the money: the cash and the mobile money, but not the settings, the riders or the deliveries.
+  const looker = await operator('looker@greenfarm.test', ['finance:read']), finance = await operator('money@greenfarm.test', ['finance:read', 'finance:write']);
+  for (const path of ['cash', `cash/${yawId}`, 'mobile-money', 'hand-ins', 'shortages']) {
+    await looker.get(`/api/admin/delivery/${path}`).expect(200);
+    await finance.get(`/api/admin/delivery/${path}`).expect(200);
+  }
+  await looker.post(`/api/admin/delivery/cash/${yawId}/hand-in`).set(header).send({ orders: [order.id], counted: 0, reason: 'x' }).expect(403);
+  // Allowed to count; refused only because this order isn't delivered yet, so there is no cash for it.
+  assert.notEqual((await finance.post(`/api/admin/delivery/cash/${yawId}/hand-in`).set(header).send({ orders: [order.id], counted: 0, reason: 'x' })).status, 403);
+  await finance.put('/api/admin/delivery/payment-settings').set(header).send(momo).expect(403);
+  await finance.post(`/api/admin/orders/${order.id}/complete`).set(header).send({ ...paidCash, reason: 'x' }).expect(403);
+  for (const path of ['delivery/partners', 'delivery/assignments', 'orders', 'customers']) await finance.get(`/api/admin/${path}`).expect(403);
   // Staff who also ride: someone else counts their cash and completes their deliveries.
-  const staffRider = await operator('yaw@example.com', ['delivery:write']);
+  const staffRider = await operator('yaw@example.com', ['delivery:write', 'finance:write']);
   await staffRider.post(`/api/admin/delivery/cash/${yawId}/hand-in`).set(header).send({ orders: [order.id], counted: 0, reason: 'x' }).expect(403);
   await staffRider.post(`/api/admin/orders/${order.id}/complete`).set(header).send({ ...paidCash, reason: 'x' }).expect(403);
   await deliver(yaw, order.delivery, { ...paidCash, otp: order.otp }).expect(200);
+});
+
+test('an order shows each duty only its own part, and Delivery opens only its own orders', async () => {
+  const orders = await operator('orders-only@greenfarm.test', ['orders:read', 'orders:write']), rides = await operator('rides-only@greenfarm.test', ['delivery:read', 'delivery:write']);
+  const order = await onTheWay(yaw, yawId);
+  await deliver(yaw, order.delivery, { ...paidCash, otp: order.otp }).expect(200);
+  const of = async (agent: Agent, path: string) => (await agent.get(path).expect(200)).body.order;
+  const full = await of(admin, `/api/admin/orders/${order.id}`);
+  assert.ok('handIn' in full.payment && full.assignments[0].assignedBy && full.customer.email, 'the Super Admin sees everything');
+  const sold = await of(orders, `/api/admin/orders/${order.id}`);
+  assert.deepEqual([sold.customer.email, 'handIn' in sold.payment, 'partner' in sold.payment, 'assignedBy' in sold.assignments[0]], [full.customer.email, false, false, false]);
+  const listed = (await orders.get('/api/admin/orders').expect(200)).body.orders as { _id: string; payment?: object }[];
+  assert.ok(!('handIn' in listed.find((row) => row._id === order.id)!.payment!));
+  const carried = await of(rides, `/api/admin/delivery/orders/${order.id}`);
+  assert.deepEqual([carried.customer.email, carried.customer.phone, 'handIn' in carried.payment, carried.statusOptions], ['', full.customer.phone, false, ['Delivered']]);
+  await rides.get(`/api/admin/orders/${order.id}`).expect(403);
+  const helper = await operator('helper@greenfarm.test', ['customers:read']);
+  const { user } = (await Order.findById(order.id).lean())!;
+  const theirs = (await helper.get(`/api/admin/customers/${String(user)}`).expect(200)).body.orders.find((row: { _id: string }) => row._id === order.id);
+  assert.deepEqual(Object.keys(theirs.payment).sort(), ['amount', 'at', 'method'], 'a customer page shows their orders, not who holds the cash');
+  // A confirmed order nobody carries waits for Delivery; one nobody has confirmed isn't theirs yet.
+  const { insertedId: fresh } = await Order.collection.insertOne({ ...(await Order.findById(order.id).lean())!, _id: new mongoose.Types.ObjectId(), number: 'FRESH001', status: 'Order Placed', isPaid: false, deliveryPartner: null, assignment: null, payment: undefined } as never, { ignoreUndefined: true });
+  await rides.get(`/api/admin/delivery/orders/${String(fresh)}`).expect(404);
+  const waiting = async () => ((await rides.get('/api/admin/delivery/orders').expect(200)).body.orders as { number: string; customer: { email: string } }[]).find((row) => row.number === 'FRESH001');
+  assert.equal(await waiting(), undefined);
+  await Order.collection.updateOne({ _id: fresh }, { $set: { status: 'Confirmed' } });
+  assert.equal((await waiting())!.customer.email, '');
+  await orders.get('/api/admin/delivery/orders').expect(403);
+  await Order.collection.deleteOne({ _id: fresh });
 });
 
 test('the office confirms mobile money, marks it not found, or moves it to the cash the rider holds', async () => {

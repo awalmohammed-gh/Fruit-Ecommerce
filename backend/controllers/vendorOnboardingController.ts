@@ -17,6 +17,7 @@ import { bodyObject, id, sellerImage, text } from '../middleware/validate.js';
 import Vendor, { publicVendorFields, vendorStatuses } from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
+import { agreementsToAccept } from '../services/vendorAgreements.js';
 
 /** A new claim must also respect pre-existing registry contacts without a claim field. */
 export async function ensureVendorEmailAvailable(email: string, session: ClientSession) {
@@ -51,10 +52,12 @@ export const vendorOnboardingController = {
     }).select('vendorId role permissions').lean();
     const scopes = new Map(memberships.map(member => [String(member.vendorId), member]));
     const vendors = await Vendor.find({ _id: { $in: memberships.map(member => member.vendorId) } })
-      .select(`${publicVendorFields} status operationalStatus selfService profileCompletedAt trustedSeller +reviewReason`).sort({ name: 1, _id: 1 }).lean();
-    res.json({ vendors: vendors.map(({ _id, reviewReason, ...vendor }) => {
+      .select(`${publicVendorFields} status operationalStatus selfService profileCompletedAt trustedSeller +reviewReason administration.agreements`).sort({ name: 1, _id: 1 }).lean();
+    res.json({ vendors: vendors.map(({ _id, reviewReason, administration, ...vendor }) => {
       const member = scopes.get(String(_id))!;
-      return { ...vendor, ...(member.role === 'owner' ? { reviewReason } : {}), permissions: membershipPermissions(member) };
+      // How many agreements the owner still has to accept; nothing else of the private record leaves the server.
+      const asked = member.role === 'owner' && !_id.equals(GREENFARM_VENDOR_ID) && ['approved', 'suspended'].includes(vendor.status);
+      return { ...vendor, ...(member.role === 'owner' ? { reviewReason } : {}), ...(asked && { agreementsToAccept: agreementsToAccept(administration?.agreements).length }), permissions: membershipPermissions(member) };
     }) });
   },
 

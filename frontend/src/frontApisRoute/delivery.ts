@@ -9,7 +9,7 @@
 import { ApiError, apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 import type { DoorPayment, MobileMoney, PaymentWay } from "../utils/doorPayment";
-import type { DeliveryHistoryEntry, DeliveryStatus, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";
+import type { DeliveryHistoryEntry, DeliveryStatus, Order, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";
 
 export type IdType = "ghana-card" | "passport" | "voter-id" | "drivers-license";
 export type Availability = "full-time" | "weekdays" | "weekends" | "evenings" | "flexible";
@@ -147,8 +147,8 @@ export interface ApplicationDetail extends PartnerApplication {
   activeDeliveries: number;
   completedDeliveries: number;
 }
-/** cashHeld: delivered cash orders the rider hasn't handed in yet. */
-export type PartnerRow = ApplicationRow & { activeDeliveries: number; completedDeliveries: number; cashHeld: number };
+/** cashHeld: delivered cash orders the rider hasn't handed in yet. Null for staff who don't look after the money. */
+export type PartnerRow = ApplicationRow & { activeDeliveries: number; completedDeliveries: number; cashHeld: number | null; atCashLimit: boolean };
 export type TrackingGroup = "assigned" | "picked-up" | "on-the-way" | "delivered" | "failed" | "closed";
 
 /** A delivery assignment with its partner and order, for management tracking. */
@@ -179,8 +179,11 @@ export const deliveryAdminApi = {
     apiRequest<{ application: ApplicationRow; openDeliveries: number; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/status`, json("PATCH", { status, reason })),
   // For an approved applicant who lost their reference code; the admin passes the new code on by phone.
   activationCode: (id: string) => apiRequest<{ reference: string; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/activation-code`, json("POST")),
-  partners: (available = false) => apiRequest<{ partners: PartnerRow[]; cashLimit: number }>(`/admin/delivery/partners${available ? "?available=true" : ""}`),
+  partners: (available = false) => apiRequest<{ partners: PartnerRow[]; cashLimit: number | null }>(`/admin/delivery/partners${available ? "?available=true" : ""}`),
   assignments: (query: { status?: TrackingGroup | ""; q?: string; page?: number; limit?: number } = {}) =>
     apiRequest<{ assignments: Assignment[]; counts: Record<TrackingGroup | "all", number>; pagination: Pagination }>(`/admin/delivery/assignments${toQuery(query)}`),
+  // Confirmed orders nobody carries yet, the oldest first; and one order that is or was delivery's work.
+  waiting: (page = 1, limit?: number) => apiRequest<{ orders: Order[]; pagination: Pagination }>(`/admin/delivery/orders${toQuery({ page, limit })}`),
+  order: (id: string) => apiRequest<{ order: Order }>(`/admin/delivery/orders/${encodeURIComponent(id)}`),
   assignment: (id: string) => apiRequest<{ assignment: Assignment; attempts: Assignment[] }>(`/admin/delivery/assignments/${encodeURIComponent(id)}`),
 };

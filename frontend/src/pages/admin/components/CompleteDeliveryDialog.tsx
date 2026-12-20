@@ -3,7 +3,8 @@
  * won't open). Module: pages/admin/components; opened from OrderDetailsModal while a rider is out with the order.
  *
  * It asks staff to phone the customer first, then for the tick, how they paid and the reason, which is kept in the audit
- * log with their name. Cash counts as held by the rider. Props: order, onClose, onDone(order, message).
+ * log with their name. Cash counts as held by the rider. Props: order (with payTo, GreenFarm's mobile money account, when
+ * there is one), onClose, onDone(order, message).
  * API: adminOrdersApi.complete (needs delivery:write; the server checks everything again).
  */
 import { useState, type FormEvent } from "react";
@@ -12,8 +13,6 @@ import { errorMessage } from "../../../components/toast/toast";
 import Modal from "../../../components/admin/Modal";
 import { Notice } from "../../../components/admin/States";
 import { adminOrdersApi } from "../../../frontApisRoute/orders";
-import { riderPaymentsApi } from "../../../frontApisRoute/riderPayments";
-import { useResource } from "../../../hooks/useResource";
 import type { Order } from "../../../types";
 import { cleanReference, isReference, type PaymentWay } from "../../../utils/doorPayment";
 import { money } from "../lib/format";
@@ -27,7 +26,6 @@ export default function CompleteDeliveryDialog({ order, onClose, onDone }: { ord
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const settings = useResource("admin-rider-cash", riderPaymentsApi.cash).data?.settings;
   const ready = checked && reason.trim() && (method === "cash" || (method === "mobile-money" && isReference(reference)));
   const rider = order.deliveryPartner;
 
@@ -64,9 +62,9 @@ export default function CompleteDeliveryDialog({ order, onClose, onDone }: { ord
               <input type="radio" name="complete-payment" checked={method === "cash"} disabled={busy} onChange={() => setMethod("cash")} />
               <span className={styles.choiceMain}><span className={ui.cellPrimary}>Cash</span><span className={ui.cellSecondary}>{rider ? `${rider.fullName} has to hand it in` : "The rider has to hand it in"}</span></span>
             </label>
-            {settings?.momoNumber && <label className={styles.choice}>
+            {order.payTo && <label className={styles.choice}>
               <input type="radio" name="complete-payment" checked={method === "mobile-money"} disabled={busy} onChange={() => setMethod("mobile-money")} />
-              <span className={styles.choiceMain}><span className={ui.cellPrimary}>Mobile money</span><span className={ui.cellSecondary}>To GreenFarm's number, {settings.momoNumber}</span></span>
+              <span className={styles.choiceMain}><span className={ui.cellPrimary}>Mobile money</span><span className={ui.cellSecondary}>To GreenFarm's number, {order.payTo.number}</span></span>
             </label>}
           </div>
         </fieldset>

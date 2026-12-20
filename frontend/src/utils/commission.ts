@@ -4,20 +4,31 @@
  * rules so a seller sees what they will receive while typing a price.
  */
 
-/** The percentages that count for one seller (GET /vendors/:slug/commission). Rates are 0 to 50; null means not set. */
-export interface CommissionInfo {
-  /** Orders placed now carry the percentage. */
-  on: boolean;
-  /** When it starts or started; null when GreenFarm keeps nothing. */
-  startsAt: string | null;
+interface RateSet {
   normal: number | null;
   categories: Record<string, number>;
   product: { rate: number | null; sizes: Record<string, number> } | null;
 }
+/** The percentages that count for one seller (GET /vendors/:slug/commission). Rates are 0 to 50; null means not set. */
+export interface CommissionInfo extends RateSet {
+  /** Orders placed now carry the percentage. */
+  on: boolean;
+  /** When it starts or started; null when GreenFarm keeps nothing. */
+  startsAt: string | null;
+  /** The percentages from each day an announced increase starts, soonest first. */
+  upcoming: (RateSet & { from: string })[];
+}
 
 /** The percentage for one size: its own, its product's, its category's, the normal one, else 0. 0 is a real percentage. */
-export function commissionRate(info: CommissionInfo, category: string, size: string | null) {
+export function commissionRate(info: RateSet, category: string, size: string | null) {
   return (size !== null ? info.product?.sizes[size] : undefined) ?? info.product?.rate ?? info.categories[category] ?? info.normal ?? 0;
+}
+
+/** The next announced change of a size's percentage, or null when nothing changes for it. */
+export function nextCommission(info: CommissionInfo, category: string, size: string | null) {
+  const now = commissionRate(info, category, size);
+  const change = info.upcoming.find((set) => commissionRate(set, category, size) !== now);
+  return change ? { from: change.from, rate: commissionRate(change, category, size) } : null;
 }
 
 /** What a price leaves the seller and GreenFarm, to the pesewa, rounded as the server rounds it. */

@@ -66,7 +66,7 @@ export default function SellerEarnings() {
       {percentage.startsAt && !percentage.on && <Notice tone="info">From {date(percentage.startsAt)}, GreenFarm keeps a percentage of your prices on new orders. Open any of <Link className={pages.textLink} to={path("products")}>your products</Link> to see what you will receive.</Notice>}
       <section className={ui.statGrid} aria-label="Your earnings">
         {balance ? <>
-          <StatCard label="Ready for you" icon={HandCoinsIcon} value={balance.available < 0 ? signed(balance.available) : money(balance.available)} note="GreenFarm sends this next" />
+          <StatCard label="Ready for you" icon={HandCoinsIcon} value={balance.available < 0 ? signed(balance.available) : money(balance.available)} note={!details ? "Add below where to send it" : balance.payBy ? `GreenFarm sends this by ${date(balance.payBy)}` : "GreenFarm sends this next"} />
           <StatCard label="Coming" icon={ClockIcon} value={money(Math.round((balance.waiting.amount + balance.holding.amount) * 100) / 100)} note={`Ready ${plural(data.holdDays, "day")} after the customer paid`} />
         </> : <>
           <StatCard label="Your sales" icon={ShoppingBagIcon} value={money(totals.sales)} note={plural(totals.orders, "paid order")} />
@@ -74,6 +74,7 @@ export default function SellerEarnings() {
         </>}
         <StatCard label="You earned" icon={WalletIcon} value={money(totals.earned)} note="Since the beginning, before refunds" />
       </section>
+      {balance?.late && details && <Notice>GreenFarm should have sent your money by {date(balance.payBy!)}, {plural(data.paymentDays, "day")} after it was ready. Contact GreenFarm and ask about it.</Notice>}
       {!data.open && <Notice tone="info">GreenFarm doesn't pay sellers through this page yet. You will get a message when it starts.</Notice>}
 
       {(data.open || details) && <Panel title="Where your money goes" description={data.canChangeDetails ? "Only you, the owner, can change this." : "Only the owner can change this."}

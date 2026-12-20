@@ -11,7 +11,8 @@
  * - sales (reports:read): orders, gross marketplace sales (every seller's order totals; cancelled orders and pre-orders still waiting left out),
  *   GreenFarm's own store sales and the commission earned from other sellers. Platform revenue is the two
  *   together. Commission is what orders carry (services/commission.ts); it is 0 until the Super Admin starts it.
- * - delivery (delivery:read, delivery:write or reports:read): orders placed in the last 30 days that were
+ * - orders (orders:read or orders:write): how many orders are at each stage.
+ * - delivery (delivery:read or delivery:write): orders waiting for a rider now, and orders placed in the last 30 days that were
  *   delivered or cancelled, the delivered and cancellation rates, the average time from order to delivery, failed
  *   delivery attempts and deliveries under way now.
  * - recent (activity:read): the newest entries of the audit log (services/auditLog.ts).
@@ -25,13 +26,14 @@ import Vendor, { availableVendorStatus } from '../models/Vendor.js';
 import SellerApplication from '../models/SellerApplication.js';
 import Product from '../models/Product.js';
 import ListingReport from '../models/ListingReport.js';
-import Order, { NOT_SALES, ORDER_STATUSES } from '../models/Order.js';
+import Order, { NOT_SALES, ORDER_STATUSES, READY_FOR_DELIVERY, STAGES, type OrderStatus } from '../models/Order.js';
 import { customerCounts } from './customerCounts.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
 import type { PlatformPermission } from '../config/platformPermissions.js';
 import type { AdminProfile } from '../middleware/auth.js';
 import { auditLog } from './auditLog.js';
+import { ruleAt } from './commission.js';
 import { commissionOn, financeSettings } from './finance.js';
 import CommissionRate, { rateKey } from '../models/CommissionRate.js';
 
@@ -109,7 +111,7 @@ async function sales(now: Date) {
       { $match: { commission: { $gt: 0 }, status: { $nin: NOT_SALES } } },
       { $group: { _id: { $gte: ['$createdAt', monthStart(now)] }, total: { $sum: '$commission' } } },
     ]),
-    financeSettings(), CommissionRate.findById(rateKey.normal).select('rate').lean(),
+    financeSettings(), CommissionRate.findById(rateKey.normal).select('rate sizes next').lean(),
   ]);
   const commissionIn = (thisMonth: boolean) => taken.filter((row) => row._id || !thisMonth).reduce((sum, row) => sum + row.total, 0);
   const totalOrders = rows.reduce((sum, row) => sum + row.orders, 0);
@@ -127,13 +129,22 @@ async function sales(now: Date) {
       commission: roundMoney(commission), platformRevenue: roundMoney(greenFarm.total + commission),
     };
   };
-  return { totalOrders, commissionRate: commissionOn(settings, now) ? normal?.rate ?? 0 : 0,
+  return { totalOrders, commissionRate: commissionOn(settings, now) && normal ? ruleAt(normal, now).rate ?? 0 : 0,
     allTime: period(result?.allTime ?? [], commissionIn(false)), thisMonth: period(result?.thisMonth ?? [], commissionIn(true)) };
+}
+
+async function orderStages() {
+  // Every status is named, so the count reads the revenue index and no order.
+  const counts = await Order.aggregate<{ _id: OrderStatus; count: number }>([
+    { $match: { status: { $in: [...ORDER_STATUSES] } } }, { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+  return { stages: Object.fromEntries(Object.entries(STAGES).map(([stage, statuses]) =>
+    [stage, counts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)])) };
 }
 
 async function delivery(now: Date) {
   const since = new Date(now.getTime() - 30 * DAY);
-  const [[closed], failedAttempts, underWay] = await Promise.all([
+  const [[closed], failedAttempts, underWay, waiting] = await Promise.all([
     Order.aggregate<{ delivered: number; cancelled: number; deliveryMs: number; timed: number }>([
       { $match: { status: { $in: ['Delivered', 'Cancelled'] }, createdAt: { $gte: since } } },
       { $addFields: { deliveredAt: { $first: { $filter: { input: '$statusHistory', as: 'entry', cond: { $eq: ['$$entry.status', 'Delivered'] } } } } } },
@@ -148,13 +159,15 @@ async function delivery(now: Date) {
     ]),
     DeliveryAssignment.countDocuments({ status: 'Failed Delivery', updatedAt: { $gte: since } }),
     DeliveryAssignment.countDocuments({ status: { $in: ['Accepted', 'Picked Up', 'On The Way'] } }),
+    // The same orders as NEEDS_RIDER in services/staffOrders.ts, which uses operatorCan from here.
+    Order.countDocuments({ status: { $in: READY_FOR_DELIVERY }, deliveryPartner: null }),
   ]);
   const delivered = closed?.delivered ?? 0, cancelled = closed?.cancelled ?? 0, finished = delivered + cancelled;
   const rate = (count: number) => (finished ? Math.round((count / finished) * 1000) / 10 : null);
   return {
     windowDays: 30, finished, delivered, cancelled, deliveredRate: rate(delivered), cancellationRate: rate(cancelled),
     averageDeliveryHours: closed?.timed ? Math.round((closed.deliveryMs / closed.timed / 3_600_000) * 10) / 10 : null,
-    failedAttempts, underWay,
+    failedAttempts, underWay, waiting,
   };
 }
 
@@ -164,12 +177,13 @@ async function delivery(now: Date) {
  */
 export async function platformOverview(admin: AdminProfile) {
   const now = new Date();
-  const [sellerBlock, catalogueBlock, customerBlock, salesBlock, deliveryBlock, recent] = await Promise.all([
+  const [sellerBlock, catalogueBlock, customerBlock, salesBlock, orderBlock, deliveryBlock, recent] = await Promise.all([
     operatorCan(admin, 'vendors:read', 'vendors:manage') ? sellers() : null,
     operatorCan(admin, 'catalog:read', 'catalog:write') ? catalogue() : null,
     operatorCan(admin, 'customers:read', 'customers:write') ? customers(now) : null,
     operatorCan(admin, 'reports:read') ? sales(now) : null,
-    operatorCan(admin, 'delivery:read', 'delivery:write', 'reports:read') ? delivery(now) : null,
+    operatorCan(admin, 'orders:read', 'orders:write') ? orderStages() : null,
+    operatorCan(admin, 'delivery:read', 'delivery:write') ? delivery(now) : null,
     operatorCan(admin, 'activity:read') ? auditLog({}, admin.platformRole === 'super-admin', 8).then((page) => page.entries) : null,
   ]);
   return {
@@ -178,6 +192,7 @@ export async function platformOverview(admin: AdminProfile) {
     ...(catalogueBlock && { catalogue: catalogueBlock }),
     ...(customerBlock && { customers: customerBlock }),
     ...(salesBlock && { sales: salesBlock }),
+    ...(orderBlock && { orders: orderBlock }),
     ...(deliveryBlock && { delivery: deliveryBlock }),
     ...(recent && { recent }),
   };

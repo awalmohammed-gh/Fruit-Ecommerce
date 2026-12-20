@@ -34,9 +34,9 @@ import styles from "./pages.module.css";
 const FILTERS: { value: PreorderFilter; label: string }[] = [
   { value: "", label: "All" }, { value: "waiting", label: "Waiting" }, { value: "overdue", label: "Late" }, { value: "open", label: "Open" },
 ];
-const sellerLink = (seller: NonNullable<PlatformPreorderOption["seller"]>) => (seller.own ? "/admin/preorders?view=own" : `/admin/vendors/${seller._id}`);
 
-const columns: Column<PlatformPreorderOption>[] = [
+/** The table. A seller's name leads to their page only for people who look after sellers. */
+const columnsFor = (canVendors: boolean): Column<PlatformPreorderOption>[] => [
   {
     key: "product", header: "Product", primary: true, render: (option) => (
       <div className={ui.productCell}>
@@ -48,7 +48,7 @@ const columns: Column<PlatformPreorderOption>[] = [
       </div>
     ),
   },
-  { key: "seller", header: "Seller", render: ({ seller }) => (seller ? <div className={ui.cellStack} style={{ alignItems: "flex-start", gap: 4 }}><Link to={sellerLink(seller)} className={styles.textLink}>{seller.name}</Link>{seller.suspended && <Badge tone="danger">New pre-orders stopped</Badge>}</div> : "–") },
+  { key: "seller", header: "Seller", render: ({ seller }) => (seller ? <div className={ui.cellStack} style={{ alignItems: "flex-start", gap: 4 }}>{seller.own || canVendors ? <Link to={seller.own ? "/admin/preorders?view=own" : `/admin/vendors/${seller._id}`} className={styles.textLink}>{seller.name}</Link> : <span>{seller.name}</span>}{seller.suspended && <Badge tone="danger">New pre-orders stopped</Badge>}</div> : "–") },
   { key: "status", header: "Status", render: (option) => <PreorderBadge state={option.state} overdue={option.overdue} stoppedText="Stopped by seller" /> },
   { key: "expected", header: "Expected", render: (option) => <div className={ui.cellStack}><span>{shortExpected(option)}</span><span className={ui.cellSecondary}>Closes {shortDay(option.closesAt)}</span></div> },
   { key: "reserved", header: "Pre-ordered", align: "right", render: (option) => <span className={ui.num}>{number(option.reserved)} of {number(option.limit)}</span> },
@@ -58,6 +58,8 @@ const columns: Column<PlatformPreorderOption>[] = [
 
 function AllSellers() {
   const [params, setParams] = useSearchParams();
+  const { admin } = useAdminAuth();
+  const columns = columnsFor(adminCan(admin, "vendors:read", "vendors:manage"));
   const state = FILTERS.find((filter) => filter.value === params.get("state"))?.value ?? "";
   const vendor = params.get("vendor") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
@@ -104,7 +106,7 @@ export default function AdminPreorders() {
       {own ? (
         <>
           {!canWrite && <Notice tone="info">You can see these. Recording goods and changing dates needs permission to change both products and orders.</Notice>}
-          <PreorderBoard name="greenfarm" client={ownPreorders} canWrite={canWrite} productLink={(id) => `/admin/products/${id}/edit`} orderLink={(order) => `/admin/orders?q=${order.number}`} />
+          <PreorderBoard name="greenfarm" client={ownPreorders} canWrite={canWrite} productLink={adminCan(admin, "catalog:write") ? (id) => `/admin/products/${id}/edit` : undefined} orderLink={(order) => `/admin/orders?q=${order.number}`} />
         </>
       ) : <AllSellers />}
     </>

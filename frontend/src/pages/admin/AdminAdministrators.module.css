@@ -18,6 +18,9 @@
 .seen { color: var(--gf-muted); font-size: var(--gf-type-caption); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .chips li { padding: 3px 10px; border: 1px solid var(--gf-border); border-radius: 999px; background: var(--gf-surface-2); color: var(--gf-text); font-size: var(--gf-type-caption); }
+.chips .job { border-color: transparent; background: var(--gf-accent-soft); color: var(--gf-accent); font-weight: 600; }
+.exact { cursor: pointer; color: var(--gf-text-2); font-size: var(--gf-type-body); font-weight: 600; }
+.exact + .permissions { margin-top: 12px; }
 .chips .none { border-style: dashed; background: none; color: var(--gf-muted); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 300px; }
 .actions svg { width: 14px; height: 14px; }

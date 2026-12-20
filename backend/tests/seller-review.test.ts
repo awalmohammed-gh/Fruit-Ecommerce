@@ -16,6 +16,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import cloudinary from '../config/cloudinary.js';
 import { connectDatabase } from '../config/database.js';
+import { SELLER_AGREEMENTS } from '../config/sellerAgreements.js';
 import Category from '../models/Category.js';
 import Notification from '../models/Notification.js';
 import SellerApplication from '../models/SellerApplication.js';
@@ -129,7 +130,7 @@ test('the queue lists submitted applications only, with counts, search, sorting 
   assert.equal(full.verification.idNumber, 'GHA-123456789-0');
   assert.deepEqual(full.actions, ['start-review', 'approve', 'request-changes', 'reject']);
   assert.ok(Object.values(full.sections).every((section) => (section as { complete: boolean }).complete));
-  assert.equal(full.agreements.length, 8);
+  assert.equal(full.agreements.length, SELLER_AGREEMENTS.length);
   assert.ok(!JSON.stringify(full).includes('documents/id-front-'), 'no storage IDs');
   const masked = (await reader.get(route(ids.kofiApplication)).expect(200)).body.application;
   assert.equal(masked.verification.idNumber, `${'•'.repeat(11)}89-0`);
@@ -223,7 +224,7 @@ test('approval creates the vendor and owner once, emails afterwards and opens th
   assert.equal(vendor?.location, 'Ho, Volta');
   assert.equal(vendor?.administration?.digitalAddress, 'VH-0999-1234');
   assert.equal(vendor?.administration?.verificationStatus, 'verified');
-  assert.equal(vendor?.administration?.agreements?.length, 8);
+  assert.equal(vendor?.administration?.agreements?.length, SELLER_AGREEMENTS.length);
   assert.equal(vendor?.administration?.documents?.[0]?.kind, 'id-front');
   assert.equal(String(vendor?.applicationId), ids.kofiApplication);
   assert.equal(await VendorMembership.countDocuments({ vendorId: vendor!._id, userId: ids.kofi, role: 'owner', active: true }), 1);

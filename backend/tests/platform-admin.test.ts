@@ -130,6 +130,7 @@ test('platform administration: overview, seller performance, seller orders, audi
   assert.equal(overview.delivery.cancelled, 2);
   assert.equal(overview.delivery.deliveredRate, 50);
   assert.equal(overview.delivery.averageDeliveryHours, 5);
+  assert.equal(overview.delivery.waiting, 1, 'the confirmed order nobody carries');
   assert.ok(Array.isArray(overview.recent) && overview.recent.length > 0);
 
   // A catalogue-only operator gets only the catalogue block.
@@ -137,6 +138,16 @@ test('platform administration: overview, seller performance, seller orders, audi
   const limited = (await catalogue.get('/api/admin/overview').expect(200)).body.overview;
   assert.deepEqual(Object.keys(limited).sort(), ['catalogue', 'generatedAt']);
   await seller.get('/api/admin/overview').expect(401);
+  assert.deepEqual(overview.orders.stages, { preorders: 0, pending: 1, processing: 0, completed: 3, cancelled: 2 });
+  // Each job's dashboard gets its own blocks and nothing else.
+  const blocks = async (email: string, permissions: string[]) => {
+    const agent = browser(app);
+    await operator(agent, email, permissions);
+    return Object.keys((await agent.get('/api/admin/overview').expect(200)).body.overview).sort();
+  };
+  assert.deepEqual(await blocks('money@example.test', ['finance:read', 'finance:write']), ['generatedAt']);
+  assert.deepEqual(await blocks('rides@example.test', ['delivery:read', 'delivery:write']), ['delivery', 'generatedAt']);
+  assert.deepEqual(await blocks('sums@example.test', ['reports:read']), ['generatedAt', 'sales']);
 
   // Seller performance: vendors:read; never GreenFarm's reserved ID or an unknown seller.
   await catalogue.get(`/api/admin/vendors/${ama._id}/performance`).expect(403);
@@ -185,7 +196,7 @@ test('platform administration: overview, seller performance, seller orders, audi
   assert.ok(access.length > 0 && access.every((entry) => entry.kind === 'access'));
   // The super admin also sees administrator account changes.
   const administrators = (await admin.get('/api/admin/audit-log').query({ kind: 'administrators' }).expect(200)).body.entries as Entry[];
-  assert.deepEqual(administrators.map((entry) => entry.action), ['administrator-created', 'administrator-created']);
+  assert.deepEqual(administrators.map((entry) => entry.action), Array(5).fill('administrator-created'));
 
   // Broadcasts: notifications:broadcast only, newest first, with the sender.
   await operator(reporter, 'news@example.test', ['notifications:broadcast']);

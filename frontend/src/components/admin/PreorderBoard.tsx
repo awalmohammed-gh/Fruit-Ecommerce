@@ -5,7 +5,7 @@
  * Module: components/admin, pre-orders. Used by pages/seller/SellerPreorders.tsx (a business's own) and
  * pages/admin/AdminPreorders.tsx (GreenFarm's own products).
  * Props: name (keys the data: one board never shows another seller's), client (frontApisRoute/preorders.ts), canWrite,
- * productLink and orderLink (where a row leads).
+ * productLink and orderLink (where a row leads; without productLink the product is only named).
  * State: the open dialog. Hooks: useResource. Both changes answer with the refreshed board, shown at once.
  * States: loading, error with retry, nothing on pre-order, nobody waiting.
  * Security: the server scopes every product and order to the seller and checks the permissions on each change.
@@ -31,7 +31,7 @@ import styles from "./PreorderBoard.module.css";
 
 interface BoardProps {
   name: string; client: PreorderClient; canWrite: boolean;
-  productLink: (productId: string) => string; orderLink: (order: PreorderWaitingOrder) => string;
+  productLink?: (productId: string) => string; orderLink: (order: PreorderWaitingOrder) => string;
 }
 
 export default function PreorderBoard({ name, client, canWrite, productLink, orderLink }: BoardProps) {
@@ -56,7 +56,7 @@ export default function PreorderBoard({ name, client, canWrite, productLink, ord
         <div className={ui.productCell}>
           <Thumb src={option.image} />
           <div className={ui.cellStack}>
-            <Link to={productLink(option.productId)} className={ui.cellPrimary} style={{ textDecoration: "none" }}>{option.name}</Link>
+            {productLink ? <Link to={productLink(option.productId)} className={ui.cellPrimary} style={{ textDecoration: "none" }}>{option.name}</Link> : <span className={ui.cellPrimary}>{option.name}</span>}
             <span className={ui.cellSecondary}>{option.label} · {money(option.price)}</span>
           </div>
         </div>

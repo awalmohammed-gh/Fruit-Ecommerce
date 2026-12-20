@@ -30,6 +30,15 @@
 
 /* Modals & details */
 .badgeRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The items of an order fit a phone: names wrap instead of scrolling the window sideways. */
+@media (max-width: 640px) {
+  .orderItems.orderItems th, .orderItems.orderItems td { padding-left: 12px; padding-right: 12px; }
+  .orderItems.orderItems td > div { min-width: 0; }
+}
+@media (max-width: 360px) {
+  .orderItems.orderItems th, .orderItems.orderItems td { padding-left: 8px; padding-right: 8px; }
+  .orderItems.orderItems td > div > :first-child:not(:only-child) { display: none; }
+}
 .detailGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .detailBlock { padding: 14px 16px; border: 1px solid var(--gf-border-soft); border-radius: 12px; background: var(--gf-surface-2); display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .detailBlock h3, .subheading { margin: 0 0 6px; font-size: var(--gf-type-card); font-weight: var(--gf-weight-section); letter-spacing: .8px; text-transform: uppercase; color: var(--gf-muted); }
