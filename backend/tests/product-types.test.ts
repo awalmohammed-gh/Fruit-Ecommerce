@@ -23,6 +23,7 @@ import Order from '../models/Order.js';
 import PlatformOperation from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
 import ProductType from '../models/ProductType.js';
+import Vendor from '../models/Vendor.js';
 import { optionIdentity, optionsOf, suggestedLabel } from '../models/productOptions.js';
 import { misfit } from '../services/productTypes.js';
 import { browser } from './agent.js';
@@ -374,7 +375,7 @@ test("another seller can't read or change a listing's type, and a seller can't c
 });
 
 test('the shop lists one subcategory or product type, finding older listings by their names', async () => {
-  const live = { ...base, vendorId: (await mongoose.model('Vendor').findOne({ slug: 'farm-a' }))._id, price: 5, unit: 'kg', stock: 3, publicationStatus: 'published', moderationStatus: 'approved' };
+  const live = { ...base, vendorId: (await Vendor.findOne({ slug: 'farm-a' }).orFail())._id, price: 5, unit: 'kg', stock: 3, publicationStatus: 'published' as const, moderationStatus: 'approved' as 'approved' | 'pending' };
   const grains = 'grains-cereals-legumes', sea = 'fish-seafood';
   const made = await Product.create([
     { ...live, name: 'Menu golden grains', category: grains, productType: 'rice' },
@@ -406,6 +407,15 @@ test('the shop lists one subcategory or product type, finding older listings by 
   assert.deepEqual(await shown('type=nothing-like-it'), []);
   assert.deepEqual(await shown('type=.*'), []);
   assert.equal((await Product.findById(made[1]!._id).lean())!.productType, undefined, 'looking never changes a listing');
+  // The menu's counts are what a shopper then finds, whether or not the listings have a type.
+  const counted = async () => (await visitor.get('/api/product-types/summary').expect(200)).body.subcategories as Record<string, { count: number; cover: string }>;
+  const summary = await counted();
+  assert.deepEqual(Object.keys(summary).sort(), (await visitor.get('/api/product-types').expect(200)).body.subcategories.map((entry: { code: string }) => entry.code).sort());
+  for (const [code, { count }] of Object.entries(summary))
+    assert.equal(count, (await visitor.get(`/api/products?subcategory=${code}&limit=1`).expect(200)).body.pagination.total, code);
+  assert.deepEqual([summary['rice-grains']!.cover, summary['frozen-foods']], [live.image, { count: 0, cover: '' }]);
+  await Product.updateOne({ _id: made[3]!._id }, { $set: { publicationStatus: 'draft' } });
+  assert.equal((await counted())['beans-legumes']!.count, summary['beans-legumes']!.count - 1, 'a draft is not counted');
   // An administrator's own subcategory and type, with words that mean something in a pattern.
   await Category.updateOne({ slug: 'gift-hampers' }, { $set: { subcategories: [{ code: 'party-hampers', name: 'Party hampers' }] } });
   await ProductType.create({ code: 'big-hampers', name: 'Big hampers', subcategory: 'party-hampers', units: ['piece'], sizes: ['count'], item: 'hamper', words: ['hamper (xl)'], presets: [] });

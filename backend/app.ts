@@ -149,6 +149,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/categories', categoryRoutes(config));
   app.get('/api/selling-units', sellingUnitController.publicList);
   app.get('/api/product-types', productTypeController.publicList);
+  app.get('/api/product-types/summary', productTypeController.summary);
   app.use('/api/admin', adminRoutes(config));
   app.use('/api/vendors', vendorRoutes(config));
   app.use('/api/orders', orderRoutes(config));

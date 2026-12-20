@@ -17,6 +17,7 @@ import Category from '../models/Category.js';
 import ProductType from '../models/ProductType.js';
 import type { ProductOption } from '../models/productOptions.js';
 import type { ProductDocument } from '../models/Product.js';
+import { publicListingSummary } from './publicCatalogue.js';
 
 const byOrder = (a: { sortOrder: number; name: string }, b: { sortOrder: number; name: string }) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
 type BuiltIn = { builtIn: boolean };
@@ -49,10 +50,21 @@ const named = (words: readonly string[]) => new RegExp(`(^|[^a-z0-9])(${words
   .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/y$/, '(y|ie)').replace(/ +/g, '[^a-z0-9]+')).join('|')})(s|es)?($|[^a-z0-9])`, 'i');
 
 /**
- * The products of one subcategory or product type, for the shop's lists (?subcategory=rice-grains, ?type=rice).
- * Listings from before types existed have none saved, so those are found by their names, with the words that recognise a
- * type in the product form. Nothing is written to them. A name with a longer phrase of another type in the same category
- * belongs there: "Smoked fish" isn't fresh fish.
+ * How to find the chosen types' listings from before types existed, which have none saved: by their names, with the words
+ * that recognise a type in the product form. A name with a longer phrase of another type in the same category belongs
+ * there: "Smoked fish" isn't fresh fish. Null when the types have no words ("Something else").
+ */
+function nameRules(chosen: ProductTypeFields[], types: ProductTypeFields[], subcategories: SubcategoryFields[], category: string) {
+  const inCategory = new Set(subcategories.filter((entry) => entry.category === category).map((entry) => entry.code));
+  const words = chosen.flatMap((entry) => entry.words);
+  const others = types.filter((entry) => inCategory.has(entry.subcategory) && !chosen.includes(entry)).flatMap((entry) => entry.words)
+    .filter((phrase) => words.some((word) => phrase !== word && ` ${phrase} `.includes(` ${word} `)));
+  return words.length ? { find: named(words), not: others.length ? named(others) : null } : null;
+}
+
+/**
+ * The products of one subcategory or product type, for the shop's lists (?subcategory=rice-grains, ?type=rice): those
+ * saved with it, and older ones found by name (nameRules). Nothing is written to them.
  * @returns conditions to add to a product query, null when neither was asked for, or conditions that match nothing for
  *   a code that doesn't exist. Reads the subcategories and types (two small collections).
  */
@@ -63,17 +75,39 @@ export async function typeFilter(subcategory: string, type: string): Promise<Que
   const chosen = types.filter((entry) => (!type || entry.code === type) && (!subcategory || entry.subcategory === subcategory));
   const category = subcategories.find((entry) => entry.code === chosen[0]?.subcategory)?.category;
   if (!category) return { _id: { $in: [] } };
-  const inCategory = new Set(subcategories.filter((entry) => entry.category === category).map((entry) => entry.code));
-  const words = chosen.flatMap((entry) => entry.words);
-  const others = types.filter((entry) => inCategory.has(entry.subcategory) && !chosen.includes(entry)).flatMap((entry) => entry.words)
-    .filter((phrase) => words.some((word) => phrase !== word && ` ${phrase} `.includes(` ${word} `)));
+  const rules = nameRules(chosen, types, subcategories, category);
   return {
     category,
     $or: [
       { productType: { $in: chosen.map((entry) => entry.code) } },
-      ...(words.length ? [{ productType: null, name: { $regex: named(words), ...(others.length && { $not: named(others) }) } }] : []),
+      ...(rules ? [{ productType: null, name: { $regex: rules.find, ...(rules.not && { $not: rules.not }) } }] : []),
     ],
   };
+}
+
+/**
+ * How many products shoppers find in each active subcategory, and the newest one's picture, for the category menu.
+ * Counts the same listings as typeFilter. Reads every public listing once, grouped by type (and by name where there is
+ * none), instead of asking once per subcategory.
+ */
+export async function subcategorySummary(): Promise<Record<string, { count: number; cover: string }>> {
+  type Row = { _id: { category: string; type: string | null; name: string | null }; count: number; cover: string; newest: Date };
+  const [subcategories, rows] = await Promise.all([allSubcategories(), publicListingSummary<Row>({}, [
+    { $sort: { createdAt: -1, _id: -1 } },
+    { $group: {
+      _id: { category: '$category', type: { $ifNull: ['$productType', null] }, name: { $cond: [{ $ifNull: ['$productType', false] }, null, '$name'] } },
+      count: { $sum: 1 }, cover: { $first: '$image' }, newest: { $first: '$createdAt' },
+    } },
+  ])]);
+  const types = await allProductTypes(null, subcategories);
+  return Object.fromEntries(subcategories.filter((entry) => entry.isActive).map(({ code, category }) => {
+    const chosen = types.filter((type) => type.subcategory === code), codes = new Set(chosen.map((type) => type.code));
+    const rules = nameRules(chosen, types, subcategories, category);
+    const found = rows.filter(({ _id: { type, name, ...row } }) => row.category === category
+      && (type ? codes.has(type) : !!rules && rules.find.test(name ?? '') && !rules.not?.test(name ?? '')));
+    const newest = found.reduce<Row | null>((latest, row) => (latest && latest.newest >= row.newest ? latest : row), null);
+    return [code, { count: found.reduce((sum, row) => sum + row.count, 0), cover: newest?.cover ?? '' }];
+  }));
 }
 
 /** The type a product has after a save, and whether this save changes it. */

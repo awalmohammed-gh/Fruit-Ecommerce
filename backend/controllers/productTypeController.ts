@@ -1,7 +1,8 @@
 /**
  * Product types and subcategories: what sellers can say a product is, and how each is usually sold.
  *
- * Routes: GET /api/product-types (public, for the product forms: no counts, nothing switched off), and for administrators
+ * Routes: GET /api/product-types (public, for the product forms and category menus: no counts, nothing switched off),
+ * GET /api/product-types/summary (public: how many products are in each subcategory), and for administrators
  * GET/POST /api/admin/product-types, PATCH /api/admin/product-types/:code, POST /api/admin/product-types/subcategories and
  * PATCH /api/admin/product-types/subcategories/:code (routes/adminRoutes.ts).
  * Security: changes need categories:manage, like categories and selling units. Only the fields below are read; codes and
@@ -19,7 +20,7 @@ import { recordOperation } from '../models/PlatformOperation.js';
 import Product, { slugify } from '../models/Product.js';
 import { MAX_ITEMS } from '../models/productOptions.js';
 import ProductType, { MAX_TYPE_PRESETS, MAX_TYPE_UNITS, MAX_TYPE_WORDS } from '../models/ProductType.js';
-import { allProductTypes, allSubcategories, misfit, type Units } from '../services/productTypes.js';
+import { allProductTypes, allSubcategories, misfit, subcategorySummary, type Units } from '../services/productTypes.js';
 import { sellingUnitsByCode } from '../services/sellingUnits.js';
 
 const codeOf = (name: string) => slugify(name).slice(0, 50).replace(/-+$/, '');
@@ -128,6 +129,8 @@ export const productTypeController = {
     const types = (await allProductTypes(null, subcategories)).filter((type) => type.isActive && usable.has(type.subcategory));
     res.json({ subcategories: subcategories.map(({ code, name, category }) => ({ code, name, category })), types: types.map(shownType) });
   },
+  /** What the category menu shows beside each subcategory: how many products shoppers find in it, and a picture. */
+  summary: async (_req: Request, res: Response) => { res.json({ subcategories: await subcategorySummary() }); },
   /** Every subcategory and type, with how many listings use each type and how many have none. */
   list: async (_req: Request, res: Response) => {
     const subcategories = await allSubcategories();
