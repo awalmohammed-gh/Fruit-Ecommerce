@@ -67,6 +67,18 @@ export function withOption<T extends Sold>(product: T, option: ProductVariant): 
 export interface LineRef { product: { _id: string }; variant?: string | undefined }
 export const lineKey = (line: LineRef) => `${line.product._id}:${line.variant ?? line.product._id}`;
 
+/**
+ * The basket's lines as the pages use them. The server sends each line's option as a whole record ({ _id, label,
+ * price... }), but the pages, the line's key and the addresses for changing or removing a line need only its ID. Without
+ * this, "+", "-" and Remove asked for option "[object Object]" and were refused.
+ */
+export function cartLines<T extends { variant?: unknown }>(items: T[]): (Omit<T, "variant"> & { variant?: string })[] {
+  return items.map(({ variant, ...item }) => {
+    const id = typeof variant === "string" ? variant : variant && typeof variant === "object" && "_id" in variant ? String(variant._id) : undefined;
+    return id ? { ...item, variant: id } : item;
+  });
+}
+
 /** "egg" -> "eggs", "box" -> "boxes", "mango" -> "mangoes", "loaf" -> "loaves". Fish stay fish. */
 export function pluralOf(noun: string) {
   if (/(fish|dozen)$/.test(noun)) return noun;

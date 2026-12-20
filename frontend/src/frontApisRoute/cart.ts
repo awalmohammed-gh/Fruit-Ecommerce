@@ -9,7 +9,8 @@ import type { CartItem } from '../types';
 import type { CartGroup, SellerTotals } from '../utils/sellerGroups';
 import type { LineRef } from '../utils/sellingOptions';
 
-export interface CartResponse { ownerId: string; items: CartItem[]; groups?: CartGroup[]; totals?: SellerTotals }
+/** items: each line's `variant` comes as the option's record; CartContext keeps only its ID (cartLines). */
+export interface CartResponse { ownerId: string; items: (Omit<CartItem, 'variant'> & { variant?: string | { _id: string } })[]; groups?: CartGroup[]; totals?: SellerTotals }
 const request = (ownerId: string, method = 'GET', body?: object): RequestInit => ({
   method, headers: { 'X-Cart-Owner': ownerId }, ...(body && { body: JSON.stringify(body) }),
 });

@@ -20,7 +20,7 @@ import { cartApi, type CartResponse } from "../frontApisRoute/cart";
 import type { CartItem, Product } from "../types";
 import { MAX_PER_PRODUCT } from "../utils/orderLimits";
 import { groupCartItems, type CartGroup, type SellerTotals } from "../utils/sellerGroups";
-import { lineKey, type LineRef } from "../utils/sellingOptions";
+import { cartLines, lineKey, type LineRef } from "../utils/sellingOptions";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { useCustomerAuth } from "./CustomerAuthContext";
 
@@ -87,7 +87,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       try {
         const result = await request(owner);
         if (!current() || result.ownerId !== owner) return;
-        setSnapshot({ owner, items: result.items, groups: result.groups ?? [], totals: result.totals ?? null, loaded: true, error: null });
+        setSnapshot({ owner, items: cartLines(result.items), groups: result.groups ?? [], totals: result.totals ?? null, loaded: true, error: null });
         success?.();
       } catch (failure) {
         if (!current()) return;
