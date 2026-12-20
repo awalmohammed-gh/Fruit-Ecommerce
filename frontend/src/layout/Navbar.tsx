@@ -17,7 +17,7 @@ import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
 import { useSellerLink } from "../components/navbar/useSellerLink";
 import { signInReturnPath } from "../utils/customerRedirect";
-import { phoneViewport } from "../components/navbar/navConfig";
+import { navCatalogLinks, phoneViewport } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
 import StoreIcon from "../components/brand/StoreIcon";
 import "./navbar.css";
@@ -245,8 +245,8 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
 
       <div className="nav-links">
         <CategoriesDropdown />
-        <NavLink to="/category/vegetables-herbs" className={linkClass}>Fresh Produce</NavLink>
-        <NavLink to="/products" className={linkClass}>Groceries</NavLink>
+        <NavLink to={navCatalogLinks.freshProduce} className={linkClass}>Fresh Produce</NavLink>
+        <NavLink to={navCatalogLinks.groceries} className={linkClass}>Groceries</NavLink>
         <NavLink to="/vendors" className={linkClass}>Vendors</NavLink>
         <NavLink to="/deals" className={linkClass}>Deals</NavLink>
       </div>

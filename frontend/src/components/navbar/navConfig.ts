@@ -7,6 +7,10 @@ export const navLinks = [
   { name: "Sell on GreenFarm", path: "/sell" },
 ];
 
+/** The navbar's Fresh Produce and Groceries links; their lists load ahead (hooks/useCatalogPrefetch.ts). */
+export const navCatalogLinks = { freshProduce: "/category/vegetables-herbs", groceries: "/products" } as const;
+export const navCatalogPaths = Object.values(navCatalogLinks);
+
 export const phoneViewport = "(width < 768px)";
 
 // Which store chrome a page gets. Sign-in pages stand alone; checkout has its own header; the driver application

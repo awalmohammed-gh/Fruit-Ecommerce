@@ -140,7 +140,11 @@ test('grouped orders preserve customer and vendor ownership, listing state, and 
     .send({ ...fields, name: 'Hill Farm fruit', publicationStatus: 'published' }).expect(201)).body.product;
   await admin.patch(`/api/admin/vendors/${otherId}/products/${secondProduct._id}/moderation`).set(header)
     .send({ moderationStatus: 'approved', updatedAt: secondProduct.updatedAt }).expect(200);
-  const publicList = await visitor.get('/api/products?category=fruit&view=card').expect(200);
+  const publicList = await visitor.get('/api/products?category=fruit&view=card').expect(200)
+    .expect('CDN-Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  await visitor.get('/api/products?q=fruit').expect(200).expect('Cache-Control', 'no-store');
+  await visitor.get('/api/products?vendor=lake-farm').expect(200).expect('Cache-Control', 'no-store');
+  await visitor.get('/api/seo').query({ path: '/category/fruit' }).expect(200).expect('CDN-Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
   assert.deepEqual(publicList.body.products.map((item: { _id: string }) => item._id).sort(), [product._id, secondProduct._id].sort());
   assert.equal(publicList.body.pagination.total, 2);
   assert.equal(publicList.body.products[0].description, undefined);
@@ -216,7 +220,9 @@ test('discovery applies the same visibility gate to search, category covers and 
   }
   const search = await visitor.get('/api/products').query({ q: 'Seasonal', category: category.slug }).expect(200);
   assert.deepEqual(search.body.products.map((item: { _id: string }) => item._id), [String(visible!._id)]);
-  const categories = await visitor.get('/api/categories').expect(200).expect('Cache-Control', 'no-store');
+  // Kept by the CDN for a minute at most, then refreshed (middleware/cache.ts catalogueCache).
+  const categories = await visitor.get('/api/categories').expect(200).expect('Cache-Control', 'public, max-age=0, must-revalidate')
+    .expect('CDN-Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
   const publicCategory = categories.body.categories.find((item: { slug: string }) => item.slug === category.slug);
   assert.equal(publicCategory.productCount, 1);
   assert.equal(publicCategory.cover, visible!.image);

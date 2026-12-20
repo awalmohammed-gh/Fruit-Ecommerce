@@ -51,6 +51,7 @@ import { countPublicProducts, maskStock, productKey, publicCardFields, publicLis
 import { closeReportsAsActioned } from "./listingReportController.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 import { pageOffset } from "../middleware/pagination.js";
+import { catalogueCache } from "../middleware/cache.js";
 import { hasOptions, optionsOf } from "../models/productOptions.js";
 import { refuseWhileWaiting } from "../services/preorders.js";
 import { checkOptionsForType, chooseType, typeFilter } from "../services/productTypes.js";
@@ -464,6 +465,7 @@ export const marketplaceProducts = {
       { discount: { $gt: 0 }, stock: { $gt: 0 } },
       [{ $group: { _id: '$category', count: { $sum: 1 }, maxDiscount: { $max: '$discount' } } }],
     );
+    catalogueCache(res);
     res.json({
       categories: groups.map(group => ({ slug: group._id, count: group.count })),
       total: groups.reduce((total, group) => total + group.count, 0),
@@ -507,6 +509,8 @@ export const marketplaceProducts = {
       ]),
       countPublicProducts(filter, sellers),
     ]);
+    // Category and filter pages are shared by everyone; a search and one seller's store stay live (catalogueCache).
+    if (!param(req, 'q') && !seller) catalogueCache(res);
     res.json({ products, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
   },
   get: async (req: Request, res: Response) => {

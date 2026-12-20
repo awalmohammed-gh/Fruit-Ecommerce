@@ -4,6 +4,9 @@
  * defaults, and text is length-limited. changeCatalogFilter() changes one filter and returns to page 1.
  * invalidCatalogBudget() detects a minimum price above the maximum. vendorListingQuery() and hasListingFilters() serve
  * the seller profile page, where the vendor always comes from the route, never from the URL's query.
+ * browseQuery() and catalogKey() build a catalogue address's request and its memory key, and catalogTarget() reads a
+ * link's address: the products page and hooks/useCatalogPrefetch.ts share them, so a list loaded ahead is the one the
+ * page asks for.
  * Used by pages/Product.tsx, pages/MarketplaceVendors.tsx and components/card/CatalogFilters.tsx. Plain functions with no React, so they
  * are unit tested in tests/catalog-filters.test.ts.
  */
@@ -38,6 +41,34 @@ export function catalogQuery(params: URLSearchParams): ProductQuery {
     limit: CATALOG_PAGE_SIZE,
     view: "card",
   };
+}
+
+/**
+ * The product request a catalogue address makes: its filters, the category of /category/:slug, and the sort: the
+ * address's own, else "rating" for search, else the signed-in customer's saved sort.
+ */
+export function browseQuery(searchParams: URLSearchParams, options: { slug?: string | undefined; search?: boolean; savedSort?: string | undefined }) {
+  const params = new URLSearchParams(searchParams);
+  if (options.slug) params.set("category", options.slug);
+  if (!params.has("sort")) {
+    if (options.search) params.set("sort", "rating");
+    else if (options.savedSort) params.set("sort", options.savedSort);
+  }
+  return { params, query: catalogQuery(params) };
+}
+
+/** The memory key of a product request (utils/catalogCache.ts). */
+export const catalogKey = (query: ProductQuery) => `catalog:${JSON.stringify(query)}`;
+
+/** Where a link leads in the catalogue: /products with its filters, or /category/:slug; null for any other address. */
+export function catalogTarget(href: string, origin: string): { params: URLSearchParams; slug?: string } | null {
+  let url: URL;
+  try { url = new URL(href, origin); } catch { return null; }
+  if (url.origin !== origin) return null;
+  if (url.pathname === "/products") return { params: url.searchParams };
+  const match = /^\/category\/([^/]+)\/?$/.exec(url.pathname);
+  if (!match) return null;
+  try { return { params: url.searchParams, slug: decodeURIComponent(match[1]!) }; } catch { return null; }
 }
 
 export function invalidCatalogBudget(params: URLSearchParams) {

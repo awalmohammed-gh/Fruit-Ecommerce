@@ -698,12 +698,33 @@
     inset -1px 0 #e0ebd7;
 }
 .catalog-card-skeleton {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 0.66;
   border: 1px solid var(--catalog-border);
   border-radius: 20px;
   background: linear-gradient(100deg, #f5ecdf 20%, #fffaf3 40%, #f5ecdf 60%);
   background-size: 200% 100%;
   animation: catalog-shimmer 1.5s infinite;
+}
+/* The picture's place, then a name and a price line, as on a product card. */
+.catalog-card-skeleton::before,
+.catalog-card-skeleton::after {
+  content: "";
+  position: absolute;
+  background: rgb(255 255 255 / 0.6);
+}
+.catalog-card-skeleton::before {
+  inset: 10px 10px 42% 10px;
+  border-radius: 14px;
+}
+.catalog-card-skeleton::after {
+  left: 16px;
+  right: 34%;
+  bottom: calc(42% - 34px);
+  height: 12px;
+  border-radius: 6px;
+  box-shadow: 0 26px 0 0 rgb(255 255 255 / 0.6);
 }
 @keyframes catalog-shimmer {
   to {

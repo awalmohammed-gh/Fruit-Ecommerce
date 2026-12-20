@@ -16,7 +16,8 @@ import PageSkeleton from "../components/card/PageSkeleton"
 import Loading from "../components/card/Loading"
 import { CheckoutHeader, CheckoutBenefits } from "../components/Checkout/CheckoutChrome"
 import MobileBottomNav from "../components/navbar/MobileBottomNav"
-import { storefrontLayout } from "../components/navbar/navConfig"
+import { navCatalogPaths, storefrontLayout } from "../components/navbar/navConfig"
+import { useCatalogPrefetch } from "../hooks/useCatalogPrefetch"
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard"
 
 // `children`: a page shown inside the store layout without a route of its own (StoreNotFound); otherwise the route's page.
@@ -25,6 +26,9 @@ const AppLayout = ({ children }: { children?: ReactNode }) => {
   const { path: storePath, auth: signIn, checkout, mobileNavigation } = storefrontLayout(pathname);
   const keyboardOpen = useMobileKeyboard(mobileNavigation);
   const catalog = storePath === "/products" || storePath.startsWith("/category/");
+  // The navbar's category lists load in a quiet moment, and any category link as it is about to be clicked. Not on
+  // sign-in and checkout pages, which have no navbar.
+  useCatalogPrefetch(signIn || checkout ? [] : navCatalogPaths);
   return (
     // Page height = banner + navbar + main + footer. On short pages main grows to fill the visible
     // viewport (dvh, not vh, so mobile URL bars don't add phantom scroll); long pages just scroll.

@@ -10,6 +10,7 @@ import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 import { publicListingSummary } from "../services/publicCatalogue.js";
+import { catalogueCache } from "../middleware/cache.js";
 import type { PipelineStage } from "mongoose";
 
 function validId(req: Request) {
@@ -37,7 +38,8 @@ export const categoryController = {
       Category.find({ isActive: { $ne: false } }).sort({ name: 1 }).select('name slug image description').lean(),
       productCounts(true),
     ]);
-    // Covers and counts depend on vendor eligibility and inherit the default no-store policy.
+    // Covers and counts depend on vendor eligibility, so the shared copy is kept only briefly (catalogueCache).
+    catalogueCache(res);
     res.json({ categories: categories.map((category) => ({
       ...category, isActive: true, description: category.description ?? '',
       productCount: counts.get(category.slug)?.count ?? 0,
