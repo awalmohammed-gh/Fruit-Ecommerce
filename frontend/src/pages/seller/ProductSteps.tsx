@@ -82,7 +82,7 @@ export function ProductSummary({ name, kind, image, description, storage, isOrga
         <div className={styles.about}>
           <Thumb src={image} alt={name} size={140} />
           <div>
-            <p className={styles.text}>{description || "No description yet."}</p>
+            <p className={styles.text}>{description || "No description. That's fine: it is optional."}</p>
             {storage && <p className={styles.text}><strong>Storage:</strong> {storage}</p>}
             {isOrganic && <Badge tone="success" dot={false}>Certified organic</Badge>}
           </div>

@@ -184,7 +184,7 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
               <p className={styles.meta}>{categoryName(product.category)} · {unitText(product)}</p>
               <p className={styles.price}>{listPricePrefix(product)}{money(product.price)}{product.discount > 0 && product.originalPrice !== undefined && <span className={ui.strike}>{money(product.originalPrice)}</span>}
                 {product.discount > 0 && <Badge tone="deal" dot={false}>{product.discount}% off</Badge>}</p>
-              <p className={styles.text}>{product.description}</p>
+              <p className={styles.text}>{product.description || "No description."}</p>
               {product.storage && <><h3 className={styles.subheading}>Storage</h3><p className={styles.text} style={{ marginTop: 0 }}>{product.storage}</p></>}
             </div>
           </div>

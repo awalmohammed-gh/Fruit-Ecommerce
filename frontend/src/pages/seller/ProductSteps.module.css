@@ -2,6 +2,9 @@
    page; the parts of a step sit beside each other as far as there is room (the sidebar takes some, so the step itself is
    measured, not the window). */
 .form { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+.form[hidden] { display: none; }
+/* Above the form: how to add the product, and Quick Entry. */
+.before { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
 .fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* Focused when a step opens, so a screen reader starts there. It isn't a control, so it has no outline. */
 .section { outline: none; container-type: inline-size; }

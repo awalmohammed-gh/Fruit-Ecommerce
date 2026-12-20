@@ -8,14 +8,18 @@
  * The page is as wide as the workspace. Every question shows all of its answers as buttons (Choices), and each step says
  * what to do (StepLayout); nothing has to be opened first.
  *
- * Fields: name, description, storage, category (the store's active categories), product type (ProductTypePicker, suggested
+ * Quick Entry (new products only): the seller writes about the product in their own words, and QuickEntry fills in the name,
+ * category, type and selling options of this same form. Nothing is sent or saved by it; the steps are checked as always.
+ *
+ * Fields: name, description (optional), storage, category (the store's active categories), product type (ProductTypePicker, suggested
  * from the name; a new listing needs one, a listing from before types existed can stay without), the selling options (SellingOptionsEditor:
  * each with its unit, size, price, optional original price, stock and SKU), organic label, main photo (upload or URL) and publication (draft or published;
  * an archived listing can be restored to draft). Shows the listing's review state and explains which edits send it
  * back to GreenFarm for review. Layout and controls follow the admin product form (Panel, ImageField, admin classes).
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: catalog:read; the Add product entry needs catalog:write).
- * State: the step (in the address, ?step=), form (strings while typing), drafts (the selling options), errors, serverError, saving, uploading, confirmArchive, archiving.
+ * State: way and quickText (Quick Entry), quick (what it last filled in, whose missing fields are marked at once), start (the form as it was
+ * when nothing was typed since, to ask before replacing anything), the step (in the address, ?step=), form (strings while typing), drafts (the selling options), errors, serverError, saving, uploading, confirmArchive, archiving.
  * Hooks: useSellerWorkspace, useResource (the listing when editing), useSellingUnits, useProductTypes, useStoreCategories, useParams,
  * useNavigate. Only changed options are sent, and their stock only when it was edited (utils/optionForm.ts): if an
  * order changed it meanwhile, the save is refused and the form shows the new figure.
@@ -41,13 +45,15 @@ import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { useSellingUnits } from "../../hooks/useSellingUnits";
 import { useProductTypes } from "../../hooks/useProductTypes";
 import Choices from "../../components/admin/Choices";
+import QuickEntry, { EntryChoice, QuickSummary, type EntryWay } from "../../components/admin/QuickEntry";
+import type { QuickResult } from "../../utils/quickEntry";
 import { optional } from "../../components/admin/optionField";
 import ProductTypePicker, { TypeSuggestion } from "../../components/admin/ProductTypePicker";
 import { activeCategories } from "../../utils/categoryPhotos";
 import { categoryOf, hasTypes, suggestedType, type ProductCatalogue } from "../../utils/productTypes";
 import SellingOptionsEditor from "../../components/admin/SellingOptionsEditor";
 import { ApiError } from "../../frontApisRoute/client";
-import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type SellingUnit } from "../../utils/optionForm";
+import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type OptionDraft, type SellingUnit } from "../../utils/optionForm";
 import { optionsOf } from "../../utils/sellingOptions";
 import { sellerApi, type SellerProduct, type SellerProductInput } from "../../frontApisRoute/vendors";
 import ImageField from "../admin/settings/ImageField";
@@ -55,7 +61,7 @@ import pages from "../admin/pages.module.css";
 import { date } from "../admin/lib/format";
 import { listingState } from "./lib/listings";
 import { sellerReady } from "./lib/navigation";
-import { firstProblem, PRODUCT_STEPS, stepFromParam, stepGuide, stepNames, type ProductStep } from "./lib/productSteps";
+import { firstProblem, PRODUCT_STEPS, quickGuide, stepFromParam, stepGuide, stepNames, type ProductStep } from "./lib/productSteps";
 import ProductSteps, { ProductSummary, StepLayout } from "./ProductSteps";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
@@ -78,13 +84,12 @@ function formFor(product: SellerProduct): FormState {
 }
 
 /** Which step each field is on; the selling options are on "prices". */
-const stepOf: Partial<Record<Field, ProductStep>> = { name: "product", category: "product", productType: "product", image: "photo", description: "photo" };
+const stepOf: Partial<Record<Field, ProductStep>> = { name: "product", category: "product", productType: "product", image: "photo" };
 
 /** Checks the form like the server does, so most mistakes show next to their field before saving. */
 function validate(form: FormState, needsType: boolean) {
   const errors: Partial<Record<Field, string>> = {};
   if (!form.name.trim()) errors.name = "Enter the product name.";
-  if (!form.description.trim()) errors.description = "Describe the product.";
   if (!form.category) errors.category = "Tap a category.";
   else if (needsType && !form.productType) errors.productType = 'Tap what kind of product this is. If it isn\'t here, tap "Something else".';
   if (!form.image.trim()) errors.image = "Add a photo.";
@@ -111,6 +116,9 @@ export default function SellerProductForm() {
   return <LoadingState label="Loading listing" />;
 }
 
+/** The part of the form Quick Entry fills in, to tell whether the seller typed anything there since. */
+const filledPart = (form: FormState, drafts: readonly OptionDraft[]) => JSON.stringify([form.name, form.category, form.productType, drafts]);
+
 /** The form itself. Props: units (the selling units), catalogue (subcategories and product types), product (absent when adding), onChanged (reload after archiving or restoring). */
 function ListingForm({ units, catalogue, product, onChanged }: { units: SellingUnit[]; catalogue: ProductCatalogue; product?: SellerProduct; onChanged?: () => void }) {
   const { seller, path } = useSellerWorkspace();
@@ -125,6 +133,10 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   const [drafts, setDrafts] = useState(() => product ? optionsOf(product).map(option => draftOf(option, units, type)) : [blankOption("new-1")]);
   // Problems with the options show once a save was tried, then update while typing.
   const [tried, setTried] = useState(false);
+  const [way, setWay] = useState<EntryWay>("manual");
+  const [quickText, setQuickText] = useState("");
+  const [quick, setQuick] = useState<QuickResult | null>(null);
+  const [start, setStart] = useState(() => filledPart(form, drafts));
   const optionCheck = checkOptions(drafts, units, rules);
   const { data: figures } = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -186,6 +198,26 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   };
   const fieldProps = (key: Field) => ({ "aria-invalid": !!errors[key] || undefined, "aria-describedby": errors[key] ? `${key}-error` : undefined });
   const fieldError = (key: Field) => errors[key] ? <span id={`${key}-error`} className={ui.hint} role="alert" style={{ color: "var(--gf-danger)" }}>{errors[key]}</span> : null;
+
+  /** Puts what Quick Entry read into the form, and opens it at the first step. The photo and description stay as they are. */
+  const fillIn = (result: QuickResult) => {
+    const filled = { ...form, name: result.name, category: result.category, productType: result.productType };
+    setForm(filled);
+    setDrafts(result.drafts);
+    setStart(filledPart(filled, result.drafts));
+    setQuick(result);
+    setWay("manual");
+    // What is still missing on this step is marked straight away; the prices are marked because of `quick`.
+    const open = validate(filled, hasTypes(catalogue, filled.category));
+    setErrors(Object.fromEntries(Object.entries(open).filter(([key]) => stepOf[key as Field] === "product")));
+    setServerError("");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const writing = !product && canWrite && step === "product" && way === "quick";
+  const kindText = [type?.name, form.category && categories.nameOf(form.category)].filter(Boolean).join(", in ");
+  const summary = (about?: "prices") => quick && (
+    <QuickSummary result={quick} {...(about && { about })} name={form.name} kind={kindText} drafts={drafts} units={units} type={type} onChange={() => setWay("quick")} />
+  );
 
   /** Goes to the next step once this one is complete; otherwise marks what is missing. */
   const next = () => {
@@ -292,7 +324,21 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
       </Notice>}
       {state?.state === "archived" && <Notice tone="warning">This listing is archived and hidden from the store. Restore it as a draft to edit and publish it again.</Notice>}
 
-      <form ref={formRef} onSubmit={submit} noValidate className={steps.form}>
+      {!product && canWrite && step === "product" && (
+        <div className={steps.before}>
+          {/* Once filled in, "Change my text" leads back to the box. */}
+          {(writing || !quick) && <EntryChoice way={way} onChange={setWay} />}
+          {writing && (
+            <div className={steps.section}><StepLayout guide={quickGuide}>
+              <QuickEntry text={quickText} onText={setQuickText} catalogue={catalogue} units={units} categories={kinds.map(kind => kind.value)}
+                filled={filledPart(form, drafts) !== start} onFill={fillIn} />
+            </StepLayout></div>
+          )}
+          {!writing && summary()}
+        </div>
+      )}
+
+      <form ref={formRef} onSubmit={submit} noValidate className={steps.form} hidden={writing}>
         <ProductSteps current={step} problems={problems} saved={!!product} onGo={goTo} />
         {serverError && <Notice tone="error">{serverError}</Notice>}
         <fieldset disabled={!canWrite || locked} className={steps.fields}>
@@ -329,7 +375,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
             <Panel title="Description" description="What shoppers read before they buy.">
               <div className={steps.questions}>
                 <div className={ui.field}>
-                  <label className={ui.label} htmlFor="listing-description">Tell shoppers about it</label>
+                  <label className={ui.label} htmlFor="listing-description">Tell shoppers about it {optional}</label>
                   <textarea id="listing-description" className={ui.textarea} maxLength={1000} value={form.description} onChange={event => set("description", event.target.value)} placeholder="e.g. Fresh from our farm in Techiman, cleaned and ready to cook." {...fieldProps("description")} />
                   {fieldError("description") || <span className={ui.hint}>{form.description.length}/1000</span>}
                 </div>
@@ -347,8 +393,9 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
           </StepLayout></section>
 
           <section className={steps.section} data-step="prices" tabIndex={-1} aria-label={stepLabel("prices")} hidden={step !== "prices"}><StepLayout guide={guide("prices")}>
+            {summary("prices")}
             <Panel title="Sizes and prices" description="Fill in one box for each size you sell.">
-              <SellingOptionsEditor drafts={drafts} units={units} rules={rules} errors={tried ? optionCheck.errors : {}} general={tried ? optionCheck.general : undefined}
+              <SellingOptionsEditor drafts={drafts} units={units} rules={rules} errors={tried || quick ? optionCheck.errors : {}} general={tried ? optionCheck.general : undefined}
                 threshold={figures?.stats.lowStockBelow ?? 10} onChange={change => { setDrafts(change); setServerError(""); }} />
             </Panel>
           </StepLayout></section>
@@ -356,7 +403,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
           <section className={steps.section} data-step="finish" tabIndex={-1} aria-label={stepLabel("finish")} hidden={step !== "finish"}><StepLayout guide={guide("finish")}>
             {sounds && type && <Notice tone="warning">The name sounds like <strong>{sounds.name}</strong>, but the product type is <strong>{type.name}</strong>. If that's wrong, press "Change" beside Product.</Notice>}
             <Panel title={product ? "Check and save" : trusted ? "Check and publish" : "Check and send"} description="This is what will be saved. Change anything that isn't right.">
-              <ProductSummary name={form.name.trim()} kind={[type?.name, form.category && categories.nameOf(form.category)].filter(Boolean).join(", in ")} image={form.image.trim()}
+              <ProductSummary name={form.name.trim()} kind={kindText} image={form.image.trim()}
                 description={form.description.trim()} storage={form.storage.trim()} isOrganic={form.isOrganic} onGo={goTo}
                 options={drafts.map(draft => ({ key: draft.key, label: shownLabel(draft, units, type), price: Number(draft.price), stock: Number(draft.stock), availability: draft.availability, isActive: draft.isActive }))} />
             </Panel>

@@ -1,0 +1,19 @@
+/* Quick Entry: the text box, its examples, and what was filled in from it (QuickEntry.tsx). */
+.entry { display: flex; flex-direction: column; gap: 20px; }
+.box { min-height: 140px; }
+.error { color: var(--gf-danger); font-size: var(--gf-type-caption); line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.examples { display: flex; flex-direction: column; gap: 8px; }
+.example { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--gf-border); border-radius: 12px; background: var(--gf-surface-2); color: var(--gf-text); font: inherit; font-size: var(--gf-type-body); line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.example:hover { border-color: var(--gf-border-hover); }
+.example:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.summary { padding: 16px 18px; border: 1px solid var(--gf-accent); border-radius: 14px; background: var(--gf-accent-soft); color: var(--gf-text); font-size: var(--gf-type-body); line-height: 1.5; }
+.summary p { margin: 6px 0 0; }
+.summary ul { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 0; padding-left: 20px; list-style: disc; overflow-wrap: anywhere; }
+.summaryHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.summaryHead h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 600; }
+.summaryHead h2 svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--gf-accent); }
+.summary .check { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--gf-border); }
+.check ul { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding-left: 20px; list-style: disc; overflow-wrap: anywhere; }
+.check strong { font-weight: 600; }
+@media (max-width: 479px) { .actions .button, .actions button { flex: 1 1 auto; } }

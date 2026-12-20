@@ -128,7 +128,7 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
         <m.div className="pd-info" initial="hidden" animate="show" variants={stagger(0.06, 0.1)}>
           <MotionLink variants={fadeUp} to={categoryLink} className="pd-chip"><Leaf aria-hidden="true" />{categoryName}</MotionLink>
           <m.h1 variants={fadeUp} className="pd-title">{product.name}</m.h1>
-          <m.p variants={fadeUp} className="pd-lede">{product.description}</m.p>
+          {product.description && <m.p variants={fadeUp} className="pd-lede">{product.description}</m.p>}
           <m.div variants={fadeUp} className="pd-meta">
             <a href="#product-reviews" className="pd-rating">
               <Star aria-hidden="true" data-empty={product.reviewCount === 0} />
