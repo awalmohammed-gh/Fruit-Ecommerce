@@ -1,0 +1,43 @@
+/**
+ * One try by a customer to pay an order by mobile money through Paystack (services/paystack.ts). Module: delivery.
+ * The order's own `payment` is written only once Paystack says the money arrived; this record keeps every try, also
+ * those that failed or were cancelled, so the office can follow what happened.
+ *
+ * States: pending (sent to Paystack, not finished; the rider can't take cash meanwhile), paid (this try paid the order),
+ * failed (Paystack said it failed, or it was left unfinished), cancelled (the customer chose cash instead),
+ * paid-twice (the money arrived for an order already paid or cancelled: GreenFarm refunds it), problem (Paystack says
+ * paid, but not the amount or currency asked for: GreenFarm checks it).
+ * Indexes: the reference is unique; at most one pending try per order (so two taps can't open two payments).
+ */
+import mongoose, { type InferSchemaType, type HydratedDocument } from 'mongoose';
+
+export const MOMO_PAYMENT_STATES = ['pending', 'paid', 'failed', 'cancelled', 'paid-twice', 'problem'] as const;
+export type MomoPaymentState = typeof MOMO_PAYMENT_STATES[number];
+
+const schema = new mongoose.Schema({
+  order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true, immutable: true },
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+  number: { type: String, required: true, maxlength: 20, immutable: true },
+  // What was asked for, in cedis and in pesewas (Paystack's unit), fixed when the try starts.
+  amount: { type: Number, required: true, min: 0, immutable: true },
+  pesewas: { type: Number, required: true, min: 1, immutable: true },
+  // Ours, sent to Paystack, and used as the order's payment reference once paid.
+  reference: { type: String, required: true, maxlength: 40, immutable: true },
+  state: { type: String, enum: MOMO_PAYMENT_STATES, default: 'pending' },
+  // Paystack's page for this payment, so a second tap opens the same one.
+  authorizationUrl: { type: String, maxlength: 500, default: '' },
+  // The rider who had the order when the try started.
+  partner: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryPartner', default: null },
+  // What Paystack last said: its status, its transaction ID and when the money was taken.
+  paystack: { type: new mongoose.Schema({
+    status: { type: String, maxlength: 40 }, id: Number, paidAt: Date, channel: { type: String, maxlength: 40 },
+  }, { _id: false }), default: undefined },
+  note: { type: String, maxlength: 300, default: '' },
+}, { timestamps: true });
+
+schema.index({ reference: 1 }, { unique: true });
+schema.index({ order: 1, createdAt: -1 });
+schema.index({ order: 1 }, { unique: true, partialFilterExpression: { state: 'pending' }, name: 'one_pending_per_order' });
+
+export type MomoPaymentDocument = HydratedDocument<InferSchemaType<typeof schema>>;
+export default mongoose.model('MomoPayment', schema);

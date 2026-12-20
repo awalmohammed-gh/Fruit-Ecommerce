@@ -42,6 +42,10 @@ export interface AppConfig {
   // MARKETPLACE_CHECKOUT=on: customers can buy independent sellers' listings, one order per seller under one
   // checkout receipt (Phase 11, config/marketplaceCheckout.ts). Off by default: GreenFarm's catalogue only.
   marketplaceCheckout: boolean;
+  // Paystack, for customers paying by mobile money on their order page (services/paystack.ts): the secret key from
+  // PAYSTACK_SECRET_KEY or TEST_SECRET_KEY. Null: that payment isn't offered and riders take cash as before. apiUrl
+  // is only for tests, which talk to a fake Paystack.
+  paystack: { secretKey: string; apiUrl?: string } | null;
 }
 declare global {
   // requestId: set for every request by createApp (app.ts), returned as X-Request-Id and written to the security log.

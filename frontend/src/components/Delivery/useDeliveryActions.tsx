@@ -4,8 +4,10 @@
  *
  * next() runs the one step that fits the current status; delivering (DeliverDialog: items, payment, then the code),
  * declining and a failed attempt ask first in a PortalDialog. Render `dialogs` once on the page.
- * API: deliveryApi.advance, deliver, decline and fail. The server checks that the delivery is the partner's own and
- * that the step is allowed.
+ * arrive() tells the customer the rider is at the door, so they can pay by mobile money on their order page;
+ * checkPayment() asks whether that money has arrived.
+ * API: deliveryApi.advance, arrived, momoCheck, deliver, decline and fail. The server checks that the delivery is the
+ * partner's own and that the step is allowed.
  */
 import { useState } from "react";
 import toast, { errorMessage } from "../toast/toast";
@@ -52,6 +54,20 @@ export function useDeliveryActions(onChanged: () => void) {
     if (action.next === "Delivered") return setDialog({ kind: "deliver", delivery });
     void run(delivery, () => deliveryApi.advance(delivery._id, action.next as "Accepted" | "Picked Up" | "On The Way"), STEP_DONE[action.next]);
   };
+  const arrive = (delivery: PartnerDelivery) => { void run(delivery, () => deliveryApi.arrived(delivery._id), "The customer knows you are here"); };
+  const checkPayment = async (delivery: PartnerDelivery) => {
+    setWorking(delivery._id);
+    try {
+      const { state, message } = await deliveryApi.momoCheck(delivery._id);
+      if (state === "paid") toast.success(message, { duration: 6000 });
+      else toast.info(message, { duration: 6000 });
+      onChanged();
+    } catch (error) {
+      toast.error(errorMessage(error, "Couldn't check the payment. Try again."));
+    } finally {
+      setWorking(null);
+    }
+  };
   const decline = (delivery: PartnerDelivery) => setDialog({ kind: "decline", delivery });
   // "Customer unreachable" opens the same form with that reason already chosen.
   const fail = (delivery: PartnerDelivery, preset: FailureReason | "" = "") => { setReason(preset); setDialog({ kind: "fail", delivery }); };
@@ -68,7 +84,8 @@ export function useDeliveryActions(onChanged: () => void) {
     <>
       {dialog?.kind === "deliver" && (
         <DeliverDialog delivery={dialog.delivery} busy={busy} onClose={close} onRefused={() => fail(dialog.delivery, "Customer refused delivery")}
-          onConfirm={(code, payment) => { void run(dialog.delivery, () => deliveryApi.deliver(dialog.delivery._id, code, payment), "Delivered and paid"); }} />
+          onCheckPayment={() => { void checkPayment(dialog.delivery).then(close); }}
+          onConfirm={(code, payment) => { void run(dialog.delivery, () => deliveryApi.deliver(dialog.delivery._id, code, payment), payment ? "Delivered and paid" : "Delivered. No cash to collect."); }} />
       )}
       {dialog?.kind === "decline" && (
         <PortalDialog title="Decline this delivery?" tone="danger" confirmLabel="Decline" busy={busy} onConfirm={confirm} onClose={close}
@@ -96,5 +113,5 @@ export function useDeliveryActions(onChanged: () => void) {
     </>
   );
 
-  return { working, next, decline, fail, dialogs };
+  return { working, next, arrive, checkPayment, decline, fail, dialogs };
 }

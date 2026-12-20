@@ -14,6 +14,7 @@ import DeliveryAssignment, { OPEN_DELIVERY_STATUSES, type AssignmentDocument, ty
 import DeliveryPartner, { type DeliveryPartnerDocument } from "../models/DeliveryPartner.js";
 import Order, { FINAL_STATUSES, READY_FOR_DELIVERY, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import { HttpError } from "../middleware/errors.js";
+import { paystackOn } from "./paystack.js";
 import { setStatus } from "./orders.js";
 import { createNotification, notifyOrder } from "./notifications.js";
 import type { MobileMoney } from "./riderPayments.js";
@@ -47,6 +48,7 @@ export function syncOrder(order: OrderDocument, assignment: AssignmentDocument, 
     // Back with management, ready for another partner. deliveryStatus keeps the flag until then.
     order.deliveryPartner = null;
     order.assignment = null;
+    order.riderArrivedAt = null;
     setStatus(order, "Packed", note, "rider");
   }
 }
@@ -78,6 +80,8 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   order.deliveryStatus = "Assigned";
   // The customer no longer needs the "no rider free yet" message.
   order.riderNotice = null;
+  // The new rider hasn't arrived anywhere yet.
+  order.riderArrivedAt = null;
   const note = `${current ? "Reassigned" : "Assigned"} to ${partner.fullName}`;
   if (order.status === "Assigned") order.statusHistory.push({ status: "Assigned", note, timestamp: new Date() });
   else setStatus(order, "Assigned", note, "admin");
@@ -152,13 +156,14 @@ export async function pickupPoints(orders: ({ vendorId?: Types.ObjectId | null }
 export const pickupFor = (points: Map<string, PickupPoint>, order: { vendorId?: Types.ObjectId | null } | null | undefined) =>
   (order?.vendorId && points.get(String(order.vendorId))) || null;
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId">;
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId" | "riderArrivedAt">;
 /**
  * Only what the partner needs to complete the delivery: no email, account or pricing breakdown. `pickup` (Phase 11)
  * is where to collect an independent seller's order, sent only while the delivery is the partner's current work.
  * `mobileMoney` is GreenFarm's account the customer may pay to; null when only cash is taken.
  */
-export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null, mobileMoney: MobileMoney | null = null) {
+export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null, mobileMoney: MobileMoney | null = null,
+  momoPending = false) {
   const current = assignment.active && order?.assignment?.equals(assignment._id) && order.deliveryPartner?.equals(assignment.deliveryPartner);
   const address = current ? order?.shippingAddress : undefined;
   return {
@@ -166,8 +171,14 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
     notes: assignment.notes, failureReason: assignment.failureReason, history: assignment.history, updatedAt: assignment.updatedAt,
     order: order ? {
       _id: order._id, number: order.number, total: order.total, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
-      payment: order.payment ? { method: order.payment.method, reference: order.payment.reference ?? "" } : null,
+      // provider "paystack": the customer paid on their order page, so there is nothing to collect.
+      payment: order.payment ? { method: order.payment.method, reference: order.payment.reference ?? "", ...(order.payment.provider && { provider: order.payment.provider }) } : null,
       mobileMoney: current ? mobileMoney : null,
+      // Whether customers can pay by mobile money on their order page (then the rider says "I've arrived" first), when
+      // the rider said they arrived, and whether the customer is paying that way right now.
+      momoOnline: Boolean(current && paystackOn()),
+      arrivedAt: current ? order.riderArrivedAt ?? null : null,
+      momoPending: Boolean(current && momoPending),
       items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
       deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
       recipient: { name: address?.fullName ?? "", phone: address?.phone ?? "" },

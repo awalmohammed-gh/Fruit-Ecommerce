@@ -3,18 +3,21 @@
  * when supplied for active delivery work. Phase 11: an independent seller's order shows "Collect from" first, with
  * the seller's pickup location, directions, phone and a maps link (sent by the API only while the delivery is
  * current); GreenFarm's own orders leave the GreenFarm store as before.
+ * At the door, while the customer's money isn't in yet, the page refreshes every 5 seconds, so a mobile money payment on
+ * their order page shows here without a tap.
  */
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageSquareTextIcon, NavigationIcon, PackageIcon, PhoneIcon, StoreIcon, WalletIcon } from "lucide-react";
 import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
-import { PrimaryAction, SecondaryActions } from "../../components/Delivery/DeliveryCard";
+import { MomoStatus, PrimaryAction, SecondaryActions } from "../../components/Delivery/DeliveryCard";
+import { useVisiblePolling } from "../../hooks/useVisiblePolling";
 import StatusBadge from "../../components/Delivery/StatusBadge";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
-import { paymentText } from "../../utils/doorPayment";
+import { awaitingPayment, paymentText } from "../../utils/doorPayment";
 import { cedis, deliveryDirections, deliveryStatusLabel, shortDate, time } from "../../utils/delivery";
 
 
@@ -36,6 +39,7 @@ export default function DeliveryDetail() {
   const actions = useDeliveryActions(() => setVersion((value) => value + 1));
   const delivery = result.data?.delivery;
   const order = delivery?.order;
+  useVisiblePolling(result.reload, 5_000, !!delivery && awaitingPayment(delivery));
 
   const back = <Link to="/delivery-partner/deliveries" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" /> All deliveries</Link>;
   if (result.error && !delivery) return <div className="space-y-4">{back}<ErrorCard message={result.error} onRetry={() => setVersion((value) => value + 1)} /></div>;
@@ -139,6 +143,7 @@ export default function DeliveryDetail() {
           </div>
           <p className="text-ui-card font-semibold text-zinc-900 tabular-nums">{cedis(order.total)}</p>
         </div>
+        <div className="mt-3 empty:hidden"><MomoStatus delivery={delivery} actions={actions} /></div>
       </Section>
 
       {/* The next step: pinned above the phone navigation, or in the sticky side column on desktop */}

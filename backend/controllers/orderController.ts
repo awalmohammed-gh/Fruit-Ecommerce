@@ -34,6 +34,7 @@ import { deliveryCharges } from "../services/deliveryFees.js";
 import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { riderPayments } from "../services/riderPayments.js";
+import { cannotPayOnline, momoPending, paystackOn } from "../services/paystack.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
@@ -232,8 +233,12 @@ export const orderController = {
     const order = await withPartner(Order.findOne({ _id: id, user: req.user._id }).select("+deliveryOtp"));
     if (!order) throw new HttpError(404, "Order not found");
     // GreenFarm's mobile money number, while a rider has the order: customers pay this number, never the rider's own.
-    const payTo = order.fulfilment !== "pickup" && !order.isPaid && OTP_VISIBLE_STATUSES.includes(order.status as OrderStatus) ? (await riderPayments()).mobileMoney : null;
-    res.json({ order: { ...present(order, "customer"), ...(payTo && { payTo }) } });
+    const unpaid = order.fulfilment !== "pickup" && !order.isPaid && OTP_VISIBLE_STATUSES.includes(order.status as OrderStatus);
+    const [payTo, pending] = unpaid ? await Promise.all([riderPayments().then((settings) => settings.mobileMoney), momoPending(order._id)]) : [null, false];
+    // Paying by mobile money on this page (services/paystack.ts): offered once the rider has arrived; pending while a
+    // payment is open on Paystack.
+    const momo = unpaid ? { online: paystackOn(), canPay: paystackOn() && !cannotPayOnline(order), pending } : null;
+    res.json({ order: { ...present(order, "customer"), ...(payTo && { payTo }), ...(momo && { momo }) } });
   },
   /**
    * POST /api/orders/:id/cancel: the customer cancels their own order while it is Order Placed or Confirmed. In one

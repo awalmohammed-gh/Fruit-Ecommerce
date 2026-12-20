@@ -38,6 +38,9 @@ export interface MyOrdersSummary { orders: number; byStatus: Partial<Record<Orde
 /** One page of My Orders, newest first. next asks for the following (older) page; the first page also has the summary. */
 export interface MyOrdersPage { orders: Order[]; next: string | null; summary?: MyOrdersSummary }
 
+/** A mobile money payment on the order page: none open, still open, paid, or closed in one of these ways. */
+export type MomoState = "none" | "pending" | "paid" | "failed" | "cancelled" | "paid-twice" | "problem";
+
 // Customer orders.
 export const ordersApi = {
   pricing: () => apiRequest<{ pricing: PricingConfig; payments?: { mobileMoney: boolean } }>("/orders/pricing"),
@@ -52,6 +55,10 @@ export const ordersApi = {
   mine: (params: { status?: MyOrdersTab; before?: string } = {}) => apiRequest<MyOrdersPage>(`/orders${toQuery(params)}`),
   get: (id: string) => apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  // Paying by mobile money once the rider has arrived: Paystack's page to open, then what Paystack says about it.
+  momoPay: (id: string) => apiRequest<{ authorizationUrl: string; reference: string }>(`/orders/${encodeURIComponent(id)}/momo`, { method: "POST" }),
+  momoCheck: (id: string) => apiRequest<{ state: MomoState; message: string }>(`/orders/${encodeURIComponent(id)}/momo/check`, { method: "POST" }),
+  momoCancel: (id: string) => apiRequest<{ state: MomoState; message: string }>(`/orders/${encodeURIComponent(id)}/momo/cancel`, { method: "POST" }),
   // The customer's own rider collects the order (or a different rider does); GreenFarm is told who is coming.
   choosePickup: (id: string, rider: { riderName: string; riderPhone: string }) =>
     apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/pickup`, { method: "PUT", body: JSON.stringify(rider) }),

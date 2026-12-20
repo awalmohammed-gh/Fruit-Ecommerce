@@ -1,7 +1,7 @@
 /** Payment at the door: the words customers, riders and staff see, the transaction ID and the cash count checks. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanReference, handInProblem, isReference, payIn, paymentText } from "../src/utils/doorPayment.ts";
+import { awaitingPayment, cleanReference, handInProblem, isPaymentPage, isReference, paidOnline, payIn, paymentText } from "../src/utils/doorPayment.ts";
 
 test("says how an order was paid, and nothing invented for older orders", () => {
   assert.equal(paymentText({ isPaid: false }), "Pay on delivery");
@@ -11,6 +11,21 @@ test("says how an order was paid, and nothing invented for older orders", () => 
   assert.equal(paymentText({ isPaid: true, payment: { method: "mobile-money", state: "confirmed" } }), "Paid by mobile money");
   assert.equal(paymentText({ isPaid: true }), "Paid");
   assert.equal(paymentText({ isPaid: true, payment: null }), "Paid");
+});
+
+test("knows when the customer paid on their order page, and when the rider is waiting for the money", () => {
+  assert.equal(paidOnline({ isPaid: true, payment: { provider: "paystack" } }), true);
+  assert.equal(paidOnline({ isPaid: true, payment: {} }), false, "typed by the rider");
+  assert.equal(paidOnline({ isPaid: false, payment: { provider: "paystack" } }), false);
+  assert.equal(paidOnline(null), false);
+  const order = (arrivedAt: string | null, isPaid = false) => ({ isPaid, arrivedAt });
+  assert.equal(awaitingPayment({ status: "On The Way", order: order("2026-12-20T10:00:00Z") }), true);
+  assert.equal(awaitingPayment({ status: "On The Way", order: order(null) }), false, "not arrived yet");
+  assert.equal(awaitingPayment({ status: "On The Way", order: order("2026-12-20T10:00:00Z", true) }), false, "already paid");
+  assert.equal(awaitingPayment({ status: "Delivered", order: order("2026-12-20T10:00:00Z") }), false);
+  assert.equal(awaitingPayment({ status: "On The Way", order: null }), false);
+  assert.equal(isPaymentPage("https://checkout.paystack.com/abc"), true);
+  for (const bad of ["http://checkout.paystack.com/abc", "javascript:alert(1)", "not a url", ""]) assert.equal(isPaymentPage(bad), false, bad);
 });
 
 test("offers mobile money only when GreenFarm takes it", () => {

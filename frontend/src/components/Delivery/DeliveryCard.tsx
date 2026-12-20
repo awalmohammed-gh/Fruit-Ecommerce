@@ -2,15 +2,43 @@ import { Link } from "react-router-dom";
 /**
  * A delivery partner's delivery card and its actions (the dashboard and delivery lists). Phase 11: an independent
  * seller's order says where to collect it ("Collect from") above the customer's address.
+ * Mobile money on the customer's order page (only when GreenFarm has Paystack switched on): at the door the first
+ * button is "I've arrived" (the customer is told and can pay there); MomoStatus then says whether that money is on its way or paid, with "Check payment".
  */
-import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon, StoreIcon } from "lucide-react";
+import { ArrowRightIcon, BellRingIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon, RefreshCwIcon, SmartphoneIcon, StoreIcon } from "lucide-react";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
 import { NEXT_ACTION, cedis, time } from "../../utils/delivery";
-import { paymentText } from "../../utils/doorPayment";
+import { paidOnline, paymentText } from "../../utils/doorPayment";
 import StatusBadge from "./StatusBadge";
 import type { useDeliveryActions } from "./useDeliveryActions";
 
-type Actions = Pick<ReturnType<typeof useDeliveryActions>, "working" | "next" | "decline" | "fail">;
+type Actions = Pick<ReturnType<typeof useDeliveryActions>, "working" | "next" | "arrive" | "checkPayment" | "decline" | "fail">;
+
+/**
+ * Mobile money the customer pays on their order page: paid (take no cash), or being paid right now (wait, then check).
+ * Nothing otherwise.
+ */
+export function MomoStatus({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
+  const order = delivery.order;
+  if (paidOnline(order)) return (
+    <p role="status" className="flex items-start gap-2 rounded-xl bg-green-50 border border-green-200 px-3 py-2 text-ui-body text-green-800">
+      <CheckCircle2Icon className="size-5 shrink-0" aria-hidden="true" />
+      <span><strong>Paid by mobile money.</strong> Do not take cash. Hand over the items and ask for the delivery code.</span>
+    </p>
+  );
+  if (!order?.momoPending || delivery.status !== "On The Way") return null;
+  const busy = actions.working === delivery._id;
+  return (
+    <div role="status" className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-ui-body text-amber-900 space-y-2">
+      <p className="flex items-start gap-2"><SmartphoneIcon className="size-5 shrink-0" aria-hidden="true" />
+        <span><strong>The customer is paying by mobile money.</strong> Wait for them to approve it on their phone. Don't take cash meanwhile.</span></p>
+      <button type="button" onClick={() => { void actions.checkPayment(delivery); }} disabled={busy}
+        className="w-full min-h-11 rounded-xl bg-white border border-amber-300 text-ui-button font-semibold text-amber-900 flex-center gap-2 disabled:opacity-60">
+        <RefreshCwIcon className={`size-4 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />Check payment
+      </button>
+    </div>
+  );
+}
 
 /** Secondary options for each status. Only what fits the current step is shown. */
 export function SecondaryActions({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
@@ -35,9 +63,16 @@ export function PrimaryAction({ delivery, actions, className }: { delivery: Part
   const action = NEXT_ACTION[delivery.status];
   if (!action) return null;
   const busy = actions.working === delivery._id;
+  const buttonClass = className ?? "w-full h-12 rounded-xl bg-app-green text-white text-ui-button font-semibold flex-center gap-2 hover:bg-app-green-light active:scale-[0.99] disabled:opacity-60";
+  // At the door first, when customers can pay by mobile money on their order page: the customer is told, and can pay.
+  if (delivery.status === "On The Way" && delivery.order?.momoOnline && !delivery.order.arrivedAt) return (
+    <button type="button" onClick={() => actions.arrive(delivery)} disabled={busy} className={buttonClass}>
+      {busy ? <LoaderCircleIcon className="size-5 animate-spin" aria-hidden="true" /> : <BellRingIcon className="size-5" aria-hidden="true" />}
+      I've arrived
+    </button>
+  );
   return (
-    <button type="button" onClick={() => actions.next(delivery)} disabled={busy}
-      className={className ?? "w-full h-12 rounded-xl bg-app-green text-white text-ui-button font-semibold flex-center gap-2 hover:bg-app-green-light active:scale-[0.99] disabled:opacity-60"}>
+    <button type="button" onClick={() => actions.next(delivery)} disabled={busy} className={buttonClass}>
       {busy ? <LoaderCircleIcon className="size-5 animate-spin" aria-hidden="true" />
         : action.next === "Delivered" ? <CheckCircle2Icon className="size-5" aria-hidden="true" /> : <ArrowRightIcon className="size-5" aria-hidden="true" />}
       {action.label}
@@ -98,6 +133,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
         <p className="text-ui-body text-zinc-600">
           Payment · <span className={order.isPaid ? "font-semibold text-green-700" : "font-semibold text-app-orange-dark"}>{order.isPaid ? paymentText(order) : `Collect ${cedis(order.total)}`}</span>
         </p>
+        <MomoStatus delivery={delivery} actions={actions} />
       </div>
 
       <footer className="px-4 pb-4 space-y-1">

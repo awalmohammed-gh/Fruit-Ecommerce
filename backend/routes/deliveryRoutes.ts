@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { deliveryPartnerAuth } from '../middleware/auth.js';
 import { perAccount, perIp } from '../middleware/rateLimit.js';
 import { deliveryController } from '../controllers/deliveryController.js';
+import { momoController } from '../controllers/momoController.js';
 import type { AppConfig } from '../types.js';
 // Delivery partners: a separate account system from customers (own login, cookie and middleware).
 export function deliveryRoutes(config: AppConfig) {
@@ -20,6 +21,9 @@ export function deliveryRoutes(config: AppConfig) {
   router.get('/summary', partner, controller.summary); router.get('/deliveries', partner, controller.deliveries);
   router.get('/deliveries/:id', partner, controller.delivery);
   router.patch('/deliveries/:id/status', partner, changes, controller.advance);
+  // At the customer's address: the customer can now pay by mobile money on their order page.
+  router.post('/deliveries/:id/arrived', partner, changes, controller.arrived);
+  router.post('/deliveries/:id/momo/check', partner, perAccount('momo', config.requestLimits.momo), momoController(config).riderCheck);
   router.post('/deliveries/:id/decline', partner, changes, controller.decline); router.post('/deliveries/:id/fail', partner, changes, controller.fail);
   // The customer's delivery code: limited per IP here, and per delivery in the controller.
   router.post('/deliveries/:id/deliver', perIp('delivery-code', config.authLimit), partner, controller.deliver);

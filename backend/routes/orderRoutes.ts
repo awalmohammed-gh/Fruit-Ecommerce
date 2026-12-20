@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
 import { ipLimit, perAccount } from '../middleware/rateLimit.js';
 import { orderController as controller } from '../controllers/orderController.js';
+import { momoController } from '../controllers/momoController.js';
 import type { AppConfig } from '../types.js';
 // Customer orders. Pricing and quotes are public so the cart can show real totals before sign-in.
 export function orderRoutes(config: AppConfig) {
   const router = Router(); const auth = customerAuth(config);
-  const limits = config.requestLimits;
+  const limits = config.requestLimits; const momo = momoController(config);
   router.get('/pricing', controller.pricing); router.post('/quote', ipLimit('quote', limits.quote), controller.quote);
   // Placing and cancelling run a transaction that moves stock and notifies people, so each customer gets a budget.
   router.get('/', auth, controller.mine); router.post('/', auth, perAccount('place-order', limits.placeOrder), controller.create);
@@ -17,5 +18,9 @@ export function orderRoutes(config: AppConfig) {
   // The customer's own rider collecting the order instead of a GreenFarm rider, and going back to delivery.
   router.put('/:id/pickup', auth, perAccount('order-pickup', limits.orderPickup), controller.choosePickup);
   router.delete('/:id/pickup', auth, perAccount('order-pickup', limits.orderPickup), controller.cancelPickup);
+  // Paying by mobile money once the rider has arrived (services/paystack.ts); each call asks Paystack.
+  const momoLimit = perAccount('momo', limits.momo);
+  router.post('/:id/momo', auth, momoLimit, momo.pay); router.post('/:id/momo/check', auth, momoLimit, momo.check);
+  router.post('/:id/momo/cancel', auth, momoLimit, momo.cancel);
   return router;
 }

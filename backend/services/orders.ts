@@ -193,6 +193,10 @@ export const newDeliveryOtp = () => String(randomInt(0, 1_000_000)).padStart(6, 
 export function setStatus(order: OrderDocument, status: OrderStatus, note: string, actor: OrderActor) {
   if (!canTransition(order.status, status, actor))
     throw new HttpError(409, `This order can't go from "${order.status}" to "${status}"`);
+  // Paid by mobile money on the order page (services/paystack.ts) before it was delivered: the money has to go back
+  // first, and refunds of these payments aren't built yet.
+  if (status === "Cancelled" && order.isPaid)
+    throw new HttpError(409, "This order is already paid, so it can't be cancelled. Contact GreenFarm to refund the customer first.");
   order.status = status;
   order.statusHistory.push({ status, note, timestamp: new Date() });
   if (status === "Delivered" && order.paymentMethod === "cash" && !order.isPaid) {
