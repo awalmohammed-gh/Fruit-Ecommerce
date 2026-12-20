@@ -62,10 +62,10 @@ const cents = (value: number) => Math.round(value * 100);
  * The customer's cart as the storefront shows it: the lines whose listings can still be bought, each with its
  * public product and `maxQuantity`, grouped by seller with server-priced totals (config/pricing.ts orderTotals, per
  * seller, the same as checkout).
- * Reads: Cart, the public catalogue and Product stock.
+ * Reads: Cart (unless `saved`, the cart just saved, is given), the public catalogue and Product stock.
  */
-async function snapshot(userId: mongoose.Types.ObjectId) {
-  const cart = await Cart.findOne({ user: userId });
+async function snapshot(userId: mongoose.Types.ObjectId, saved?: CartDocument) {
+  const cart = saved ?? await Cart.findOne({ user: userId });
   const ids = cart?.items.map(line => line.product) ?? [];
   // Cart products inherit the public projection and are limited to the listings enabled for checkout.
   const [products, real, charges] = await Promise.all([
@@ -112,7 +112,8 @@ async function mutate(userId: mongoose.Types.ObjectId, change: (cart: CartDocume
     change(cart);
     try {
       await cart.save();
-      return snapshot(userId);
+      // The cart as just saved: no second read, so each change is one database trip quicker.
+      return snapshot(userId, cart);
     } catch (error) {
       const duplicateOwner = (error as { code?: number; keyPattern?: { user?: number } }).code === 11000
         && (error as { keyPattern?: { user?: number } }).keyPattern?.user;

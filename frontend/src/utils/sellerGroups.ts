@@ -9,11 +9,13 @@
  * - sellerName, isGreenFarmOrder, checkoutNumber: labels for seller orders and checkouts.
  * - checkoutStartPath: where /checkout without a seller goes (vendor checkout is one seller at a time).
  * - receiptSummary: the label and colour for a receipt's overall status, which the server works out (Phase 12).
+ * - withLineChanged: the cart as it will be once a line's quantity changes, shown at once while the server saves it.
  * Security: display only. Totals shown here come from the server; nothing computed here is sent back as a price.
  */
 import { GREENFARM_SLUG } from "./orderLimits.ts";
 import { checkoutPath, type SaleMode } from "./preorders.ts";
 import type { Checkout } from "../frontApisRoute/orders.ts";
+import { lineKey, type LineRef } from "./sellingOptions.ts";
 
 export interface SellerSummary { name: string; slug: string; verified?: boolean }
 export interface SellerTotals { subtotal: number; deliveryFee: number; tax: number; total: number }
@@ -51,6 +53,31 @@ export function groupCartItems<T extends { product: { _id: string; seller?: Sell
     else result.push({ seller, mode: modeOf(item), items: [item], totals: null });
   }
   return result;
+}
+
+/** What withLineChanged needs of a cart line. */
+interface ChangeableLine extends LineRef { product: { _id: string; price: number }; quantity: number; lineTotal?: number; mode?: SaleMode }
+/**
+ * The cart as it will be once one line's quantity changes (0 takes the line out), so the basket answers a press at once
+ * instead of waiting for the server. The line's total, its seller's subtotal and total, and the cart's subtotal and
+ * total move by the price of the change; delivery and tax stay as they were. The server's answer then replaces all of
+ * it, so nothing worked out here is ever saved or charged.
+ */
+export function withLineChanged<T extends ChangeableLine>(cart: { items: T[]; groups: CartGroup[]; totals: SellerTotals | null }, line: LineRef, quantity: number) {
+  const key = lineKey(line);
+  const item = cart.items.find((entry) => lineKey(entry) === key);
+  if (!item || item.quantity === quantity) return cart;
+  // In pesewas, so the sums stay exact.
+  const price = Math.round(item.product.price * 100);
+  const change = price * (quantity - item.quantity);
+  const move = <V extends { subtotal: number; total: number }>(value: V): V =>
+    ({ ...value, subtotal: (Math.round(value.subtotal * 100) + change) / 100, total: (Math.round(value.total * 100) + change) / 100 });
+  const items = quantity > 0
+    ? cart.items.map((entry) => entry === item ? { ...entry, quantity, lineTotal: price * quantity / 100 } : entry)
+    : cart.items.filter((entry) => entry !== item);
+  const mode = item.mode ?? "now";
+  const groups = cart.groups.map((group) => (group.mode ?? "now") === mode && group.productIds.includes(item.product._id) ? move(group) : group);
+  return { items, groups, totals: cart.totals && move(cart.totals) };
 }
 
 interface SellerOrder { _id: string; parentOrderId?: string | null; vendorSnapshot?: { name: string; slug: string } | null }

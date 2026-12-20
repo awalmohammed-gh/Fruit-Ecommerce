@@ -8,7 +8,7 @@
  * A seller's pre-orders are a group of their own, marked "Pre-order" with a "Pre-order from <seller>" button.
  *
  * Props: group (from CartContext.sellerGroups), headings (show the seller heading), several (more than one seller),
- * saving, onQuantity and onRemove (passed on to each line).
+ * onQuantity and onRemove (passed on to each line).
  */
 import { Link } from "react-router-dom";
 import { ArrowRight, Store } from "lucide-react";
@@ -21,13 +21,12 @@ interface CartSellerGroupProps {
   group: CartSellerGroupData;
   headings: boolean;
   several: boolean;
-  saving: boolean;
   onQuantity: (line: LineRef, quantity: number) => void;
   onRemove: (line: LineRef) => void;
 }
 
 /** One seller's lines, subtotal and checkout button; see the file comment. */
-export default function CartSellerGroup({ group, headings, several, saving, onQuantity, onRemove }: CartSellerGroupProps) {
+export default function CartSellerGroup({ group, headings, several, onQuantity, onRemove }: CartSellerGroupProps) {
   const preorder = group.mode === "preorder";
   return (
     <section
@@ -53,7 +52,7 @@ export default function CartSellerGroup({ group, headings, several, saving, onQu
       )}
       <ul className="rounded-2xl border border-app-border bg-white divide-y divide-app-border">
         {group.items.map((item) => (
-          <CartLine key={lineKey(item)} item={item} saving={saving} onQuantity={onQuantity} onRemove={onRemove} />
+          <CartLine key={lineKey(item)} item={item} onQuantity={onQuantity} onRemove={onRemove} />
         ))}
       </ul>
       {several && (

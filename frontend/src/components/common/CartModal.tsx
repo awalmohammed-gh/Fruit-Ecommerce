@@ -161,7 +161,6 @@ const CartModal = () => {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        disabled={saving}
                         aria-label={`Decrease quantity of ${item.product.name}, ${item.product.unit}`}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center hover:bg-app-green hover:border-app-green hover:text-white transition-all duration-300 active:scale-95"
                         onClick={() =>
@@ -176,7 +175,7 @@ const CartModal = () => {
                       <button
                         type="button"
                         aria-label={`Increase quantity of ${item.product.name}, ${item.product.unit}`}
-                        disabled={saving || item.quantity >= maxQuantity(item.product, item)}
+                        disabled={item.quantity >= maxQuantity(item.product, item)}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center hover:bg-app-green hover:border-app-green hover:text-white transition-all duration-300 active:scale-95"
                         onClick={() =>
                           updateQuantity(item, item.quantity + 1)
@@ -197,7 +196,6 @@ const CartModal = () => {
                       </span>
                       <button
                         type="button"
-                        disabled={saving}
                         aria-label={`Remove ${item.product.name}, ${item.product.unit}, from cart`}
                         onClick={() => removeFromCart(item)}
                         className="p-1.5 text-app-text-light hover:text-red-500 hover:bg-red-50 rounded-lg transition-all duration-300"
