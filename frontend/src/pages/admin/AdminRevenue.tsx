@@ -41,7 +41,7 @@ export default function AdminRevenue() {
   const exportCsv = () => {
     downloadCsv("greenfarm-revenue-by-product", ["Product", "Unit", "Units sold", "Revenue (GHS)", "Share of product revenue %", "Stock remaining"],
       rows.map((row) => [row.name, row.unit, row.units, row.revenue, productTotal ? Math.round((row.revenue / productTotal) * 1000) / 10 : 0, row.stock ?? ""]));
-    toast.success(`Exported ${number(rows.length)} products`);
+    toast.success(`Exported ${number(rows.length)} rows`);
   };
 
   const columns: Column<ProductRevenue>[] = [
@@ -100,10 +100,10 @@ export default function AdminRevenue() {
             : (
               <ol className={styles.list}>
                 {rows.slice(0, 5).map((row, index) => (
-                  <li key={row.product} className={styles.listItem}>
+                  <li key={`${row.product}:${row.variant}`} className={styles.listItem}>
                     <span className={styles.rank}>{index + 1}</span>
                     <Thumb src={row.image} size={36} />
-                    <div className={styles.listMain}><span className={styles.name}>{row.name}</span><span className={styles.meta}>{number(row.units)} sold</span></div>
+                    <div className={styles.listMain}><span className={styles.name}>{row.name}</span><span className={styles.meta}>{row.unit} · {number(row.units)} sold</span></div>
                     <strong className={ui.num} style={{ fontSize: "var(--gf-type-body)" }}>{money(row.revenue)}</strong>
                   </li>
                 ))}
@@ -112,8 +112,8 @@ export default function AdminRevenue() {
         </Panel>
       </div>
 
-      <Panel flush id="product-revenue" title="Revenue per product" description="Every product that has sold, with the stock left to sell">
-        <DataTable label="Revenue per product" columns={columns} rows={byProduct.data ? rows : null} rowKey={(row) => row.product}
+      <Panel flush id="product-revenue" title="Revenue per product" description="Every product and selling option that has sold, with the stock left to sell">
+        <DataTable label="Revenue per product" columns={columns} rows={byProduct.data ? rows : null} rowKey={(row) => `${row.product}:${row.variant}`}
           loading={byProduct.loading} error={byProduct.error} onRetry={byProduct.reload}
           rowTone={(row) => (row.stock === null ? undefined : row.stock <= 0 ? "danger" : row.stock < threshold ? "warning" : undefined)}
           empty={{ icon: TrendingUpIcon, title: "No product sales yet", text: "Revenue per product appears once orders are placed." }} />

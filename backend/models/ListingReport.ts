@@ -15,7 +15,7 @@
  */
 import mongoose from 'mongoose';
 
-export const reportReasons = ['wrong-information', 'wrong-photo', 'misleading-price', 'unsafe-food', 'prohibited-item', 'counterfeit', 'offensive', 'other'] as const;
+export const reportReasons = ['wrong-information', 'wrong-photo', 'misleading-price', 'unsafe-food', 'prohibited-item', 'counterfeit', 'offensive', 'pre-order', 'other'] as const;
 export const reportStatuses = ['open', 'dismissed', 'actioned'] as const;
 export type ReportReason = typeof reportReasons[number];
 

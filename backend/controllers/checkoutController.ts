@@ -10,6 +10,10 @@
  * it showed the customer (`expectedTotal`, compared only) and an Idempotency-Key header. Which products, quantities,
  * prices, delivery fee and seller the order has all come from the database and the customer's server cart.
  *
+ * Pre-orders: the same two endpoints with `mode` "preorder" (?mode= for the quote, in the body to place). Placing one
+ * also needs `acceptedTerms` true and `expectedTerms`, the key from the quote, which stands for the dates the customer
+ * was shown. Without `mode` everything means goods in stock, so a page opened before pre-orders existed keeps working.
+ *
  * Security: customerAuth sets req.user; every read is scoped to that customer (cart, address, earlier orders). The
  * seller must be approved and open (checkoutSeller). Errors say what the customer can do, without internal details.
  */
@@ -22,6 +26,14 @@ import {
   checkWaitingLimit, checkoutFingerprint, checkoutSeller, customerAddress, placeSellerOrder, publicSellerQuote,
   quoteSeller, replayedOrder, sellerCart,
 } from '../services/checkout.js';
+import type { SaleMode } from '../services/preorders.js';
+
+/** Which of the seller's lines are being checked out. @throws 400 for anything but "now" or "preorder". */
+function saleMode(value: unknown): SaleMode {
+  if (value === undefined || value === '' || value === 'now') return 'now';
+  if (value !== 'preorder') throw new HttpError(400, 'Choose what to check out from your basket');
+  return value;
+}
 
 /** The body of a place-order request: address, instructions and the reviewed total. Nothing else is read. */
 function orderRequest(body: unknown) {
@@ -31,7 +43,10 @@ function orderRequest(body: unknown) {
   const expectedTotal = body.expectedTotal;
   if (typeof expectedTotal !== 'number' || !Number.isFinite(expectedTotal) || expectedTotal < 0)
     throw new HttpError(400, "We couldn't check your order total. Please refresh the page and try again.");
-  return { addressId, deliveryInstructions, expectedTotal };
+  const mode = saleMode(body.mode);
+  if (mode === 'now') return { mode, addressId, deliveryInstructions, expectedTotal };
+  if (body.acceptedTerms !== true) throw new HttpError(400, 'Tick that you understand the date is an estimate before you place your pre-order');
+  return { mode, addressId, deliveryInstructions, expectedTotal, expectedTerms: validate.text(body, 'expectedTerms', { required: true, max: 60 }) };
 }
 
 export const checkoutController = {
@@ -43,13 +58,14 @@ export const checkoutController = {
    * address that isn't the customer's.
    */
   quote: async (req: Request, res: Response) => {
+    const mode = saleMode(req.query.mode);
     const seller = await checkoutSeller(req.params.vendorSlug);
     const addressId = req.query.addressId === undefined || req.query.addressId === '' ? null : validate.id(req.query.addressId, 'Delivery address');
     const [address, { lines }] = await Promise.all([
       addressId ? customerAddress(req.user._id, addressId) : null,
-      sellerCart(req.user._id, seller._id),
+      sellerCart(req.user._id, seller._id, mode),
     ]);
-    res.json({ quote: publicSellerQuote(await quoteSeller(seller, lines, address?.region ?? null)) });
+    res.json({ quote: publicSellerQuote(await quoteSeller(seller, lines, address?.region ?? null, null, mode === 'preorder' ? req.user._id : null)) });
   },
   /**
    * POST /api/checkout/:vendorSlug/orders : places this seller's order from the customer's cart.
@@ -64,17 +80,19 @@ export const checkoutController = {
     const input = orderRequest(req.body);
     const seller = await checkoutSeller(req.params.vendorSlug);
     const user = req.user;
-    const fingerprint = checkoutFingerprint(seller._id, input.addressId, input.deliveryInstructions, input.expectedTotal);
+    const fingerprint = checkoutFingerprint(seller._id, input.addressId, input.deliveryInstructions, input.expectedTotal, input.expectedTerms);
     // The same checkout sent again (a double click, a retry after a lost answer) gets the first order back.
     const earlier = await replayedOrder(user._id, checkoutKey, fingerprint);
-    if (earlier) return void res.json({ message: 'Order placed', order: present(earlier, 'customer') });
+    const message = input.mode === 'preorder' ? 'Pre-order placed' : 'Order placed';
+    if (earlier) return void res.json({ message, order: present(earlier, 'customer') });
     const placed = await transaction(async (session) => {
-      await checkWaitingLimit(user._id, session);
+      // Pre-orders have their own limit (services/preorders.ts), so they never block everyday shopping.
+      if (input.mode === 'now') await checkWaitingLimit(user._id, session);
       const { region, shippingAddress } = await customerAddress(user._id, input.addressId, session);
-      const { cart, lines } = await sellerCart(user._id, seller._id, session);
+      const { cart, lines } = await sellerCart(user._id, seller._id, input.mode, session);
       return placeSellerOrder({
         user, seller, lines, toRegion: region, shippingAddress, cart,
-        deliveryInstructions: input.deliveryInstructions, expectedTotal: input.expectedTotal, checkoutKey, fingerprint,
+        deliveryInstructions: input.deliveryInstructions, expectedTotal: input.expectedTotal, expectedTerms: input.expectedTerms, checkoutKey, fingerprint,
       }, session);
     }).catch(async (error: unknown) => {
       // Two sends at once and the other won: its order holds the key (unique per customer). The loser may fail on
@@ -84,6 +102,6 @@ export const checkoutController = {
       throw error;
     });
     const order = await withPartner(Order.findOne({ _id: placed._id, user: user._id }).select('+deliveryOtp'));
-    res.status(201).json({ message: 'Order placed', order: present(order ?? placed, 'customer') });
+    res.status(201).json({ message, order: present(order ?? placed, 'customer') });
   },
 };

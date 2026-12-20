@@ -21,6 +21,7 @@ import { adminOrdersApi } from "../../../frontApisRoute/orders";
 import { useResource } from "../../../hooks/useResource";
 import { BEFORE_RIDER, READY_FOR_COLLECTION, READY_FOR_DELIVERY } from "../lib/orders";
 import { TRANSPORT_LABEL, orderStatusLabel } from "../../../utils/delivery";
+import { expectedText } from "../../../utils/preorders";
 import { date, money } from "../lib/format";
 import AssignPartnerModal from "./AssignPartnerModal";
 import ui from "../../../components/admin/ui.module.css";
@@ -58,6 +59,8 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   // The server lists the allowed next steps (forward one step or cancel); list rows don't carry them, so wait for detail.
   const statusOptions = order.statusOptions ?? [order.status];
   const choosable = statusOptions.length > 1;
+
+  const waiting = order.status === "Pre-ordered" && !!order.preorder;
 
   const updated = (next: Order) => { setVersion((value) => value + 1); onChange(next); };
 
@@ -126,6 +129,9 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           <span className={ui.hint}>Cash on delivery{order.paidAt ? ` · paid ${date(order.paidAt, true)}` : ""}</span>
         </div>
         {order.cancelReason && <p className={ui.hint}>Cancellation reason: {order.cancelReason}</p>}
+        {waiting && <Notice tone="info">
+          A pre-order, expected {expectedText(order.preorder!)}.{order.preorder!.changes?.length ? ` First agreed: ${expectedText({ expectedFrom: order.preorder!.agreedFrom, expectedTo: order.preorder!.agreedTo })}.` : ""} It is confirmed once its goods are recorded on the Pre-orders page.
+        </Notice>}
         {attemptFailed && !locked && !pickup && (
           <Notice tone="error">
             {order.deliveryStatus === "Declined" ? "The delivery partner declined this delivery" : "The last delivery attempt failed"}
@@ -161,7 +167,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
             <thead><tr><th scope="col">Item</th><th scope="col" className={ui.alignRight}>Qty</th><th scope="col" className={ui.alignRight}>Total</th></tr></thead>
             <tbody>
               {order.items.map((item) => (
-                <tr key={item.product}>
+                <tr key={`${item.product}:${item.variant ?? ""}`}>
                   <td><div className={ui.productCell}><Thumb src={item.image} size={36} /><div className={ui.cellStack}><span className={ui.cellPrimary}>{item.name}</span><span className={ui.cellSecondary}>{money(item.price)} · {item.unit}</span></div></div></td>
                   <td className={`${ui.alignRight} ${ui.num}`}>{item.quantity}</td>
                   <td className={`${ui.alignRight} ${ui.num}`}>{money(item.price * item.quantity)}</td>
@@ -222,7 +228,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                   <span className={ui.cellSecondary}>{partner.phone} · {TRANSPORT_LABEL[partner.transportType]}</span>
                 </span>
               </div>
-            ) : <span className={ui.hint}>{order.status === "Order Placed" ? "Confirm the order before assigning a delivery partner." : locked ? "No partner." : "Not assigned yet."}</span>}
+            ) : <span className={ui.hint}>{waiting ? "Needed once the goods are here." : order.status === "Order Placed" ? "Confirm the order before assigning a delivery partner." : locked ? "No partner." : "Not assigned yet."}</span>}
             {canAssign && (
               <div>
                 <button type="button" className={`${ui.button} ${partner ? ui.secondary : ui.primary} ${ui.small}`} onClick={() => setAssigning(true)} disabled={busy}>
@@ -292,7 +298,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
       </div>
     </Modal>
     <ConfirmDialog open={confirmingCancel} title={`Cancel order #${order.number}?`}
-      message={`Its items go back into stock${partner ? ` and ${partner.fullName}'s delivery is closed` : ""}. This can't be undone.`}
+      message={waiting ? "The customer is told it was cancelled. This can't be undone." : `Its items go back into stock${partner ? ` and ${partner.fullName}'s delivery is closed` : ""}. This can't be undone.`}
       confirmLabel="Cancel order" busy={busy} onConfirm={() => { void applyStatus("Cancelled"); }} onClose={() => setConfirmingCancel(false)} />
     </>
   );

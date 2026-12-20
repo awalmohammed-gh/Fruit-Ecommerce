@@ -124,7 +124,7 @@ export default function CheckoutOrder() {
                 <span className={`px-3 py-1 text-ui-caption font-semibold rounded-full ${statusColors[order.status] || "bg-gray-100 text-gray-700"}`}>{orderStatusLabel(order)}</span>
               </div>
               <div className="flex items-center gap-2 mb-4">
-                {order.items.slice(0, 5).map((item) => <img key={item.product} src={sizedImage(item.image, 128)} alt={item.name} width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-xl object-cover border border-app-border/50" />)}
+                {order.items.slice(0, 5).map((item) => <img key={`${item.product}:${item.variant ?? ""}`} src={sizedImage(item.image, 128)} alt={item.name} width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-xl object-cover border border-app-border/50" />)}
                 {order.items.length > 5 && <span className="size-14 rounded-xl bg-app-cream border border-app-border/50 flex-center text-ui-caption font-semibold text-app-text-light">+{order.items.length - 5}</span>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-app-border/50">

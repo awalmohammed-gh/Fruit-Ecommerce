@@ -10,6 +10,55 @@ export interface Category {
     image: string;
 }
 
+/** What a package size is given in. */
+export type MeasurementUnit = "kg" | "g" | "l" | "ml" | "pieces";
+
+/**
+ * An option's pre-order as shoppers see it (services/publicCatalogue.ts). "closed" also covers one the seller or
+ * GreenFarm stopped. placesLeft is only sent when few are left.
+ */
+export interface PreorderInfo {
+    state: "open" | "upcoming" | "closed" | "full";
+    expectedFrom: string;
+    expectedTo?: string | null;
+    opensAt?: string | null;
+    closesAt: string;
+    perCustomer: number;
+    note?: string | null;
+    placesLeft?: number;
+    /** Only sent to the seller's team and GreenFarm staff. */
+    limit?: number;
+    price?: number | null;
+    paused?: boolean;
+    reserved?: number;
+    allocated?: number;
+    held?: number;
+}
+/** Missing means in stock (as every option saved before pre-orders existed). */
+export type Availability = "in-stock" | "pre-order" | "unavailable";
+
+/** One way a product is sold (a 5kg bag, one olonka), with its own price and stock. */
+export interface ProductVariant {
+    _id: string;
+    /** What shoppers read: "5kg bag". */
+    label: string;
+    /** The selling unit's code; empty for a product saved before selling options existed. */
+    sellingUnit: string;
+    packageQuantity?: number | null;
+    measurementUnit?: MeasurementUnit | null;
+    /** The size is "about": market containers are rarely exact. */
+    approximate?: boolean;
+    price: number;
+    originalPrice?: number | null;
+    discount?: number;
+    stock: number;
+    /** Only sent to the seller's team and GreenFarm staff. */
+    sku?: string | null;
+    isActive?: boolean;
+    availability?: Availability;
+    preorder?: PreorderInfo | undefined;
+}
+
 export interface Product {
     _id: string;
     name: string;
@@ -20,6 +69,8 @@ export interface Product {
     category: string;
     unit: string;
     stock: number;
+    /** On a card with nothing in stock, or of the option chosen: its pre-order. */
+    preorder?: PreorderInfo | undefined;
     /** Browsing-only sellers expose stock availability as zero or one. */
     checkoutAvailable?: boolean;
     seller?: { name: string; slug: string; verified?: boolean };
@@ -35,12 +86,22 @@ export interface Product {
     gallery?: string[];
     /** Storage instructions for the product page; empty when the admin hasn't written any. */
     storage?: string;
+    /** How many options are on sale, and whether their prices differ (cards then say "From"). */
+    optionCount?: number;
+    priceVaries?: boolean;
+    /** The options themselves: on the product page (those on sale) and in management lists (all of them). */
+    variants?: ProductVariant[];
     createdAt: string;
     updatedAt?: string;
 }
 
 export interface CartItem {
+    /** Carries the chosen option's price, unit, discount and stock. */
     product: Product;
+    /** The chosen option's ID. */
+    variant?: string;
+    /** From the server: bought now, or pre-ordered. Answers from before pre-orders existed have none (now). */
+    mode?: "now" | "preorder";
     quantity: number;
     /** From the server's cart: the most of this line that can be bought now (the real stock, up to the per-order limit). */
     maxQuantity?: number;
@@ -50,6 +111,14 @@ export interface CartItem {
 
 export interface OrderItem {
     product: string;
+    /** The option bought and its details, as they were when the order was placed. Older orders have none. */
+    variant?: string;
+    sellingUnit?: string;
+    packageQuantity?: number;
+    measurementUnit?: MeasurementUnit;
+    approximate?: boolean;
+    /** Admin view only. */
+    sku?: string;
     name: string;
     image: string;
     unit: string;
@@ -72,7 +141,8 @@ export interface OrderAddress {
 }
 
 // Packed means ready for delivery; from Assigned on, the status follows the delivery partner.
-export type OrderStatus = "Order Placed" | "Confirmed" | "Packed" | "Assigned" | "Out for Delivery" | "Delivered" | "Cancelled";
+// Pre-ordered waits for goods that haven't come; recording them confirms the order.
+export type OrderStatus = "Pre-ordered" | "Order Placed" | "Confirmed" | "Packed" | "Assigned" | "Out for Delivery" | "Delivered" | "Cancelled";
 export type DeliveryStatus = "Assigned" | "Accepted" | "Picked Up" | "On The Way" | "Delivered" | "Failed Delivery" | "Declined" | "Reassigned" | "Cancelled";
 export type TransportType = "motorbike" | "bicycle" | "car" | "van" | "other";
 
@@ -94,9 +164,25 @@ export interface OrderAssignment {
 /** Where a rider collects an independent seller's order (admin view; the rider's current delivery). */
 export interface PickupPoint { name: string; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
 
+/** What a pre-order's customer agreed to, what is expected now, and what changed since. Kept after it is confirmed. */
+export interface OrderPreorder {
+    agreedFrom: string;
+    agreedTo?: string | null;
+    expectedFrom: string;
+    expectedTo?: string | null;
+    acceptedAt?: string;
+    /** When all its goods had come and the order was confirmed. */
+    readyAt: string | null;
+    lines?: { product: string; variant: string; quantity: number; expectedFrom: string; expectedTo?: string | null; readyAt: string | null }[];
+    changes?: { at: string; name: string; from: string; to?: string | null; reason?: string }[];
+}
+
 export interface Order {
     _id: string;
     number: string;
+    preorder?: OrderPreorder;
+    /** Who cancelled it. Orders cancelled before pre-orders existed only have the reason. */
+    cancelCode?: "customer" | "seller" | "greenfarm" | "automatic";
     /** The checkout this order was placed in (Phase 11); orders placed before then have none. */
     parentOrderId?: string | null;
     /** The seller who sold this order, as it was when the order was placed (Phase 11). None means GreenFarm. */

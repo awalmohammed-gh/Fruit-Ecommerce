@@ -19,14 +19,14 @@ const paths = (seller: Parameters<typeof visibleSellerNavigation>[0]) =>
 
 test('the sidebar follows the member\'s permissions and the business status', () => {
   const owner = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite'];
-  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'orders', 'analytics', 'profile', 'settings']);
+  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'orders', 'preorders', 'analytics', 'profile', 'settings']);
   assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read', 'catalog:write'] }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions']);
   // Settings opens with either of its sections: the stock setting (settings:read) or the team (members:invite).
   assert.deepEqual(paths({ status: 'approved', permissions: ['settings:read'] }), ['overview', 'notifications', 'settings']);
   assert.deepEqual(paths({ status: 'approved', permissions: ['members:invite'] }), ['overview', 'notifications', 'settings']);
   // Reading the catalogue without editing it: no Add product.
   assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read'] }), ['overview', 'notifications', 'products', 'inventory']);
-  assert.deepEqual(paths({ status: 'approved', permissions: ['orders:read'] }), ['overview', 'notifications', 'orders']);
+  assert.deepEqual(paths({ status: 'approved', permissions: ['orders:read'] }), ['overview', 'notifications', 'orders', 'preorders']);
   // Under review or rejected: nothing but the overview, whatever the role.
   assert.deepEqual(paths({ status: 'pending', permissions: owner }), ['overview']);
   assert.deepEqual(paths({ status: 'rejected', permissions: owner }), ['overview']);

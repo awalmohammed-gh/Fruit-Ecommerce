@@ -20,6 +20,7 @@ import { adminOrdersApi, type OrderStage } from "../../frontApisRoute/orders";
 import type { Order } from "../../types";
 import { useResource } from "../../hooks/useResource";
 import { orderStatusLabel } from "../../utils/delivery";
+import { shortExpected } from "../../utils/preorders";
 import { downloadCsv } from "./lib/csv";
 import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
@@ -98,6 +99,7 @@ export default function AdminOrders() {
         : order.deliveryPartner
         ? <div className={css.stack}><span className={css.partner} title={order.deliveryPartner.fullName}>{order.deliveryPartner.fullName}</span>{order.deliveryStatus ? <span><DeliveryStatusBadge status={order.deliveryStatus} /></span> : <span className={css.muted}>{order.deliveryPartner.phone}</span>}</div>
         : order.status === "Cancelled" || order.status === "Delivered" ? <span className={css.muted}>Not needed</span>
+        : order.status === "Pre-ordered" ? <span className={css.muted}>{order.preorder ? `Expected ${shortExpected(order.preorder)}` : "Waiting for goods"}</span>
         : order.status === "Order Placed" ? <span className={css.muted}>Confirm first</span>
         : <div className={css.stack}>
             <button type="button" className={styles.textLink} onClick={() => setViewing(order)}><TruckIcon aria-hidden="true" /> {order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined" ? "Reassign" : "Assign"}</button>
@@ -132,6 +134,7 @@ export default function AdminOrders() {
       <Panel flush>
         <Tabs label="Order stage" value={stage} onChange={(value) => setFilter("stage", value)} tabs={[
           { value: "", label: "All", count: counts?.all },
+          { value: "preorders", label: "Pre-orders", count: counts?.preorders },
           { value: "pending", label: "Pending", count: counts?.pending },
           { value: "processing", label: "Processing", count: counts?.processing },
           { value: "completed", label: "Completed", count: counts?.completed },

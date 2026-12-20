@@ -25,7 +25,7 @@ const fields = [
   { key: "phone", label: "Phone", required: true, max: 25, autoComplete: "tel", type: "tel", placeholder: "024 123 4567" },
   { key: "addressLine1", label: "Address line 1", required: true, max: 200, autoComplete: "address-line1", placeholder: "House number and street" },
   { key: "addressLine2", label: "Address line 2 (optional)", max: 200, autoComplete: "address-line2", placeholder: "Apartment, floor, building" },
-  { key: "city", label: "City", required: true, max: 100, autoComplete: "address-level2", placeholder: "Accra" },
+  { key: "city", label: "City", required: true, max: 100, autoComplete: "address-level2", placeholder: "e.g. Kumasi" },
   { key: "digitalAddress", label: "GhanaPost GPS / Digital address (optional)", max: 40, autoComplete: "postal-code", placeholder: "e.g. GA-123-4567" },
   { key: "landmark", label: "Landmark (optional)", max: 200, autoComplete: "off", placeholder: "Nearby landmark or directions" },
   { key: "country", label: "Country", required: true, max: 100, autoComplete: "country-name" },

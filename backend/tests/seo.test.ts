@@ -126,7 +126,7 @@ test('category pages: title, description, image, canonical rules and collection 
 
 test('homepage, listing, deals, search, private areas and unknown pages', async () => {
   const home = await meta('/');
-  assert.equal(home.title, 'GreenFarm | Fresh Groceries Delivered in Accra');
+  assert.equal(home.title, 'GreenFarm | Fresh Groceries Delivered Across Ghana');
   assert.equal(tag(home, 'canonical')!.href, `${siteUrl}/`);
   assert.equal(tag(home, 'og:image')!.content, `${siteUrl}/content/hero-banner.jpg`);
   assert.deepEqual(home.jsonLd.map((item: { '@type': string }) => item['@type']), ['Organization', 'WebSite']);

@@ -6,11 +6,11 @@
  * seller's Checkout button. With several sellers the Checkout buttons sit under each seller (CartSellerGroup).
  *
  * Props: groups (CartContext.sellerGroups), count (items in the basket), subtotal, savings, several (more than
- * one seller). Every amount comes from the server; nothing here is charged.
+ * one part: several sellers, or pre-orders besides goods in stock). Every amount comes from the server; nothing here is charged.
  */
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import { checkoutPath, money, type CartSellerGroupData } from "./cartShared";
+import { groupCheckoutLabel, groupCheckoutPath, groupKey, money, type CartSellerGroupData } from "./cartShared";
 
 interface CartSummaryProps {
   groups: CartSellerGroupData[];
@@ -49,11 +49,11 @@ export default function CartSummary({ groups, count, subtotal, savings, several 
             (group) =>
               group.totals && (
                 <li
-                  key={group.seller.slug}
+                  key={groupKey(group)}
                   className="flex justify-between gap-3"
                 >
                   <span className="text-app-text-light">
-                    {group.seller.name}
+                    {group.seller.name}{group.mode === "preorder" && " (pre-order)"}
                   </span>
                   <span>{money(group.totals.subtotal)}</span>
                 </li>
@@ -69,15 +69,15 @@ export default function CartSummary({ groups, count, subtotal, savings, several 
       )}
       <p className="text-ui-caption text-app-text-light leading-relaxed border-t border-app-green/10 pt-4">
         {several
-          ? "Check out each seller with its own Checkout button. Delivery to your address, tax and stock are checked at each checkout."
+          ? "Check out each part of your basket with its own button. Delivery to your address, tax and stock are checked at each checkout."
           : "Delivery fees and tax will be calculated at checkout."}
       </p>
       {only && (
         <Link
-          to={checkoutPath(only.seller)}
+          to={groupCheckoutPath(only)}
           className="flex items-center justify-center gap-3 bg-app-green text-white rounded-xl px-4 py-3.5 mt-6 text-ui-button font-semibold hover:bg-app-green-light"
         >
-          Checkout {only.seller.name}{" "}
+          {groupCheckoutLabel(only)}{" "}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
       )}

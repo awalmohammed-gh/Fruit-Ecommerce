@@ -76,7 +76,7 @@ export default function AssignmentDetailsModal({ id, onClose, onChanged }: Props
                   <>
                     <p className={ui.cellPrimary}>#{order.number} · {money(order.total)}</p>
                     <p className={ui.cellSecondary}>{order.customer.name} · Cash on delivery</p>
-                    {order.items && <p className={ui.cellSecondary}>{order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}</p>}
+                    {order.items && <p className={ui.cellSecondary}>{order.items.map((item) => `${item.name} (${item.unit}) ×${item.quantity}`).join(", ")}</p>}
                   </>
                 ) : <p className={ui.cellSecondary}>The order no longer exists.</p>}
               </div>

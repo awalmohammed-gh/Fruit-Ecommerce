@@ -33,6 +33,8 @@ import toast, { errorMessage } from "../../components/toast/toast";
 import { useResource } from "../../hooks/useResource";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { sellerApi, type SellerProduct, type SellerProductQuery } from "../../frontApisRoute/vendors";
+import { listPricePrefix, unitText } from "../../utils/sellingOptions";
+import { productStockState } from "../admin/lib/stock";
 import StockModal from "../admin/components/StockModal";
 import PricingModal from "../admin/components/PricingModal";
 import { money, number, relativeDate } from "../admin/lib/format";
@@ -141,7 +143,7 @@ export default function SellerProducts() {
           <Thumb src={product.image} />
           <div className={ui.cellStack}>
             <Link to={path(`products/${product._id}`)} className={ui.cellPrimary} style={{ textDecoration: "none" }}>{product.name}</Link>
-            <span className={ui.cellSecondary}>{product.unit} · {categories.nameOf(product.category)}</span>
+            <span className={ui.cellSecondary}>{unitText(product)} · {categories.nameOf(product.category)}</span>
           </div>
         </div>
       ),
@@ -149,7 +151,7 @@ export default function SellerProducts() {
     {
       key: "price", header: "Price", align: "right", render: product => (
         <div className={ui.cellStack} style={{ alignItems: "flex-end" }}>
-          <span className={ui.num}><strong>{money(product.price)}</strong>{product.discount > 0 && <span className={ui.strike}>{money(product.originalPrice)}</span>}</span>
+          <span className={ui.num}><strong>{listPricePrefix(product)}{money(product.price)}</strong>{product.discount > 0 && <span className={ui.strike}>{money(product.originalPrice)}</span>}</span>
           {product.discount > 0 && <Badge tone="deal" dot={false}>{product.discount}% off</Badge>}
         </div>
       ),
@@ -193,16 +195,16 @@ export default function SellerProducts() {
 
       <DataTable label="Listings" columns={columns} rows={products.data?.products ?? null} rowKey={product => product._id}
         loading={products.loading || busy} error={products.error} onRetry={products.reload}
-        rowTone={product => listingState(product).state !== "archived" && product.stock <= 0 ? "danger" : listingState(product).state !== "archived" && product.stock < threshold ? "warning" : undefined}
+        rowTone={product => { const stock = listingState(product).state === "archived" ? "in" : productStockState(product, threshold); return stock === "out" ? "danger" : stock === "low" ? "warning" : undefined; }}
         empty={{ icon: PackageIcon, title: "No listings", text: emptyText,
           action: canWrite && !hasFilters && filters.listing === "all" ? <Link to={path("products/new")} className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link> : undefined }} />
       {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={PAGE_SIZE} noun="listings" onChange={next => setFilter("page", String(next))} />}
 
       {stocking && <StockModal product={stocking} threshold={threshold} onClose={() => setStocking(null)}
-        save={stock => sellerApi.updateProduct(seller.slug, stocking._id, { stock })}
+        save={variants => sellerApi.updateProduct(seller.slug, stocking._id, { variants })}
         onSaved={() => { setStocking(null); afterChange(); }} />}
       {pricing && <PricingModal product={pricing} onClose={() => setPricing(null)}
-        save={prices => sellerApi.updateProduct(seller.slug, pricing._id, prices)}
+        save={variants => sellerApi.updateProduct(seller.slug, pricing._id, { variants })}
         onSaved={() => { setPricing(null); afterChange(); }} />}
       <ConfirmDialog open={!!confirm} busy={busy} onClose={() => setConfirm(null)} onConfirm={() => void archive()}
         title="Archive this listing?" confirmLabel="Archive listing"

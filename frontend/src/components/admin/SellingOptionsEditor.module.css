@@ -1,0 +1,13 @@
+/* Selling options in the product forms (SellingOptionsEditor.tsx): one bordered card per option. */
+.list { display: flex; flex-direction: column; gap: 14px; }
+.option { margin: 0; padding: 16px; min-width: 0; border: 1px solid var(--gf-border); border-radius: 12px; background: var(--gf-surface); }
+.off { background: var(--gf-surface-2); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.title { margin: 0; font-size: var(--gf-type-card); font-weight: 600; color: var(--gf-ink); overflow-wrap: anywhere; }
+.status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; align-items: start; }
+.preorder { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--gf-border-soft); }
+.subtitle { margin: 0; font-size: var(--gf-type-body); font-weight: 600; color: var(--gf-ink); }
+.switches { display: grid; gap: 10px; margin-top: 14px; }
+.error { font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-danger); }
+.foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

@@ -1,7 +1,8 @@
 /**
  * Sends scoped account notifications and reads the super admin's platform stock-alert preferences.
  * Phase 9 adds seller-team notices (audience "vendor"): notifyVendor, and the order, stock and listing-review notices
- * built on it. vendorFeed is the only filter that reads them, and it requires the business's ID (resolved from the
+ * built on it. Pre-orders use notifyOrder too, with the order status "Pre-ordered" and the events "Stock Ready" (the
+ * goods came and the order is confirmed) and "New Date". vendorFeed is the only filter that reads them, and it requires the business's ID (resolved from the
  * member's verified membership by vendorAuth, never from the request) and the member's permissions.
  */
 import mongoose, { type ClientSession, type PipelineStage, type QueryFilter } from 'mongoose';
@@ -14,6 +15,7 @@ import Vendor from '../models/Vendor.js';
 import type { VendorPermission } from '../models/VendorMembership.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
+import { expectedText } from '../models/preorderOptions.js';
 import { queueOrderEmail } from './orderEmails.js';
 import type { OrderUpdateDetails } from './emailTemplates.js';
 
@@ -140,6 +142,11 @@ export async function notifyVendor(vendorId: mongoose.Types.ObjectId | null | un
   }, session);
 }
 
+/** "Expected around 12 January 2027." for a pre-order. */
+const expectedOf = (order: OrderDocument) => (order.preorder ? `Expected ${expectedText(order.preorder.expectedFrom, order.preorder.expectedTo)}.` : '');
+/** Cancelled before its goods came: nothing goes back on sale. */
+const neverSupplied = (order: OrderDocument) => !!order.preorder && !order.preorder.readyAt;
+
 /**
  * Tells the seller's team about a new, cancelled or delivered order (orders:read). The order number and its own
  * products only: no customer details. Other statuses are ones the seller set or rider updates they follow on the page.
@@ -147,7 +154,9 @@ export async function notifyVendor(vendorId: mongoose.Types.ObjectId | null | un
 export async function notifyVendorOrder(order: OrderDocument, status: string, session: ClientSession) {
   const number = `#${order.number}`;
   const items = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  const notice = status === 'Order Placed' ? { title: 'New order', message: `Order ${number}: ${items} ${items === 1 ? 'item' : 'items'} to confirm and pack.` }
+  const notice = status === 'Pre-ordered' ? { title: 'New pre-order', message: `Pre-order ${number}: ${items} ${items === 1 ? 'item' : 'items'}. ${expectedOf(order)}` }
+    : status === 'Cancelled' && neverSupplied(order) ? { title: 'Pre-order cancelled', message: `Pre-order ${number} was cancelled. Its place is free again.` }
+    : status === 'Order Placed' ? { title: 'New order', message: `Order ${number}: ${items} ${items === 1 ? 'item' : 'items'} to confirm and pack.` }
     : status === 'Cancelled' ? { title: 'Order cancelled', message: `Order ${number} was cancelled. Its stock is back on sale.` }
     : status === 'Delivered' ? { title: 'Order delivered', message: `Order ${number} was delivered.` }
     : null;
@@ -172,6 +181,13 @@ export async function notifyVendorStock(vendorId: mongoose.Types.ObjectId, produ
 /** What the customer's notification says about `status`; `details` name the rider, or carry GreenFarm's note. */
 function customerNotice(order: OrderDocument, status: string, details: OrderUpdateDetails) {
   const number = `#${order.number}`;
+  if (status === 'Pre-ordered') return { title: 'Pre-order received', message: `Your pre-order ${number} has been received. ${expectedOf(order)} We will tell you when it arrives.` };
+  if (status === 'Stock Ready') return { title: 'Your pre-order has arrived', message: `The goods for order ${number} have arrived and are being prepared for delivery.` };
+  if (status === 'New Date') return {
+    title: 'New expected date',
+    message: `Your pre-order ${number} is now expected ${details.expected}.${details.note ? ` The seller says: ${details.note}` : ''} If you'd rather not wait, you can cancel it free of charge from your order page.`,
+  };
+  if (status === 'Cancelled' && order.preorder && order.cancelCode !== 'customer') return { title: 'Pre-order cancelled', message: `${order.cancelCode === 'seller' ? `The seller cancelled your pre-order ${number}: ${order.cancelReason}.` : `GreenFarm had to cancel your pre-order ${number}.`} You haven't been charged.` };
   if (status === 'Order Placed') return { title: 'Order received', message: `Your order ${number} has been received.` };
   if (status === 'Declined' || status === 'Failed Delivery') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}.` };
   if (status === 'Assigned') return {
@@ -209,7 +225,8 @@ export async function notifyOrder(order: OrderDocument, status: string, session:
   if (!admin) return;
   const link = `/admin/orders?q=${encodeURIComponent(String(order.number))}`;
   const [alert, title, message]: [AdminAlertKey | 'order', string, string] =
-    status === 'Order Placed' ? ['newOrders', 'New customer order', `Order #${order.number}: order placed.`]
+    status === 'Pre-ordered' ? ['newOrders', 'New pre-order', `Order #${order.number}: pre-order placed. ${expectedOf(order)}`]
+    : status === 'Order Placed' ? ['newOrders', 'New customer order', `Order #${order.number}: order placed.`]
     : status === 'Failed Delivery' ? ['failedDeliveries', 'Delivery failed', `Order #${order.number}: the delivery attempt failed. Arrange another attempt.`]
     : status === 'Declined' ? ['failedDeliveries', 'Delivery declined', `Order #${order.number}: the delivery partner declined this delivery. Assign another partner.`]
     : admin === 'automatic' ? ['systemAlerts', 'Order cancelled automatically', `Order #${order.number} was not confirmed in time, so it was cancelled and its stock is back on sale.`]
@@ -220,15 +237,16 @@ export async function notifyOrder(order: OrderDocument, status: string, session:
 /**
  * After an order takes `quantity` units of a product, tells the admin when it has just run out, or has just
  * dropped below their low-stock limit. Only the order that crosses the line sends a notice, not every order after.
+ * `product.name` may include the selling option ("Rice (5kg bag)"); `search` is the product's own name, for the link.
  */
-export async function notifyStockChange(product: { _id: unknown; name: string }, before: number, after: number, session: ClientSession) {
+export async function notifyStockChange(product: { _id: unknown; name: string }, before: number, after: number, session: ClientSession, search = product.name) {
   const out = after <= 0 && before > 0;
   const threshold = out ? 0 : await lowStockThreshold(session);
   if (!out && !(before >= threshold && after < threshold)) return;
   await notifyAdmin('lowStock', {
     title: out ? 'Out of stock' : 'Low stock',
     message: out ? `${product.name} has sold out.` : `${product.name} is running low: ${after} left.`,
-    link: `/admin/inventory/low-stock?q=${encodeURIComponent(product.name.slice(0, 200))}`,
+    link: `/admin/inventory/low-stock?q=${encodeURIComponent(search.slice(0, 200))}`,
   }, session);
 }
 

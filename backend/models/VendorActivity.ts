@@ -11,6 +11,8 @@
  * Phase 14: "platform-vendor-orders-viewed" (an operator opened the seller's orders in the admin) and
  * "platform-vendor-performance-viewed" (an operator opened the seller's performance figures). Both appear in the
  * platform audit log (services/auditLog.ts).
+ * Pre-orders: "preorder-arrival" and "preorder-date-changed" (the seller's team; reason says what), and
+ * "preorders-suspended" and "preorders-allowed" (a platform operator, with the reason).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
@@ -31,6 +33,7 @@ const schema = new mongoose.Schema({
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
       'platform-vendor-inspected', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
+      'preorder-arrival', 'preorder-date-changed', 'preorders-suspended', 'preorders-allowed',
       ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

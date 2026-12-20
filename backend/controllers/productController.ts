@@ -19,6 +19,14 @@
  * - Sellers must use an existing global category (400 otherwise).
  * - Rejections and removals require a reason, stored on the listing (moderationNote) and in the audit event.
  *
+ * Selling options: a product form sends `variants` (services/variants.ts applyOptions); the older price, unit and stock
+ * fields still work for a product with one option. Updates read and save the product in one transaction, and a stock
+ * figure sent with the figure it replaces (`expectedStock`) is refused when an order changed it meanwhile. Lists and
+ * detail answers for sellers and administrators always include `variants`.
+ *
+ * Pre-orders: ?availability=preorder lists what can be pre-ordered now. A product customers are waiting for can't be
+ * deleted or archived (409).
+ *
  * Phase 16: the public list sorts and pages on the product indexes before joining sellers (services/publicCatalogue.ts),
  * and "price high to low" breaks ties by newest ID so { category, price, _id } serves it read backwards.
  */
@@ -39,6 +47,10 @@ import { countPublicProducts, maskStock, productKey, publicCardFields, publicLis
 import { closeReportsAsActioned } from "./listingReportController.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 import { pageOffset } from "../middleware/pagination.js";
+import { hasOptions, optionsOf } from "../models/productOptions.js";
+import { refuseWhileWaiting } from "../services/preorders.js";
+import { sellingUnitsByCode } from "../services/sellingUnits.js";
+import { anyOptionStock, applyOptions, optionChanges, originalPriceFor, someOptionLow, someOptionOut, stockChanged, stockValue, withOptions, type ListingDocument } from "../services/variants.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
@@ -94,7 +106,7 @@ function requestedPublication(req: Request) {
 
 // ?view=card: only what a storefront product card shows (no description or search-engine fields).
 // Admin tables and the product page keep the full record.
-const CARD_FIELDS = "name slug category price originalPrice discount image unit stock isOrganic rating reviewCount";
+const CARD_FIELDS = "name slug category price originalPrice discount image unit stock variants isOrganic rating reviewCount";
 
 function validId(req: Request) {
   if (!mongoose.isObjectIdOrHexString(req.params.id))
@@ -138,6 +150,10 @@ function catalogueFilter(req: Request) {
   if (param(req, "onSale") === "true") filter.discount = { $gt: 0 };
   if (param(req, "inStock") === "true") filter.stock = { $gt: 0 };
 
+  const availability = param(req, "availability");
+  if (availability === "preorder") filter.variants = { $elemMatch: { isActive: true, availability: "pre-order", "preorder.paused": { $ne: true }, "preorder.closesAt": { $gte: new Date() } } };
+  else if (availability) throw new HttpError(400, "Choose a valid availability filter");
+
   // stock=in|low|out|restock; "low" and "restock" use the admin's low-stock threshold.
   const threshold = lowStockThreshold(req);
   const stockFilters: Record<string, NonNullable<QueryFilter<ProductDocument>["stock"]>> = {
@@ -172,20 +188,41 @@ function productSort(req: Request) {
   return (Object.hasOwn(sorts, sort) ? sorts[sort] : sorts.newest)!;
 }
 
-// Resolves the "was" price that goes with a new selling price.
-// Leaving originalPrice out of an update keeps a running sale; a product
-// that wasn't on sale stays that way when it's repriced.
-function originalPriceFor(
-  price: number,
-  requested: number | null | undefined,
-  current?: { price: number; originalPrice?: number | null },
-) {
-  let originalPrice = requested ?? price;
-  if (requested === undefined && current && (current.originalPrice ?? 0) > current.price)
-    originalPrice = current.originalPrice!;
-  if (originalPrice < price)
-    throw new HttpError(400, "The original price can't be lower than the selling price");
-  return originalPrice;
+/**
+ * Inventory lists: a product is low or out of stock when any option on sale is, so a sold-out size isn't hidden by
+ * another that has plenty. The public list never uses this: it would reveal sellers' stock per option.
+ */
+function inventoryFilter(req: Request): QueryFilter<ProductDocument> {
+  const { stock, ...filter } = catalogueFilter(req);
+  const state = param(req, "stock");
+  if (stock === undefined || (state !== "low" && state !== "out" && state !== "restock")) return { ...filter, ...(stock !== undefined && { stock }) };
+  return { $and: [filter, anyOptionStock(stock as { $gt?: number; $lt?: number; $lte?: number })] };
+}
+
+/** The older form fields for price, unit and stock, which can only mean a product's one option. */
+const singleFields = ["price", "originalPrice", "stock", "unit"] as const;
+
+/**
+ * Applies a product form's price, unit and stock to the product: its `variants`, or the older fields on a product with
+ * one option. Doesn't save. @returns whether text shoppers read changed on an option.
+ * @throws 400/409 from services/variants.ts, and 409 for the older fields on a product with several options.
+ * Reads: the selling units, when options are sent.
+ */
+async function applyPricing(current: ListingDocument, { variants, expectedStock, originalPrice, price, stock, unit }: validate.ProductFields, session?: ClientSession) {
+  if (variants) return applyOptions(current, variants, await sellingUnitsByCode(session));
+  if (price === undefined && originalPrice === undefined && stock === undefined && unit === undefined) return false;
+  if (hasOptions(current)) {
+    const active = optionsOf(current).filter((option) => option.isActive !== false);
+    if (active.length !== 1) throw new HttpError(409, "This product has several selling options. Change the price and stock of each option instead.");
+    return applyOptions(current, [{
+      _id: String(active[0]!._id), ...(price !== undefined && { price }), ...(originalPrice !== undefined && { originalPrice }), ...(stock !== undefined && { stock }),
+      ...(expectedStock !== undefined && { expectedStock }), ...(unit !== undefined && { label: unit }),
+    }], await sellingUnitsByCode(session));
+  }
+  if (stock !== undefined && expectedStock !== undefined && expectedStock !== current.stock) throw stockChanged(current.name, current.stock);
+  const next = price ?? current.price;
+  Object.assign(current, { originalPrice: originalPriceFor(next, originalPrice, current), price: next }, stock !== undefined && { stock }, unit !== undefined && { unit });
+  return false;
 }
 
 /**
@@ -213,28 +250,35 @@ const removedListing = (note?: string | null) => new HttpError(409,
 /**
  * Commits a vendor write with its audit event. The legacy route keeps its existing write path.
  * The write receives the session and whether the seller is trusted (Phase 10), which skips listing review.
+ * `changes` describes what happened to prices and stock, for the log; it is read after the write.
  */
 async function writeProduct<T extends { _id: Types.ObjectId }>(
   req: Request,
   vendorId: Types.ObjectId,
   action: 'product-created' | 'product-updated' | 'product-archived',
   write: (session?: ClientSession, trusted?: boolean) => Promise<T>,
+  changes: () => string = () => "",
 ) {
   if (vendorId.equals(GREENFARM_VENDOR_ID)) {
-    // GreenFarm's own catalogue, changed by a platform operator: recorded in the operations log (Phase 17).
-    const product = await write();
-    if (req.admin && action !== 'product-archived') await recordOperation(req.admin,
-      action === 'product-created' ? 'catalogue-product-created' : 'catalogue-product-updated',
-      { kind: 'product', id: String(product._id), label: (product as { name?: string }).name });
-    return product;
+    // GreenFarm's own catalogue, changed by a platform operator: recorded in the operations log (Phase 17). One
+    // transaction, so a save can't undo stock an order took while the form was being saved.
+    return mongoose.connection.transaction(async session => {
+      const product = await write(session);
+      const label = [(product as { name?: string }).name, changes()].filter(Boolean).join(': ');
+      if (req.admin && action !== 'product-archived') await recordOperation(req.admin,
+        action === 'product-created' ? 'catalogue-product-created' : 'catalogue-product-updated',
+        { kind: 'product', id: String(product._id), label }, undefined, session);
+      return product;
+    });
   }
   return mongoose.connection.transaction(async session => {
     const vendor = await lockSellingVendor(vendorId, session);
     if (!vendor)
       throw new HttpError(409, 'Complete your seller profile and make sure your business is active before editing listings');
     const product = await write(session, vendor.trustedSeller === true);
+    const reason = changes();
     await VendorActivity.create([{
-      vendorId, actor: String(req.user._id), action, targetProductId: product._id,
+      vendorId, actor: String(req.user._id), action, targetProductId: product._id, ...(reason && { reason }),
     }], { session });
     return product;
   });
@@ -246,7 +290,7 @@ async function writeProduct<T extends { _id: Types.ObjectId }>(
  */
 export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; data: ReturnType<typeof vendorData> }) {
   const list = (report = false) => async (req: Request, res: Response) => {
-    const filter = scopeFor(req).data.where({ ...catalogueFilter(req), ...vendorListingFilter(req) }, true);
+    const filter = scopeFor(req).data.where({ ...inventoryFilter(req), ...vendorListingFilter(req) }, true);
     const page = pageNumber(req, "page", 1);
     const limit = pageNumber(req, "limit", PAGE_SIZE, MAX_PAGE_SIZE);
     const fields = report ? `${CARD_FIELDS} createdAt updatedAt` : param(req, "view") === "card" ? CARD_FIELDS : "-__v";
@@ -255,7 +299,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       Product.countDocuments(filter),
     ]);
     res.json({
-      products,
+      products: products.map(withOptions),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
   };
@@ -271,12 +315,13 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
             _id: null,
             total: { $sum: 1 },
             inStock: { $sum: { $cond: [{ $gt: ["$stock", 0] }, 1, 0] } },
-            lowStock: { $sum: { $cond: [{ $and: [{ $gt: ["$stock", 0] }, { $lt: ["$stock", threshold] }] }, 1, 0] } },
-            outOfStock: { $sum: { $cond: [{ $lte: ["$stock", 0] }, 1, 0] } },
+            // Any option on sale counts, the same as the ?stock=low and ?stock=out lists.
+            lowStock: { $sum: { $cond: [someOptionLow(threshold), 1, 0] } },
+            outOfStock: { $sum: { $cond: [someOptionOut, 1, 0] } },
             onSale: { $sum: { $cond: [{ $gt: ["$discount", 0] }, 1, 0] } },
             organic: { $sum: { $cond: ["$isOrganic", 1, 0] } },
             stockUnits: { $sum: "$stock" },
-            inventoryValue: { $sum: { $multiply: ["$price", "$stock"] } },
+            inventoryValue: { $sum: stockValue },
             averageDiscount: { $avg: { $cond: [{ $gt: ["$discount", 0] }, "$discount", null] } },
             biggestDiscount: { $max: "$discount" },
           },
@@ -290,27 +335,33 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
     get: async (req: Request, res: Response) => {
       const product = await Product.findOne(scopeFor(req).data.where(productKey(String(req.params.id)), true));
       if (!product) throw new HttpError(404, "Product not found");
-      res.json({ product });
+      res.json({ product: withOptions(product.toJSON()) });
     },
     create: async (req: Request, res: Response) => {
-      const { originalPrice, ...fields } = validate.product(req.body);
+      const { originalPrice, variants, expectedStock: _expectedStock, ...fields } = validate.product(req.body);
       if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id));
       const { id: vendorId, data } = scopeFor(req);
       const publicationStatus = requestedPublication(req);
       const input = data.insert({
         ...fields,
         ...(publicationStatus ? { publicationStatus } : {}),
-        originalPrice: originalPriceFor(fields.price!, originalPrice),
+        // With options, the price, unit and stock are worked out from them.
+        ...(!variants && { originalPrice: originalPriceFor(fields.price!, originalPrice) }),
       });
       const product = await writeProduct(req, vendorId, 'product-created', async (session, trusted) => {
         if (req.vendorAccess) await requireCategory(input.category!, session);
-        return new Product({ ...input, ...(trusted && { moderationStatus: 'approved' }) }).save({ session: session ?? null });
+        const created = new Product({ ...input, ...(trusted && { moderationStatus: 'approved' }) });
+        if (variants) applyOptions(created, variants, await sellingUnitsByCode(session));
+        return created.save({ session: session ?? null });
       });
-      res.status(201).json({ message: "Product added", product });
+      res.status(201).json({ message: "Product added", product: withOptions(product.toJSON()) });
     },
     update: async (req: Request, res: Response) => {
       validId(req);
-      const { originalPrice, ...fields } = validate.product(req.body, true);
+      const input = validate.product(req.body, true);
+      const fields = Object.fromEntries(Object.entries(input).filter(([key]) =>
+        key !== "variants" && key !== "expectedStock" && !singleFields.some((field) => field === key))) as validate.ProductFields;
+      let changes = "";
       const { id: vendorId, data } = scopeFor(req);
       const scope = data.where({}, true);
       const publicationStatus = requestedPublication(req);
@@ -319,20 +370,25 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         if (!current) throw new HttpError(404, "Product not found");
         if (req.vendorAccess && current.moderationStatus === 'removed') throw removedListing(current.moderationNote);
         if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id), [current.image, ...(current.gallery ?? [])]);
-        const price = fields.price ?? current.price;
-        Object.assign(current, fields, { originalPrice: originalPriceFor(price, originalPrice, current) });
+        const before = optionsOf(current);
+        Object.assign(current, fields);
+        const optionsChanged = await applyPricing(current, input, session);
+        changes = optionChanges(before, optionsOf(current));
+        if (publicationStatus === 'archived') refuseWhileWaiting(optionsOf(current), 'archive');
         if (publicationStatus) current.publicationStatus = publicationStatus;
         if (req.vendorAccess && current.isModified("category")) await requireCategory(current.category, session);
         // Changing what shoppers read goes back to review (straight to approved for a trusted seller), and the old
         // review note no longer applies to the new revision.
-        if (req.vendorAccess && moderatedFields.some(field => current.isModified(field))) {
+        // With saved options `unit` is only a copy of one's label: what counts is whether an option's text changed.
+        const textChanged = moderatedFields.some(field => current.isModified(field));
+        if (req.vendorAccess && (optionsChanged || textChanged)) {
           current.moderationStatus = trusted ? 'approved' : 'pending';
           current.set("moderationNote", undefined);
         }
         current.$where = scope;
         return current.save({ session: session ?? null });
-      });
-      res.json({ message: "Product updated", product });
+      }, () => changes);
+      res.json({ message: "Product updated", product: withOptions(product.toJSON()) });
     },
     /**
      * Seller "delete": archives the listing (catalog:write, selling mode). It leaves the store, carts and search,
@@ -346,6 +402,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       const product = await writeProduct(req, vendorId, 'product-archived', async session => {
         const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
         if (!current) throw new HttpError(404, "Product not found");
+        refuseWhileWaiting(optionsOf(current), 'archive');
         current.publicationStatus = 'archived';
         current.$where = data.where({}, true);
         return current.save({ session: session ?? null });
@@ -355,8 +412,15 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
     // Products are only removed on purpose; running out of stock just leaves stock at 0.
     remove: async (req: Request, res: Response) => {
       validId(req);
-      const product = await Product.findOneAndDelete(scopeFor(req).data.where({ _id: req.params.id }, true));
-      if (!product) throw new HttpError(404, "Product not found");
+      // One transaction: a pre-order placed at the same moment makes MongoDB retry this, and it then finds the customer.
+      const product = await mongoose.connection.transaction(async session => {
+        const own = scopeFor(req).data.where({ _id: req.params.id }, true);
+        const current = await Product.findOne(own).session(session);
+        if (!current) throw new HttpError(404, "Product not found");
+        refuseWhileWaiting(optionsOf(current), 'delete');
+        await Product.deleteOne(own, { session });
+        return current;
+      });
       await removeReviewsFor(product._id);
       if (req.admin) await recordOperation(req.admin, 'catalogue-product-deleted', { kind: 'product', id: String(product._id), label: product.name });
       res.json({ message: "Product deleted", productId: product._id });

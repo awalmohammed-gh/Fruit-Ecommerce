@@ -117,7 +117,7 @@ test('grouped orders preserve customer and vendor ownership, listing state, and 
   assert.equal(product.vendorId, sellerId);
   assert.equal(product.publicationStatus, 'draft');
   assert.equal(product.moderationStatus, 'pending');
-  const line = { productId: product._id, quantity: 1 };
+  const line = { productId: product._id, variantId: product._id, quantity: 1 };
   const seller = new mongoose.Types.ObjectId(sellerId);
   assert.equal((await quoteCart(seller, [line])).problems.length, 1);
   const moderation = `/api/admin/vendors/${sellerId}/products/${product._id}/moderation`;

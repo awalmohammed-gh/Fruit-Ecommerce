@@ -18,7 +18,7 @@ export default function ProductGallery({ product }: { product: Product }) {
   const [index, setIndex] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const current = photos[Math.min(index, photos.length - 1)] ?? product.image;
-  const available = product.stock > 0;
+  const available = product.stock > 0 || product.preorder?.state === "open";
   const many = photos.length > 1;
   const step = (by: number) => setIndex((value) => (value + by + photos.length) % photos.length);
   const label = (position: number) => `${product.name}, photo ${position + 1} of ${photos.length}`;

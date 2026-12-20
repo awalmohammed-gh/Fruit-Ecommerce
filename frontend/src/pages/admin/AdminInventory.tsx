@@ -3,7 +3,9 @@
  * lowStockOnly). Feature: inventory (platform side).
  * Props: lowStockOnly, which limits the list to products below the admin's low-stock threshold.
  * Search, stock filter, sort and page live in the URL. Lists and CSV exports use the management endpoints
- * (listManaged, allManaged), which need catalogue permission on the server. Each row edits its stock in place;
+ * (listManaged, allManaged), which need catalogue permission on the server. Every selling option has its own row
+ * (option, SKU, price, stock, status), and a stock filter keeps only the options it matches; a page counts
+ * products, so it can show more rows than products. Each row edits its stock in place, refused when an order changed it;
  * failed saves are reported with a toast. The table shows loading, error and empty states.
  */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
@@ -19,35 +21,39 @@ import Pagination from "../../components/admin/Pagination";
 import Thumb from "../../components/admin/Thumb";
 import { StockBadge } from "../../components/admin/Badge";
 import { SearchInput, Select, Tabs, Toolbar } from "../../components/admin/Filters";
+import { ApiError } from "../../frontApisRoute/client";
 import { productsApi, type AdminProduct, type StockFilter } from "../../frontApisRoute/products";
 import { useAdminStats } from "./lib/AdminStats";
 import { useCategories } from "./lib/useCategories";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
-import { stockState } from "./lib/stock";
+import { optionRows, soldFromStock, type OptionRow } from "../../utils/sellingOptions";
+import { optionStatus, stockFilter } from "./lib/stock";
 import { downloadCsv } from "./lib/csv";
 import { date, money, number, relativeDate } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
 
-function InlineStock({ product, onSaved }: { product: AdminProduct; onSaved: (product: AdminProduct) => void }) {
-  const [value, setValue] = useState(String(product.stock));
+/** One option's stock, edited in place. onStale: the stock had changed on the server, so the list must be read again. */
+function InlineStock({ row: { product, option }, onSaved, onStale }: { row: OptionRow<AdminProduct>; onSaved: (product: AdminProduct) => void; onStale: () => void }) {
+  const [value, setValue] = useState(String(option.stock));
   const [saving, setSaving] = useState(false);
   const stock = Number(value);
   const valid = value.trim() !== "" && Number.isInteger(stock) && stock >= 0;
-  const changed = valid && stock !== product.stock;
+  const changed = valid && stock !== option.stock;
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!changed || saving) return;
     setSaving(true);
     try {
-      const result = await productsApi.update(product._id, { stock });
-      toast.success(`${result.product.name}: ${number(result.product.stock)} in stock`);
+      const result = await productsApi.update(product._id, { variants: [{ _id: option._id, stock, expectedStock: option.stock }] });
+      toast.success(`${result.product.name}, ${option.label}: ${number(stock)} in stock`);
       onSaved(result.product);
     } catch (error) {
       toast.error(errorMessage(error, "Unable to update stock"));
+      if (error instanceof ApiError && error.currentStock !== undefined) onStale();
     } finally {
       setSaving(false);
     }
@@ -56,7 +62,7 @@ function InlineStock({ product, onSaved }: { product: AdminProduct; onSaved: (pr
   return (
     <form className={styles.inlineStock} onSubmit={save}>
       <input className={`${ui.input} ${ui.num}`} type="number" min={0} step={1} inputMode="numeric" value={value}
-        onChange={(event) => setValue(event.target.value)} aria-label={`Stock for ${product.name}`} aria-invalid={!valid} />
+        onChange={(event) => setValue(event.target.value)} aria-label={`Stock for ${product.name}, ${option.label}`} aria-invalid={!valid} />
       <button type="submit" className={`${ui.button} ${changed ? ui.primary : ui.secondary} ${ui.small}`} disabled={!changed || saving}>
         {saving ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <CheckIcon aria-hidden="true" />} Save
       </button>
@@ -99,8 +105,8 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
     setExporting(true);
     try {
       const rows = await productsApi.allManaged({ q, stock, sort, lowStockBelow: threshold });
-      downloadCsv(lowStockOnly ? "greenfarm-low-stock" : "greenfarm-inventory", ["Product", "Category", "Unit", "Stock", "Status", "Price (GHS)", "Stock value (GHS)", "Last updated"],
-        rows.map((product) => [product.name, categories.nameOf(product.category), product.unit, product.stock, stockState(product.stock, threshold), product.price, Math.round(product.price * product.stock * 100) / 100, product.updatedAt]));
+      downloadCsv(lowStockOnly ? "greenfarm-low-stock" : "greenfarm-inventory", ["Product", "Category", "Selling option", "SKU", "Stock", "Status", "Price (GHS)", "Stock value (GHS)", "Last updated"],
+        optionRows(rows, stockFilter(stock, threshold)).map(({ product, option }) => [product.name, categories.nameOf(product.category), option.label, option.sku ?? "", option.stock, optionStatus(option, threshold), option.price, Math.round(option.price * option.stock * 100) / 100, product.updatedAt]));
       toast.success(`Exported ${number(rows.length)} products`);
     } catch (error) {
       toast.error(errorMessage(error, "Export failed"));
@@ -122,23 +128,25 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
       { value: "out", label: "Out of stock", count: counts?.outOfStock },
     ];
 
-  const columns: Column<AdminProduct>[] = [
+  const columns: Column<OptionRow<AdminProduct>>[] = [
     {
-      key: "product", header: "Product", primary: true, render: (product) => (
+      key: "product", header: "Product", primary: true, render: ({ product, option }) => (
         <div className={ui.productCell}>
           <Thumb src={product.image} />
           <div className={ui.cellStack}>
             <Link to={`/admin/products/${product._id}/edit`} className={ui.cellPrimary} style={{ textDecoration: "none" }}>{product.name}</Link>
-            <span className={ui.cellSecondary}>{product.unit} · {categories.nameOf(product.category)}</span>
+            <span className={ui.cellSecondary}>{option.label} · {categories.nameOf(product.category)}</span>
+            {option.sku && <span className={`${ui.cellSecondary} ${ui.mono}`}>{option.sku}</span>}
           </div>
         </div>
       ),
     },
-    { key: "current", header: "Current stock", align: "right", render: (product) => <strong className={ui.num}>{number(product.stock)}</strong> },
-    { key: "status", header: "Stock status", render: (product) => <StockBadge stock={product.stock} threshold={threshold} /> },
-    { key: "value", header: "Stock value", align: "right", render: (product) => <span className={ui.num}>{money(product.price * product.stock)}</span> },
-    { key: "updated", header: "Last updated", render: (product) => <span className={ui.cellSecondary} title={date(product.updatedAt, true)}>{relativeDate(product.updatedAt)}</span> },
-    { key: "action", header: "Update stock", align: "right", render: (product) => <InlineStock key={`${product._id}:${product.stock}`} product={product} onSaved={saved} /> },
+    { key: "price", header: "Price", align: "right", render: ({ option }) => <span className={ui.num}>{money(option.price)}</span> },
+    { key: "current", header: "Current stock", align: "right", render: ({ option }) => <strong className={ui.num}>{number(option.stock)}</strong> },
+    { key: "status", header: "Stock status", render: ({ option }) => <StockBadge stock={option.stock} threshold={threshold} availability={option.availability} /> },
+    { key: "value", header: "Stock value", align: "right", render: ({ option }) => <span className={ui.num}>{money(option.price * option.stock)}</span> },
+    { key: "updated", header: "Last updated", render: ({ product }) => <span className={ui.cellSecondary} title={date(product.updatedAt, true)}>{relativeDate(product.updatedAt)}</span> },
+    { key: "action", header: "Update stock", align: "right", render: (row) => !soldFromStock(row.option) ? (row.option.availability === "pre-order" ? <Link to="/admin/preorders?view=own" className={styles.textLink}>Pre-orders</Link> : <span className={ui.cellSecondary}>Not for sale</span>) : <InlineStock key={`${row.key}:${row.option.stock}`} row={row} onSaved={saved} onStale={products.reload} /> },
   ];
 
   const pagination = products.data?.pagination;
@@ -147,7 +155,7 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
     <>
       <PageHeader
         title={lowStockOnly ? "Low stock" : "Stock management"}
-        description={lowStockOnly ? `Products below ${number(threshold)} units, lowest stock first.` : "Track stock levels and restock products."}
+        description={lowStockOnly ? `Selling options with fewer than ${number(threshold)} left, lowest stock first.` : "Track stock levels and restock. Every selling option has its own stock."}
         actions={
           <>
             <Link to="/admin/settings" className={`${ui.button} ${ui.ghost}`}><SettingsIcon aria-hidden="true" /> Low-stock limit: {number(threshold)}</Link>
@@ -178,12 +186,12 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
         <DataTable
           label={lowStockOnly ? "Low stock products" : "Stock levels"}
           columns={columns}
-          rows={products.data?.products ?? null}
-          rowKey={(product) => product._id}
+          rows={products.data ? optionRows(products.data.products, stockFilter(stock, threshold)) : null}
+          rowKey={(row) => row.key}
           loading={products.loading}
           error={products.error}
           onRetry={products.reload}
-          rowTone={(product) => { const state = stockState(product.stock, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
+          rowTone={({ option }) => { const state = optionStatus(option, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
           empty={lowStockOnly && !q
             ? { icon: PackageCheckIcon, title: "Nothing needs restocking", text: `Every product has at least ${number(threshold)} units in stock.` }
             : { icon: BoxesIcon, title: "No products found", text: "Try another search or stock filter." }}

@@ -1,9 +1,9 @@
 /**
- * PricingModal: puts a product on sale (or takes it off) by setting the original "was" price and the selling price;
+ * PricingModal: puts one selling option of a product on sale (or takes it off; a product with several asks which) by setting the original "was" price and the selling price;
  * the server works out the discount. Module: shared by the admin products and deals pages and the seller workspace
- * promotions (Phase 9). Props: product (id, name, image, unit, price, originalPrice, discount), onClose, onSaved, and
+ * promotions (Phase 9). Props: product (with its options), optionId (the option to start on), onClose, onSaved, and
  * save (optional: the call that stores the prices; the admin catalogue update by default, the seller's own product
- * route in the seller workspace). State: price, original, saving, error. Validation: neither price negative, and the
+ * route in the seller workspace). State: option, price, original, saving, error. Validation: a price above zero, and the
  * original price not below the selling price (the server checks again). Permissions are enforced by the server.
  */
 import { useState, type FormEvent } from "react";
@@ -14,27 +14,35 @@ import Thumb from "../../../components/admin/Thumb";
 import Badge from "../../../components/admin/Badge";
 import { Notice } from "../../../components/admin/States";
 import { productsApi, type AdminProduct } from "../../../frontApisRoute/products";
+import type { OptionInput } from "../../../utils/optionForm";
+import { activeOptions, optionsOf, type Sold } from "../../../utils/sellingOptions";
+import type { ProductVariant } from "../../../types";
 import { discountPreview } from "../lib/useCategories";
 import { money } from "../lib/format";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "../pages.module.css";
 
-type PricedItem = Pick<AdminProduct, "_id" | "name" | "image" | "unit" | "price" | "originalPrice" | "discount">;
+type PricedItem = Sold & Pick<AdminProduct, "name" | "image">;
 interface PricingModalProps {
-  product: PricedItem; onClose: () => void; onSaved: (product: PricedItem) => void;
-  save?: (prices: { price: number; originalPrice: number }) => Promise<{ product: PricedItem }>;
+  product: PricedItem; optionId?: string; onClose: () => void; onSaved: (product: PricedItem) => void;
+  save?: (variants: OptionInput[]) => Promise<{ product: PricedItem }>;
 }
+/** The "was" price to start from: the option's, when it is on sale, or its price. */
+const wasPrice = (option: ProductVariant) => Math.max(option.originalPrice ?? 0, option.price);
 
 // Sets a sale: the "was" price plus the new selling price. The server calculates the discount.
-export default function PricingModal({ product, onClose, onSaved, save: store }: PricingModalProps) {
-  const onSale = product.originalPrice > product.price;
-  const [price, setPrice] = useState(String(product.price));
-  const [original, setOriginal] = useState(String(onSale ? product.originalPrice : product.price));
+export default function PricingModal({ product, optionId, onClose, onSaved, save: store }: PricingModalProps) {
+  const options = activeOptions(product);
+  const [option, setOption] = useState<ProductVariant>(() => options.find((entry) => entry._id === optionId) ?? options.find((entry) => entry.price === product.price) ?? options[0]!);
+  const onSale = wasPrice(option) > option.price;
+  const [price, setPrice] = useState(String(option.price));
+  const [original, setOriginal] = useState(String(wasPrice(option)));
+  const choose = (next: ProductVariant) => { setOption(next); setPrice(String(next.price)); setOriginal(String(wasPrice(next))); setError(""); };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const priceValue = Number(price);
   const originalValue = Number(original);
-  const valid = price.trim() !== "" && original.trim() !== "" && priceValue >= 0 && originalValue >= 0;
+  const valid = price.trim() !== "" && original.trim() !== "" && priceValue > 0 && originalValue >= 0;
   const tooLow = valid && originalValue < priceValue;
   const discount = valid ? discountPreview(priceValue, originalValue) : 0;
 
@@ -44,9 +52,11 @@ export default function PricingModal({ product, onClose, onSaved, save: store }:
     setSaving(true);
     setError("");
     try {
-      const prices = { price: priceValue, originalPrice: originalValue };
-      const result = store ? await store(prices) : await productsApi.update(product._id, prices);
-      toast.success(result.product.discount > 0 ? `${result.product.name} is now ${result.product.discount}% off` : `${result.product.name} price updated`);
+      const variants = [{ _id: option._id, price: priceValue, originalPrice: originalValue }];
+      const result = store ? await store(variants) : await productsApi.update(product._id, { variants });
+      const saved = optionsOf(result.product).find((entry) => entry._id === option._id)?.discount ?? 0;
+      const name = options.length > 1 ? `${result.product.name} (${option.label})` : result.product.name;
+      toast.success(saved > 0 ? `${name} is now ${saved}% off` : `${name} price updated`);
       onSaved(result.product);
     } catch (error) {
       setError(errorMessage(error, "Unable to update pricing"));
@@ -69,9 +79,17 @@ export default function PricingModal({ product, onClose, onSaved, save: store }:
           <Thumb src={product.image} size={48} />
           <div className={ui.cellStack}>
             <span className={ui.cellPrimary}>{product.name}</span>
-            <span className={ui.cellSecondary}>{product.unit} · now {money(product.price)}</span>
+            <span className={ui.cellSecondary}>{option.label} · now {money(option.price)}</span>
           </div>
         </div>
+        {options.length > 1 && (
+          <div className={ui.field}>
+            <label className={ui.label} htmlFor="deal-option">Selling option</label>
+            <select id="deal-option" className={ui.select} value={option._id} disabled={saving} onChange={(event) => choose(options.find((entry) => entry._id === event.target.value)!)}>
+              {options.map((entry) => <option key={entry._id} value={entry._id}>{entry.label} · {money(entry.price)}{(entry.discount ?? 0) > 0 ? ` (${entry.discount}% off)` : ""}</option>)}
+            </select>
+          </div>
+        )}
         <div className={ui.formGrid}>
           <div className={ui.field}>
             <label className={ui.label} htmlFor="deal-original">Original price</label>

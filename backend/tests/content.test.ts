@@ -35,7 +35,7 @@ test('a fresh store shows the original home page content and starting banner', a
   assert.equal(site.hero.slides.length, 1);
   assert.equal(site.hero.slides[0].heading, 'Fresh Produce,');
   assert.equal(site.hero.slides[0].image, '/content/hero-banner.jpg');
-  assert.equal(site.announcement.message, 'Fresh groceries delivered across Accra');
+  assert.equal(site.announcement.message, 'Fresh groceries delivered across Ghana');
   assert.equal(site.sections.features.length, 4);
   assert.equal(site.ads.partner.ctaLink, '/delivery-partner/apply');
   assert.deepEqual(site.banners.map((banner: { placement: string }) => banner.placement), ['home-middle']);

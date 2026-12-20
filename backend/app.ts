@@ -18,6 +18,7 @@ import { checkoutRoutes } from './routes/checkoutRoutes.js';
 import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { contentRoutes } from './routes/contentRoutes.js';
 import { vendorRoutes } from './routes/vendorRoutes.js';
+import { sellingUnitController } from './controllers/sellingUnitController.js';
 import { seoController } from './controllers/seoController.js';
 import { storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
@@ -145,6 +146,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/delivery/notifications', notificationRoutes(config, 'partner'));
   app.use('/api/products', productRoutes(config));
   app.use('/api/categories', categoryRoutes(config));
+  app.get('/api/selling-units', sellingUnitController.publicList);
   app.use('/api/admin', adminRoutes(config));
   app.use('/api/vendors', vendorRoutes(config));
   app.use('/api/orders', orderRoutes(config));

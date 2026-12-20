@@ -1,13 +1,15 @@
 /**
- * Delivery rates (/admin/delivery/rates). Module: admin, delivery management.
+ * Delivery fee and rates (/admin/delivery/rates). Module: admin, delivery management.
  *
- * What GreenFarm charges to deliver one seller's order, by route: from the seller's pickup region (GreenFarm's own
- * orders leave from its store region) to the customer's region. A route without a rate costs the default fee, and
+ * DeliveryFeePanel (first on the page) switches the delivery fee on or off for the whole country and sets the standard
+ * fee and the free-delivery level. The table below it is for routes with their own price: what GreenFarm charges to
+ * deliver one seller's order from the seller's pickup region (GreenFarm's own orders leave from its store region) to
+ * the customer's region. A route without a rate costs the standard fee, and
  * a route switched off can't be ordered to at checkout. Delivery is free over the free-delivery level either way.
  *
  * Props: none. State: the region search, the rate being added or edited. Hooks: useResource (the list),
  * useAdminAuth (whether this staff member may change rates; the server checks delivery:write again).
- * API calls: GET and PUT /api/admin/delivery/rates (frontApisRoute/deliveryRates.ts).
+ * API calls: GET and PUT /api/admin/delivery/rates (frontApisRoute/deliveryRates.ts); the panel saves the settings.
  * Loading, error with Retry, and empty states come from DataTable. Each change is recorded on the server with who
  * made it; the edit dialog shows the recent history. Not reusable: one page.
  */
@@ -25,6 +27,7 @@ import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { deliveryRatesApi, type DeliveryRate } from "../../frontApisRoute/deliveryRates";
 import { useResource } from "../../hooks/useResource";
+import DeliveryFeePanel from "./components/DeliveryFeePanel";
 import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
@@ -40,6 +43,7 @@ export default function AdminDeliveryRates() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const rates = list.data?.rates ?? [];
   const defaults = list.data?.defaults;
+  const settings = list.data?.settings;
   const term = search.trim().toLowerCase();
   const rows = list.data ? rates.filter((rate) => !term || `${rate.fromRegion} ${rate.toRegion}`.toLowerCase().includes(term)) : null;
 
@@ -55,19 +59,21 @@ export default function AdminDeliveryRates() {
 
   return (
     <>
-      <PageHeader title="Delivery rates"
+      <PageHeader title="Delivery fee"
         description={defaults
-          ? `What GreenFarm charges to deliver one seller's order, from the seller's pickup region to the customer's region. GreenFarm's own orders leave from ${defaults.storeRegion}. Routes without a rate cost ${money(defaults.deliveryFee)}, and orders over ${money(defaults.freeDeliveryOver)} are delivered free.`
-          : "What GreenFarm charges to deliver one seller's order, by route."}
+          ? `What customers pay to have an order delivered, anywhere in Ghana. GreenFarm's own orders leave from ${defaults.storeRegion}.`
+          : "What customers pay to have an order delivered, anywhere in Ghana."}
         count={list.data ? `${number(rates.length)} ${rates.length === 1 ? "route" : "routes"}` : undefined}
         actions={canWrite && list.data ? <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setEditing({ rate: null })}><PlusIcon aria-hidden="true" /> Add rate</button> : undefined} />
       {!canWrite && list.data && <Notice tone="info">You can view delivery rates. Changing them needs the delivery management permission.</Notice>}
-      <Panel flush>
+      {settings && <DeliveryFeePanel key={settings.updatedAt ?? "default"} settings={settings} canWrite={canWrite} onSaved={list.reload} />}
+      {settings && !settings.feeEnabled && rates.length > 0 && <Notice tone="info">The delivery fee is off, so the rates below aren't charged. A route marked "Not delivered" still can't be ordered to.</Notice>}
+      <Panel flush id="delivery-routes" title="Rates by route" description={settings ? `From the seller's pickup region to the customer's region. Routes without a rate use the standard fee of ${money(settings.deliveryFee)}.` : "From the seller's pickup region to the customer's region."}>
         <Toolbar><SearchInput label="Search routes" placeholder="Region name" value={search} onChange={setSearch} /></Toolbar>
         <DataTable label="Delivery rates" columns={columns} rows={rows} rowKey={(rate) => rate._id}
           loading={list.loading} error={list.error} onRetry={list.reload}
           empty={term ? { icon: MapPinnedIcon, title: "No routes match", text: "Try another region." }
-            : { icon: MapPinnedIcon, title: "No delivery rates yet", text: defaults ? `Every route costs the default ${money(defaults.deliveryFee)} until you add a rate.` : undefined }} />
+            : { icon: MapPinnedIcon, title: "No delivery rates yet", text: defaults ? `Every route in Ghana uses the standard fee of ${money(defaults.deliveryFee)} until you add a rate.` : undefined }} />
       </Panel>
       {editing && list.data && <RateDialog rate={editing.rate} regions={list.data.regions} existing={rates}
         defaultRegion={list.data.defaults.storeRegion} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload(); }} />}

@@ -1,0 +1,6 @@
+/* The Pre-orders board and its dialogs (PreorderBoard.tsx). */
+.items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.items li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.form { display: flex; flex-direction: column; gap: 14px; }
+.text { margin: 0; font-size: var(--gf-type-body); color: var(--gf-text); }
+.dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; align-items: start; }

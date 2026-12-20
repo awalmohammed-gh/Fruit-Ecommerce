@@ -3,7 +3,8 @@
  *
  * Module: cart and checkout (pure helpers, no React, no requests; reusable). The server decides which seller each
  * product belongs to and prices every seller's part; these helpers only arrange what it sent for display:
- * - groupCartItems: cart lines under their sellers, in the server's order, with the server's per-seller totals.
+ * - groupCartItems: cart lines under their sellers, in the server's order, with the server's per-seller totals. Goods
+ *   in stock and pre-orders from one seller are two groups: they are two orders with their own checkout.
  * - groupOrders: a customer's orders under the checkout they were placed in (parentOrderId).
  * - sellerName, isGreenFarmOrder, checkoutNumber: labels for seller orders and checkouts.
  * - checkoutStartPath: where /checkout without a seller goes (vendor checkout is one seller at a time).
@@ -11,12 +12,13 @@
  * Security: display only. Totals shown here come from the server; nothing computed here is sent back as a price.
  */
 import { GREENFARM_SLUG } from "./orderLimits.ts";
+import { checkoutPath, type SaleMode } from "./preorders.ts";
 import type { Checkout } from "../frontApisRoute/orders.ts";
 
 export interface SellerSummary { name: string; slug: string; verified?: boolean }
 export interface SellerTotals { subtotal: number; deliveryFee: number; tax: number; total: number }
-/** One seller's part of the cart, as GET /api/cart sends it. */
-export interface CartGroup extends SellerTotals { seller: SellerSummary; productIds: string[] }
+/** One seller's part of the cart, as GET /api/cart sends it. Without a mode (an older answer) it is all bought now. */
+export interface CartGroup extends SellerTotals { seller: SellerSummary; mode?: SaleMode; productIds: string[] }
 
 /** The GreenFarm store, for lines and orders that carry no seller details (saved before Phase 11). */
 export const GREENFARM: SellerSummary = { name: "GreenFarm", slug: GREENFARM_SLUG };
@@ -25,23 +27,28 @@ export const GREENFARM: SellerSummary = { name: "GreenFarm", slug: GREENFARM_SLU
  * Cart lines grouped by seller. With the server's groups, they set the order and the totals; a line they don't
  * cover (a stale screen) still shows, under its product's seller, with no totals until the cart is reloaded.
  */
-export function groupCartItems<T extends { product: { _id: string; seller?: SellerSummary } }>(items: T[], groups: CartGroup[] = []) {
-  const byId = new Map(items.map((item) => [item.product._id, item]));
-  const placed = new Set<string>();
-  const result: { seller: SellerSummary; items: T[]; totals: SellerTotals | null }[] = [];
+export function groupCartItems<T extends { product: { _id: string; seller?: SellerSummary }; mode?: SaleMode }>(items: T[], groups: CartGroup[] = []) {
+  // A product can be on several lines: one for each selling option chosen.
+  const byId = new Map<string, T[]>();
+  for (const item of items) byId.set(item.product._id, [...(byId.get(item.product._id) ?? []), item]);
+  // By line, not product: one size may be bought now while another is pre-ordered.
+  const placed = new Set<T>();
+  const modeOf = (item: T) => item.mode ?? "now";
+  const result: { seller: SellerSummary; mode: SaleMode; items: T[]; totals: SellerTotals | null }[] = [];
   for (const group of groups) {
-    const lines = group.productIds.flatMap((id) => { const item = byId.get(id); return item ? [item] : []; });
+    const mode = group.mode ?? "now";
+    const lines = [...new Set(group.productIds)].flatMap((id) => byId.get(id) ?? []).filter((item) => modeOf(item) === mode);
     if (!lines.length) continue;
-    lines.forEach((item) => placed.add(item.product._id));
+    lines.forEach((item) => placed.add(item));
     const { seller, subtotal, deliveryFee, tax, total } = group;
-    result.push({ seller, items: lines, totals: { subtotal, deliveryFee, tax, total } });
+    result.push({ seller, mode, items: lines, totals: { subtotal, deliveryFee, tax, total } });
   }
   for (const item of items) {
-    if (placed.has(item.product._id)) continue;
+    if (placed.has(item)) continue;
     const seller = item.product.seller ?? GREENFARM;
-    const existing = result.find((group) => group.seller.slug === seller.slug && group.totals === null);
+    const existing = result.find((group) => group.seller.slug === seller.slug && group.mode === modeOf(item) && group.totals === null);
     if (existing) existing.items.push(item);
-    else result.push({ seller, items: [item], totals: null });
+    else result.push({ seller, mode: modeOf(item), items: [item], totals: null });
   }
   return result;
 }
@@ -56,9 +63,9 @@ export const isGreenFarmOrder = (order: Pick<SellerOrder, "vendorSnapshot">) => 
  * Where /checkout without a seller goes: the seller an older ?seller= link names, the basket's only seller, or the
  * basket, where each seller has its own Checkout button (also when the basket is empty).
  */
-export function checkoutStartPath(groups: { seller: { slug: string } }[], named: string | null) {
-  const slug = named || (groups.length === 1 ? groups[0]!.seller.slug : null);
-  return slug ? `/checkout/${encodeURIComponent(slug)}` : "/cart";
+export function checkoutStartPath(groups: { seller: { slug: string }; mode?: SaleMode }[], named: string | null) {
+  if (named) return checkoutPath(named);
+  return groups.length === 1 ? checkoutPath(groups[0]!.seller.slug, groups[0]!.mode) : "/cart";
 }
 
 /** The short reference for a whole checkout, made the same way the server makes it. */

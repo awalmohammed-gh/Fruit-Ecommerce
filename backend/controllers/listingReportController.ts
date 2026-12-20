@@ -36,6 +36,7 @@ export const reasonLabels: Record<ReportReason, string> = {
   'unsafe-food': 'unsafe, spoiled or expired food',
   'prohibited-item': 'prohibited or illegal item',
   counterfeit: 'fake or counterfeit',
+  'pre-order': 'Problem with a pre-order',
   offensive: 'offensive content',
   other: 'something else',
 };

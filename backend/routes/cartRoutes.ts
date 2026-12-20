@@ -18,6 +18,9 @@ export function cartRoutes(config: AppConfig) {
   const changes = perAccount('cart', config.requestLimits.cart);
   router.get('/', cart.list);
   router.post('/', changes, cart.add);
+  // A line is one selling option of a product. The shorter addresses serve pages opened before options existed.
+  router.patch('/:productId/:variantId', changes, cart.update);
+  router.delete('/:productId/:variantId', changes, cart.remove);
   router.patch('/:productId', changes, cart.update);
   router.delete('/:productId', changes, cart.remove);
   router.delete('/', changes, cart.clear);

@@ -3,6 +3,7 @@
  * CartSellerGroup, CartSummary and pages/Cart.tsx.
  */
 import type { useCart } from "../../context/CartContext";
+import { checkoutPath, type SaleMode } from "../../utils/preorders";
 import type { SellerSummary } from "../../utils/sellerGroups";
 
 /** One seller's part of the basket, as CartContext arranges it (server order, server totals). */
@@ -14,6 +15,10 @@ export type CartLineData = CartSellerGroupData["items"][number];
 export const money = (value: number) =>
   value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-/** The seller's own checkout page: each seller is checked out separately (vendor checkout). */
-export const checkoutPath = (seller: SellerSummary) =>
-  `/checkout/${encodeURIComponent(seller.slug)}`;
+/** A group's own checkout page: each seller is checked out separately, and so are its pre-orders. */
+export const groupCheckoutPath = (group: { seller: SellerSummary; mode: SaleMode }) => checkoutPath(group.seller.slug, group.mode);
+/** A group's button: "Checkout Lake Farm", or "Pre-order from Lake Farm". */
+export const groupCheckoutLabel = (group: { seller: SellerSummary; mode: SaleMode }) =>
+  (group.mode === "preorder" ? `Pre-order from ${group.seller.name}` : `Checkout ${group.seller.name}`);
+/** Identifies a group: a seller can have one for goods in stock and one for pre-orders. */
+export const groupKey = (group: { seller: SellerSummary; mode: SaleMode }) => `${group.seller.slug}:${group.mode}`;

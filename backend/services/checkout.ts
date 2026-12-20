@@ -25,6 +25,9 @@
  * - Duplicate orders: the Idempotency-Key is stored on the order (unique per customer, models/Order.ts), with a
  *   fingerprint of the request. The same key and request returns the first order; the same key with a different
  *   request is refused (422).
+ * - Pre-orders are a checkout of their own (`mode`): the same steps, but places are taken instead of stock, and the
+ *   customer must have accepted the dates they were shown (`expectedTerms`, compared like the total). Which lines are
+ *   pre-orders is decided by the product, so a request can't buy a pre-order from stock or the other way round.
  * - Independent sellers' exact stock stays private: quotes show at most orderLimits.maxPerProduct.
  */
 import { createHash } from 'node:crypto';
@@ -40,12 +43,15 @@ import CustomerOrder from '../models/CustomerOrder.js';
 import Order, { type OrderDocument } from '../models/Order.js';
 import Product from '../models/Product.js';
 import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
-import { deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
+import { afterCommit } from './afterCommit.js';
+import { catchUp } from './preorderFulfilment.js';
+import { deliveryCharges, deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
 import { notifyOrder } from './notifications.js';
-import { newDeliveryOtp, present, quoteCart, receiptStatus, reserveStock, withPartner, type CartLine } from './orders.js';
+import { newDeliveryOtp, present, quoteCart, receiptStatus, reserveStock, withPartner, type CartLine, type LineProblem } from './orders.js';
+import { checkOpenPreorders, expectedSentence, latestExpected, linesFor, preorderTerms, quotePreorder, takePlaces, termsKey, type PreorderItem, type SaleMode } from './preorders.js';
 
 type SellerPriced = Awaited<ReturnType<typeof quoteCart>>;
-type Problem = SellerPriced['problems'][number];
+type Problem = LineProblem;
 
 /** One seller's part of the public cart quote. `vendorId` and `lines` stay on the server; publicQuote leaves them out. */
 export interface SellerQuote extends SellerPriced {
@@ -93,15 +99,16 @@ export async function bySeller(lines: CartLine[], session: ClientSession | null)
  * order the sellers first appear. Delivery uses the default fee, because the cart has no address yet; the seller's
  * checkout quote has the real rate. A seller with nothing that can be bought has no part: its lines are reported as
  * unavailable problems instead.
- * @param lines product IDs and quantities, already validated and merged (validate.cartItems).
+ * @param lines product and option IDs and quantities, already validated and merged (validate.cartItems).
  * Reads: Product, Vendor.
  */
 export async function quoteCheckout(lines: CartLine[], session: ClientSession | null = null): Promise<CheckoutQuote> {
   const { groups, missing } = await bySeller(lines, session);
-  const problems: Problem[] = missing.map((line) => ({ productId: line.productId, reason: 'unavailable', available: 0 }));
+  const problems: Problem[] = missing.map((line) => ({ productId: line.productId, variantId: line.variantId, reason: 'unavailable', available: 0 }));
   // One seller at a time: a transaction's session can't run operations in parallel.
   const priced = [];
-  for (const group of groups) priced.push({ ...group, ...await quoteCart(group.vendorId, group.lines, session) });
+  const charges = await deliveryCharges(session);
+  for (const group of groups) priced.push({ ...group, ...await quoteCart(group.vendorId, group.lines, session, { charges }) });
   const open = priced.filter((group) => group.items.length);
   const sellers = await Vendor.find({ _id: { $in: open.map((group) => group.vendorId) } }).select('name slug').session(session).lean();
   const sellerOf = new Map(sellers.map((seller) => [String(seller._id), { name: seller.name, slug: seller.slug }]));
@@ -122,8 +129,11 @@ export async function quoteCheckout(lines: CartLine[], session: ClientSession | 
   };
 }
 
-/** Caps an independent seller's stock figure at what one customer may buy, so their exact stock stays private. */
-function shownStock<T extends { stock: number }>(vendorId: Types.ObjectId, item: T): T {
+/**
+ * A line as the customer sees it: without the seller's stock code, and an independent seller's stock capped at what
+ * one customer may buy, so their exact stock stays private.
+ */
+function shownStock<T extends { stock: number; sku?: string | undefined }>(vendorId: Types.ObjectId, { sku: _sku, ...item }: T) {
   return vendorId.equals(GREENFARM_VENDOR_ID) ? item : { ...item, stock: Math.min(item.stock, orderLimits.maxPerProduct) };
 }
 const shownProblems = (problems: Problem[]) => problems.map((problem) => ({ ...problem, available: Math.min(problem.available, orderLimits.maxPerProduct) }));
@@ -143,6 +153,9 @@ export function publicQuote(quote: CheckoutQuote) {
 
 /** What the customer is told about the first problem that stops a checkout. */
 function problemMessage(problem: Problem) {
+  if (problem.reason === 'preorder_closed') return `${problem.name} can't be pre-ordered any more. Remove it and try again.`;
+  if (problem.reason === 'preorder_full') return problem.available ? `Only ${problem.available} of ${problem.name} can still be pre-ordered. Update your cart and try again.` : `Every ${problem.name} on pre-order has been taken. Remove it and try again.`;
+  if (problem.reason === 'customer_limit') return problem.available ? `You can pre-order ${problem.available} more of ${problem.name}. Update your cart and try again.` : `You have already pre-ordered as many of ${problem.name} as one customer can.`;
   return problem.reason === 'unavailable'
     ? 'A product in your cart is no longer available. Remove it and try again.'
     : `Only ${Math.min(problem.available, orderLimits.maxPerProduct)} of ${problem.name} left. Update your cart and try again.`;
@@ -167,14 +180,15 @@ export async function checkoutSeller(slug: unknown, session: ClientSession | nul
 
 /**
  * This seller's lines in the customer's server cart, and the cart's version (for removing exactly what was bought).
- * Which lines are the seller's comes from Product.vendorId (bySeller), never from the request.
+ * Which lines are the seller's comes from Product.vendorId (bySeller), and which are pre-orders from the product's
+ * option (linesFor), never from the request.
  * Reads: Cart, Product (owner only).
  */
-export async function sellerCart(userId: Types.ObjectId, vendorId: Types.ObjectId, session: ClientSession | null = null) {
+export async function sellerCart(userId: Types.ObjectId, vendorId: Types.ObjectId, mode: SaleMode, session: ClientSession | null = null) {
   const cart = await Cart.findOne({ user: userId }).select('items __v').session(session).lean();
-  const all = cart?.items.map((line) => ({ productId: String(line.product), quantity: line.quantity })) ?? [];
+  const all = cart?.items.map((line) => ({ productId: String(line.product), variantId: String(line.variant ?? line.product), quantity: line.quantity })) ?? [];
   const { groups } = await bySeller(all, session);
-  const lines = groups.find((group) => group.vendorId.equals(vendorId))?.lines ?? [];
+  const lines = await linesFor(mode, groups.find((group) => group.vendorId.equals(vendorId))?.lines ?? [], session);
   return { cart: cart ? { _id: cart._id, version: cart.__v ?? 0 } : null, lines };
 }
 
@@ -194,18 +208,26 @@ export async function customerAddress(userId: Types.ObjectId, addressId: string,
 export interface SellerCheckoutQuote extends SellerPriced {
   seller: CheckoutSeller;
   lines: CartLine[];
+  /** The pre-order lines, for a pre-order checkout: the same entries as `items`, with their dates. */
+  preorderItems: PreorderItem[] | null;
   /** The delivery rate for the chosen address; null before an address is chosen (the default fee is shown). */
   delivery: DeliveryFee | null;
 }
 
 /**
  * Prices one seller's lines from the database, with the delivery rate to `toRegion` (or the default fee without one).
+ * @param preorderFor the customer, for a pre-order checkout (their own limit counts); null to buy from stock.
  * Reads: Product, Vendor, DeliveryRate.
  */
-export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toRegion: string | null, session: ClientSession | null = null): Promise<SellerCheckoutQuote> {
-  const delivery = toRegion ? await deliveryFeeFor(seller._id, toRegion, session) : null;
-  const priced = lines.length ? await quoteCart(seller._id, lines, session, delivery?.fee) : { items: [], problems: [], ...orderTotals(0, delivery?.fee) };
-  return { ...priced, seller, lines, delivery };
+export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toRegion: string | null, session: ClientSession | null = null, preorderFor: Types.ObjectId | null = null): Promise<SellerCheckoutQuote> {
+  const charges = await deliveryCharges(session);
+  const delivery = toRegion ? await deliveryFeeFor(seller._id, toRegion, charges, session) : null;
+  if (lines.length && preorderFor) {
+    const priced = await quotePreorder(seller._id, preorderFor, lines, session, { charges, fee: delivery?.fee });
+    return { ...priced, preorderItems: priced.items, seller, lines, delivery };
+  }
+  const priced = lines.length ? await quoteCart(seller._id, lines, session, { charges, fee: delivery?.fee }) : { items: [], problems: [], ...orderTotals(0, charges, delivery?.fee) };
+  return { ...priced, preorderItems: null, seller, lines, delivery };
 }
 
 /**
@@ -213,15 +235,18 @@ export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toR
  * problems, the totals, COD, and whether the chosen address can be delivered to. No vendor ID or pickup region.
  */
 export function publicSellerQuote(quote: SellerCheckoutQuote) {
-  const { seller, items, problems, subtotal, deliveryFee, tax, total, delivery } = quote;
+  const { seller, items, problems, subtotal, deliveryFee, tax, total, delivery, preorderItems } = quote;
+  const shown = preorderItems?.map(({ preorder: { round: _round, revision: _revision, ...dates }, ...item }) => ({ ...item, preorder: dates })) ?? items;
   return {
     seller: { name: seller.name, slug: seller.slug, logo: seller.logo },
-    items: items.map((item) => ({ ...shownStock(seller._id, item), lineTotal: roundMoney(cents(item.price) * item.quantity / 100) })),
+    items: shown.map((item) => ({ ...shownStock(seller._id, item), lineTotal: roundMoney(cents(item.price) * item.quantity / 100) })),
     problems: shownProblems(problems),
     subtotal, deliveryFee, tax, total,
     currency: pricing.currency,
     paymentMethod: 'cash' as const,
     delivery: delivery && { available: delivery.available, region: delivery.toRegion },
+    // When the whole pre-order is expected, and the key that stands for the dates and notes shown.
+    ...(preorderItems?.length && { preorder: { ...latestExpected(preorderItems.map((item) => item.preorder)), terms: termsKey(preorderItems) } }),
   };
 }
 
@@ -242,8 +267,8 @@ export async function checkWaitingLimit(userId: Types.ObjectId, session: ClientS
 }
 
 /** What one seller checkout request asked for, hashed: the same Idempotency-Key must always mean the same request. */
-export function checkoutFingerprint(vendorId: Types.ObjectId, addressId: string, deliveryInstructions: string, expectedTotal: number) {
-  return createHash('sha256').update(JSON.stringify([String(vendorId), addressId, deliveryInstructions, cents(expectedTotal)])).digest('base64url');
+export function checkoutFingerprint(vendorId: Types.ObjectId, addressId: string, deliveryInstructions: string, expectedTotal: number, expectedTerms?: string) {
+  return createHash('sha256').update(JSON.stringify([String(vendorId), addressId, deliveryInstructions, cents(expectedTotal), ...(expectedTerms ? [expectedTerms] : [])])).digest('base64url');
 }
 
 const reusedKey = () => new HttpError(422, 'This checkout was already used for a different order. Refresh the page and try again.', { code: 'checkout_key_reused' });
@@ -277,6 +302,8 @@ export interface SellerOrderInput {
   fingerprint?: string;
   /** The total the customer reviewed. Only compared: a different server total stops the checkout (409). */
   expectedTotal?: number;
+  /** For a pre-order: the dates the customer accepted (termsKey). Left out, the lines are bought from stock. */
+  expectedTerms?: string | undefined;
   /** The cart the lines were read from, and its version; when given, the bought lines leave only that version. */
   cart?: { _id: Types.ObjectId; version: number } | null;
 }
@@ -291,7 +318,9 @@ export interface SellerOrderInput {
 export async function placeSellerOrder(input: SellerOrderInput, session: ClientSession) {
   const { seller } = input;
   if (!input.lines.length) throw new HttpError(409, `There's nothing from ${seller.name} in your basket`, { code: 'empty' });
-  const quote = await quoteSeller(seller, input.lines, input.toRegion, session);
+  const asPreorder = input.expectedTerms !== undefined;
+  const quote = await quoteSeller(seller, input.lines, input.toRegion, session, asPreorder ? input.user._id : null);
+  const { preorderItems } = quote;
   if (quote.problems.length || !quote.items.length) {
     const problems = shownProblems(quote.problems);
     throw new HttpError(409, problems[0] ? problemMessage(problems[0]) : 'Your cart is empty', { problems });
@@ -301,31 +330,47 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
   if (input.expectedTotal !== undefined && cents(input.expectedTotal) !== cents(quote.total))
     throw new HttpError(409, `The total for this order is now ${cedis(quote.total)}. Please check it and place your order again.`,
       { code: 'total_changed', quote: publicSellerQuote(quote) });
-  await reserveStock(seller._id, input.lines, session);
+  if (preorderItems) {
+    if (termsKey(preorderItems) !== input.expectedTerms) throw new HttpError(409, 'The expected date or terms changed while you were checking out. Please read them and place your pre-order again.',
+      { code: 'terms_changed', quote: publicSellerQuote(quote) });
+    await checkOpenPreorders(input.user._id, session);
+    await takePlaces(seller._id, preorderItems, session);
+  } else await reserveStock(seller._id, input.lines, session);
+  const preorder = preorderItems && preorderTerms(preorderItems);
+  const status = preorder ? 'Pre-ordered' : 'Order Placed';
   const order = new Order({
     vendorId: seller._id,
     user: input.user._id,
     customer: { name: input.user.fullName, email: input.user.email, phone: input.user.phone ?? '' },
-    items: quote.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),
+    // Everything about the option is copied, so later edits to the listing never change a placed order.
+    items: quote.items.map(({ stock: _stock, originalPrice: _originalPrice, ...item }) => item),
     shippingAddress: input.shippingAddress,
     paymentMethod: 'cash',
     deliveryInstructions: input.deliveryInstructions,
     subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, tax: quote.tax, total: quote.total,
     deliveryOtp: newDeliveryOtp(),
-    statusHistory: [{ status: 'Order Placed', note: 'Order placed', timestamp: new Date() }],
+    status,
+    ...(preorder && { preorder }),
+    statusHistory: [{ status, note: preorder ? `Pre-order placed. ${expectedSentence(preorder)}` : 'Order placed', timestamp: new Date() }],
     ...(input.checkoutKey && { checkoutKey: input.checkoutKey }),
     ...(input.fingerprint && { checkoutFingerprint: input.fingerprint }),
   });
   await order.save({ session });
   // Only the bought lines leave the cart: other sellers' items stay. With the cart's version, a cart changed by
   // another tab since it was read stops the checkout instead of losing that change (the transaction rolls back).
-  const bought = input.lines.map((line) => new mongoose.Types.ObjectId(line.productId));
-  const pull = { $pull: { items: { product: { $in: bought } } }, $inc: { __v: 1 } };
+  const bought = input.lines.map((line) => {
+    const variant = new mongoose.Types.ObjectId(line.variantId);
+    // A line saved before options existed has no option: it is the product's first one, which has the product's ID.
+    return { product: new mongoose.Types.ObjectId(line.productId), variant: line.variantId === line.productId ? { $in: [variant, null] } : variant };
+  });
+  const pull = { $pull: { items: { $or: bought } }, $inc: { __v: 1 } };
   if (input.cart) {
     const { matchedCount } = await Cart.updateOne({ _id: input.cart._id, __v: input.cart.version }, pull, { session });
     if (!matchedCount) throw new HttpError(409, 'Your basket changed while you were checking out. Check your order and try again.', { code: 'cart_changed' });
   } else await Cart.updateOne({ user: input.user._id }, pull, { session });
-  await notifyOrder(order, 'Order Placed', session, true);
+  await notifyOrder(order, status, session, true);
+  // A unit a cancelled order gave back may be waiting for exactly this customer.
+  for (const item of preorderItems ?? []) afterCommit(session, `Pre-orders waiting for ${String(item.variant)}`, () => catchUp(seller._id, item.product, item.variant));
   return order;
 }
 

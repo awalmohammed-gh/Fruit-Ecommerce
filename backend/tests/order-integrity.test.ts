@@ -98,10 +98,10 @@ test('the status table allows each actor only its own steps, and nothing leaves 
   const backwards = ORDER_STATUSES.flatMap(from => ORDER_STATUSES.filter(to => to !== 'Cancelled' && ORDER_STATUSES.indexOf(to) < ORDER_STATUSES.indexOf(from))
     .flatMap(to => actors.filter(actor => canTransition(from, to, actor)).map(actor => `${from} → ${to} (${actor})`)));
   assert.deepEqual(backwards.sort(), ['Assigned → Packed (rider)', 'Out for Delivery → Assigned (admin)', 'Out for Delivery → Packed (rider)']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'customer'), ['Order Placed', 'Confirmed']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'seller'), ['Order Placed', 'Confirmed', 'Packed']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'system'), ['Order Placed']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'admin'), ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery']);
+  assert.deepEqual(statusesAllowing('Cancelled', 'customer'), ['Pre-ordered', 'Order Placed', 'Confirmed']);
+  assert.deepEqual(statusesAllowing('Cancelled', 'seller'), ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed']);
+  assert.deepEqual(statusesAllowing('Cancelled', 'system'), ['Order Placed'], 'pre-orders are never cancelled automatically');
+  assert.deepEqual(statusesAllowing('Cancelled', 'admin'), ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery']);
   assert.deepEqual(statusesAllowing('Delivered', 'rider'), ['Out for Delivery']);
   assert.deepEqual(statusesAllowing('Delivered', 'admin'), ['Confirmed', 'Packed'], "staff hand over to the customer's own rider");
   for (const to of ['Assigned', 'Out for Delivery', 'Delivered'] as OrderStatus[]) {
@@ -189,14 +189,14 @@ test('a checkout that fails part-way leaves stock untouched, and stock never goe
   const yamBefore = await stockOf(yam);
   const failure = new Error('failed after reserving');
   await assert.rejects(transaction(async session => {
-    await reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, quantity: 4 }], session);
+    await reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, variantId: yam, quantity: 4 }], session);
     throw failure;
   }), failure);
   assert.equal(await stockOf(yam), yamBefore, 'the reservation was rolled back');
 
   // Two lines: the second can't be reserved, so the first is put back too.
   const scarce = String((await Product.create({ ...listing, vendorId: GREENFARM_VENDOR_ID, name: 'Honey', price: 30, stock: 1 }))._id);
-  await assert.rejects(transaction(session => reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, quantity: 1 }, { productId: scarce, quantity: 2 }], session)),
+  await assert.rejects(transaction(session => reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, variantId: yam, quantity: 1 }, { productId: scarce, variantId: scarce, quantity: 2 }], session)),
     (error: unknown) => error instanceof HttpError && error.status === 409 && /Only 1 of Honey left/.test(error.message));
   assert.deepEqual([await stockOf(yam), await stockOf(scarce)], [yamBefore, 1]);
 

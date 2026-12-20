@@ -10,7 +10,7 @@
  */
 import { apiRequest } from "./client";
 
-export type ReportReason = "wrong-information" | "wrong-photo" | "misleading-price" | "unsafe-food" | "prohibited-item" | "counterfeit" | "offensive" | "other";
+export type ReportReason = "wrong-information" | "wrong-photo" | "misleading-price" | "unsafe-food" | "prohibited-item" | "counterfeit" | "offensive" | "pre-order" | "other";
 
 /** What the shopper sees, in the order shown. "other" needs a note. */
 export const reportReasons: { value: ReportReason; label: string }[] = [
@@ -21,6 +21,7 @@ export const reportReasons: { value: ReportReason; label: string }[] = [
   { value: "prohibited-item", label: "Prohibited or illegal item" },
   { value: "counterfeit", label: "Fake or counterfeit" },
   { value: "offensive", label: "Offensive content" },
+  { value: "pre-order", label: "Problem with a pre-order" },
   { value: "other", label: "Something else" },
 ];
 

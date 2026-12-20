@@ -459,7 +459,7 @@ export const vendorController = {
   /**
    * GET /api/vendors/:slug/orders and /history (also for a suspended business). Newest first, 50 per page, with
    * ?before=<order id> as the cursor and an optional ?stage= (Phase 9): needs-action (placed or confirmed, waiting on
-   * the seller), in-progress (not delivered or cancelled), completed, cancelled.
+   * the seller), in-progress (not delivered or cancelled), preorders (waiting for goods), completed, cancelled.
    * Only operational fields leave here: no customer identity, address or delivery code. 400 for an unknown stage.
    */
   orders: async (req: Request, res: Response) => {
@@ -467,6 +467,7 @@ export const vendorController = {
     const stages: Record<string, object> = {
       "needs-action": { status: { $in: ["Order Placed", "Confirmed"] } },
       "in-progress": { status: { $in: OPEN_ORDER_STATUSES } },
+      preorders: { status: "Pre-ordered" },
       completed: { status: "Delivered" },
       cancelled: { status: "Cancelled" },
     };

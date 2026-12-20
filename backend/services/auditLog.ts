@@ -35,7 +35,7 @@ import { HttpError } from '../middleware/errors.js';
 export const auditKinds = ['sellers', 'listings', 'access', 'applications', 'administrators', 'operations'] as const;
 export type AuditKind = typeof auditKinds[number];
 const ACTIONS: Record<'sellers' | 'listings' | 'access', string[]> = {
-  sellers: ['created', 'status-changed', 'trust-changed', 'member-granted', 'member-revoked', 'member-updated'],
+  sellers: ['created', 'status-changed', 'trust-changed', 'member-granted', 'member-revoked', 'member-updated', 'preorders-suspended', 'preorders-allowed'],
   listings: ['product-moderated', 'promotion-included', 'promotion-removed'],
   access: ['platform-vendor-inspected', 'platform-document-viewed', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed',
     'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',

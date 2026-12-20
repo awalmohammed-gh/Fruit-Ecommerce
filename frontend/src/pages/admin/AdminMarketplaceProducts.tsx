@@ -50,6 +50,7 @@ import { useAdminStats } from "./lib/AdminStats";
 import { listingState } from "./lib/listingState";
 import { date, money, number, relativeDate } from "./lib/format";
 import { sizedImage } from "../../utils/links";
+import { listPricePrefix, optionsOf, unitText } from "../../utils/sellingOptions";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminMarketplaceProducts.module.css";
 
@@ -180,8 +181,8 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
             </div>
             <div>
               <div className={styles.seller}><Badge tone={state.tone}>{state.label}</Badge>{product.isOrganic && <Badge tone="success" dot={false}>Organic</Badge>}</div>
-              <p className={styles.meta}>{categoryName(product.category)} · {product.unit}</p>
-              <p className={styles.price}>{money(product.price)}{product.discount > 0 && product.originalPrice !== undefined && <span className={ui.strike}>{money(product.originalPrice)}</span>}
+              <p className={styles.meta}>{categoryName(product.category)} · {unitText(product)}</p>
+              <p className={styles.price}>{listPricePrefix(product)}{money(product.price)}{product.discount > 0 && product.originalPrice !== undefined && <span className={ui.strike}>{money(product.originalPrice)}</span>}
                 {product.discount > 0 && <Badge tone="deal" dot={false}>{product.discount}% off</Badge>}</p>
               <p className={styles.text}>{product.description}</p>
               {product.storage && <><h3 className={styles.subheading}>Storage</h3><p className={styles.text} style={{ marginTop: 0 }}>{product.storage}</p></>}
@@ -195,6 +196,9 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
               {hold && <span className={ui.cellSecondary}>{hold}: nothing they list shows in the store</span>}
             </dd></div>
             <div><dt>Stock</dt><dd>{number(product.stock)}</dd></div>
+            {optionsOf(product).length > 1 && <div><dt>Selling options</dt><dd>{optionsOf(product).map(option => <span key={option._id} className={ui.cellSecondary} style={{ display: "block" }}>
+              {option.label}: {money(option.price)}, {number(option.stock)} in stock{option.isActive === false ? " (switched off)" : ""}
+            </span>)}</dd></div>}
             <div><dt>Last changed</dt><dd>{date(product.updatedAt, true)}</dd></div>
             <div><dt>Listed</dt><dd>{date(product.createdAt)}</dd></div>
             {(product.seoTitle || product.seoDescription) && <div><dt>Search engine text</dt><dd>{[product.seoTitle, product.seoDescription].filter(Boolean).join(" — ")}</dd></div>}
@@ -368,7 +372,7 @@ export default function AdminMarketplaceProducts() {
           <div className={ui.cellStack}>
             <button type="button" className={`${ui.cellPrimary} ${ui.clickable}`} style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer" }}
               onClick={() => setParam("review", listing._id)}>{listing.name}</button>
-            <span className={ui.cellSecondary}>{categoryName(listing.category)} · {listing.unit}{listing.isOrganic ? " · Organic" : ""}</span>
+            <span className={ui.cellSecondary}>{categoryName(listing.category)} · {unitText(listing)}{listing.isOrganic ? " · Organic" : ""}</span>
           </div>
         </div>
       ),
@@ -384,7 +388,7 @@ export default function AdminMarketplaceProducts() {
     },
     {
       key: "price", header: "Price", align: "right", render: listing => (
-        <span className={ui.num}><strong>{money(listing.price)}</strong>{listing.discount > 0 && listing.originalPrice !== undefined && <span className={ui.strike}>{money(listing.originalPrice)}</span>}</span>
+        <span className={ui.num}><strong>{listPricePrefix(listing)}{money(listing.price)}</strong>{listing.discount > 0 && listing.originalPrice !== undefined && <span className={ui.strike}>{money(listing.originalPrice)}</span>}</span>
       ),
     },
     {

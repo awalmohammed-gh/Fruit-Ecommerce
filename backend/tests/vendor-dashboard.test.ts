@@ -76,7 +76,7 @@ test('the seller overview counts only the member\'s own business and follows the
 
   const overview = (await alice.get('/api/vendors/farm-a/overview').expect(200)).body;
   assert.deepEqual(overview.products, { total: 2, active: 1, awaitingReview: 0, drafts: 1, lowStock: 1, outOfStock: 0, lowStockBelow: 10 });
-  assert.deepEqual(overview.orders, { total: 3, open: 1, needsAction: 1, completed: 1, cancelled: 1 });
+  assert.deepEqual(overview.orders, { total: 3, open: 1, needsAction: 1, preorders: 0, completed: 1, cancelled: 1 });
   // Delivered 30 + placed 20; the cancelled order and farm-b's order are not part of it.
   assert.deepEqual(overview.sales, { grossSales: 50 });
   assert.equal(overview.recentOrders.length, 3);

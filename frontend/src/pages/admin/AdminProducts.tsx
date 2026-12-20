@@ -15,17 +15,18 @@ import DataTable, { type Column } from "../../components/admin/DataTable";
 import Pagination from "../../components/admin/Pagination";
 import ActionMenu from "../../components/admin/ActionMenu";
 import Thumb from "../../components/admin/Thumb";
-import Badge, { StockBadge } from "../../components/admin/Badge";
+import Badge, { OptionsStockBadge } from "../../components/admin/Badge";
 import { ConfirmDialog } from "../../components/admin/Modal";
 import { SearchInput, Select, Toolbar } from "../../components/admin/Filters";
 import { productsApi, type AdminProduct, type ProductQuery, type StockFilter } from "../../frontApisRoute/products";
+import { activeOptions, listPricePrefix, optionRows, unitText } from "../../utils/sellingOptions";
 import StockModal from "./components/StockModal";
 import PricingModal from "./components/PricingModal";
 import { useAdminStats } from "./lib/AdminStats";
 import { useCategories } from "./lib/useCategories";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
-import { stockState } from "./lib/stock";
+import { optionStatus, productStockState } from "./lib/stock";
 import { downloadCsv } from "./lib/csv";
 import { money, number, relativeDate } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
@@ -86,7 +87,7 @@ export default function AdminProducts() {
         await productsApi.remove(confirm.product._id);
         toast.success(`${confirm.product.name} deleted`);
       } else {
-        await productsApi.update(confirm.product._id, { stock: 0 });
+        await productsApi.update(confirm.product._id, { variants: activeOptions(confirm.product).map((option) => ({ _id: option._id, stock: 0 })) });
         toast.success(`${confirm.product.name} marked out of stock`);
       }
       setConfirm(null);
@@ -102,9 +103,10 @@ export default function AdminProducts() {
     setExporting(true);
     try {
       const rows = await productsApi.allManaged({ ...filters, lowStockBelow: threshold });
-      downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Stock status", "Organic", "Rating", "Updated"],
-        rows.map((product) => [product.name, categories.nameOf(product.category), product.unit, product.price, product.originalPrice, product.discount, product.stock,
-          stockState(product.stock, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));
+      downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "SKU", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Stock status", "Organic", "Rating", "Updated"],
+        // One line per selling option.
+        optionRows(rows).map(({ product, option }) => [product.name, categories.nameOf(product.category), option.label, option.sku ?? "", option.price, option.originalPrice ?? option.price, option.discount ?? 0, option.stock,
+          optionStatus(option, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));
       toast.success(`Exported ${number(rows.length)} products`);
     } catch (error) {
       toast.error(errorMessage(error, "Export failed"));
@@ -120,7 +122,7 @@ export default function AdminProducts() {
           <Thumb src={product.image} />
           <div className={ui.cellStack}>
             <Link to={`/admin/products/${product._id}/edit`} className={ui.cellPrimary} style={{ textDecoration: "none" }}>{product.name}</Link>
-            <span className={ui.cellSecondary}>{product.unit}{product.isOrganic ? " · Organic" : ""}</span>
+            <span className={ui.cellSecondary}>{unitText(product)}{product.isOrganic ? " · Organic" : ""}</span>
           </div>
         </div>
       ),
@@ -129,13 +131,13 @@ export default function AdminProducts() {
     {
       key: "price", header: "Price", align: "right", render: (product) => (
         <div className={ui.cellStack} style={{ alignItems: "flex-end" }}>
-          <span className={ui.num}><strong>{money(product.price)}</strong>{product.discount > 0 && <span className={ui.strike}>{money(product.originalPrice)}</span>}</span>
+          <span className={ui.num}><strong>{listPricePrefix(product)}{money(product.price)}</strong>{product.discount > 0 && <span className={ui.strike}>{money(product.originalPrice)}</span>}</span>
           {product.discount > 0 && <Badge tone="deal" dot={false}>{product.discount}% off</Badge>}
         </div>
       ),
     },
     { key: "stock", header: "Stock", align: "right", render: (product) => <span className={ui.num}>{number(product.stock)}</span> },
-    { key: "status", header: "Status", render: (product) => <StockBadge stock={product.stock} threshold={threshold} /> },
+    { key: "status", header: "Status", render: (product) => <OptionsStockBadge product={product} threshold={threshold} /> },
     { key: "updated", header: "Updated", render: (product) => <span className={ui.cellSecondary} title={product.updatedAt}>{relativeDate(product.updatedAt)}</span> },
     {
       key: "actions", header: "", align: "right", render: (product) => (
@@ -191,7 +193,7 @@ export default function AdminProducts() {
           loading={products.loading}
           error={products.error}
           onRetry={products.reload}
-          rowTone={(product) => { const state = stockState(product.stock, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
+          rowTone={(product) => { const state = productStockState(product, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
           empty={hasFilters
             ? { icon: PackageIcon, title: "No products match these filters", text: "Try a different search or clear the filters." }
             : { icon: PackageIcon, title: "No products yet", text: "Add your first product to start selling.", action: <Link to="/admin/products/new" className={`${ui.button} ${ui.primary} ${ui.small}`}><PlusIcon aria-hidden="true" /> Add product</Link> }}

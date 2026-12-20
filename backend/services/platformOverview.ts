@@ -8,7 +8,7 @@
  * - catalogue (catalog:read or catalog:write): live listings (GreenFarm's and live sellers'), listings waiting for
  *   review and listings with open shopper reports.
  * - customers (customers:read or customers:write): shopper accounts, active accounts and new this month.
- * - sales (reports:read): orders, gross marketplace sales (every seller's order totals, cancelled orders left out),
+ * - sales (reports:read): orders, gross marketplace sales (every seller's order totals; cancelled orders and pre-orders still waiting left out),
  *   GreenFarm's own store sales and the commission earned from other sellers. GreenFarm charges sellers no fees or
  *   commission (config/sellerAgreements.ts), so GreenFarm's platform revenue is its own store sales; commission is 0.
  * - delivery (delivery:read, delivery:write or reports:read): orders placed in the last 30 days that were
@@ -25,7 +25,7 @@ import Vendor, { availableVendorStatus } from '../models/Vendor.js';
 import SellerApplication from '../models/SellerApplication.js';
 import Product from '../models/Product.js';
 import ListingReport from '../models/ListingReport.js';
-import Order, { ORDER_STATUSES } from '../models/Order.js';
+import Order, { NOT_SALES, ORDER_STATUSES } from '../models/Order.js';
 import { customerCounts } from './customerCounts.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
@@ -88,13 +88,13 @@ async function customers(now: Date) {
 }
 
 async function sales(now: Date) {
-  // One pass over every order, read from the revenue index alone: each row is one combination of cancelled or not,
+  // One pass over every order, read from the revenue index alone: each row is one combination of sale or no sale (NOT_SALES),
   // GreenFarm or another seller, and this month or earlier. Every order has a status from ORDER_STATUSES.
-  const rows = await Order.aggregate<{ _id: { cancelled: boolean; seller: string; thisMonth: boolean }; total: number; orders: number }>([
+  const rows = await Order.aggregate<{ _id: { noSale: boolean; seller: string; thisMonth: boolean }; total: number; orders: number }>([
     { $match: { status: { $in: [...ORDER_STATUSES] } } },
     { $group: {
       _id: {
-        cancelled: { $eq: ['$status', 'Cancelled'] },
+        noSale: { $in: ['$status', NOT_SALES] },
         seller: { $cond: [{ $eq: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, GREENFARM_VENDOR_ID] }, 'greenFarm', 'sellers'] },
         thisMonth: { $gte: ['$createdAt', monthStart(now)] },
       },
@@ -103,7 +103,7 @@ async function sales(now: Date) {
   ]);
   const totalOrders = rows.reduce((sum, row) => sum + row.orders, 0);
   const sum = (keep: (row: (typeof rows)[number]) => boolean) => ['greenFarm', 'sellers'].map((seller) => {
-    const matching = rows.filter((row) => row._id.seller === seller && !row._id.cancelled && keep(row));
+    const matching = rows.filter((row) => row._id.seller === seller && !row._id.noSale && keep(row));
     return { _id: seller, total: matching.reduce((total, row) => total + row.total, 0), orders: matching.reduce((total, row) => total + row.orders, 0) };
   });
   const result = { allTime: sum(() => true), thisMonth: sum((row) => row._id.thisMonth) };
@@ -130,8 +130,9 @@ async function delivery(now: Date) {
         _id: null,
         delivered: { $sum: { $cond: [{ $eq: ['$status', 'Delivered'] }, 1, 0] } },
         cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
-        deliveryMs: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'Delivered'] }, '$deliveredAt.timestamp'] }, { $subtract: ['$deliveredAt.timestamp', '$createdAt'] }, 0] } },
-        timed: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'Delivered'] }, '$deliveredAt.timestamp'] }, 1, 0] } },
+        // Pre-orders wait for goods for weeks, so they say nothing about how quickly orders are delivered.
+        deliveryMs: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'Delivered'] }, '$deliveredAt.timestamp', { $not: ['$preorder'] }] }, { $subtract: ['$deliveredAt.timestamp', '$createdAt'] }, 0] } },
+        timed: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'Delivered'] }, '$deliveredAt.timestamp', { $not: ['$preorder'] }] }, 1, 0] } },
       } },
     ]),
     DeliveryAssignment.countDocuments({ status: 'Failed Delivery', updatedAt: { $gte: since } }),

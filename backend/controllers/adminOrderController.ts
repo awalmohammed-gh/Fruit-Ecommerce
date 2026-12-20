@@ -25,7 +25,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
-import Order, { BEFORE_RIDER, FINAL_STATUSES, ORDER_STATUSES, READY_FOR_COLLECTION, canTransition, type OrderDocument, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, FINAL_STATUSES, NOT_SALES, ORDER_STATUSES, READY_FOR_COLLECTION, canTransition, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
@@ -43,13 +43,15 @@ import Vendor from "../models/Vendor.js";
 import { Types } from "mongoose";
 
 export const STAGES: Record<string, OrderStatus[]> = {
+  preorders: ["Pre-ordered"],
   pending: ["Order Placed", "Confirmed"],
   processing: ["Packed", "Assigned", "Out for Delivery"],
   completed: ["Delivered"],
   cancelled: ["Cancelled"],
 };
 const PAGE_SIZE = 15;
-const counted = { status: { $ne: "Cancelled" as OrderStatus } }; // cancelled orders never count as revenue
+// Cancelled orders never count as revenue, and neither do pre-orders whose goods haven't come.
+const counted = { status: { $nin: NOT_SALES } };
 // Every order has a status from ORDER_STATUSES (required, validated). Naming them all selects every order and lets
 // MongoDB answer from an index that starts with status instead of reading the collection.
 const everyStatus = { status: { $in: [...ORDER_STATUSES] } };
@@ -166,6 +168,8 @@ export const adminOrderController = {
       if (!found) throw new HttpError(404, "Order not found");
       if (found.status === status) return found;
       if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()} and can't change`);
+      if (found.status === "Pre-ordered" && status !== "Cancelled")
+        throw new HttpError(409, "This pre-order is waiting for goods. It is confirmed when their arrival is recorded on the Pre-orders page.");
       if (!canTransition(found.status, status, "admin"))
         throw new HttpError(409, ORDER_STATUSES.indexOf(status) < ORDER_STATUSES.indexOf(found.status as OrderStatus)
           ? `This order is already ${found.status} and can't go back to ${status}`
@@ -174,7 +178,7 @@ export const adminOrderController = {
         throw new HttpError(409, "A delivery partner has this order. Reassign the delivery or cancel the order instead.");
       if (status === "Cancelled") await closeForCancelledOrder(found, session);
       setStatus(found, status, status === "Cancelled" ? "Cancelled by GreenFarm" : `Status updated to ${status}`, "admin");
-      if (status === "Cancelled") found.cancelReason = "Cancelled by GreenFarm";
+      if (status === "Cancelled") { found.cancelReason = "Cancelled by GreenFarm"; found.cancelCode = "greenfarm"; }
       await found.save({ session });
       if (status === "Cancelled") await restoreStock(found, session);
       await auditPlatformOrder(found, req.admin, 'platform-order-status', session, status);
@@ -194,6 +198,7 @@ export const adminOrderController = {
       const found = await Order.findById(validate.id(req.params.id, "Order ID")).session(session);
       if (!found) throw new HttpError(404, "Order not found");
       if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()}`);
+      if (found.status === "Pre-ordered") throw new HttpError(409, "This pre-order is still waiting for goods, so it doesn't need a rider yet");
       if (found.fulfilment === "pickup") throw new HttpError(409, "The customer's own rider is collecting this order, so it doesn't need a GreenFarm rider");
       if (!BEFORE_RIDER.includes(found.status as OrderStatus) || await DeliveryAssignment.exists({ order: found._id, active: true }).session(session))
         throw new HttpError(409, "A delivery partner already has this order");
@@ -277,7 +282,7 @@ export const adminOrderController = {
     ]);
     const byStatus = Object.fromEntries(ORDER_STATUSES.map((status) => [status, 0])) as Record<OrderStatus, number>;
     for (const row of statusRows) byStatus[row._id] = row.count;
-    const kept = statusRows.filter((row) => row._id !== "Cancelled");
+    const kept = statusRows.filter((row) => !NOT_SALES.includes(row._id));
     const allTime = { revenue: roundMoney(kept.reduce((sum, row) => sum + row.revenue, 0)), orders: kept.reduce((sum, row) => sum + row.count, 0) };
     const figure = (name: string) => ({ revenue: roundMoney(sums?.[`${name}Revenue`] ?? 0), orders: sums?.[`${name}Orders`] ?? 0 });
     res.json({
@@ -312,15 +317,20 @@ export const adminOrderController = {
     });
     res.json({ granularity, buckets });
   },
-  // Units and revenue per product, with the product's live stock when it still exists.
+  // Units and revenue per selling option (two sizes of a product are two rows), with the option's live stock when it
+  // still exists. Orders from before options existed count towards the product's first option, which has its ID.
   productRevenue: async (_req: Request, res: Response) => {
     const rows = await Order.aggregate([
       { $match: counted },
       { $unwind: "$items" },
-      { $group: { _id: "$items.product", name: { $last: "$items.name" }, image: { $last: "$items.image" }, unit: { $last: "$items.unit" },
+      { $group: { _id: { product: "$items.product", variant: { $ifNull: ["$items.variant", "$items.product"] } }, name: { $last: "$items.name" }, image: { $last: "$items.image" }, unit: { $last: "$items.unit" },
         units: { $sum: "$items.quantity" }, revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } } } },
-      { $lookup: { from: "products", localField: "_id", foreignField: "_id", as: "current", pipeline: [{ $project: { stock: 1 } }] } },
-      { $project: { _id: 0, product: "$_id", name: 1, image: 1, unit: 1, units: 1, revenue: { $round: ["$revenue", 2] }, stock: { $ifNull: [{ $first: "$current.stock" }, null] } } },
+      { $lookup: { from: "products", localField: "_id.product", foreignField: "_id", as: "current", pipeline: [{ $project: { stock: 1, variants: 1 } }] } },
+      { $set: { current: { $first: "$current" } } },
+      { $project: { _id: 0, product: "$_id.product", variant: "$_id.variant", name: 1, image: 1, unit: 1, units: 1, revenue: { $round: ["$revenue", 2] },
+        stock: { $ifNull: [{ $cond: [{ $gt: [{ $size: { $ifNull: ["$current.variants", []] } }, 0] },
+          { $first: { $map: { input: { $filter: { input: "$current.variants", as: "option", cond: { $eq: ["$$option._id", "$_id.variant"] } } }, as: "option", in: "$$option.stock" } } },
+          "$current.stock"] }, null] } } },
       { $sort: { revenue: -1 } },
     ]);
     res.json({ products: rows });

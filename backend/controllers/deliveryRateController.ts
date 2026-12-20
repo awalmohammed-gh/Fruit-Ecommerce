@@ -1,6 +1,7 @@
 /**
- * Delivery rates for platform staff (/api/admin/delivery/rates): list them, and set one route's fee or whether
- * GreenFarm delivers it.
+ * Delivery charges for platform staff (/api/admin/delivery): list the rates, set one route's fee or whether GreenFarm
+ * delivers it (/rates), and switch the delivery fee on or off, change the default fee and the free-delivery level
+ * (/settings, models/DeliverySettings.ts).
  *
  * Module: delivery administration. Routes: routes/adminRoutes.ts (delivery:read to list, delivery:write to change).
  * Model: models/DeliveryRate.ts. Used at checkout by services/deliveryFees.ts. Frontend:
@@ -11,8 +12,11 @@
  * Validation: both regions must be Ghana regions (config/regions.ts); the fee is cedis with at most two decimals,
  * from 0 to MAX_DELIVERY_RATE. Only these four fields are accepted.
  */
+import mongoose from 'mongoose';
 import type { Request, Response } from 'express';
 import DeliveryRate, { HISTORY_KEPT, MAX_DELIVERY_RATE } from '../models/DeliveryRate.js';
+import DeliverySettings, { MAX_FREE_DELIVERY_OVER } from '../models/DeliverySettings.js';
+import { deliveryCharges } from '../services/deliveryFees.js';
 import { pricing } from '../config/pricing.js';
 import { regions } from '../config/regions.js';
 import { HttpError } from '../middleware/errors.js';
@@ -20,6 +24,19 @@ import * as validate from '../middleware/validate.js';
 import { recordOperation } from '../models/PlatformOperation.js';
 
 const FIELDS = ['fromRegion', 'toRegion', 'fee', 'active'];
+const SETTINGS = ['feeEnabled', 'deliveryFee', 'freeDeliveryEnabled', 'freeDeliveryOver'] as const;
+
+/** An amount in cedis with at most two decimals. @throws 400 */
+function cedis(value: unknown, max: number, what: string) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max || Math.round(value * 100) / 100 !== value)
+    throw new HttpError(400, `Enter ${what} from 0 to ${max} cedis, with at most two decimals`);
+  return value;
+}
+/** The charges as staff see them: the values in force, who last changed them and the recent history, newest first. */
+async function shownSettings() {
+  const [charges, saved] = await Promise.all([deliveryCharges(), DeliverySettings.findById('delivery').lean()]);
+  return { ...charges, updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse() };
+}
 
 function region(value: unknown, label: string) {
   if (typeof value !== 'string' || !regions.includes(value)) throw new HttpError(400, `Choose the ${label} region`);
@@ -38,11 +55,47 @@ export const deliveryRateController = {
    * region and the region list for the form.
    */
   list: async (_req: Request, res: Response) => {
-    const rates = await DeliveryRate.find().sort({ fromRegion: 1, toRegion: 1 }).limit(regions.length * regions.length).lean();
+    const [rates, settings] = await Promise.all([
+      DeliveryRate.find().sort({ fromRegion: 1, toRegion: 1 }).limit(regions.length * regions.length).lean(),
+      shownSettings(),
+    ]);
     res.json({
-      rates: rates.map(shown), regions,
-      defaults: { deliveryFee: pricing.deliveryFee, freeDeliveryOver: pricing.freeDeliveryOver, storeRegion: pricing.storeRegion, currency: pricing.currency },
+      rates: rates.map(shown), regions, settings,
+      defaults: { deliveryFee: settings.deliveryFee, freeDeliveryOver: settings.freeDeliveryOver, storeRegion: pricing.storeRegion, currency: pricing.currency },
     });
+  },
+  /**
+   * PUT: changes the charges that apply everywhere. Body: { feeEnabled, deliveryFee, freeDeliveryEnabled,
+   * freeDeliveryOver }, all required. New quotes and orders use them at once; placed orders keep their fee.
+   * @returns 200 { message, settings }. 400 for a bad amount or an extra field; 409 when someone else saved meanwhile.
+   * Writes: DeliverySettings (one document), with a history entry, and the operations log.
+   */
+  saveSettings: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    if (Object.keys(req.body).some((key) => !SETTINGS.some((field) => field === key))) throw new HttpError(400, 'This form contains a field you cannot change');
+    const { feeEnabled, freeDeliveryEnabled } = req.body;
+    if (typeof feeEnabled !== 'boolean') throw new HttpError(400, 'Choose whether customers pay for delivery');
+    if (typeof freeDeliveryEnabled !== 'boolean') throw new HttpError(400, 'Choose whether larger orders are delivered free');
+    const values = {
+      feeEnabled, deliveryFee: cedis(req.body.deliveryFee, MAX_DELIVERY_RATE, 'a delivery fee'),
+      freeDeliveryEnabled, freeDeliveryOver: cedis(req.body.freeDeliveryOver, MAX_FREE_DELIVERY_OVER, 'a free-delivery level'),
+    };
+    const current = await deliveryCharges();
+    if (SETTINGS.every((key) => current[key] === values[key])) return void res.json({ message: 'Nothing changed', settings: await shownSettings() });
+    const by = req.admin.email;
+    const settings = await DeliverySettings.findById('delivery') ?? new DeliverySettings({ _id: 'delivery', ...values, updatedBy: by });
+    settings.set({ ...values, updatedBy: by });
+    settings.history.push({ ...values, by, at: new Date() });
+    if (settings.history.length > HISTORY_KEPT) settings.history.splice(0, settings.history.length - HISTORY_KEPT);
+    // The version check (or the _id, the first time) refuses a save over someone else's, so no change is lost.
+    await settings.save().catch((error: unknown) => {
+      if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000)
+        throw new HttpError(409, 'Someone else changed the delivery fee just now. Reload the page and try again.');
+      throw error;
+    });
+    await recordOperation(req.admin, 'delivery-settings-saved', { kind: 'delivery-settings', id: 'delivery',
+      label: `Fee ${values.deliveryFee}, free delivery ${freeDeliveryEnabled ? `over ${values.freeDeliveryOver}` : 'off'}` }, feeEnabled ? 'fee on' : 'fee off');
+    res.json({ message: feeEnabled ? 'Delivery charges updated' : 'Delivery is now free on every order', settings: await shownSettings() });
   },
   /**
    * PUT: creates or changes the rate for one route. Body: { fromRegion, toRegion, fee, active }.
@@ -54,9 +107,7 @@ export const deliveryRateController = {
     if (Object.keys(req.body).some((key) => !FIELDS.includes(key))) throw new HttpError(400, 'This form contains a field you cannot change');
     const fromRegion = region(req.body.fromRegion, 'pickup');
     const toRegion = region(req.body.toRegion, 'delivery');
-    const fee = req.body.fee;
-    if (typeof fee !== 'number' || !Number.isFinite(fee) || fee < 0 || fee > MAX_DELIVERY_RATE || Math.round(fee * 100) / 100 !== fee)
-      throw new HttpError(400, `Enter a delivery fee from 0 to ${MAX_DELIVERY_RATE} cedis, with at most two decimals`);
+    const fee = cedis(req.body.fee, MAX_DELIVERY_RATE, 'a delivery fee');
     const active = req.body.active === undefined ? true : req.body.active;
     if (typeof active !== 'boolean') throw new HttpError(400, 'Choose whether GreenFarm delivers this route');
     const by = req.admin.email;

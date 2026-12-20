@@ -20,16 +20,21 @@ import { cartApi, type CartResponse } from "../frontApisRoute/cart";
 import type { CartItem, Product } from "../types";
 import { MAX_PER_PRODUCT } from "../utils/orderLimits";
 import { groupCartItems, type CartGroup, type SellerTotals } from "../utils/sellerGroups";
+import { lineKey, type LineRef } from "../utils/sellingOptions";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { useCustomerAuth } from "./CustomerAuthContext";
 
 /** An Add to Cart pressed while signed out, waiting for sign-in on the same page. */
-export interface PendingCartAdd { product: Product; quantity: number; from: string }
+export interface PendingCartAdd { product: Product; quantity: number; variantId?: string | undefined; from: string }
+/** A price and stock check for one line, from a checkout quote. */
+export interface QuotedLine { product: string; variant?: string; price: number; originalPrice: number; stock: number }
 interface CartContextType {
   items: CartItem[];
-  addToCart: (product: Product, quantity?: number, onAdded?: () => void) => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  /** variantId: the selling option chosen; left out, the product's only option is added. */
+  addToCart: (product: Product, quantity?: number, onAdded?: () => void, variantId?: string) => void;
+  /** A line is a product and its chosen option: pass the cart item itself. */
+  removeFromCart: (line: LineRef) => void;
+  updateQuantity: (line: LineRef, quantity: number) => void;
   clearCart: () => Promise<void>;
   reloadCart: () => Promise<void>;
   cartCount: number;
@@ -44,7 +49,7 @@ interface CartContextType {
   refresh: () => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
-  applyQuote: (lines: { product: string; price: number; originalPrice: number; stock: number }[]) => void;
+  applyQuote: (lines: QuotedLine[]) => void;
   pendingAdd: PendingCartAdd | null;
   completePendingAdd: () => void;
   cancelPendingAdd: () => void;
@@ -114,44 +119,44 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const notifyFailure = (failure: unknown) => toast.error(errorMessage(failure, "Unable to update your cart"));
   /** Saves the line on the server, then runs onAdded, or by default opens the drawer with a confirmation. */
-  const putInCart = useCallback((product: Product, quantity: number, onAdded?: () => void) => {
-    void enqueue((id) => cartApi.add(id, product._id, Math.min(quantity, MAX_PER_PRODUCT)), () => {
+  const putInCart = useCallback((product: Product, quantity: number, onAdded?: () => void, variantId?: string) => {
+    void enqueue((id) => cartApi.add(id, product._id, Math.min(quantity, MAX_PER_PRODUCT), variantId), () => {
       if (onAdded) return onAdded();
       setIsCartOpen(true);
       toast.success(`${product.name} added to cart`, { duration: 2500 });
     }).catch(notifyFailure);
   }, [enqueue, setIsCartOpen]);
   const keepPending = useCallback((next: PendingCartAdd | null) => { pendingRef.current = next; setPendingAdd(next); }, []);
-  const addToCart = useCallback((product: Product, quantity = 1, onAdded?: () => void) => {
+  const addToCart = useCallback((product: Product, quantity = 1, onAdded?: () => void, variantId?: string) => {
     if (product.checkoutAvailable === false) return;
-    if (owner) putInCart(product, quantity, onAdded);
-    else keepPending({ product, quantity, from: window.location.pathname + window.location.search + window.location.hash });
+    if (owner) putInCart(product, quantity, onAdded, variantId);
+    else keepPending({ product, quantity, variantId, from: window.location.pathname + window.location.search + window.location.hash });
   }, [owner, putInCart, keepPending]);
   const completePendingAdd = useCallback(() => {
     const next = pendingRef.current;
     if (!owner || !next) return;
     keepPending(null);
-    putInCart(next.product, next.quantity);
+    putInCart(next.product, next.quantity, undefined, next.variantId);
   }, [owner, keepPending, putInCart]);
   const cancelPendingAdd = useCallback(() => keepPending(null), [keepPending]);
-  const removeFromCart = (productId: string) => {
-    void enqueue((id) => cartApi.remove(id, productId), () => toast.info("Item removed from cart", { duration: 2500 })).catch(notifyFailure);
+  const removeFromCart = (line: LineRef) => {
+    void enqueue((id) => cartApi.remove(id, line), () => toast.info("Item removed from cart", { duration: 2500 })).catch(notifyFailure);
   };
-  const updateQuantity = (productId: string, quantity: number) => {
-    if (quantity <= 0) return removeFromCart(productId);
-    void enqueue((id) => cartApi.update(id, productId, Math.min(quantity, MAX_PER_PRODUCT))).catch(notifyFailure);
+  const updateQuantity = (line: LineRef, quantity: number) => {
+    if (quantity <= 0) return removeFromCart(line);
+    void enqueue((id) => cartApi.update(id, line, Math.min(quantity, MAX_PER_PRODUCT))).catch(notifyFailure);
   };
   const clearCart = async () => {
     await enqueue(cartApi.clear, () => setIsCartOpen(false));
   };
   const reloadCart = () => enqueue(cartApi.list, () => setIsCartOpen(false));
-  // Quote data is a temporary display update; only product IDs and quantities are persisted on the server.
-  const applyQuote = useCallback((lines: { product: string; price: number; originalPrice: number; stock: number }[]) => {
+  // Quote data is a temporary display update; only product and option IDs and quantities are persisted on the server.
+  const applyQuote = useCallback((lines: QuotedLine[]) => {
     setSnapshot((previous) => {
       if (previous.owner !== owner) return previous;
       let changed = false;
       const items = previous.items.map((item) => {
-        const line = lines.find((entry) => entry.product === item.product._id);
+        const line = lines.find((entry) => lineKey({ product: { _id: entry.product }, variant: entry.variant }) === lineKey(item));
         if (!line || (line.price === item.product.price && line.originalPrice === item.product.originalPrice && line.stock === item.product.stock)) return item;
         changed = true;
         const discount = line.originalPrice > line.price ? Math.round(((line.originalPrice - line.price) / line.originalPrice) * 100) : 0;

@@ -10,6 +10,8 @@
  * Phase 12: a seller's status changes are checked against ORDER_TRANSITIONS (models/Order.ts) for the 'seller' actor,
  * a repeated change returns the order unchanged, and a cancel puts stock back exactly once (services/orders.ts).
  * Order details carry paymentStatus (unpaid, paid or void).
+ * Pre-orders: the seller can cancel one with a reason the customer reads; only recorded goods confirm it (services/
+ * preorderFulfilment.ts). Sales figures leave them out until then (NOT_SALES); `preorders` counts the ones waiting.
  *
  * Phase 16: analytics reads the period through the { vendorId, createdAt } index, in one pass for the series and totals.
  */
@@ -17,7 +19,8 @@ import type { Request, Response } from 'express';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { bodyObject, id } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import Order, { canTransition, paymentStatus } from '../models/Order.js';
+import Order, { NOT_SALES, canTransition, paymentStatus } from '../models/Order.js';
+import { isPreorderCancelReason, preorderCancelReasons } from '../config/preorderPolicy.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { lockApprovedVendor } from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
@@ -41,12 +44,21 @@ export const vendorOrders = {
       if (!found) throw new HttpError(404, 'Order not found');
       if (found.status === status) return found;
       if (!await lockApprovedVendor(vendorId, session)) throw new HttpError(403, 'This vendor cannot update orders');
+      const waiting = found.status === 'Pre-ordered';
+      if (waiting && status !== 'Cancelled') throw new HttpError(409, 'This pre-order is confirmed when you record the goods on the Pre-orders page');
+      const { reason }: { reason?: unknown } = req.body;
+      const why = waiting && isPreorderCancelReason(reason) ? preorderCancelReasons[reason] : null;
+      if (waiting && !why) throw new HttpError(400, "Choose why you can't supply this pre-order");
       if (!canTransition(found.status, status, 'seller') ||
         await DeliveryAssignment.exists({ order: found._id, active: true }).session(session))
         throw new HttpError(409, 'This order can no longer be changed from the seller workspace');
       const note = status === 'Cancelled' ? 'Cancelled by vendor' : `Order ${status.toLowerCase()} by vendor`;
       setStatus(found, status, note, 'seller');
-      if (status === 'Cancelled') found.cancelReason = note;
+      if (status === 'Cancelled') {
+        found.cancelCode = 'seller';
+        // Customers read the reason for a pre-order; other orders keep the sentence older records have.
+        found.cancelReason = why ?? note;
+      }
       found.$where = data.where({});
       await found.save({ session });
       if (status === 'Cancelled') await restoreStock(found, session);
@@ -69,7 +81,7 @@ export const vendorOrders = {
     const { data } = authorizedVendor(req);
     const orderId = id(req.params.orderId, 'Order ID');
     const order = await Order.findOne(data.where({ _id: orderId }))
-      .select('number items status statusHistory fulfilment deliveryStatus subtotal isPaid cancelReason createdAt customer.name shippingAddress.city shippingAddress.region')
+      .select('number items status statusHistory fulfilment deliveryStatus subtotal isPaid cancelReason createdAt preorder customer.name shippingAddress.city shippingAddress.region')
       .lean();
     if (!order) throw new HttpError(404, 'Order not found');
     const riderAssigned = !!await DeliveryAssignment.exists({ order: order._id, active: true });
@@ -81,6 +93,10 @@ export const vendorOrders = {
       timeline: (order.statusHistory ?? []).map(entry => ({ status: entry.status, at: entry.timestamp })),
       customer: { firstName: (order.customer?.name ?? '').trim().split(/\s+/)[0] ?? '' },
       deliveryArea: order.fulfilment === 'pickup' ? null : area || null,
+      ...(order.preorder && { preorder: {
+        agreedFrom: order.preorder.agreedFrom, agreedTo: order.preorder.agreedTo, expectedFrom: order.preorder.expectedFrom, expectedTo: order.preorder.expectedTo,
+        readyAt: order.preorder.readyAt, ready: order.preorder.lines.filter(line => line.readyAt).map(line => String(line.variant)),
+      } }),
       riderAssigned,
       canUpdate: !riderAssigned && SELLER_ACTIONS.some(next => canTransition(order.status, next, 'seller')),
     } });
@@ -105,18 +121,19 @@ export const vendorOrders = {
     // Phase 16: one pass gives the day-by-day series and, added up, the period totals (cancelled orders counted
     // apart); the period is read through the { vendorId, createdAt } index.
     const cancelled = { $eq: ['$status', 'Cancelled'] };
+    const noSale = { $in: ['$status', NOT_SALES] };
     const [series, top] = await Promise.all([
       Order.aggregate<{ _id: string; orders: number; cancelled: number; sales: number }>([
         { $match: inPeriod },
         { $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } },
-          orders: { $sum: { $cond: [cancelled, 0, 1] } },
+          orders: { $sum: { $cond: [noSale, 0, 1] } },
           cancelled: { $sum: { $cond: [cancelled, 1, 0] } },
-          sales: { $sum: { $cond: [cancelled, 0, '$subtotal'] } },
+          sales: { $sum: { $cond: [noSale, 0, '$subtotal'] } },
         } },
       ]),
       Order.aggregate<{ _id: unknown; name: string; quantity: number; sales: number }>([
-        { $match: { ...inPeriod, status: { $ne: 'Cancelled' } } },
+        { $match: { ...inPeriod, status: { $nin: NOT_SALES } } },
         { $unwind: '$items' },
         { $group: { _id: '$items.product', name: { $last: '$items.name' }, quantity: { $sum: '$items.quantity' }, sales: { $sum: { $multiply: ['$items.price', '$items.quantity'] } } } },
         { $sort: { sales: -1, _id: 1 } },
@@ -130,16 +147,17 @@ export const vendorOrders = {
       return { date, orders: day?.orders ?? 0, sales: roundMoney(day?.sales ?? 0) };
     });
     const summary = series.reduce((sum, day) => ({ orders: sum.orders + day.orders, cancelled: sum.cancelled + day.cancelled, grossSales: sum.grossSales + day.sales }), { orders: 0, cancelled: 0, grossSales: 0 });
-    const [totals] = await Order.aggregate<{ orders: number; delivered: number; cancelled: number; paidProductSubtotal: number }>([
+    const [totals] = await Order.aggregate<{ orders: number; preorders: number; delivered: number; cancelled: number; paidProductSubtotal: number }>([
       { $match: data.where({}) },
       { $group: {
         _id: null, orders: { $sum: 1 },
+        preorders: { $sum: { $cond: [{ $eq: ['$status', 'Pre-ordered'] }, 1, 0] } },
         delivered: { $sum: { $cond: [{ $eq: ['$status', 'Delivered'] }, 1, 0] } },
         cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
         paidProductSubtotal: { $sum: { $cond: [{ $and: ['$isPaid', { $eq: ['$status', 'Delivered'] }] }, '$subtotal', 0] } },
       } },
     ]);
-    res.json({ orders: totals?.orders ?? 0, delivered: totals?.delivered ?? 0,
+    res.json({ orders: totals?.orders ?? 0, delivered: totals?.delivered ?? 0, preorders: totals?.preorders ?? 0,
       cancelled: totals?.cancelled ?? 0, paidProductSubtotal: roundMoney(totals?.paidProductSubtotal ?? 0),
       period: { days, orders: summary.orders, cancelled: summary.cancelled, grossSales: roundMoney(summary.grossSales),
         averageOrder: summary.orders ? roundMoney(summary.grossSales / summary.orders) : 0 },

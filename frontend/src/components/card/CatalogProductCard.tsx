@@ -5,6 +5,8 @@
  * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. When the seller
  * can't take online orders yet (checkoutAvailable === false), the cart controls are replaced with a note; the
  * server enforces the same rule. Out-of-stock items stay visible but can't be added.
+ * A product with several selling options shows "From" its lowest price and "Choose option", which opens its page.
+ * With nothing in stock but a pre-order open, it says "Pre-order" and when the goods are expected; the button opens its page.
  * Loading and empty states belong to the parent grid.
  */
 import { Link } from "react-router-dom";
@@ -14,32 +16,35 @@ import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
 import { maxQuantity } from "../../utils/orderLimits";
 import { productPath, sizedImage } from "../../utils/links";
+import { pricePrefix } from "../../utils/sellingOptions";
+import { cardState } from "../../utils/preorders";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
 export default function CatalogProductCard({ product, showSeller = true }: { product: Product; showSeller?: boolean }) {
   const { items, addToCart, updateQuantity, saving } = useCart();
   const item = items.find(line => line.product._id === product._id);
-  const available = product.stock > 0;
-  return <article className={`catalog-card${available ? "" : " is-unavailable"}`}>
+  const { available, muted, badge, link, blocked, expected } = cardState(product);
+  return <article className={`catalog-card${muted ? " is-unavailable" : ""}`}>
     <Link to={productPath(product)} className="catalog-card-image" aria-label={`View ${product.name}`}>
       <img src={sizedImage(product.image, 480)} alt={product.name} width="320" height="280" loading="lazy" decoding="async" />
       <div className="catalog-badges">
         {product.discount > 0 ? <span className="catalog-discount">-{product.discount}%</span> : <span />}
         {product.isOrganic && <span className="catalog-organic"><Leaf size={16} aria-hidden="true" /> Organic</span>}
       </div>
-      {!available && <span className="catalog-stock-label">Out of stock</span>}
+      {badge && <span className={`catalog-stock-label${muted ? "" : " is-preorder"}`}>{badge}</span>}
     </Link>
     <div className="catalog-card-content">
       <Link to={productPath(product)} className="catalog-product-name"><h2>{product.name}</h2></Link>
       {showSeller && product.seller && <VendorLink seller={product.seller} />}
       {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
-      <div className="catalog-prices"><p>{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
-      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
-        <button type="button" disabled={saving} onClick={() => updateQuantity(product._id, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>
+      <div className="catalog-prices"><p>{pricePrefix(product)}{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
+      {expected && <p className="text-ui-caption">{expected}</p>}
+      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="catalog-add" aria-label={link === "Pre-order" ? `Pre-order ${product.name}` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+        <button type="button" disabled={saving} onClick={() => updateQuantity(item, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>
         <output aria-live="polite">{item.quantity}</output>
-        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(product._id, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>
-      </div> : <button type="button" className="catalog-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}><ShoppingCart size={18} aria-hidden="true" />{available ? "Add to cart" : "Out of stock"}</button>}
+        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(item, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>
+      </div> : <button type="button" className="catalog-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name}: ${blocked.toLowerCase()}`}><ShoppingCart size={18} aria-hidden="true" />{available ? "Add to cart" : blocked}</button>}
     </div>
   </article>;
 }

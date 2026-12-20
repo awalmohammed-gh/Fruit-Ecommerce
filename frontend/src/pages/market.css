@@ -593,6 +593,10 @@
   border-radius: 15px;
   padding: 4px 10px;
 }
+.catalog-stock-label.is-preorder {
+  background: #173f29;
+  color: #fff;
+}
 .catalog-card.is-unavailable img {
   opacity: 0.55;
   filter: grayscale(0.5);

@@ -88,7 +88,7 @@ const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     heading: "Grow your business",
     highlight: "with GreenFarm.",
     description:
-      "Farmers, market traders and shops: open your own store on GreenFarm and reach customers across Accra.",
+      "Farmers, market traders and shops: open your own store on GreenFarm and reach customers across Ghana.",
     primaryText: "Become a Seller",
     primaryLink: "/sell",
     secondaryText: "Meet Our Sellers",

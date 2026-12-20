@@ -17,7 +17,8 @@ import { categoriesApi, labelFromSlug } from "../../frontApisRoute/categories";
 import { useAdminStats } from "./lib/AdminStats";
 import { useLowStockThreshold } from "./lib/settings";
 import { adminOrdersApi } from "../../frontApisRoute/orders";
-import { stockState } from "./lib/stock";
+import { optionRows } from "../../utils/sellingOptions";
+import { optionStatus, stockFilter } from "./lib/stock";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { downloadCsv } from "./lib/csv";
@@ -42,21 +43,21 @@ export default function AdminReports() {
   const reports: Report[] = [
     {
       id: "catalogue", title: "Product catalogue", icon: PackageIcon, rows: products?.total,
-      description: "Every product with category, unit, pricing, discount, stock and rating.",
+      description: "Every product with category, pricing, discount, stock and rating, one row per selling option.",
       run: async () => {
         const [rows, nameOf] = await Promise.all([productsApi.report(), categoryName()]);
-        downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Organic", "Rating", "Reviews", "Created", "Updated"],
-          rows.map((p) => [p.name, nameOf(p.category), p.unit, p.price, p.originalPrice, p.discount, p.stock, p.isOrganic ? "Yes" : "No", p.rating, p.reviewCount, p.createdAt, p.updatedAt]));
+        downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "SKU", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Organic", "Rating", "Reviews", "Created", "Updated"],
+          optionRows(rows).map(({ product: p, option }) => [p.name, nameOf(p.category), option.label, option.sku ?? "", option.price, option.originalPrice ?? option.price, option.discount ?? 0, option.stock, p.isOrganic ? "Yes" : "No", p.rating, p.reviewCount, p.createdAt, p.updatedAt]));
         return rows.length;
       },
     },
     {
       id: "restock", title: "Restock list", icon: BoxesIcon, rows: products ? products.lowStock + products.outOfStock : undefined,
-      description: `Products below ${number(threshold)} units, lowest first, with the value of the stock left.`,
+      description: `Selling options with fewer than ${number(threshold)} left, with the value of the stock left.`,
       run: async () => {
         const rows = await productsApi.report({ stock: "restock", sort: "stock_asc", lowStockBelow: threshold });
         downloadCsv("greenfarm-restock", ["Product", "Unit", "Stock", "Status", "Price (GHS)", "Stock value (GHS)"],
-          rows.map((p) => [p.name, p.unit, p.stock, stockState(p.stock, threshold), p.price, Math.round(p.price * p.stock * 100) / 100]));
+          optionRows(rows, stockFilter("restock", threshold)).map(({ product, option }) => [product.name, option.label, option.stock, optionStatus(option, threshold), option.price, Math.round(option.price * option.stock * 100) / 100]));
         return rows.length;
       },
     },

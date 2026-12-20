@@ -10,6 +10,12 @@ import {
   TRANSPORT_TYPES,
 } from "../models/DeliveryPartner.js";
 import { orderLimits } from "../config/orderLimits.js";
+import { MEASUREMENT_UNITS } from "../config/sellingUnits.js";
+import { MAX_OPTIONS, MAX_OPTION_LABEL, skuPattern } from "../models/productOptions.js";
+import { AVAILABILITIES, dayEnd } from "../models/preorderOptions.js";
+import { preorderPolicy } from "../config/preorderPolicy.js";
+import type { OptionInput } from "../services/variants.js";
+import type { PreorderInput } from "../services/preorders.js";
 import cloudinary from "../config/cloudinary.js";
 type Body = Record<string, unknown>;
 export function bodyObject(body: unknown): asserts body is Body {
@@ -200,16 +206,148 @@ export interface ProductFields {
   price?: number;
   originalPrice?: number | null;
   stock?: number;
+  /** The stock the form was opened with; a save over stock that has changed since is refused. */
+  expectedStock?: number;
+  /** The selling options; when given, unit, price, originalPrice and stock are theirs and are not read. */
+  variants?: OptionInput[];
   isOrganic?: boolean;
   seoTitle?: string;
   seoDescription?: string;
   gallery?: string[];
   storage?: string;
 }
+/**
+ * A calendar day from a form ("2027-01-12") as the start of that day. Ghana's time is UTC all year.
+ * @param label how the message names it, e.g. "the closing date". @returns null for an empty field.
+ */
+export function day(value: unknown, label: string) {
+  if (value === undefined || value === null || value === "") return null;
+  const date = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null;
+  // "2027-02-31" would otherwise quietly become 3 March.
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+    throw new HttpError(400, `Check ${label}: it isn't a date`);
+  return date;
+}
+/** Reads a pre-order's fields. Whether the dates and numbers fit together is checked by services/preorders.ts. */
+function preorderFields(value: unknown, shown: string): PreorderInput {
+  bodyObject(value);
+  const body = value;
+  const fields: PreorderInput = {};
+  const required = (key: "expectedFrom" | "closesAt", label: string) => {
+    if (body[key] === undefined) return undefined;
+    const date = day(body[key], `${label} of ${shown}`);
+    if (!date) throw new HttpError(400, `Enter ${label} of ${shown}`);
+    return date;
+  };
+  const from = required("expectedFrom", "the expected date");
+  if (from) fields.expectedFrom = from;
+  // Pre-orders stay open for the whole closing day.
+  const closes = required("closesAt", "the closing date");
+  if (closes) fields.closesAt = dayEnd(closes);
+  if (body.expectedTo !== undefined) fields.expectedTo = day(body.expectedTo, `the end of the expected period of ${shown}`);
+  if (body.opensAt !== undefined) fields.opensAt = day(body.opensAt, `the opening date of ${shown}`);
+  for (const [key, label, max] of [
+    ["limit", "How many can be pre-ordered", preorderPolicy.maxLimit],
+    ["perCustomer", "How many one customer can pre-order", preorderPolicy.maxPerCustomer],
+  ] as const) {
+    if (body[key] === undefined) continue;
+    const number = body[key] === "" || body[key] === null ? NaN : Number(body[key]);
+    if (!Number.isInteger(number) || number < 1 || number > max)
+      throw new HttpError(400, `${label} of ${shown} must be a whole number from 1 to ${max.toLocaleString("en")}`);
+    fields[key] = number;
+  }
+  if (body.price !== undefined) {
+    const price = amount(body, "price");
+    if (price === 0) throw new HttpError(400, `Enter a pre-order price above zero for ${shown}, or leave it empty`);
+    fields.price = price === undefined ? null : cents(price);
+  }
+  if (body.note !== undefined) fields.note = body.note === null ? null : text(body, "note", { max: preorderPolicy.maxNote }) || null;
+  if (body.paused !== undefined) {
+    if (typeof body.paused !== "boolean") throw new HttpError(400, `Choose whether ${shown} takes new pre-orders`);
+    fields.paused = body.paused;
+  }
+  return fields;
+}
+/**
+ * Reads the selling options of a product form. An entry with `_id` changes that option (only the fields sent); one without
+ * adds an option. Whether a unit exists and the options differ is checked by services/variants.ts (applyOptions).
+ * @throws 400 naming the option and what to fix.
+ */
+function productOptions(value: unknown): OptionInput[] {
+  if (!Array.isArray(value) || !value.length)
+    throw new HttpError(400, "Add at least one selling option");
+  if (value.length > MAX_OPTIONS)
+    throw new HttpError(400, `A product can have up to ${MAX_OPTIONS} selling options`);
+  const seen = new Set<string>();
+  return value.map((entry: unknown, index) => {
+    bodyObject(entry);
+    const shown = `option ${index + 1}`;
+    const option: OptionInput = {};
+    if (entry._id !== undefined) {
+      option._id = id(entry._id, "Selling option").toLowerCase();
+      if (seen.has(option._id))
+        throw new HttpError(400, "The same selling option was sent twice");
+      seen.add(option._id);
+    }
+    // An empty label asks for the suggested one.
+    if (entry.label !== undefined)
+      option.label = text(entry, "label", { max: MAX_OPTION_LABEL });
+    if (entry.sellingUnit !== undefined)
+      option.sellingUnit = text(entry, "sellingUnit", { required: true, max: 40 }).toLowerCase();
+    if (entry.packageQuantity !== undefined) {
+      const size = entry.packageQuantity === null || entry.packageQuantity === "" ? null : Number(entry.packageQuantity);
+      if (size !== null && (!Number.isFinite(size) || size <= 0 || size > 1_000_000 || Math.abs(Math.round(size * 1000) - size * 1000) > 1e-6))
+        throw new HttpError(400, `The package size of ${shown} must be more than zero, with at most three decimals`);
+      option.packageQuantity = size;
+    }
+    if (entry.measurementUnit !== undefined) {
+      const unit = entry.measurementUnit === null || entry.measurementUnit === "" ? null : MEASUREMENT_UNITS.find((name) => name === entry.measurementUnit);
+      if (unit === undefined)
+        throw new HttpError(400, `Choose kg, g, litres, ml or pieces for the size of ${shown}`);
+      option.measurementUnit = unit;
+    }
+    for (const key of ["approximate", "isActive"] as const) {
+      const value = entry[key];
+      if (value === undefined) continue;
+      if (typeof value !== "boolean")
+        throw new HttpError(400, key === "isActive" ? `Choose whether ${shown} is available to shoppers` : `Choose whether the size of ${shown} is approximate`);
+      option[key] = value;
+    }
+    if (entry.availability !== undefined) {
+      const availability = AVAILABILITIES.find((name) => name === entry.availability);
+      if (!availability) throw new HttpError(400, `Choose whether ${shown} is in stock, on pre-order or unavailable`);
+      option.availability = availability;
+    }
+    if (entry.preorder !== undefined && entry.preorder !== null) option.preorder = preorderFields(entry.preorder, shown);
+    if (entry.price !== undefined) {
+      option.price = cents(amount(entry, "price", { required: true })!);
+      if (!option.price) throw new HttpError(400, `Enter a price above zero for ${shown}`);
+    }
+    if (entry.originalPrice !== undefined) {
+      const was = amount(entry, "originalPrice");
+      option.originalPrice = was === undefined ? null : cents(was);
+    }
+    if (entry.stock !== undefined)
+      option.stock = amount(entry, "stock", { required: true, integer: true })!;
+    if (entry.expectedStock !== undefined)
+      option.expectedStock = amount(entry, "expectedStock", { required: true, integer: true })!;
+    if (entry.sku !== undefined) {
+      // null (as the product forms send an empty field) and "" both mean no SKU.
+      const sku = entry.sku === null ? "" : text(entry, "sku", { max: 40 });
+      if (sku && !skuPattern.test(sku))
+        throw new HttpError(400, `The SKU of ${shown} can use letters, numbers, spaces, dots, dashes, slashes and underscores`);
+      option.sku = sku || null;
+    }
+    return option;
+  });
+}
 // rating, reviewCount, discount and timestamps are deliberately not read from the body.
 export function product(body: unknown, partial = false) {
   bodyObject(body);
   const fields: ProductFields = {};
+  if (body.variants !== undefined) fields.variants = productOptions(body.variants);
+  // Price, unit and stock belong to the options when there are any.
+  const priced = fields.variants === undefined;
   const has = (key: string) => !partial || body[key] !== undefined;
   if (has("name"))
     fields.name = text(body, "name", { required: true, max: 120 });
@@ -218,7 +356,7 @@ export function product(body: unknown, partial = false) {
       required: true,
       max: 1000,
     });
-  if (has("unit"))
+  if (priced && has("unit"))
     fields.unit = text(body, "unit", { required: true, max: 30 });
   if (has("category")) {
     fields.category = text(body, "category", {
@@ -229,17 +367,19 @@ export function product(body: unknown, partial = false) {
       throw new HttpError(400, "Choose a valid category");
   }
   if (has("image")) fields.image = imageUrl(body, "image", true);
-  if (has("price"))
+  if (priced && has("price"))
     fields.price = cents(amount(body, "price", { required: true })!);
   // null or '' clears the sale price; it then falls back to the selling price.
-  if (body.originalPrice !== undefined) {
+  if (priced && body.originalPrice !== undefined) {
     const value = amount(body, "originalPrice");
     fields.originalPrice = value === undefined ? null : cents(value);
   }
   // Stock defaults to 0 on create, but an update can't blank it.
-  if (has("stock"))
+  if (priced && has("stock"))
     fields.stock =
       amount(body, "stock", { required: partial, integer: true }) ?? 0;
+  if (priced && body.expectedStock !== undefined)
+    fields.expectedStock = amount(body, "expectedStock", { required: true, integer: true })!;
   if (body.isOrganic !== undefined) {
     if (typeof body.isOrganic !== "boolean")
       throw new HttpError(400, "Choose whether the product is organic");
@@ -402,7 +542,10 @@ export function id(value: unknown, label: string) {
     throw new HttpError(400, `We couldn't find that ${thingName(label)}`);
   return value;
 }
-// Cart lines: duplicates are merged, and prices are never read from the client.
+/**
+ * Cart lines: one per selling option, duplicates merged, prices never read from the client. A line without a variantId
+ * (a page from before options existed) means the product's first option, whose ID is the product's own.
+ */
 export function cartItems(body: unknown) {
   bodyObject(body);
   if (!Array.isArray(body.items) || body.items.length === 0)
@@ -412,12 +555,13 @@ export function cartItems(body: unknown) {
       400,
       "An order can contain at most 50 different products",
     );
-  const quantities = new Map<string, number>();
+  const lines = new Map<string, { productId: string; variantId: string; quantity: number }>();
   for (const line of body.items) {
     if (!line || typeof line !== "object")
       throw new HttpError(400, "Each item needs a product and a quantity");
-    const { productId, quantity } = line as Body;
-    id(productId, "productId");
+    const { productId: product, variantId: variant, quantity } = line as Body;
+    const productId = id(product, "productId").toLowerCase();
+    const variantId = variant === undefined ? productId : id(variant, "Selling option").toLowerCase();
     if (
       typeof quantity !== "number" ||
       !Number.isInteger(quantity) ||
@@ -428,24 +572,20 @@ export function cartItems(body: unknown) {
         400,
         "Quantities must be whole numbers from 1 to 999",
       );
-    quantities.set(
-      productId as string,
-      (quantities.get(productId as string) ?? 0) + quantity,
-    );
+    const merged = lines.get(`${productId}:${variantId}`) ?? { productId, variantId, quantity: 0 };
+    merged.quantity += quantity;
+    lines.set(`${productId}:${variantId}`, merged);
   }
   if (
-    [...quantities.values()].some(
-      (quantity) => quantity > orderLimits.maxPerProduct,
+    [...lines.values()].some(
+      ({ quantity }) => quantity > orderLimits.maxPerProduct,
     )
   )
     throw new HttpError(
       400,
       `You can order up to ${orderLimits.maxPerProduct} of each product`,
     );
-  return [...quantities].map(([productId, quantity]) => ({
-    productId,
-    quantity,
-  }));
+  return [...lines.values()];
 }
 // The storefront's random ID for one checkout attempt (the Idempotency-Key header). Optional.
 export function checkoutKey(value: unknown) {

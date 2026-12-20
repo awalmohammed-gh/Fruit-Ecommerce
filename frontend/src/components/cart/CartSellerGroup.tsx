@@ -5,6 +5,7 @@
  * Lists the seller's lines (CartLine). With headings on, it is titled "From <seller>" with a link to the seller's
  * store. With several sellers in the basket, its footer shows the seller's subtotal (the server's) and that seller's
  * own "Checkout <seller>" button: each seller is checked out separately and sends its own order.
+ * A seller's pre-orders are a group of their own, marked "Pre-order" with a "Pre-order from <seller>" button.
  *
  * Props: group (from CartContext.sellerGroups), headings (show the seller heading), several (more than one seller),
  * saving, onQuantity and onRemove (passed on to each line).
@@ -12,26 +13,28 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Store } from "lucide-react";
 import { vendorPath } from "../../utils/links";
+import { lineKey, type LineRef } from "../../utils/sellingOptions";
 import CartLine from "./CartLine";
-import { checkoutPath, money, type CartSellerGroupData } from "./cartShared";
+import { groupCheckoutLabel, groupCheckoutPath, money, type CartSellerGroupData } from "./cartShared";
 
 interface CartSellerGroupProps {
   group: CartSellerGroupData;
   headings: boolean;
   several: boolean;
   saving: boolean;
-  onQuantity: (productId: string, quantity: number) => void;
-  onRemove: (productId: string) => void;
+  onQuantity: (line: LineRef, quantity: number) => void;
+  onRemove: (line: LineRef) => void;
 }
 
 /** One seller's lines, subtotal and checkout button; see the file comment. */
 export default function CartSellerGroup({ group, headings, several, saving, onQuantity, onRemove }: CartSellerGroupProps) {
+  const preorder = group.mode === "preorder";
   return (
     <section
-      aria-label={headings ? `From ${group.seller.name}` : undefined}
+      aria-label={headings || preorder ? `${preorder ? "Pre-order from" : "From"} ${group.seller.name}` : undefined}
       className="basket-seller"
     >
-      {headings && (
+      {(headings || preorder) && (
         <div className="basket-seller-heading">
           <h2 className="text-ui-card">
             <Store className="size-4" aria-hidden="true" />
@@ -44,12 +47,13 @@ export default function CartSellerGroup({ group, headings, several, saving, onQu
             >
               {group.seller.name}
             </Link>
+            {preorder && <span className="basket-preorder">Pre-order</span>}
           </h2>
         </div>
       )}
       <ul className="rounded-2xl border border-app-border bg-white divide-y divide-app-border">
         {group.items.map((item) => (
-          <CartLine key={item.product._id} item={item} saving={saving} onQuantity={onQuantity} onRemove={onRemove} />
+          <CartLine key={lineKey(item)} item={item} saving={saving} onQuantity={onQuantity} onRemove={onRemove} />
         ))}
       </ul>
       {several && (
@@ -57,16 +61,16 @@ export default function CartSellerGroup({ group, headings, several, saving, onQu
           {group.totals && (
             <dl className="basket-seller-totals">
               <div>
-                <dt>{group.seller.name} subtotal</dt>
+                <dt>{preorder ? "Pre-order subtotal" : `${group.seller.name} subtotal`}</dt>
                 <dd>{money(group.totals.subtotal)}</dd>
               </div>
             </dl>
           )}
           <Link
-            to={checkoutPath(group.seller)}
+            to={groupCheckoutPath(group)}
             className="basket-seller-checkout"
           >
-            Checkout {group.seller.name}{" "}
+            {groupCheckoutLabel(group)}{" "}
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>

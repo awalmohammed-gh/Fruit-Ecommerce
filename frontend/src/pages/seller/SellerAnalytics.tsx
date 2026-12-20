@@ -62,7 +62,7 @@ export default function SellerAnalytics() {
     <div className={styles.page}>
       <PageHeader
         title="Sales & analytics"
-        description="Sales from your own orders. Cancelled orders are left out."
+        description="Sales from your own orders. Cancelled orders, and pre-orders still waiting for goods, are left out."
         actions={<Segmented label="Period" value={`${days}` as const} onChange={choose} options={PERIODS} />}
       />
       <Notice tone="info">Gross sales are the value of products ordered, before any fees. They are not a payout or settled earnings.</Notice>
@@ -101,6 +101,7 @@ export default function SellerAnalytics() {
       <Panel title="All time" description="Every order since you started selling.">
         <MiniStatRow>
           <MiniStat label="Orders" value={data ? number(data.orders) : "–"} />
+          {!!data?.preorders && <MiniStat label="Pre-orders waiting" dot="info" value={number(data.preorders)} />}
           <MiniStat label="Delivered" dot="success" value={data ? number(data.delivered) : "–"} />
           <MiniStat label="Cancelled" dot="danger" value={data ? number(data.cancelled) : "–"} />
         </MiniStatRow>

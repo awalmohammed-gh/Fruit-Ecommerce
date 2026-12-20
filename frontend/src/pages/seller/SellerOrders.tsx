@@ -63,6 +63,7 @@ export default function SellerOrders() {
     },
   ];
   const empty = stage === "needs-action" ? "Nothing waiting for you. New orders appear here to confirm and pack."
+    : stage === "preorders" ? "No customer is waiting for a pre-order. They appear here until their goods arrive."
     : stage === "all" ? "Orders for your products will appear here." : "No orders at this stage.";
 
   return (

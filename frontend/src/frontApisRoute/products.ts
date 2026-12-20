@@ -10,12 +10,14 @@
  */
 import { apiRequest } from "./client";
 import type { Product } from "../types";
+import type { OptionInput } from "../utils/optionForm";
 
 export type AdminProduct = Product & { updatedAt: string };
 export type StockFilter = "in" | "low" | "out" | "restock";
 export interface ProductInput {
-  name: string; description: string; category: string; unit: string; image: string;
-  price: number; originalPrice: number | null; stock: number; isOrganic: boolean;
+  name: string; description: string; category: string; image: string; isOrganic: boolean;
+  /** The selling options that are new or changed (utils/optionForm.ts); ones left out stay as they are. */
+  variants?: OptionInput[];
   seoTitle: string; seoDescription: string;
   /** Up to 4 more photos for the product page, after the main image. */
   gallery: string[];
@@ -25,7 +27,7 @@ export interface ProductInput {
 export interface ProductQuery {
   q?: string; category?: string; stock?: StockFilter | ""; organic?: "true" | "false" | ""; minPrice?: string | number; maxPrice?: string | number;
   onSale?: boolean; sort?: string; page?: number; limit?: number; lowStockBelow?: number;
-  vendor?: string; location?: string; minRating?: number;
+  vendor?: string; location?: string; minRating?: number; availability?: "preorder";
   /** "card": only the fields a product card shows, for storefront lists. */
   view?: "card";
 }
