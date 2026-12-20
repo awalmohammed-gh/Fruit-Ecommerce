@@ -27,6 +27,10 @@
  * Pre-orders: ?availability=preorder lists what can be pre-ordered now. A product customers are waiting for can't be
  * deleted or archived (409).
  *
+ * Product types: a form may say what the product is (`productType`, services/productTypes.ts). The type must belong to the
+ * product's category, and the options this save adds or resizes must suit it. Saying it for the first time doesn't send a
+ * listing back to review; changing it does. Listings without a type keep working as they are.
+ *
  * Phase 16: the public list sorts and pages on the product indexes before joining sellers (services/publicCatalogue.ts),
  * and "price high to low" breaks ties by newest ID so { category, price, _id } serves it read backwards.
  */
@@ -49,6 +53,7 @@ import { recordOperation } from "../models/PlatformOperation.js";
 import { pageOffset } from "../middleware/pagination.js";
 import { hasOptions, optionsOf } from "../models/productOptions.js";
 import { refuseWhileWaiting } from "../services/preorders.js";
+import { checkOptionsForType, chooseType, typeFilter } from "../services/productTypes.js";
 import { sellingUnitsByCode } from "../services/sellingUnits.js";
 import { anyOptionStock, applyOptions, optionChanges, originalPriceFor, someOptionLow, someOptionOut, stockChanged, stockValue, withOptions, type ListingDocument } from "../services/variants.js";
 
@@ -204,12 +209,13 @@ const singleFields = ["price", "originalPrice", "stock", "unit"] as const;
 
 /**
  * Applies a product form's price, unit and stock to the product: its `variants`, or the older fields on a product with
- * one option. Doesn't save. @returns whether text shoppers read changed on an option.
+ * one option. `noun` is what one of the product is called ("egg"), from its type. Doesn't save.
+ * @returns whether text shoppers read changed on an option.
  * @throws 400/409 from services/variants.ts, and 409 for the older fields on a product with several options.
  * Reads: the selling units, when options are sent.
  */
-async function applyPricing(current: ListingDocument, { variants, expectedStock, originalPrice, price, stock, unit }: validate.ProductFields, session?: ClientSession) {
-  if (variants) return applyOptions(current, variants, await sellingUnitsByCode(session));
+async function applyPricing(current: ListingDocument, { variants, expectedStock, originalPrice, price, stock, unit }: validate.ProductFields, session?: ClientSession, noun?: string) {
+  if (variants) return applyOptions(current, variants, await sellingUnitsByCode(session), noun);
   if (price === undefined && originalPrice === undefined && stock === undefined && unit === undefined) return false;
   if (hasOptions(current)) {
     const active = optionsOf(current).filter((option) => option.isActive !== false);
@@ -223,6 +229,26 @@ async function applyPricing(current: ListingDocument, { variants, expectedStock,
   const next = price ?? current.price;
   Object.assign(current, { originalPrice: originalPriceFor(next, originalPrice, current), price: next }, stock !== undefined && { stock }, unit !== undefined && { unit });
   return false;
+}
+
+/**
+ * Saves a product's type and options together: works out the type, applies the options, then checks that what changed
+ * suits the type. Doesn't save. `category` on the product is already the new one.
+ * @returns whether an option's text changed, and whether a type that was already set was changed.
+ * @throws 400 from services/productTypes.ts, and everything applyPricing throws.
+ * Reads: the types only when this save could involve one; a price or stock edit of one option reads nothing extra.
+ */
+async function applyTypeAndPricing(current: ListingDocument, input: validate.ProductFields, session?: ClientSession) {
+  const saved = current.productType;
+  const before = current.isNew ? [] : optionsOf(current);
+  const involved = current.isNew || input.productType !== undefined || (saved && (current.isModified("category") || input.variants || input.unit !== undefined));
+  // A new product with selling options must say what it is. The older single price and unit still work without a type.
+  const required = current.isNew && !!input.variants;
+  const chosen = involved ? await chooseType(current.category, input.productType, saved, required, session) : null;
+  if (chosen?.changed) current.set("productType", chosen.type?.code);
+  const optionsChanged = await applyPricing(current, input, session, chosen?.type?.item);
+  if (chosen?.type) checkOptionsForType(chosen, before, optionsOf(current), await sellingUnitsByCode(session));
+  return { optionsChanged, typeChanged: !!saved && !!chosen?.changed };
 }
 
 /**
@@ -338,7 +364,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       res.json({ product: withOptions(product.toJSON()) });
     },
     create: async (req: Request, res: Response) => {
-      const { originalPrice, variants, expectedStock: _expectedStock, ...fields } = validate.product(req.body);
+      const { originalPrice, variants, expectedStock: _expectedStock, productType, ...fields } = validate.product(req.body);
       if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id));
       const { id: vendorId, data } = scopeFor(req);
       const publicationStatus = requestedPublication(req);
@@ -351,7 +377,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       const product = await writeProduct(req, vendorId, 'product-created', async (session, trusted) => {
         if (req.vendorAccess) await requireCategory(input.category!, session);
         const created = new Product({ ...input, ...(trusted && { moderationStatus: 'approved' }) });
-        if (variants) applyOptions(created, variants, await sellingUnitsByCode(session));
+        await applyTypeAndPricing(created, { ...(variants && { variants }), ...(productType !== undefined && { productType }) }, session);
         return created.save({ session: session ?? null });
       });
       res.status(201).json({ message: "Product added", product: withOptions(product.toJSON()) });
@@ -360,7 +386,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       validId(req);
       const input = validate.product(req.body, true);
       const fields = Object.fromEntries(Object.entries(input).filter(([key]) =>
-        key !== "variants" && key !== "expectedStock" && !singleFields.some((field) => field === key))) as validate.ProductFields;
+        key !== "variants" && key !== "expectedStock" && key !== "productType" && !singleFields.some((field) => field === key))) as validate.ProductFields;
       let changes = "";
       const { id: vendorId, data } = scopeFor(req);
       const scope = data.where({}, true);
@@ -372,7 +398,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id), [current.image, ...(current.gallery ?? [])]);
         const before = optionsOf(current);
         Object.assign(current, fields);
-        const optionsChanged = await applyPricing(current, input, session);
+        const { optionsChanged, typeChanged } = await applyTypeAndPricing(current, input, session);
         changes = optionChanges(before, optionsOf(current));
         if (publicationStatus === 'archived') refuseWhileWaiting(optionsOf(current), 'archive');
         if (publicationStatus) current.publicationStatus = publicationStatus;
@@ -381,7 +407,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         // review note no longer applies to the new revision.
         // With saved options `unit` is only a copy of one's label: what counts is whether an option's text changed.
         const textChanged = moderatedFields.some(field => current.isModified(field));
-        if (req.vendorAccess && (optionsChanged || textChanged)) {
+        if (req.vendorAccess && (optionsChanged || textChanged || typeChanged)) {
           current.moderationStatus = trusted ? 'approved' : 'pending';
           current.set("moderationNote", undefined);
         }
@@ -446,6 +472,9 @@ export const marketplaceProducts = {
   },
   list: async (req: Request, res: Response) => {
     const filter = catalogueFilter(req);
+    // ?subcategory= and ?type=, from the category menu. Beside the other conditions, so a search still applies.
+    const shelf = await typeFilter(param(req, 'subcategory').toLowerCase(), param(req, 'type').toLowerCase());
+    if (shelf) filter.$and = [shelf];
     const page = pageNumber(req, 'page', 1, Math.floor(Number.MAX_SAFE_INTEGER / MAX_PAGE_SIZE));
     const limit = pageNumber(req, 'limit', PAGE_SIZE, MAX_PAGE_SIZE);
     // Public and anonymous, so its depth is capped (Phase 18, middleware/pagination.ts).

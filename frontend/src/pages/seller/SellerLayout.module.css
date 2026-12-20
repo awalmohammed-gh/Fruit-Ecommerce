@@ -33,3 +33,29 @@
 .noticeIcon[data-type="vendor-listing"] { background: var(--gf-success-bg); color: var(--gf-accent); }
 .noticeTime { flex: none; color: var(--gf-muted); font-size: var(--gf-type-caption); white-space: nowrap; }
 .unreadDot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gf-accent); }
+/* The bar at the bottom of phones and tablets (SellerBar). Sticky, so it has its own room after the page. */
+.bar { display: none; }
+@media (max-width: 1023px) {
+  .bar { position: sticky; bottom: 0; z-index: 30; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; margin-top: auto; padding: 4px env(safe-area-inset-right, 0px) calc(4px + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); border-top: 1px solid var(--gf-border); background: var(--gf-surface); }
+}
+.barItem { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 52px; padding: 0 2px; border: 0; border-radius: 10px; background: none; color: var(--gf-muted); font: inherit; font-size: 12px; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer; }
+.barItem svg { width: 22px; height: 22px; }
+.barItem[aria-current], .barItem[data-current] { color: var(--gf-accent); font-weight: 700; }
+.barItem:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: -3px; }
+.barIcon { position: relative; display: grid; }
+.barDot { position: absolute; top: -2px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--gf-surface); border-radius: 50%; background: var(--gf-warning); }
+/* The tasks at the top of Home (QuickTasks.tsx). */
+.tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.task { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); color: var(--gf-ink); text-decoration: none; }
+.task:hover { border-color: var(--gf-border-hover); background: var(--gf-surface-2); }
+.task:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.taskIcon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--gf-accent-soft); color: var(--gf-accent); }
+.taskIcon svg { width: 22px; height: 22px; }
+.task[data-attention] .taskIcon { background: var(--gf-warning-bg); color: var(--gf-warning); }
+.taskText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.taskText strong { font-size: var(--gf-type-body); font-weight: 600; }
+.taskText span { color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.4; }
+@media (max-width: 599px) {
+  .tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .task { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+}

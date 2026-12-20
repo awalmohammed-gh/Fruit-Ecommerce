@@ -9,7 +9,8 @@
  * Phase 14 (platform administration): the sidebar follows the marketplace administration layout: Overview, Vendors
  * (Vendors and Vendor Applications), Catalogue, Orders & Delivery, Customers, Marketing, Reports & Analytics,
  * Notifications, and Administration (Marketplace Settings, Administrators & Permissions, Audit Logs, Moderation Log).
- * Selling units (the units of products' selling options) are managed under Catalogue, with the categories permission.
+ * Selling units (the units of products' selling options) and product types (what a product is, and so which units suit it)
+ * are managed under Catalogue, with the categories permission.
  * Pre-orders (every seller's, and GreenFarm's own) are under Orders & Delivery, with the orders permission.
  * Every earlier address still works. New pages: /admin/notifications (notifications:broadcast), /admin/audit-log
  * (activity:read), /admin/administrators (the super admin only) and a seller's page /admin/vendors/:id.
@@ -34,6 +35,7 @@ import {
   ShoppingBagIcon,
   SparklesIcon,
   StoreIcon,
+  TagsIcon,
   MegaphoneIcon,
   ScrollTextIcon,
   TrendingUpIcon,
@@ -63,6 +65,7 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/products", label: "Products", icon: PackageIcon },
       { to: "/admin/marketplace/products", label: "Vendors Products", icon: ShieldCheckIcon, badge: "listingsToCheck" },
       { to: "/admin/categories", label: "Categories", icon: FolderTreeIcon },
+      { to: "/admin/product-types", label: "Product Types", icon: TagsIcon },
       { to: "/admin/selling-units", label: "Selling Units", icon: ScaleIcon },
       { to: "/admin/inventory", label: "Stock Management", icon: BoxesIcon, end: true },
       { to: "/admin/inventory/low-stock", label: "Low Stock", icon: TriangleAlertIcon, badge: "lowStock" },
@@ -114,6 +117,7 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/products": ["catalog:read", "catalog:write"],
   "/admin/marketplace/products": ["catalog:read", "catalog:write"],
   "/admin/categories": ["categories:manage"],
+  "/admin/product-types": ["categories:manage"],
   "/admin/selling-units": ["categories:manage"],
   "/admin/orders": ["orders:read", "orders:write"],
   "/admin/preorders": ["orders:read", "orders:write"],

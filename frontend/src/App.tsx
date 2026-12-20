@@ -85,6 +85,7 @@ const AdminDeliveryApplications = lazyPage(() => import("./pages/admin/AdminDeli
 const AdminDeliveryAssignments = lazyPage(() => import("./pages/admin/AdminDeliveryAssignments"));
 const AdminCategories = lazyPage(() => import("./pages/admin/AdminCategories"));
 const AdminSellingUnits = lazyPage(() => import("./pages/admin/AdminSellingUnits"));
+const AdminProductTypes = lazyPage(() => import("./pages/admin/AdminProductTypes"));
 const AdminCustomers = lazyPage(() => import("./pages/admin/AdminCustomers"));
 const AdminInventory = lazyPage(() => import("./pages/admin/AdminInventory"));
 const AdminPreorders = lazyPage(() => import("./pages/admin/AdminPreorders"));
@@ -255,6 +256,7 @@ const App = () => {
             <Route path="preorders" element={<AdminPreorders />} />
             <Route path="categories" element={<AdminCategories />} />
             <Route path="selling-units" element={<AdminSellingUnits />} />
+            <Route path="product-types" element={<AdminProductTypes />} />
             <Route path="customers" element={<AdminCustomers />} />
             <Route path="vendors" element={<AdminVendors />} />
             <Route path="vendors/:vendorId" element={<AdminVendorDetail />} />

@@ -1,7 +1,7 @@
 /**
  * Platform operations log (Phase 17). Module: platform administration.
  * What a GreenFarm administrator did, or opened, outside the seller area: customer accounts, GreenFarm's own catalogue
- * and orders, categories, selling units, storefront content, delivery partners, delivery charges and broadcasts. Decisions about
+ * and orders, categories, selling units, product types, storefront content, delivery partners, delivery charges and broadcasts. Decisions about
  * independent sellers keep their record in VendorActivity and administrator accounts in PlatformAccessEvent; together
  * the three give every privileged action a record of who did it. Read through the audit log (services/auditLog.ts,
  * kind "operations"). Written only by recordOperation below, never from a request body.
@@ -21,10 +21,10 @@ export const OPERATION_ACTIONS = [
   'content-saved', 'banner-created', 'banner-updated', 'banner-status-changed', 'banner-deleted',
   'partner-application-reviewed', 'partner-activation-code-issued',
   'order-inspected', 'order-status-changed', 'order-rider-notice', 'order-handover', 'delivery-assigned', 'delivery-inspected',
-  'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'broadcast-sent',
+  'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'subcategory-saved', 'product-type-saved', 'broadcast-sent',
 ] as const;
 export type OperationAction = typeof OPERATION_ACTIONS[number];
-export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'selling-unit', 'broadcast'] as const;
+export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'selling-unit', 'subcategory', 'product-type', 'broadcast'] as const;
 export type OperationSubject = { kind: typeof OPERATION_SUBJECTS[number]; id: string; label?: string | undefined };
 
 const schema = new mongoose.Schema({

@@ -16,6 +16,8 @@ export type AdminProduct = Product & { updatedAt: string };
 export type StockFilter = "in" | "low" | "out" | "restock";
 export interface ProductInput {
   name: string; description: string; category: string; image: string; isOrganic: boolean;
+  /** Sent when it was chosen or changed. */
+  productType?: string;
   /** The selling options that are new or changed (utils/optionForm.ts); ones left out stay as they are. */
   variants?: OptionInput[];
   seoTitle: string; seoDescription: string;
@@ -28,6 +30,8 @@ export interface ProductQuery {
   q?: string; category?: string; stock?: StockFilter | ""; organic?: "true" | "false" | ""; minPrice?: string | number; maxPrice?: string | number;
   onSale?: boolean; sort?: string; page?: number; limit?: number; lowStockBelow?: number;
   vendor?: string; location?: string; minRating?: number; availability?: "preorder";
+  /** Codes from GET /product-types: one subcategory, or one product type (public list only). */
+  subcategory?: string; type?: string;
   /** "card": only the fields a product card shows, for storefront lists. */
   view?: "card";
 }

@@ -7,6 +7,8 @@ A product can be sold in several ways at once: rice by the 5kg bag, the 25kg bag
 - **Administrators** manage the list of units, and switch the **delivery fee** on or off and change it.
 - **Delivery** is described, and offered, across all 16 regions of Ghana instead of Accra only.
 
+Which units and sizes suit a product follows from its type: see [product types](PRODUCT_TYPES.md).
+
 Nothing existing had to be rewritten: products saved before this feature keep selling, with the same price, stock and links. There is no new package and no new index.
 
 ## Decisions

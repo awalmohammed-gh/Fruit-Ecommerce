@@ -81,6 +81,8 @@ export interface SellerProduct {
   stock: number;
   /** Every selling option, including ones switched off. */
   variants?: ProductVariant[];
+  /** What it is ("rice", "eggs"). Listings from before types existed have none. */
+  productType?: string;
   publicationStatus?: "draft" | "published" | "archived";
   moderationStatus?: "pending" | "approved" | "rejected" | "removed";
   /** GreenFarm's reason for a rejection or removal (Phase 10). Only the seller's team sees it. */
@@ -93,6 +95,8 @@ export interface SellerProductInput {
   description: string;
   category: string;
   image: string;
+  /** What it is ("rice", "eggs"). Sent when it was chosen or changed. */
+  productType?: string;
   /** The selling options that are new or changed (utils/optionForm.ts); ones left out stay as they are. */
   variants?: OptionInput[];
   isOrganic?: boolean;

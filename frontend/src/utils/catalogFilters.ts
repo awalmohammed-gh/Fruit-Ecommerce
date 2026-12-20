@@ -10,7 +10,7 @@
 import type { ProductQuery } from "../frontApisRoute/products";
 
 export const CATALOG_PAGE_SIZE = 15;
-export const catalogFilterKeys = ["category", "minPrice", "maxPrice", "organic", "stock", "inStock", "availability", "vendor", "location", "minRating", "onSale"] as const;
+export const catalogFilterKeys = ["category", "subcategory", "type", "minPrice", "maxPrice", "organic", "stock", "inStock", "availability", "vendor", "location", "minRating", "onSale"] as const;
 const sorts = new Set(["newest", "rating", "price_asc", "price_desc", "name", "discount"]);
 const price = (value: string | null) => value !== null && value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : undefined;
 
@@ -25,6 +25,8 @@ export function catalogQuery(params: URLSearchParams): ProductQuery {
     minRating: rating > 0 && rating <= 5 ? rating : undefined,
     onSale: params.get("onSale") === "true" || undefined,
     category: params.get("category") || undefined,
+    subcategory: params.get("subcategory")?.slice(0, 60) || undefined,
+    type: params.get("type")?.slice(0, 60) || undefined,
     minPrice: price(params.get("minPrice")),
     maxPrice: price(params.get("maxPrice")),
     organic: params.get("organic") === "true" ? "true" : undefined,
@@ -49,6 +51,8 @@ export function changeCatalogFilter(params: URLSearchParams, key: string, value:
   if (value) next.set(key, value); else next.delete(key);
   if (key !== "page") next.delete("page");
   if (key === "stock") next.delete("inStock");
+  // A subcategory or product type belongs to one category.
+  if (key === "category") { next.delete("subcategory"); next.delete("type"); }
   return next;
 }
 

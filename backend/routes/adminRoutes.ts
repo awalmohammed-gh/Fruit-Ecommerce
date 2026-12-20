@@ -35,6 +35,7 @@ import { requirePlatformPermission as can, requireSuperAdmin } from '../middlewa
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 import { sellingUnitController as sellingUnits } from '../controllers/sellingUnitController.js';
+import { productTypeController as productTypes } from '../controllers/productTypeController.js';
 import { platformDashboardController as platform } from '../controllers/platformDashboardController.js';
 import { platformPreorders as preorders } from '../controllers/preorderController.js';
 // Everything here is admin-only management data.
@@ -127,6 +128,13 @@ export function adminRoutes(config: AppConfig) {
   router.get('/selling-units', taxonomy, sellingUnits.list);
   router.post('/selling-units', taxonomy, unitChanges, sellingUnits.create);
   router.patch('/selling-units/:code', taxonomy, unitChanges, sellingUnits.update);
+  // What products are (rice, eggs, bottled water...) and how each is sold. Subcategories come first: "subcategories" isn't a type code.
+  const typeChanges = perAccount('admin-product-type', { max: 60, windowMs: 60_000 });
+  router.get('/product-types', taxonomy, productTypes.list);
+  router.post('/product-types/subcategories', taxonomy, typeChanges, productTypes.createSubcategory);
+  router.patch('/product-types/subcategories/:code', taxonomy, typeChanges, productTypes.updateSubcategory);
+  router.post('/product-types', taxonomy, typeChanges, productTypes.create);
+  router.patch('/product-types/:code', taxonomy, typeChanges, productTypes.update);
   // Storefront content (Settings): hero, store info, section text, ads, and promotional banners.
   const marketplace = can('marketplace:manage');
   router.get('/content', marketplace, content.get); router.put('/content/:block', marketplace, content.save);

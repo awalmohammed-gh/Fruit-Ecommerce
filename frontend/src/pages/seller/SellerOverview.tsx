@@ -7,6 +7,7 @@
  * "Gross sales" is labelled as the product value before fees and not a payout: GreenFarm has no seller payouts yet.
  * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
  * Phase D: a pending one links to the application status page (/sell/status).
+ * A business that can sell starts with the tasks sellers come for (QuickTasks.tsx), then its figures.
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  *
  * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
@@ -26,7 +27,6 @@ import {
   CircleCheckIcon,
   ClipboardListIcon,
   PackageIcon,
-  PlusIcon,
   ShoppingBagIcon,
 } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
@@ -52,6 +52,7 @@ import { sellerReady } from "./lib/navigation";
 import { sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import GettingStarted from "./GettingStarted";
+import QuickTasks from "./QuickTasks";
 import styles from "./SellerLayout.module.css";
 
 type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
@@ -120,8 +121,6 @@ export default function SellerOverview() {
       aria-label="Loading"
     />
   );
-  const canAdd =
-    sellerReady(seller) && seller.permissions.includes("catalog:write");
 
   const orderColumns: Column<RecentOrder>[] = [
     {
@@ -160,20 +159,13 @@ export default function SellerOverview() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Overview"
+        title="Home"
         description={`How ${seller.name} is doing today.`}
-        actions={
-          canAdd ? (
-            <Link
-              to={path("products/new")}
-              className={`${ui.button} ${ui.primary}`}
-            >
-              <PlusIcon aria-hidden="true" /> Add product
-            </Link>
-          ) : undefined
-        }
       />
       <StatusNotice seller={seller} profilePath={path("profile")} />
+      {sellerReady(seller) && (
+        <QuickTasks seller={seller} path={path} toPack={data?.orders ? data.orders.needsAction : null} />
+      )}
       {approved && sellerReady(seller) && (
         <GettingStarted seller={seller} productCount={data?.products ? data.products.total : null} path={path} />
       )}

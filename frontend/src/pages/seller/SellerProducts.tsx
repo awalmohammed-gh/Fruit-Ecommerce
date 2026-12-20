@@ -14,10 +14,10 @@
  *
  * Security: the server lists only this business's listings and checks the permission and owner on every change.
  */
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import {
-  ArchiveIcon, ArchiveRestoreIcon, BadgePercentIcon, BoxesIcon, EyeIcon, EyeOffIcon, PackageIcon, PencilIcon, PlusIcon, SendIcon,
+  ArchiveIcon, ArchiveRestoreIcon, BadgePercentIcon, BanknoteIcon, BoxesIcon, EyeIcon, EyeOffIcon, PackageIcon, PencilIcon, PlusIcon, SendIcon,
 } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -69,6 +69,7 @@ export default function SellerProducts() {
   const [pricing, setPricing] = useState<SellerProduct | null>(null);
   const [confirm, setConfirm] = useState<SellerProduct | null>(null);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
 
   const filters = {
     listing: listingFromParam(params.get("listing")),
@@ -83,6 +84,9 @@ export default function SellerProducts() {
   const stats = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
   const threshold = stats.data?.stats.lowStockBelow ?? 10;
   const hasFilters = Boolean(filters.q || filters.category || filters.stock);
+
+  // A few products fit on a screen or two: the search is enough, and more boxes would only push them down.
+  const filterable = hasFilters || filters.sort !== "newest" || (stats.data?.stats.total ?? 0) > 10;
 
   /** Changes one filter in the address; any change but the page goes back to page 1. */
   const setFilter = (key: string, value: string) => {
@@ -128,6 +132,7 @@ export default function SellerProducts() {
     if (state === "removed") return [{ label: "Archive", icon: ArchiveIcon, danger: true, onSelect: () => setConfirm(product) }];
     return [
       { label: "Update stock", icon: BoxesIcon, onSelect: () => setStocking(product) },
+      { label: "Change price", icon: BanknoteIcon, onSelect: () => navigate(path(`products/${product._id}?step=prices`)) },
       { label: product.discount > 0 ? "Edit discount" : "Add a discount", icon: BadgePercentIcon, onSelect: () => setPricing(product) },
       state === "draft"
         ? { label: trusted ? "Publish" : "Publish for review", icon: SendIcon, onSelect: () => void setPublication(product, "published") }
@@ -164,7 +169,7 @@ export default function SellerProducts() {
         <div className={ui.actions}>
           {listingState(product).state !== "archived" && (listingState(product).state === "removed"
             ? <Link to={path(`products/${product._id}`)} className={ui.iconButton} aria-label={`View ${product.name} and GreenFarm's reason`} title="View"><EyeIcon aria-hidden="true" /></Link>
-            : <Link to={path(`products/${product._id}`)} className={ui.iconButton} aria-label={`Edit ${product.name}`} title="Edit"><PencilIcon aria-hidden="true" /></Link>)}
+            : <Link to={path(`products/${product._id}`)} className={`${ui.button} ${ui.secondary} ${ui.small}`} aria-label={`Edit ${product.name}`}><PencilIcon aria-hidden="true" /> Edit</Link>)}
           <ActionMenu label={`More actions for ${product.name}`} actions={actionsFor(product)} />
         </div>
       ),
@@ -187,10 +192,12 @@ export default function SellerProducts() {
       <Tabs label="Listing state" value={filters.listing} onChange={value => setFilter("listing", value)} tabs={LISTING_TABS} />
       <Toolbar end={hasFilters ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setParams(filters.listing === "all" ? {} : { listing: filters.listing })}>Clear filters</button> : undefined}>
         <SearchInput label="Search listings" placeholder="Search by name or description" value={filters.q} onChange={value => setFilter("q", value)} />
-        <Select label="Category" value={filters.category} onChange={value => setFilter("category", value)}
-          options={[{ value: "", label: "All categories" }, ...categories.categories.map(category => ({ value: category.slug, label: category.name }))]} />
-        <Select label="Stock" value={filters.stock} onChange={value => setFilter("stock", value)} options={STOCK} />
-        <Select label="Sort" value={filters.sort} onChange={value => setFilter("sort", value)} options={SORTS} />
+        {filterable && <>
+          <Select label="Category" value={filters.category} onChange={value => setFilter("category", value)}
+            options={[{ value: "", label: "All categories" }, ...categories.categories.map(category => ({ value: category.slug, label: category.name }))]} />
+          <Select label="Stock" value={filters.stock} onChange={value => setFilter("stock", value)} options={STOCK} />
+          <Select label="Sort" value={filters.sort} onChange={value => setFilter("sort", value)} options={SORTS} />
+        </>}
       </Toolbar>
 
       <DataTable label="Listings" columns={columns} rows={products.data?.products ?? null} rowKey={product => product._id}

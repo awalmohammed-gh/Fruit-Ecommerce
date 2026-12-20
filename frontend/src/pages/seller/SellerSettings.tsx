@@ -70,7 +70,7 @@ function InventorySettings({ slug, canWrite }: { slug: string; canWrite: boolean
   };
 
   return (
-    <Panel icon={BoxesIcon} title="Inventory" description="When a product's stock falls below this level, it shows as low stock across your workspace.">
+    <Panel icon={BoxesIcon} title="Stock" description="When a product's stock falls below this level, it shows as low stock across your workspace.">
       {settings.error ? <ErrorState message={settings.error} onRetry={settings.reload} /> : (
         <form onSubmit={submit} noValidate className={pages.stack16}>
           <div className={ui.formGrid}>

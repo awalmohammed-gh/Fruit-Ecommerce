@@ -11,7 +11,8 @@ import {
 } from "../models/DeliveryPartner.js";
 import { orderLimits } from "../config/orderLimits.js";
 import { MEASUREMENT_UNITS } from "../config/sellingUnits.js";
-import { MAX_OPTIONS, MAX_OPTION_LABEL, skuPattern } from "../models/productOptions.js";
+import { MAX_ITEMS, MAX_OPTIONS, MAX_OPTION_LABEL, skuPattern } from "../models/productOptions.js";
+import { SIZE_NAMES } from "../config/productTypes.js";
 import { AVAILABILITIES, dayEnd } from "../models/preorderOptions.js";
 import { preorderPolicy } from "../config/preorderPolicy.js";
 import type { OptionInput } from "../services/variants.js";
@@ -202,6 +203,8 @@ export interface ProductFields {
   description?: string;
   unit?: string;
   category?: string;
+  /** A product type's code; null clears it. Whether it exists and suits the category: services/productTypes.ts. */
+  productType?: string | null;
   image?: string;
   price?: number;
   originalPrice?: number | null;
@@ -306,6 +309,20 @@ function productOptions(value: unknown): OptionInput[] {
         throw new HttpError(400, `Choose kg, g, litres, ml or pieces for the size of ${shown}`);
       option.measurementUnit = unit;
     }
+    // A pack's contents: "12" and "bottle". Empty means it isn't a pack of separate things.
+    if (entry.itemCount !== undefined) {
+      const count = entry.itemCount === null || entry.itemCount === "" ? null : Number(entry.itemCount);
+      if (count !== null && (!Number.isInteger(count) || count < 2 || count > MAX_ITEMS))
+        throw new HttpError(400, `The number of items in ${shown} must be a whole number from 2 to ${MAX_ITEMS.toLocaleString("en")}`);
+      option.itemCount = count;
+    }
+    if (entry.itemUnit !== undefined)
+      option.itemUnit = entry.itemUnit === null ? null : text(entry, "itemUnit", { max: 40 }).toLowerCase() || null;
+    if (entry.sizeName !== undefined) {
+      const name = entry.sizeName === null || entry.sizeName === "" ? null : SIZE_NAMES.find((size) => size === entry.sizeName);
+      if (name === undefined) throw new HttpError(400, `Choose small, medium or large for ${shown}`);
+      option.sizeName = name;
+    }
     for (const key of ["approximate", "isActive"] as const) {
       const value = entry[key];
       if (value === undefined) continue;
@@ -366,6 +383,9 @@ export function product(body: unknown, partial = false) {
     if (!categorySlug.test(fields.category))
       throw new HttpError(400, "Choose a valid category");
   }
+  // Optional even on a new product: pages opened before product types existed don't send it.
+  if (body.productType !== undefined)
+    fields.productType = body.productType === null ? null : text(body, "productType", { max: 60 }).toLowerCase() || null;
   if (has("image")) fields.image = imageUrl(body, "image", true);
   if (priced && has("price"))
     fields.price = cents(amount(body, "price", { required: true })!);

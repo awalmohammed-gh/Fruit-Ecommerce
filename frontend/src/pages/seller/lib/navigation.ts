@@ -31,19 +31,19 @@ export interface SellerNavSection { title: string; items: SellerNavItem[] }
 
 export const sellerNavigation: SellerNavSection[] = [
   {
-    title: "Overview",
+    title: "Your shop",
     items: [
-      { path: "overview", label: "Overview", icon: "overview" },
+      { path: "overview", label: "Home", icon: "overview" },
       // Every member; each notice is filtered by the member's permissions on the server. Open while suspended.
       { path: "notifications", label: "Notifications", icon: "notifications", openWhileSuspended: true },
     ],
   },
   {
-    title: "Catalogue",
+    title: "Your products",
     items: [
       { path: "products", label: "Products", icon: "products", permission: "catalog:read" },
       { path: "products/new", label: "Add product", icon: "add", permission: "catalog:write" },
-      { path: "inventory", label: "Inventory", icon: "inventory", permission: "catalog:read" },
+      { path: "inventory", label: "Stock", icon: "inventory", permission: "catalog:read" },
       { path: "promotions", label: "Promotions", icon: "promotions", permission: "catalog:write" },
     ],
   },
@@ -106,6 +106,18 @@ export function sellerPageFor(pathname: string, slug: string) {
     .filter(item => rest === item.path || rest.startsWith(`${item.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
 }
+
+/**
+ * The pages of the bar at the bottom of a phone, beside "More" (the full menu): the ones sellers open most.
+ * Only pages this member can open.
+ */
+export function sellerBarPages(seller: Member) {
+  const items = sellerNavigation.flatMap(section => section.items);
+  return ["overview", "products", "products/new", "orders"].flatMap(path => items.filter(item => item.path === path && sellerCanOpen(seller, item)));
+}
+
+/** Whether an address is the product form, which has its own bar of buttons at the bottom. */
+export const isProductForm = (pathname: string, slug: string) => pathname.startsWith(`/seller/${slug}/products/`) && !pathname.endsWith("/products/");
 
 /**
  * Whether the business can list and sell now: approved, not paused, and (for a self-registered seller)

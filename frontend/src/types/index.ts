@@ -38,6 +38,7 @@ export interface PreorderInfo {
 export type Availability = "in-stock" | "pre-order" | "unavailable";
 
 /** One way a product is sold (a 5kg bag, one olonka), with its own price and stock. */
+export type SizeName = "small" | "medium" | "large";
 export interface ProductVariant {
     _id: string;
     /** What shoppers read: "5kg bag". */
@@ -48,6 +49,11 @@ export interface ProductVariant {
     measurementUnit?: MeasurementUnit | null;
     /** The size is "about": market containers are rarely exact. */
     approximate?: boolean;
+    /** A pack of separate things: 12 and "bottle". packageQuantity is then the size of each one. */
+    itemCount?: number | null;
+    itemUnit?: string | null;
+    /** For a container with no standard size. */
+    sizeName?: SizeName | null;
     price: number;
     originalPrice?: number | null;
     discount?: number;
@@ -91,6 +97,8 @@ export interface Product {
     priceVaries?: boolean;
     /** The options themselves: on the product page (those on sale) and in management lists (all of them). */
     variants?: ProductVariant[];
+    /** What it is ("rice", "eggs"). Only sent to management pages; products from before types existed have none. */
+    productType?: string;
     createdAt: string;
     updatedAt?: string;
 }
