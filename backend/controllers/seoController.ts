@@ -9,7 +9,7 @@ import { siteContent } from '../services/content.js';
 import { SEO_DEFAULTS } from '../config/siteDefaults.js';
 import { pageMeta } from '../services/seo.js';
 import { HttpError } from '../middleware/errors.js';
-import { sharedCache } from '../middleware/cache.js';
+import { catalogueCache, sharedCache } from '../middleware/cache.js';
 import type { AppConfig } from '../types.js';
 
 const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
@@ -41,8 +41,11 @@ export function seoController(config: AppConfig) {
       const raw = typeof req.query.path === 'string' ? req.query.path : '';
       if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600) throw new HttpError(400, 'The page must be an address on this site, such as /products');
       const url = new URL(raw, 'http://storefront');
-      const meta = await pageMeta(decodeURIComponent(url.pathname), Object.fromEntries(url.searchParams), config.siteUrl);
-      // Product metadata can change with vendor eligibility and uses the default no-store policy.
+      const page = decodeURIComponent(url.pathname);
+      const meta = await pageMeta(page, Object.fromEntries(url.searchParams), config.siteUrl);
+      // The shop's list pages are kept briefly like their lists (catalogueCache). Product and seller pages change with
+      // the seller's eligibility, and searches vary, so they keep the default no-store policy.
+      if (page === '/' || page === '/products' || page === '/deals' || page === '/vendors' || page.startsWith('/category/')) catalogueCache(res);
       res.json(meta);
     },
 

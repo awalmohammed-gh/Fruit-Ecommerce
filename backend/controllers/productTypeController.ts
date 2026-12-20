@@ -14,6 +14,7 @@ import mongoose from 'mongoose';
 import { defaultSubcategories, otherTypeCode, SIZE_KINDS, SIZE_NAMES, type OptionPreset, type ProductTypeFields, type SubcategoryFields } from '../config/productTypes.js';
 import { measuredUnits, MEASUREMENT_UNITS } from '../config/sellingUnits.js';
 import { HttpError } from '../middleware/errors.js';
+import { catalogueCache } from '../middleware/cache.js';
 import * as validate from '../middleware/validate.js';
 import Category from '../models/Category.js';
 import { recordOperation } from '../models/PlatformOperation.js';
@@ -127,10 +128,15 @@ export const productTypeController = {
     const subcategories = (await allSubcategories()).filter((entry) => entry.isActive);
     const usable = new Set(subcategories.map((entry) => entry.code));
     const types = (await allProductTypes(null, subcategories)).filter((type) => type.isActive && usable.has(type.subcategory));
+    catalogueCache(res);
     res.json({ subcategories: subcategories.map(({ code, name, category }) => ({ code, name, category })), types: types.map(shownType) });
   },
   /** What the category menu shows beside each subcategory: how many products shoppers find in it. */
-  summary: async (_req: Request, res: Response) => { res.json({ subcategories: await subcategorySummary() }); },
+  summary: async (_req: Request, res: Response) => {
+    const subcategories = await subcategorySummary();
+    catalogueCache(res);
+    res.json({ subcategories });
+  },
   /** Every subcategory and type, with how many listings use each type and how many have none. */
   list: async (_req: Request, res: Response) => {
     const subcategories = await allSubcategories();

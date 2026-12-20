@@ -29,6 +29,7 @@ import VendorMembership, {
 import Order from "../models/Order.js";
 import User from "../models/User.js";
 import { HttpError } from "../middleware/errors.js";
+import { catalogueCache } from "../middleware/cache.js";
 import { pageOffset } from "../middleware/pagination.js";
 import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
@@ -450,10 +451,13 @@ export const vendorController = {
       minRating: Number.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : 0,
       sort: sort === 'rating' || sort === 'name' || sort === 'newest' ? sort : 'recommended',
     };
-    res.json(await browsePublicVendors({
+    const result = await browsePublicVendors({
       page, limit, name, independent: req.query.independent === 'true', home,
       ...(directory && { directory: filters }),
-    }));
+    });
+    // The directory is shared by everyone; a search by name stays live (middleware/cache.ts catalogueCache).
+    if (!name) catalogueCache(res);
+    res.json(result);
   },
 
   /**

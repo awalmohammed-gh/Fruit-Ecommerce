@@ -6,6 +6,8 @@
  * session before loading. Products come from the public product list, paginated by the server.
  * Children: CatalogFilters (sidebar or mobile drawer) and CatalogProductCard. Shows placeholders while
  * loading, a retry message on error, and an empty state with a link to clear the filters.
+ * A list seen or loaded ahead in the last few minutes shows at once and is refreshed behind it
+ * (hooks/useCatalogResults.ts, hooks/useCatalogPrefetch.ts).
  * The category menu also leads here: ?subcategory=rice-grains or ?type=rice shows only that part of a category, under its
  * name. The names come from GET /product-types (useProductTypes), requested only for such an address.
  * An address for one of the retired categories (e.g. /category/fruits-vegetables) leads to its main category
@@ -39,6 +41,7 @@ import PromoBanners from "../components/landing/PromoBanner";
 import ContentLink from "../components/common/ContentLink";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
+import { useCatalogResults } from "../hooks/useCatalogResults";
 import { useProductTypes } from "../hooks/useProductTypes";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { labelFromSlug } from "../frontApisRoute/categories";
@@ -52,8 +55,9 @@ import {
 import { backgroundImage, categoryPath, responsiveImage } from "../utils/links";
 import { useNearViewport } from "../hooks/useNearViewport";
 import {
+  browseQuery,
   catalogFilterKeys,
-  catalogQuery,
+  catalogKey,
   changeCatalogFilter,
   invalidCatalogBudget,
 } from "../utils/catalogFilters";
@@ -106,14 +110,11 @@ function Catalogue({ search }: { search: boolean }) {
   const [searchParams] = useSearchParams();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const params = new URLSearchParams(searchParams);
-  if (slug) params.set("category", slug);
-  if (!params.has("sort")) {
-    if (search) params.set("sort", "rating");
-    else if (user?.preferences?.productSort)
-      params.set("sort", user.preferences.productSort);
-  }
-  const query = catalogQuery(params);
+  const { params, query } = browseQuery(searchParams, {
+    slug,
+    search,
+    savedSort: user?.preferences?.productSort,
+  });
   const category = query.category || "";
   const categoryResource = useStoreCategories();
   const { nameOf } = categoryResource;
@@ -146,8 +147,8 @@ function Catalogue({ search }: { search: boolean }) {
     (search || !sessionLoading || searchParams.has("sort")) &&
     !badBudget &&
     (!category || !!selectedCategory);
-  const results = useResource(
-    ready ? `catalog:${JSON.stringify(query)}` : null,
+  const results = useCatalogResults(
+    ready ? catalogKey(query) : null,
     () => productsApi.list(query),
   );
   const productsLoading =
