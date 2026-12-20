@@ -3,7 +3,11 @@
  * CartProvider wraps the app. useCart() gives the items, count and total, add/update/remove/clear, and
  * whether the cart drawer is open.
  * The server cart (frontApisRoute/cart.ts) is the source of truth. Requests run one at a time so a late response
- * can't overwrite a newer change, and all state resets when the signed-in customer changes. An Add to Cart
+ * can't overwrite a newer change, and all state resets when the signed-in customer changes.
+ * +, - and Remove change the screen at once (utils/sellerGroups.ts withLineChanged) and the server saves the change
+ * behind it. Only the answer to the newest request is shown, so an older one can't undo a later press, and presses
+ * made before a line's request leaves go in that one request. When a save fails, the cart is read again so the screen
+ * shows what the server has, and the reason is shown. An Add to Cart
  * pressed while signed out is kept as a pending add and completed after sign-in. The cart is reloaded when the
  * connection comes back, so prices and stock are current before checkout.
  * addToCart ignores listings with checkoutAvailable === false; the server applies the same rule.
@@ -19,7 +23,7 @@ import toast, { errorMessage } from "../components/toast/toast";
 import { cartApi, type CartResponse } from "../frontApisRoute/cart";
 import type { CartItem, Product } from "../types";
 import { MAX_PER_PRODUCT } from "../utils/orderLimits";
-import { groupCartItems, type CartGroup, type SellerTotals } from "../utils/sellerGroups";
+import { groupCartItems, withLineChanged, type CartGroup, type SellerTotals } from "../utils/sellerGroups";
 import { cartLines, lineKey, type LineRef } from "../utils/sellingOptions";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { useCustomerAuth } from "./CustomerAuthContext";
@@ -69,10 +73,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [pendingAdd, setPendingAdd] = useState<PendingCartAdd | null>(null);
   const session = useRef({ owner, generation: 0 });
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The newest request's number; whether the screen may show something the server hasn't confirmed; and, by line,
+  // a quantity waiting for its request to leave.
+  const latest = useRef(0);
+  const stale = useRef(false);
+  const unsent = useRef(new Map<string, number>());
 
   // Invalidate queued work and late responses before any passive effects run for a new account.
   useLayoutEffect(() => {
     session.current = { owner, generation: session.current.generation + 1 };
+    unsent.current.clear();
     return () => { session.current = { owner: null, generation: session.current.generation + 1 }; };
   }, [owner]);
 
@@ -81,16 +91,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!owner) return Promise.resolve();
     const generation = session.current.generation;
     const current = () => session.current.owner === owner && session.current.generation === generation;
+    const ticket = ++latest.current;
+    // A newer request is queued: its answer will be shown instead, so this one can't undo a press made since.
+    const show = (result: CartResponse) => {
+      if (ticket !== latest.current) { stale.current = true; return; }
+      stale.current = false;
+      setSnapshot({ owner, items: cartLines(result.items), groups: result.groups ?? [], totals: result.totals ?? null, loaded: true, error: null });
+    };
     const task = queue.current.catch(() => {}).then(async () => {
       if (!current()) return;
       setBusy({ owner, count: 1 });
       try {
         const result = await request(owner);
         if (!current() || result.ownerId !== owner) return;
-        setSnapshot({ owner, items: cartLines(result.items), groups: result.groups ?? [], totals: result.totals ?? null, loaded: true, error: null });
+        show(result);
         success?.();
       } catch (failure) {
         if (!current()) return;
+        // The screen may show a change that wasn't saved: read the cart again, so it shows what the server has.
+        if (stale.current) {
+          const fresh = await cartApi.list(owner).catch(() => null);
+          if (!current()) return;
+          if (fresh?.ownerId === owner) { show(fresh); throw failure; }
+        }
         const message = errorMessage(failure, "Unable to update your cart");
         setSnapshot((previous) => previous.owner === owner
           ? { ...previous, loaded: true, error: message }
@@ -139,12 +162,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
     putInCart(next.product, next.quantity, undefined, next.variantId);
   }, [owner, keepPending, putInCart]);
   const cancelPendingAdd = useCallback(() => keepPending(null), [keepPending]);
+  /** Shows a line's new quantity (0: without the line) at once, before the server has saved it. */
+  const changeLine = (line: LineRef, quantity: number) => {
+    stale.current = true;
+    setSnapshot((previous) => previous.owner === owner ? { ...previous, ...withLineChanged(previous, line, quantity) } : previous);
+  };
   const removeFromCart = (line: LineRef) => {
+    if (!owner) return;
+    changeLine(line, 0);
     void enqueue((id) => cartApi.remove(id, line), () => toast.info("Item removed from cart", { duration: 2500 })).catch(notifyFailure);
   };
   const updateQuantity = (line: LineRef, quantity: number) => {
+    if (!owner) return;
     if (quantity <= 0) return removeFromCart(line);
-    void enqueue((id) => cartApi.update(id, line, Math.min(quantity, MAX_PER_PRODUCT))).catch(notifyFailure);
+    const wanted = Math.min(quantity, MAX_PER_PRODUCT);
+    changeLine(line, wanted);
+    // A request for this line is already waiting to leave: it sends the newest quantity, so quick presses are one request.
+    const key = lineKey(line);
+    const waiting = unsent.current.has(key);
+    unsent.current.set(key, wanted);
+    if (waiting) return;
+    void enqueue((id) => {
+      const newest = unsent.current.get(key) ?? wanted;
+      unsent.current.delete(key);
+      return cartApi.update(id, line, newest);
+    }).catch(notifyFailure);
   };
   const clearCart = async () => {
     await enqueue(cartApi.clear, () => setIsCartOpen(false));

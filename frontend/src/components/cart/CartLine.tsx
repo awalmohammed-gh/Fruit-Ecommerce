@@ -7,9 +7,10 @@
  *
  * A pre-ordered line says when its goods are expected, or that it can't be pre-ordered any more.
  *
- * Props: item (the line), saving (the cart is saving: every button waits), onQuantity(line, quantity) and
- * onRemove(line), both from CartContext. The + button stops at the server's maximum for the line
- * (utils/orderLimits.ts); the server checks the quantity again on every change.
+ * Props: item (the line), onQuantity(line, quantity) and onRemove(line), both from CartContext. The buttons answer at
+ * once, also while an earlier change is still being saved (CartContext shows the change and saves it behind). The +
+ * button stops at the server's maximum for the line (utils/orderLimits.ts); the server checks the quantity again on
+ * every change.
  */
 import { Link } from "react-router-dom";
 import { Leaf, Minus, Plus, Trash2 } from "lucide-react";
@@ -21,13 +22,12 @@ import { money, type CartLineData } from "./cartShared";
 
 interface CartLineProps {
   item: CartLineData;
-  saving: boolean;
   onQuantity: (line: LineRef, quantity: number) => void;
   onRemove: (line: LineRef) => void;
 }
 
 /** One basket line; see the file comment. */
-export default function CartLine({ item, saving, onQuantity, onRemove }: CartLineProps) {
+export default function CartLine({ item, onQuantity, onRemove }: CartLineProps) {
   const { product, quantity } = item;
   // Names the option too, so two sizes of one product have different button names for screen readers.
   const name = `${product.name}, ${product.unit}`;
@@ -76,7 +76,6 @@ export default function CartLine({ item, saving, onQuantity, onRemove }: CartLin
           )}
           <button
             type="button"
-            disabled={saving}
             onClick={() => onRemove(item)}
             aria-label={`Remove ${name} from cart`}
             className="flex items-center gap-1.5 text-ui-button text-app-text-light hover:text-red-700 mt-2"
@@ -94,7 +93,6 @@ export default function CartLine({ item, saving, onQuantity, onRemove }: CartLin
         >
           <button
             type="button"
-            disabled={saving}
             aria-label={
               quantity === 1
                 ? `Remove ${name}`
@@ -114,7 +112,7 @@ export default function CartLine({ item, saving, onQuantity, onRemove }: CartLin
           <button
             type="button"
             aria-label={`Increase ${name} quantity`}
-            disabled={saving || quantity >= maxQuantity(product, item)}
+            disabled={quantity >= maxQuantity(product, item)}
             onClick={() => onQuantity(item, quantity + 1)}
             className="size-11 flex-center rounded-r-xl hover:bg-green-50 disabled:opacity-30 disabled:cursor-not-allowed"
           >

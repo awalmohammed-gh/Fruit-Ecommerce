@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkoutNumber, checkoutStartPath, groupCartItems, groupOrders, isGreenFarmOrder, receiptSummary, sellerName } from "../src/utils/sellerGroups.ts";
+import { checkoutNumber, checkoutStartPath, groupCartItems, groupOrders, isGreenFarmOrder, receiptSummary, sellerName, withLineChanged } from "../src/utils/sellerGroups.ts";
 import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../src/utils/orderLimits.ts";
 
 const lake = { name: "Lake Farm", slug: "lake-farm" };
@@ -76,4 +76,31 @@ test("a receipt's overall status reads as a label and its progress (Phase 12)", 
   assert.equal(receiptSummary({ status: "partly_completed", progress: progress(1, 1) }).label, "Partly completed");
   assert.equal(receiptSummary({ status: "completed", progress: progress(2, 0) }).label, "Completed");
   assert.equal(receiptSummary({ status: "cancelled", progress: progress(0, 2) }).progress, "0 of 2 delivered · 2 cancelled");
+});
+
+test("a basket press shows at once: the line, its seller's and the cart's subtotal and total move by its price", () => {
+  const rice5 = { product: { _id: "rice", price: 12.5 }, variant: "r5", quantity: 2, lineTotal: 25, mode: "now" as const };
+  const rice25 = { product: { _id: "rice", price: 60 }, variant: "r25", quantity: 1, lineTotal: 60, mode: "now" as const };
+  const avocado = { product: { _id: "avo", price: 3.1 }, variant: "a1", quantity: 1, lineTotal: 3.1, mode: "now" as const };
+  const cart = {
+    items: [rice5, rice25, avocado],
+    groups: [
+      { seller: greenFarm, mode: "now" as const, productIds: ["rice"], subtotal: 85, deliveryFee: 10, tax: 0, total: 95 },
+      { seller: lake, mode: "now" as const, productIds: ["avo"], subtotal: 3.1, deliveryFee: 10, tax: 0, total: 13.1 },
+    ],
+    totals: { subtotal: 88.1, deliveryFee: 20, tax: 0, total: 108.1 },
+  };
+  // + on the 5kg bag: only that size changes; the other seller's part stays as it was.
+  const more = withLineChanged(cart, { product: { _id: "rice" }, variant: "r5" }, 3);
+  assert.deepEqual(more.items.map((item) => [item.variant, item.quantity, item.lineTotal]), [["r5", 3, 37.5], ["r25", 1, 60], ["a1", 1, 3.1]]);
+  assert.deepEqual([more.groups[0]!.subtotal, more.groups[0]!.total, more.groups[0]!.deliveryFee], [97.5, 107.5, 10]);
+  assert.equal(more.groups[1], cart.groups[1]);
+  assert.deepEqual(more.totals, { subtotal: 100.6, deliveryFee: 20, tax: 0, total: 120.6 });
+  // Remove (quantity 0) takes the line out, with no rounding errors in the sums.
+  const less = withLineChanged(cart, avocado, 0);
+  assert.deepEqual(less.items.map((item) => item.variant), ["r5", "r25"]);
+  assert.deepEqual([less.groups[1]!.subtotal, less.totals!.subtotal, less.totals!.total], [0, 85, 105]);
+  // A line no longer there, or no change at all, leaves the cart as it is.
+  assert.equal(withLineChanged(cart, { product: { _id: "gone" }, variant: "x" }, 2), cart);
+  assert.equal(withLineChanged(cart, rice25, 1), cart);
 });

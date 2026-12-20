@@ -137,7 +137,7 @@ const Cart = () => {
             <div className="basket-seller-list">
               {sellerGroups.map((group) => (
                 <CartSellerGroup key={groupKey(group)} group={group} headings={headings} several={several}
-                  saving={saving} onQuantity={updateQuantity} onRemove={removeFromCart} />
+                  onQuantity={updateQuantity} onRemove={removeFromCart} />
               ))}
             </div>
             <div className="flex gap-3 items-start mt-5 text-ui-caption text-app-text-light leading-relaxed">
