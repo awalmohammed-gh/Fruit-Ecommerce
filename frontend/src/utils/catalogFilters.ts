@@ -10,7 +10,7 @@
 import type { ProductQuery } from "../frontApisRoute/products";
 
 export const CATALOG_PAGE_SIZE = 15;
-export const catalogFilterKeys = ["category", "minPrice", "maxPrice", "organic", "stock", "inStock", "vendor", "location", "minRating", "onSale"] as const;
+export const catalogFilterKeys = ["category", "minPrice", "maxPrice", "organic", "stock", "inStock", "availability", "vendor", "location", "minRating", "onSale"] as const;
 const sorts = new Set(["newest", "rating", "price_asc", "price_desc", "name", "discount"]);
 const price = (value: string | null) => value !== null && value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : undefined;
 
@@ -29,6 +29,8 @@ export function catalogQuery(params: URLSearchParams): ProductQuery {
     maxPrice: price(params.get("maxPrice")),
     organic: params.get("organic") === "true" ? "true" : undefined,
     stock: stock === "all" ? undefined : stock === "in" || stock === "out" ? stock : params.get("inStock") === "true" ? "in" : undefined,
+    // Products that can be pre-ordered now.
+    availability: params.get("availability") === "preorder" ? "preorder" : undefined,
     sort: sorts.has(params.get("sort") || "") ? params.get("sort")! : "newest",
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     limit: CATALOG_PAGE_SIZE,

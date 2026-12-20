@@ -120,21 +120,26 @@ interface OrderPlacedEmail {
   /** The order's page on the storefront; null when the public address isn't usable (the email then has no button). */
   link: string | null;
   confirmWithinHours: number;
+  /** For a pre-order: when it is expected, as "around 12 January 2027". The receipt then promises no confirmation time. */
+  expected?: string;
   /** The seller's name, for an order from an independent seller (vendor checkout). Left out for GreenFarm's own. */
   seller?: string;
 }
 
 /** The receipt sent when a customer places an order: what they bought, what they will pay, and where it is going. */
-export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFee, tax, total, address, link, confirmWithinHours, seller }: OrderPlacedEmail): EmailMessage {
+export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFee, tax, total, address, link, confirmWithinHours, seller, expected }: OrderPlacedEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
-  const subject = `We received your GreenFarm order #${number}`;
+  const subject = `We received your GreenFarm ${expected ? 'pre-order' : 'order'} #${number}`;
   const delivery = deliveryFee ? money(deliveryFee) : 'Free';
   const place = [address.addressLine1, address.addressLine2, address.landmark, address.city, address.region].map((part) => part?.trim()).filter(Boolean) as string[];
   const itemLine = (item: OrderPlacedEmail['items'][number]) => `${item.quantity} x ${item.name} (${item.unit}): ${money(item.price * item.quantity)}`;
-  const received = seller
+  const next = expected ? `It is expected ${expected}. That date is an estimate.` : `${seller ? 'They' : 'We'} will confirm it within ${confirmWithinHours} hours.`;
+  const received = expected
+    ? `We have received your pre-order #${number}${seller ? ` from ${seller}` : ''}. ${next} We will email you when it arrives or if the date changes, and you can cancel free of charge until it is packed.`
+    : seller
     ? `We have received your order #${number} from ${seller}. They will confirm it within ${confirmWithinHours} hours.`
     : `We have received your order #${number} and will confirm it within ${confirmWithinHours} hours.`;
-  const cash = `Please have ${money(total)} ready when your groceries arrive.`;
+  const cash = expected ? `There is nothing to pay now. You pay ${money(total)} in cash when it is delivered.` : `Please have ${money(total)} ready when your groceries arrive.`;
   const text = [
     greeting,
     '',
@@ -177,8 +182,8 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
             </table>` : '';
   const html = layout({
     subject,
-    preview: `Order #${number}: ${money(total)}${seller ? ` from ${seller}` : ''}, cash on delivery. ${seller ? 'They' : 'We'} will confirm it within ${confirmWithinHours} hours.`,
-    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Thank you for your order</h1>
+    preview: `Order #${number}: ${money(total)}${seller ? ` from ${seller}` : ''}, cash on delivery. ${next}`,
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Thank you for your ${expected ? 'pre-order' : 'order'}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">${escapeHtml(received).replace(`#${escapeHtml(number)}`, `<strong>#${escapeHtml(number)}</strong>`)}</p>
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">
@@ -202,10 +207,11 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
 
 /** The order changes customers are emailed about (services/orderEmails.ts). */
 export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-way' | 'delivered' | 'collected' | 'delivery-failed'
-  | 'cancelled-by-customer' | 'cancelled-by-vendor' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
+  | 'preorder-arrived' | 'preorder-new-date' | 'preorder-not-supplied' | 'cancelled-by-customer' | 'cancelled-by-vendor' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
 
-/** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected). */
-export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string }
+/** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected),
+ * a pre-order's new expected date (preorder-new-date, with the seller's reason as the note) or why it wasn't supplied (note). */
+export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string }
 
 interface OrderUpdateEmail {
   to: string;
@@ -246,6 +252,14 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
         'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
     case 'delivery-failed': return { subject: `We couldn't deliver your GreenFarm order #${number}`, heading: "We couldn't deliver your order", button: 'Track your order',
       lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
+    case 'preorder-arrived': return { subject: `Your GreenFarm pre-order #${number} has arrived`, heading: 'Your pre-order has arrived', button: 'Track your order',
+      lines: [`Good news: the goods for your order #${number} have arrived, and we are getting them ready for delivery.`,
+        `Please have ${total} ready, as you pay in cash when it is delivered. We will email you again when it's on its way.`] };
+    case 'preorder-new-date': return { subject: `New expected date for your GreenFarm pre-order #${number}`, heading: 'Your pre-order has a new expected date', button: 'View your pre-order',
+      lines: [`Your pre-order #${number} is now expected ${details.expected ?? 'on another date'}. That date is an estimate.`, ...(details.note ? [`The seller says: ${details.note}`] : []),
+        "Your price stays the same. If you'd rather not wait, you can cancel it free of charge on your order page."] };
+    case 'preorder-not-supplied': return { subject: `Your GreenFarm pre-order #${number} was cancelled`, heading: 'Your pre-order was cancelled', button: 'View your order',
+      lines: [`We're sorry: the seller cancelled your pre-order #${number}${details.note ? `: ${details.note}` : ''}.`, NOT_CHARGED] };
     case 'cancelled-by-customer': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
       lines: [`As you asked, your order #${number} has been cancelled.`, NOT_CHARGED] };
     case 'cancelled-by-vendor': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',

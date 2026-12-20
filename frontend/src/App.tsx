@@ -64,6 +64,7 @@ const SellerOverview = lazyPage(() => import("./pages/seller/SellerOverview"));
 const SellerProducts = lazyPage(() => import("./pages/seller/SellerProducts"));
 const SellerProductForm = lazyPage(() => import("./pages/seller/SellerProductForm"));
 const SellerInventory = lazyPage(() => import("./pages/seller/SellerInventory"));
+const SellerPreorders = lazyPage(() => import("./pages/seller/SellerPreorders"));
 const SellerOrders = lazyPage(() => import("./pages/seller/SellerOrders"));
 const SellerOrderDetail = lazyPage(() => import("./pages/seller/SellerOrderDetail"));
 const SellerAnalytics = lazyPage(() => import("./pages/seller/SellerAnalytics"));
@@ -86,6 +87,7 @@ const AdminCategories = lazyPage(() => import("./pages/admin/AdminCategories"));
 const AdminSellingUnits = lazyPage(() => import("./pages/admin/AdminSellingUnits"));
 const AdminCustomers = lazyPage(() => import("./pages/admin/AdminCustomers"));
 const AdminInventory = lazyPage(() => import("./pages/admin/AdminInventory"));
+const AdminPreorders = lazyPage(() => import("./pages/admin/AdminPreorders"));
 const AdminDeals = lazyPage(() => import("./pages/admin/AdminDeals"));
 const AdminRevenue = lazyPage(() => import("./pages/admin/AdminRevenue"));
 const AdminReports = lazyPage(() => import("./pages/admin/AdminReports"));
@@ -227,6 +229,7 @@ const App = () => {
             <Route path="inventory" element={<SellerInventory />} />
             <Route path="orders" element={<SellerOrders />} />
             <Route path="orders/:orderId" element={<SellerOrderDetail />} />
+            <Route path="preorders" element={<SellerPreorders />} />
             <Route path="analytics" element={<SellerAnalytics />} />
             <Route path="notifications" element={<SellerNotifications />} />
             <Route path="promotions" element={<SellerPromotions />} />
@@ -249,6 +252,7 @@ const App = () => {
             <Route path="marketplace/promotions" element={<AdminPromotions />} />
             <Route path="marketplace/moderation-log" element={<AdminModerationLog />} />
             <Route path="orders" element={<AdminOrders />} />
+            <Route path="preorders" element={<AdminPreorders />} />
             <Route path="categories" element={<AdminCategories />} />
             <Route path="selling-units" element={<AdminSellingUnits />} />
             <Route path="customers" element={<AdminCustomers />} />

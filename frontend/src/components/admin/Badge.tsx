@@ -5,12 +5,15 @@
  * Badge draws a coloured pill for a Tone (success, warning, danger, info, neutral, deal). OrderStatusBadge,
  * PaymentBadge, StockBadge, ActiveBadge, DeliveryStatusBadge and ApplicationStatusBadge map one kind of status to its
  * tone and label, so a status looks the same on every screen. Colour is never the only cue: each has its text.
+ * Pre-orders: StockBadge says "Pre-order" or "Unavailable" for an option that isn't sold from stock, and PreorderBadge shows
+ * where a pre-order stands.
  */
 import type { ReactNode } from "react";
-import { activeOptions, type Sold } from "../../utils/sellingOptions";
+import { activeOptions, soldFromStock, type Sold } from "../../utils/sellingOptions";
 import { orderStage, STAGE_LABEL, type OrderStage } from "../../pages/admin/lib/orders";
 import { stockLabel, stockState } from "../../pages/admin/lib/stock";
-import type { DeliveryStatus } from "../../types";
+import type { Availability, DeliveryStatus } from "../../types";
+import type { PreorderOption } from "../../frontApisRoute/preorders";
 import type { ApplicationStatus } from "../../frontApisRoute/delivery";
 import ui from "./ui.module.css";
 
@@ -25,7 +28,7 @@ export default function Badge({ tone, children, dot = true }: { tone: Tone; chil
 }
 
 // One mapping for every screen, so a status always looks the same.
-const stageTone: Record<OrderStage, Tone> = { pending: "warning", processing: "info", completed: "success", cancelled: "danger" };
+const stageTone: Record<OrderStage, Tone> = { preorders: "deal", pending: "warning", processing: "info", completed: "success", cancelled: "danger" };
 
 // compact: just the status (e.g. "Out for Delivery"), for tables where the stage is already the filter tab and the colour.
 // label: the status in the reader's words (Seller Center says "Ready for pickup" for Packed); the colour follows status.
@@ -38,14 +41,28 @@ export function PaymentBadge({ paid }: { paid: boolean }) {
   return <Badge tone={paid ? "success" : "neutral"}>{paid ? "Paid" : "Unpaid"}</Badge>;
 }
 
-export function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
+export function StockBadge({ stock, threshold, availability }: { stock: number; threshold: number; availability?: Availability | undefined }) {
+  if (!soldFromStock({ availability })) return availability === "pre-order" ? <Badge tone="deal">Pre-order</Badge> : <Badge tone="neutral">Unavailable</Badge>;
   const state = stockState(stock, threshold);
   return <Badge tone={state === "in" ? "success" : state === "low" ? "warning" : "danger"}>{stockLabel[state]}</Badge>;
 }
 
+const preorderTone: Record<PreorderOption["state"], [Tone, string]> = {
+  open: ["success", "Open"], upcoming: ["info", "Opens later"], closed: ["neutral", "Closed"], full: ["warning", "Full"], paused: ["neutral", "Stopped by you"],
+};
+/** Where an option's pre-order stands; goods that are late come before anything else. stoppedText: whose words to use when it is paused. */
+export function PreorderBadge({ state, overdue, stoppedText }: Pick<PreorderOption, "state" | "overdue"> & { stoppedText?: string }) {
+  if (overdue) return <Badge tone="danger">Late</Badge>;
+  const [tone, label] = preorderTone[state];
+  return <Badge tone={tone}>{state === "paused" && stoppedText ? stoppedText : label}</Badge>;
+}
+
 /** The stock status of a whole product: with several selling options, how many of them are out of stock or low. */
 export function OptionsStockBadge({ product, threshold }: { product: Sold; threshold: number }) {
-  const options = activeOptions(product);
+  const onSale = activeOptions(product);
+  const options = onSale.filter(soldFromStock);
+  // Nothing is sold from stock: on pre-order, or not available.
+  if (!options.length) return <StockBadge stock={0} threshold={threshold} availability={onSale.some((option) => option.availability === "pre-order") ? "pre-order" : "unavailable"} />;
   const out = options.filter((option) => option.stock <= 0).length;
   const low = options.filter((option) => stockState(option.stock, threshold) === "low").length;
   if (options.length === 1 || out === options.length || !(out || low)) return <StockBadge stock={product.stock} threshold={options.length === 1 ? threshold : 0} />;

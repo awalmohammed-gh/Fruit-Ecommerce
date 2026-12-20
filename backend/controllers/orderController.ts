@@ -23,7 +23,7 @@
 import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import { Types, type ClientSession } from "mongoose";
-import Order, { BEFORE_RIDER, statusesAllowing, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, NOT_SALES, statusesAllowing, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import CustomerOrder from "../models/CustomerOrder.js";
 import * as validate from "../middleware/validate.js";
@@ -37,10 +37,11 @@ import { present, restoreStock, setStatus, transaction, withPartner } from "../s
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
 
-// Customers can cancel until the order is packed (ORDER_TRANSITIONS: Order Placed and Confirmed).
+// Customers can cancel until the order is packed (ORDER_TRANSITIONS: Pre-ordered, Order Placed and Confirmed).
 const CUSTOMER_CANCELLABLE: OrderStatus[] = statusesAllowing("Cancelled", "customer");
 // My Orders: the tabs a customer can page through (the same groups as frontend/src/pages/MyOrders.tsx).
 const MY_ORDER_TABS: Record<string, OrderStatus[]> = {
+  preorders: ["Pre-ordered"],
   processing: ["Order Placed", "Confirmed", "Packed", "Assigned"],
   out: ["Out for Delivery"],
   delivered: ["Delivered"],
@@ -69,6 +70,7 @@ async function beforeRider(req: Request, session: ClientSession) {
   if (!order) throw new HttpError(404, "Order not found");
   if (order.status === "Cancelled") throw new HttpError(409, "This order was cancelled");
   if (order.status === "Delivered") throw new HttpError(409, order.fulfilment === "pickup" ? "This order was already collected" : "This order was already delivered");
+  if (order.status === "Pre-ordered") throw new HttpError(409, "You can choose this once your pre-order has arrived");
   if (!BEFORE_RIDER.includes(order.status as OrderStatus) || await DeliveryAssignment.exists({ order: order._id, active: true }).session(session))
     throw new HttpError(409, "A GreenFarm rider already has this order, so it can't change now. Contact GreenFarm if you need help.");
   return order;
@@ -168,6 +170,7 @@ export const orderController = {
       for (const order of open) {
         setStatus(order, "Cancelled", "Cancelled by customer", "customer");
         order.cancelReason = "Cancelled by customer";
+        order.cancelCode = "customer";
         await order.save({ session });
         await restoreStock(order, session);
         await notifyOrder(order, "Cancelled", session, true);
@@ -181,11 +184,11 @@ export const orderController = {
   },
   /**
    * GET /api/orders: the signed-in customer's orders, newest first, one page at a time.
-   * @param req.query.status optional tab: processing, out, delivered or cancelled.
+   * @param req.query.status optional tab: preorders, processing, out, delivered or cancelled.
    * @param req.query.limit orders per page, 1 to 50 (default 20).
    * @param req.query.before the previous page's `next` cursor, for the next (older) page.
    * @returns { orders, next: cursor for the next page or null, summary (first page only): { orders, byStatus, spent } }.
-   *   spent leaves out cancelled orders. Reads Order through { user, createdAt, _id } (Phase 16), keyset paging so a new
+   *   spent leaves out cancelled orders and pre-orders still waiting. Reads Order through { user, createdAt, _id } (Phase 16), keyset paging so a new
    *   order arriving meanwhile can't repeat or skip one. Errors: 400 unknown tab, bad limit or bad cursor.
    */
   mine: async (req: Request, res: Response) => {
@@ -217,7 +220,7 @@ export const orderController = {
       ...(statusRows && { summary: {
         orders: statusRows.reduce((sum, row) => sum + row.orders, 0),
         byStatus: Object.fromEntries(statusRows.map((row) => [row._id, row.orders])),
-        spent: Math.round(statusRows.filter((row) => row._id !== "Cancelled").reduce((sum, row) => sum + row.total, 0) * 100) / 100,
+        spent: Math.round(statusRows.filter((row) => !NOT_SALES.includes(row._id)).reduce((sum, row) => sum + row.total, 0) * 100) / 100,
       } }),
     });
   },
@@ -245,6 +248,7 @@ export const orderController = {
         throw new HttpError(409, "This order is already being prepared or delivered, so it can't be cancelled here");
       setStatus(found, "Cancelled", "Cancelled by customer", "customer");
       found.cancelReason = "Cancelled by customer";
+      found.cancelCode = "customer";
       await found.save({ session });
       await restoreStock(found, session);
       await notifyOrder(found, "Cancelled", session, true);

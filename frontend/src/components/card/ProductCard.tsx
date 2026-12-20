@@ -4,7 +4,8 @@
  * Props: product (a public listing with its seller and checkoutAvailable) and an optional homepage shelf variant.
  * Uses useCart() for the full-width "Add to cart" button, which becomes a quantity stepper once the product is in
  * the basket. A product with several selling options says "From" its lowest price and "Choose option", which opens
- * its page. Shows the seller with VendorLink. Listings whose seller
+ * its page. With nothing in stock but a pre-order open, it says "Pre-order" and when the goods are expected, and the
+ * button opens the page, where the terms are. Shows the seller with VendorLink. Listings whose seller
  * can't take online orders yet show a note instead of cart controls. No loading state of its own: the shelf
  * shows placeholders until data arrives.
  */
@@ -16,13 +17,14 @@ import { useCart } from "../../context/CartContext";
 import { productPath, sizedImage } from "../../utils/links";
 import { maxQuantity } from "../../utils/orderLimits";
 import { hasChoices, pricePrefix } from "../../utils/sellingOptions";
+import { cardState } from "../../utils/preorders";
 
 const formatPrice = (price: number) =>
   price.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
 const ProductCard = ({ product, variant }: { product: Product; variant?: "home" | "home-deal" | "home-new" }) => {
   const { items, addToCart, updateQuantity } = useCart();
-  const available = product.stock > 0;
+  const { available, muted, badge, link, blocked, expected } = cardState(product);
   const cartItem = items.find((item) => item.product._id === product._id);
 
   return (
@@ -39,7 +41,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
           decoding="async"
           width={320}
           height={320}
-          className={`w-full h-full object-contain p-4 sm:p-6 transition-transform duration-500 motion-safe:group-hover:scale-105 ${available ? "" : "opacity-50 grayscale"}`}
+          className={`w-full h-full object-contain p-4 sm:p-6 transition-transform duration-500 motion-safe:group-hover:scale-105 ${muted ? "opacity-50 grayscale" : ""}`}
         />
         {(!variant || variant === "home-deal") && <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
           {product.discount > 0 ? (
@@ -55,9 +57,9 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
           )}
         </div>}
         {variant === "home-new" && <span className="home-product-new">New</span>}
-        {!available && (
-          <span className="absolute bottom-2 left-2 rounded-full bg-white px-2.5 py-1 text-ui-caption font-semibold text-gray-600">
-            Out of stock
+        {badge && (
+          <span className={`absolute bottom-2 left-2 rounded-full px-2.5 py-1 text-ui-caption font-semibold ${muted ? "bg-white text-gray-600" : "bg-app-green text-white"}`}>
+            {badge}
           </span>
         )}
       </Link>
@@ -91,17 +93,18 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
                 {formatPrice(product.originalPrice)}
               </p>
             )}
+            {expected && <p className="text-ui-caption text-app-text-light mt-1">{expected}</p>}
           </div>
 
           {product.checkoutAvailable === false ? (
             <span className="text-ui-caption text-app-text-light">Online checkout unavailable</span>
-          ) : hasChoices(product) && available ? (
+          ) : link ? (
             <Link
               to={productPath(product)}
-              aria-label={`Choose an option for ${product.name}`}
+              aria-label={link === "Pre-order" ? `Pre-order ${product.name}` : `Choose an option for ${product.name}`}
               className="product-card-add inline-flex h-10 w-full items-center justify-center rounded-full bg-app-green px-3 text-ui-button font-semibold text-white hover:bg-app-green-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 transition-colors"
             >
-              <span className="truncate">Choose option</span>
+              <span className="truncate">{link}</span>
             </Link>
           ) : cartItem ? (
             <div
@@ -135,11 +138,11 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
               type="button"
               onClick={() => addToCart(product)}
               disabled={!available}
-              aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}
+              aria-label={available ? `Add ${product.name} to cart` : `${product.name}: ${blocked.toLowerCase()}`}
               className="product-card-add inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-app-green px-3 text-ui-button font-semibold text-white hover:bg-app-green-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed transition-colors"
             >
               <ShoppingCart className="size-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{available ? "Add to cart" : "Out of stock"}</span>
+              <span className="truncate">{available ? "Add to cart" : blocked}</span>
             </button>
           )}
         </div>

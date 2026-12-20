@@ -12,6 +12,8 @@
  * - restoreStock: claims the order's stockRestored flag with one conditional update first and only then adds the
  *   stock back to the option that was bought, so a cancelled order restocks exactly once even if two cancels race.
  * - The product's summary fields (price, unit and stock shown on cards) follow the options in the same transaction.
+ * - Pre-orders: restoreStock frees a cancelled pre-order's place, and gives goods back only if they had come; what was
+ *   set aside goes to the next customer waiting (services/preorderFulfilment.ts), not to stock.
  * - setStatus: every status change is checked against ORDER_TRANSITIONS for the actor making it.
  * - transaction: wraps dependent writes; MongoDB rejects the second of two transactions writing the same document,
  *   and the retry re-reads the new state, so conflicting status changes are serialized.
@@ -23,23 +25,39 @@ import Product, { listingAvailability } from "../models/Product.js";
 import Vendor, { availableVendorStatus, lockSellingVendor } from "../models/Vendor.js";
 import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, canTransition, paymentStatus, type OrderActor, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import { orderTotals, roundMoney, type DeliveryCharges } from "../config/pricing.js";
-import { activeOption, hasOptions, optionName, optionsOf, summaryOf, type SoldProduct } from "../models/productOptions.js";
+import { sellableStock } from "../models/preorderOptions.js";
+import { activeOption, hasOptions, optionName, optionsOf, summaryOf, type ProductOption, type SoldProduct } from "../models/productOptions.js";
 import { deliveryCharges } from "./deliveryFees.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
 import { notifyOrder, notifyStockChange, notifyVendorStock } from "./notifications.js";
 import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
+import { afterCommit, runAfterCommit, startAfterCommit } from "./afterCommit.js";
+// These two modules use each other, but only inside functions, so the order they load in doesn't matter.
+import { catchUp } from "./preorderFulfilment.js";
 
 /** One selling option and how many of it. `variantId` is the product's own ID for its first (or only) option. */
 export interface CartLine { productId: string; variantId: string; quantity: number }
+/** A line that can't be bought as asked, and how many could be. The preorder reasons come from services/preorders.ts. */
+export interface LineProblem {
+  productId: string; variantId: string; name?: string; available: number;
+  reason: "unavailable" | "insufficient_stock" | "preorder_closed" | "preorder_full" | "customer_limit";
+}
 const optionFields = { name: 1, unit: 1, price: 1, originalPrice: 1, discount: 1, stock: 1, variants: 1 } as const;
 
 async function sellingVendor(vendorId: mongoose.Types.ObjectId, session: ClientSession | null) {
   return !!await Vendor.exists({ _id: vendorId, ...availableVendorStatus }).session(session);
 }
 
+/** A priced line as it goes on the order: everything about the option is copied, so later edits never change it. */
+export const quotedItem = (product: { _id: mongoose.Types.ObjectId; name: string; image: string }, option: ProductOption, quantity: number, price: number) => ({
+  product: product._id, variant: option._id, name: product.name, image: product.image, unit: option.label, price, quantity,
+  sellingUnit: option.sellingUnit || undefined, packageQuantity: option.packageQuantity ?? undefined, measurementUnit: option.measurementUnit ?? undefined,
+  approximate: option.approximate || undefined, sku: option.sku ?? undefined,
+});
+
 /**
- * Prices a cart from the database. `problems` lists lines that can't be fulfilled
+ * Prices what a cart buys from stock, from the database (pre-orders: services/preorders.ts quotePreorder). `problems` lists lines that can't be fulfilled
  * (removed product or option, not enough stock) instead of failing, so the storefront can explain them.
  * `delivery` has the current charges and the order's rate (services/deliveryFees.ts); left out, they are read here and
  * the default fee applies.
@@ -50,17 +68,15 @@ export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLi
   }, true)).session(session) : [];
   const byId = new Map(products.map((product) => [String(product._id), product]));
   const items = [];
-  const problems: { productId: string; variantId: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }[] = [];
+  const problems: LineProblem[] = [];
   for (const line of lines) {
     const product = byId.get(line.productId);
     const option = product && activeOption(product, line.variantId);
     const { productId, variantId } = line;
     if (!product || !option) { problems.push({ productId, variantId, ...(product && { name: product.name }), reason: "unavailable", available: 0 }); continue; }
-    if (option.stock < line.quantity) problems.push({ productId, variantId, name: optionName(product, option), reason: "insufficient_stock", available: option.stock });
-    items.push({ product: product._id, variant: option._id, name: product.name, image: product.image, unit: option.label, price: option.price, quantity: line.quantity,
-      originalPrice: option.originalPrice ?? option.price, stock: option.stock,
-      sellingUnit: option.sellingUnit || undefined, packageQuantity: option.packageQuantity ?? undefined, measurementUnit: option.measurementUnit ?? undefined,
-      approximate: option.approximate || undefined, sku: option.sku ?? undefined });
+    const stock = sellableStock(option);
+    if (stock < line.quantity) problems.push({ productId, variantId, name: optionName(product, option), reason: "insufficient_stock", available: stock });
+    items.push({ ...quotedItem(product, option, line.quantity, option.price), originalPrice: option.originalPrice ?? option.price, stock });
   }
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   return { items, problems, ...orderTotals(subtotal, delivery?.charges ?? await deliveryCharges(session), delivery?.fee) };
@@ -73,7 +89,7 @@ async function vendorLowStock(vendorId: mongoose.Types.ObjectId, session: Client
 }
 
 /** Brings the product's summary fields in line with its options, when they differ. Inside the stock change's transaction. */
-async function saveSummary(product: SoldProduct, session: ClientSession) {
+export async function saveSummary(product: SoldProduct, session: ClientSession) {
   if (!hasOptions(product)) return;
   const summary = summaryOf(optionsOf(product));
   if ((Object.keys(summary) as (keyof typeof summary)[]).some((key) => summary[key] !== product[key]))
@@ -99,7 +115,7 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
     const enough = { $gte: line.quantity };
     const options = { session, returnDocument: "after", projection: optionFields } as const;
     const product = await Product.findOneAndUpdate(
-      data.where({ _id: line.productId, ...listing, variants: { $elemMatch: { _id: variant, isActive: true, stock: enough } } }, true),
+      data.where({ _id: line.productId, ...listing, variants: { $elemMatch: { _id: variant, isActive: true, availability: { $in: [null, "in-stock"] }, stock: enough } } }, true),
       { $inc: { "variants.$.stock": -line.quantity, stock: -line.quantity } }, options).lean()
       // A product without saved options: its own stock is the stock of its one option, which has the product's ID.
       ?? (line.variantId === line.productId ? await Product.findOneAndUpdate(
@@ -108,7 +124,7 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
     if (!product) {
       const current = await Product.findOne(data.where({ _id: line.productId, ...listing }, true)).session(session);
       const option = current && activeOption(current, line.variantId);
-      throw new HttpError(409, option ? `Only ${option.stock} of ${optionName(current, option)} left. Update your cart and try again.`
+      throw new HttpError(409, option ? `Only ${sellableStock(option)} of ${optionName(current, option)} left. Update your cart and try again.`
         : "A product in your cart is no longer available");
     }
     await saveSummary(product, session);
@@ -126,6 +142,8 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
  * Puts a cancelled order's items back into stock, once. The order's stockRestored flag is claimed first with one
  * conditional update (only a cancelled order whose flag isn't set matches); only the caller that flips it adds the
  * stock back. A second cancel, a retry or a racing request finds nothing to claim and changes nothing.
+ * A cancelled pre-order gives its place back, in the opening it was taken in, and goods only for lines whose goods had
+ * come. Goods for an option that is on pre-order now are set aside for whoever is waiting, never added to stock.
  * Call it inside the transaction that cancelled the order, after saving it. Returns whether stock was put back.
  */
 export async function restoreStock(order: OrderDocument, session: ClientSession) {
@@ -133,15 +151,28 @@ export async function restoreStock(order: OrderDocument, session: ClientSession)
   const claimed = await Order.findOneAndUpdate(
     data.where({ _id: order._id, status: "Cancelled", stockRestored: { $ne: true } }, true),
     { $set: { stockRestored: true } },
-    { session, projection: { items: 1 } },
+    { session, projection: { items: 1, preorder: 1 } },
   );
   if (!claimed) return false;
   // Each product is looked up in this seller's scope. A removed product or a bad historical reference is skipped.
   for (const item of claimed.items) {
     const options = { session, returnDocument: "after", projection: optionFields } as const;
+    const variant = item.variant ?? item.product;
+    const next = () => afterCommit(session, `Pre-orders waiting for ${String(variant)}`, () => catchUp(order.vendorId ?? GREENFARM_VENDOR_ID, item.product, variant));
+    const place = claimed.preorder?.lines.find((line) => line.variant.equals(variant));
+    if (place) {
+      await Product.updateOne(data.where({ _id: item.product, variants: { $elemMatch: { _id: variant, "preorder.round": place.round } } }, true),
+        { $inc: { "variants.$.preorder.reserved": -place.quantity, ...(place.readyAt && { "variants.$.preorder.allocated": -place.quantity }) } }, { session });
+      // Goods that wait for this customer's whole quantity may now be enough for the next one.
+      next();
+      if (!place.readyAt) continue;
+    }
+    const setAside = await Product.updateOne(data.where({ _id: item.product, variants: { $elemMatch: { _id: variant, availability: "pre-order" } } }, true),
+      { $inc: { "variants.$.preorder.held": item.quantity } }, { session });
+    if (setAside.matchedCount) { next(); continue; }
     // Orders from before options name no option: the product's first one, which has the product's ID. An option that
     // has been switched off since still gets its stock back; it just isn't counted as on sale.
-    const product = await Product.findOneAndUpdate(data.where({ _id: item.product, "variants._id": item.variant ?? item.product }, true),
+    const product = await Product.findOneAndUpdate(data.where({ _id: item.product, "variants._id": variant }, true),
       { $inc: { "variants.$.stock": item.quantity } }, options).lean();
     if (product) await saveSummary(product, session);
     else await Product.updateOne(data.where({ _id: item.product, "variants.0": { $exists: false } }, true), { $inc: { stock: item.quantity } }, { session });
@@ -180,9 +211,10 @@ export async function transaction<T>(work: (session: ClientSession) => Promise<T
   const result = await mongoose.connection.transaction((session) => {
     used = session;
     startOrderEmails(session);
+    startAfterCommit(session);
     return work(session);
   });
-  if (used) sendOrderEmails(used);
+  if (used) { sendOrderEmails(used); runAfterCommit(used); }
   return result;
 }
 
@@ -244,6 +276,7 @@ export async function cancelUnconfirmedOrders(now = new Date()) {
       setStatus(order, "Cancelled", note, "system");
       await notifyOrder(order, "Cancelled", session, "automatic");
       order.cancelReason = note;
+      order.cancelCode = "automatic";
       order.$where = data.where({}, true);
       await order.save({ session });
       await restoreStock(order, session);

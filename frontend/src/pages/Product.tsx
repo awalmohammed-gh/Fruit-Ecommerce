@@ -278,6 +278,7 @@ function Catalogue({ search }: { search: boolean }) {
     category: nameOf(category),
     organic: "Organic",
     inStock: "In stock",
+    availability: "Pre-order",
     stock:
       params.get("stock") === "all"
         ? "All availability"

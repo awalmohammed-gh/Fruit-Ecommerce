@@ -8,12 +8,16 @@
  * Integrity: applyOptions only changes the product in memory. The caller reads the product and saves it inside one
  * transaction, so an order that takes stock at the same moment makes MongoDB retry the save on the new figures.
  * A stock figure sent with `expectedStock` is refused (409) when the stock has changed since the form was opened.
+ * Availability and pre-orders: services/preorders.ts (applyAvailability). An option on pre-order or marked unavailable is
+ * never "out of stock" or "low": nobody has to restock it.
  * Vendor isolation: the caller has already found the product inside the signed-in seller's scope, and an option is only
  * ever looked up inside that product.
  */
 import mongoose, { type QueryFilter } from 'mongoose';
 import { measuredUnits, type MeasurementUnit, type SellingUnitFields } from '../config/sellingUnits.js';
 import { HttpError } from '../middleware/errors.js';
+import type { Availability } from '../models/preorderOptions.js';
+import { applyAvailability, plainPreorder, type PreorderInput } from './preorders.js';
 import type Product from '../models/Product.js';
 import type { ProductDocument } from '../models/Product.js';
 import {
@@ -35,6 +39,8 @@ export interface OptionInput {
   expectedStock?: number;
   sku?: string | null;
   isActive?: boolean;
+  availability?: Availability;
+  preorder?: PreorderInput;
 }
 
 /** The 409 for a stock figure typed over one that has since changed (an order came in). */
@@ -87,7 +93,7 @@ export function applyOptions(product: ListingDocument, inputs: readonly OptionIn
   const only = inputs[0];
   // A quick price or stock change on a product that has no saved options yet: no need to ask for its unit.
   if (!product.isNew && !saved && inputs.length === 1 && only?._id === String(product._id) && sizeFields.every((key) => only[key] === undefined)
-    && only.sku === undefined && only.isActive !== false) {
+    && only.sku === undefined && only.isActive !== false && (only.availability ?? 'in-stock') === 'in-stock') {
     if (only.expectedStock !== undefined && only.stock !== undefined && only.expectedStock !== product.stock) throw stockChanged(product.name, product.stock);
     const price = only.price ?? product.price;
     product.originalPrice = originalPriceFor(price, only.originalPrice, product);
@@ -98,8 +104,9 @@ export function applyOptions(product: ListingDocument, inputs: readonly OptionIn
   const options: ProductOption[] = product.isNew ? [] : optionsOf(product).map((option) => ({
     _id: option._id, label: option.label, sellingUnit: option.sellingUnit, packageQuantity: option.packageQuantity ?? null, measurementUnit: option.measurementUnit ?? null,
     approximate: option.approximate ?? false, price: option.price, originalPrice: option.originalPrice ?? null, stock: option.stock, sku: option.sku ?? null, isActive: option.isActive !== false,
+    availability: option.availability ?? null, preorder: option.preorder ? plainPreorder(option.preorder) : null,
   }));
-  const textOf = (option: ProductOption) => JSON.stringify([option.label, ...(saved ? [option.sellingUnit, option.packageQuantity ?? null, option.measurementUnit ?? null, !!option.approximate] : [])]);
+  const textOf = (option: ProductOption) => JSON.stringify([option.label, option.preorder?.note ?? '', ...(saved ? [option.sellingUnit, option.packageQuantity ?? null, option.measurementUnit ?? null, !!option.approximate] : [])]);
   const before = new Map(options.map((option) => [String(option._id), textOf(option)]));
   for (const input of inputs) {
     let option = input._id ? options.find((entry) => String(entry._id) === input._id!.toLowerCase()) : undefined;
@@ -130,6 +137,7 @@ export function applyOptions(product: ListingDocument, inputs: readonly OptionIn
     option.originalPrice = originalPriceFor(option.price, input.originalPrice, current);
     if (input.sku !== undefined) option.sku = input.sku;
     if (input.isActive !== undefined) option.isActive = input.isActive;
+    applyAvailability(option, input);
   }
   if (options.length > MAX_OPTIONS) throw new HttpError(400, `A product can have up to ${MAX_OPTIONS} selling options, including ones switched off. Reuse one that is off.`);
   if (!options.some((option) => option.isActive)) throw new HttpError(400, 'Keep at least one selling option on. To stop selling the product, archive it or set its stock to 0.');
@@ -160,6 +168,9 @@ export function optionChanges(before: readonly ProductOption[], after: readonly 
     const parts = [
       was.price !== option.price && `price ${was.price} to ${option.price}`,
       was.stock !== option.stock && `stock ${was.stock} to ${option.stock}`,
+      (was.availability ?? 'in-stock') !== (option.availability ?? 'in-stock') && `now ${option.availability === 'pre-order' ? 'on pre-order' : option.availability ?? 'in stock'}`,
+      option.availability === 'pre-order' && was.preorder && option.preorder && was.preorder.limit !== option.preorder.limit && `pre-order limit ${was.preorder.limit} to ${option.preorder.limit}`,
+      option.availability === 'pre-order' && !!was.preorder?.paused !== !!option.preorder?.paused && (option.preorder?.paused ? 'pre-orders stopped' : 'pre-orders taken again'),
       (was.isActive !== false) !== (option.isActive !== false) && (option.isActive !== false ? 'switched on' : 'switched off'),
     ].filter(Boolean);
     return parts.length ? [`${option.label}: ${parts.join(', ')}`] : [];
@@ -168,13 +179,13 @@ export function optionChanges(before: readonly ProductOption[], after: readonly 
 
 /** Products where at least one option on sale has this stock (for the low-stock and out-of-stock lists). */
 export function anyOptionStock(stock: { $gt?: number; $lt?: number; $lte?: number }): QueryFilter<ProductDocument> {
-  return { $or: [{ variants: { $elemMatch: { isActive: true, stock } } }, { 'variants.0': { $exists: false }, stock }] };
+  return { $or: [{ variants: { $elemMatch: { isActive: true, availability: { $in: [null, 'in-stock'] }, stock } } }, { 'variants.0': { $exists: false }, stock }] };
 }
 
-/** Aggregation: the options on sale, as { stock, price }, whether or not the product has saved ones. */
+/** Aggregation: the options sold from stock, as { stock, price }, whether or not the product has saved ones. */
 const optionsOnSale = { $cond: [
   { $gt: [{ $size: { $ifNull: ['$variants', []] } }, 0] },
-  { $filter: { input: '$variants', as: 'option', cond: { $ne: ['$$option.isActive', false] } } },
+  { $filter: { input: '$variants', as: 'option', cond: { $and: [{ $ne: ['$$option.isActive', false] }, { $eq: [{ $ifNull: ['$$option.availability', 'in-stock'] }, 'in-stock'] }] } } },
   [{ stock: '$stock', price: '$price' }],
 ] };
 const anyOption = (test: object) => ({ $anyElementTrue: [{ $map: { input: optionsOnSale, as: 'option', in: test } }] });

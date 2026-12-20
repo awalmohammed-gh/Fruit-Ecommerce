@@ -7,6 +7,9 @@
  * separately and gets its own order; the other sellers' items stay in the basket. Delivery depends on the address,
  * so it is shown at checkout. With one seller the page looks as it did before, apart from the button's wording.
  *
+ * Pre-orders: goods that still have to come are a separate part under their seller, with their own checkout button,
+ * because they become a separate order that arrives later.
+ *
  * Phase 15: the page only arranges the basket; the parts live in components/cart: CartSellerGroup (one seller's
  * lines, subtotal and checkout button), CartLine (one product with its quantity stepper) and CartSummary (the panel).
  *
@@ -21,6 +24,7 @@ import { ArrowLeft, ArrowRight, ChevronRight, ShoppingBasket, Store, Truck } fro
 import { useCart } from "../context/CartContext";
 import CartSellerGroup from "../components/cart/CartSellerGroup";
 import CartSummary from "../components/cart/CartSummary";
+import { groupKey } from "../components/cart/cartShared";
 import "./cart.css";
 import { GREENFARM_SLUG } from "../utils/orderLimits";
 
@@ -45,7 +49,10 @@ const Cart = () => {
         item.quantity,
     0,
   );
+  // Parts with their own checkout: one per seller, and one more for a seller's pre-orders.
   const several = sellerGroups.length > 1;
+  const sellers = new Set(sellerGroups.map((group) => group.seller.slug)).size;
+  const preorders = sellerGroups.some((group) => group.mode === "preorder");
   // Seller headings only when they tell the shopper something: several sellers, or one that isn't GreenFarm.
   const headings =
     several ||
@@ -115,10 +122,11 @@ const Cart = () => {
             {several && (
               <p className="basket-sellers-note">
                 <Store className="size-4 shrink-0" aria-hidden="true" />
-                Your basket has items from {sellerGroups.length} sellers. Each
-                seller is checked out separately and sends its own order, with
-                its own delivery fee. Your other items stay here until you check
-                them out.
+                <span>
+                  {sellers > 1 && `Your basket has items from ${sellers} sellers. Each seller is checked out separately and sends its own order, with its own delivery fee. `}
+                  {preorders && "Pre-orders arrive later, so they are checked out on their own, with their own delivery fee. "}
+                  Your other items stay here until you check them out.
+                </span>
               </p>
             )}
             <div className="basket-column-headings text-ui-caption uppercase tracking-widest text-app-text-light">
@@ -128,7 +136,7 @@ const Cart = () => {
             </div>
             <div className="basket-seller-list">
               {sellerGroups.map((group) => (
-                <CartSellerGroup key={group.seller.slug} group={group} headings={headings} several={several}
+                <CartSellerGroup key={groupKey(group)} group={group} headings={headings} several={several}
                   saving={saving} onQuantity={updateQuantity} onRemove={removeFromCart} />
               ))}
             </div>
@@ -139,7 +147,7 @@ const Cart = () => {
               />
               <p>
                 {several
-                  ? "Each seller's order is delivered separately and paid in cash to its rider. Delivery and tax are shown at each checkout."
+                  ? "Each order is delivered separately and paid in cash to its rider. Delivery and tax are shown at each checkout."
                   : "Your groceries, delivered to your door. Delivery and tax are shown at checkout."}
               </p>
             </div>

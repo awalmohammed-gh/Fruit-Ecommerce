@@ -86,6 +86,7 @@ export default function CatalogFilters({ categories, params, ceiling, updateFilt
     <details open className="catalog-filter-group"><summary>Availability <ChevronDown size={18} aria-hidden="true" /></summary><fieldset><legend className="sr-only">Availability</legend>
       <label><input type="checkbox" checked={stock === "in" || stock === "all"} onChange={event => changeStock("in", event.target.checked)} /><span>In Stock</span></label>
       <label><input type="checkbox" checked={stock === "out" || stock === "all"} onChange={event => changeStock("out", event.target.checked)} /><span>Out of Stock</span></label>
+      <label><input type="checkbox" checked={query.availability === "preorder"} onChange={event => updateFilter("availability", event.target.checked ? "preorder" : "")} /><span>Pre-order</span></label>
     </fieldset></details>
     <details className="catalog-filter-group"><summary>Rating and offers <ChevronDown size={18} aria-hidden="true" /></summary>
       <label className="grid gap-1 text-ui-caption">Minimum product rating

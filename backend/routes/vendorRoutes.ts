@@ -26,6 +26,7 @@ import { vendorStaff } from '../controllers/vendorStaffController.js';
 import { vendorOrders } from '../controllers/vendorOrdersController.js';
 import { vendorOverview } from '../controllers/vendorOverviewController.js';
 import { vendorNotifications } from '../controllers/vendorNotificationsController.js';
+import { sellerPreorders } from '../controllers/preorderController.js';
 import type { AppConfig } from '../types.js';
 
 export function vendorRoutes(config: AppConfig) {
@@ -89,6 +90,12 @@ export function vendorRoutes(config: AppConfig) {
   workspace.post('/uploads/cover-image', can('settings:write'), teamUploads, acceptUpload('vendor-cover', 'image'), uploadController.vendorImage('cover'));
   workspace.get('/orders', can('orders:read'), vendorController.orders);
   workspace.patch('/orders/:orderId/status', can('orders:write'), teamChanges, vendorOrders.status);
+  // Pre-orders: recording goods and changing the date touch both the listing and its orders, so they need both
+  // permissions. They go on while a seller is paused: customers are already waiting.
+  const changePreorders = [can('catalog:write'), can('orders:write'), ...teamChanges];
+  workspace.get('/preorders', can('orders:read'), sellerPreorders.list);
+  workspace.post('/preorders/:productId/:variantId/arrivals', changePreorders, sellerPreorders.arrival);
+  workspace.patch('/preorders/:productId/:variantId/date', changePreorders, sellerPreorders.date);
   workspace.get('/analytics', can('analytics:read'), reports, vendorOrders.analytics);
   workspace.get('/members', can('members:invite'), vendorStaff.members);
   workspace.post('/members/invitations', can('members:invite'), perAccount('vendor-invitations', { max: 20, windowMs: 60 * 60_000 }), vendorStaff.invite);

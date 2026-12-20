@@ -7,6 +7,8 @@
  * Vendor checkout: this page is also the order confirmation. Opened straight after placing (router state
  * { placed: true }), it starts with a thank-you naming the seller, the amount to pay in cash and what happens next.
  * Payment reads "Paid", "Pay on arrival" or, for a cancelled order, "No payment due". Dates use Ghana's format.
+ * Pre-orders: while the goods haven't come, PreorderStatus shows when they are expected and every change of date, and the
+ * customer can cancel. Once they have, it is an ordinary order.
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
  * Phase 15: Cancel asks first in a ConfirmDialog, and the order data is scoped to the order in the address, so going
@@ -35,6 +37,8 @@ import {
 import { OrderOTP } from "../components/OrderTracking/OrderOTP";
 import LiveMap from "../components/OrderTracking/LiveMap";
 import { OrderTimeLine } from "../components/OrderTracking/OrderTimeLine";
+import { PreorderStatus } from "../components/OrderTracking/PreorderStatus";
+import { expectedText } from "../utils/preorders";
 import { RiderChoice } from "../components/OrderTracking/RiderChoice";
 import { TRANSPORT_LABEL, orderStatusLabel } from "../utils/delivery";
 import { sizedImage, vendorPath } from "../utils/links";
@@ -74,7 +78,8 @@ const OrderTracking = () => {
     );
   }
 
-  const canCancel = order.status === "Order Placed" || order.status === "Confirmed";
+  const waiting = order.status === "Pre-ordered";
+  const canCancel = waiting || order.status === "Order Placed" || order.status === "Confirmed";
   const cancelOrder = async () => {
     setCancelling(true);
     try {
@@ -117,8 +122,8 @@ const OrderTracking = () => {
         {justPlaced && <div role="status" className="flex gap-3 items-start rounded-2xl border border-green-200 bg-green-50 p-4 sm:p-5 mb-6 text-green-900">
           <CircleCheckIcon className="size-6 shrink-0 text-green-700" aria-hidden="true" />
           <div className="text-ui-body leading-relaxed">
-            <p className="font-semibold">Thank you! Your order from {sellerName(order)} has been placed.</p>
-            <p>Order #{order.number}. Pay {order.total.toLocaleString("en-GH", { style: "currency", currency: "GHS" })} in cash when it arrives. We'll let you know as soon as {sellerName(order)} confirms it, and you can follow it here.</p>
+            <p className="font-semibold">Thank you! Your {order.preorder ? "pre-order" : "order"} from {sellerName(order)} has been placed.</p>
+            <p>Order #{order.number}. {order.preorder && `Expected ${expectedText(order.preorder)}. Nothing to pay now. `}Pay {order.total.toLocaleString("en-GH", { style: "currency", currency: "GHS" })} in cash when it arrives. We'll let you know as soon as {order.preorder ? "your goods arrive" : `${sellerName(order)} confirms it`}, and you can follow it here.</p>
           </div>
         </div>}
 
@@ -167,6 +172,8 @@ const OrderTracking = () => {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Left Column - Timeline & Map */}
           <div className="xl:col-span-2 space-y-6">
+            {waiting && order.preorder && <PreorderStatus order={order} preorder={order.preorder} />}
+
             {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
             <RiderChoice key={`${order.fulfilment}:${order.pickup?.riderName ?? ""}`} order={order} onChange={(next) => update(() => ({ order: next }))} />
 
@@ -174,7 +181,7 @@ const OrderTracking = () => {
             <OrderOTP order={order} />
 
             {/* Live Tracking Map: only while a GreenFarm rider brings the order */}
-            {order.fulfilment !== "pickup" && <LiveMap order={order} liveLocation={order.liveLocation ?? null} />}
+            {order.fulfilment !== "pickup" && !waiting && <LiveMap order={order} liveLocation={order.liveLocation ?? null} />}
 
             {/* Progress Timeline */}
             <OrderTimeLine order={order} />
@@ -366,9 +373,9 @@ const OrderTracking = () => {
           </div>
         </div>
       </div>
-      <ConfirmDialog open={confirmingCancel} title={`Cancel order #${order.number}?`}
-        message="Items go back on the shelf for other shoppers, and nothing is due."
-        confirmLabel="Cancel order" cancelLabel="Keep order" busyLabel="Cancelling…" busy={cancelling}
+      <ConfirmDialog open={confirmingCancel} title={`Cancel ${waiting ? "pre-order" : "order"} #${order.number}?`}
+        message={waiting ? "Your place goes to another shopper, and nothing is due." : "Items go back on the shelf for other shoppers, and nothing is due."}
+        confirmLabel={waiting ? "Cancel pre-order" : "Cancel order"} cancelLabel="Keep it" busyLabel="Cancelling…" busy={cancelling}
         onConfirm={() => { void cancelOrder(); }} onClose={() => setConfirmingCancel(false)} />
     </div>
   );

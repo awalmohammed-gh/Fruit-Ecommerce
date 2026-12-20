@@ -24,6 +24,9 @@
  * figure sent with the figure it replaces (`expectedStock`) is refused when an order changed it meanwhile. Lists and
  * detail answers for sellers and administrators always include `variants`.
  *
+ * Pre-orders: ?availability=preorder lists what can be pre-ordered now. A product customers are waiting for can't be
+ * deleted or archived (409).
+ *
  * Phase 16: the public list sorts and pages on the product indexes before joining sellers (services/publicCatalogue.ts),
  * and "price high to low" breaks ties by newest ID so { category, price, _id } serves it read backwards.
  */
@@ -45,6 +48,7 @@ import { closeReportsAsActioned } from "./listingReportController.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 import { pageOffset } from "../middleware/pagination.js";
 import { hasOptions, optionsOf } from "../models/productOptions.js";
+import { refuseWhileWaiting } from "../services/preorders.js";
 import { sellingUnitsByCode } from "../services/sellingUnits.js";
 import { anyOptionStock, applyOptions, optionChanges, originalPriceFor, someOptionLow, someOptionOut, stockChanged, stockValue, withOptions, type ListingDocument } from "../services/variants.js";
 
@@ -145,6 +149,10 @@ function catalogueFilter(req: Request) {
   if (organic === "true" || organic === "false") filter.isOrganic = organic === "true";
   if (param(req, "onSale") === "true") filter.discount = { $gt: 0 };
   if (param(req, "inStock") === "true") filter.stock = { $gt: 0 };
+
+  const availability = param(req, "availability");
+  if (availability === "preorder") filter.variants = { $elemMatch: { isActive: true, availability: "pre-order", "preorder.paused": { $ne: true }, "preorder.closesAt": { $gte: new Date() } } };
+  else if (availability) throw new HttpError(400, "Choose a valid availability filter");
 
   // stock=in|low|out|restock; "low" and "restock" use the admin's low-stock threshold.
   const threshold = lowStockThreshold(req);
@@ -366,6 +374,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         Object.assign(current, fields);
         const optionsChanged = await applyPricing(current, input, session);
         changes = optionChanges(before, optionsOf(current));
+        if (publicationStatus === 'archived') refuseWhileWaiting(optionsOf(current), 'archive');
         if (publicationStatus) current.publicationStatus = publicationStatus;
         if (req.vendorAccess && current.isModified("category")) await requireCategory(current.category, session);
         // Changing what shoppers read goes back to review (straight to approved for a trusted seller), and the old
@@ -393,6 +402,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       const product = await writeProduct(req, vendorId, 'product-archived', async session => {
         const current = await Product.findOne(data.where({ _id: req.params.id }, true)).session(session ?? null);
         if (!current) throw new HttpError(404, "Product not found");
+        refuseWhileWaiting(optionsOf(current), 'archive');
         current.publicationStatus = 'archived';
         current.$where = data.where({}, true);
         return current.save({ session: session ?? null });
@@ -402,8 +412,15 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
     // Products are only removed on purpose; running out of stock just leaves stock at 0.
     remove: async (req: Request, res: Response) => {
       validId(req);
-      const product = await Product.findOneAndDelete(scopeFor(req).data.where({ _id: req.params.id }, true));
-      if (!product) throw new HttpError(404, "Product not found");
+      // One transaction: a pre-order placed at the same moment makes MongoDB retry this, and it then finds the customer.
+      const product = await mongoose.connection.transaction(async session => {
+        const own = scopeFor(req).data.where({ _id: req.params.id }, true);
+        const current = await Product.findOne(own).session(session);
+        if (!current) throw new HttpError(404, "Product not found");
+        refuseWhileWaiting(optionsOf(current), 'delete');
+        await Product.deleteOne(own, { session });
+        return current;
+      });
       await removeReviewsFor(product._id);
       if (req.admin) await recordOperation(req.admin, 'catalogue-product-deleted', { kind: 'product', id: String(product._id), label: product.name });
       res.json({ message: "Product deleted", productId: product._id });

@@ -16,6 +16,7 @@ import mongoose, { type ClientSession } from 'mongoose';
 export const OPERATION_ACTIONS = [
   'customer-viewed', 'customer-status-changed',
   'catalogue-product-created', 'catalogue-product-updated', 'catalogue-product-deleted',
+  'preorder-arrival', 'preorder-date-changed',
   'category-created', 'category-updated', 'category-deleted',
   'content-saved', 'banner-created', 'banner-updated', 'banner-status-changed', 'banner-deleted',
   'partner-application-reviewed', 'partner-activation-code-issued',

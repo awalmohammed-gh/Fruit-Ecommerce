@@ -9,6 +9,7 @@
 import { apiRequest, uploadRequest } from "./client";
 import { toQuery } from "./products";
 import type { OptionInput } from "../utils/optionForm";
+import type { PreordersSuspended } from "./preorders";
 import type { ProductVariant } from "../types";
 
 export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
@@ -131,7 +132,7 @@ export interface SellerOrder {
   items: SellerOrderItem[];
 }
 /** Stages for the orders page (?stage=). */
-export type SellerOrderStage = "all" | "needs-action" | "in-progress" | "completed" | "cancelled";
+export type SellerOrderStage = "all" | "preorders" | "needs-action" | "in-progress" | "completed" | "cancelled";
 /** One order in detail: the customer's first name and delivery area only (GreenFarm riders deliver). */
 export interface SellerOrderDetail {
   _id: string;
@@ -149,12 +150,16 @@ export interface SellerOrderDetail {
   deliveryArea: string | null;
   riderAssigned: boolean;
   canUpdate: boolean;
+  /** A pre-order: what the customer agreed to, what is expected now, and the options whose goods are here (ready). */
+  preorder?: { agreedFrom: string; agreedTo?: string | null; expectedFrom: string; expectedTo?: string | null; readyAt: string | null; ready: string[] };
 }
 export type SellerOrderAction = "Confirmed" | "Packed" | "Cancelled";
+/** Why a seller can't supply a pre-order; the customer reads it as a sentence the server writes. */
+export type PreorderCancelReason = "not-supplied" | "quality" | "shortage" | "other";
 /** The seller dashboard overview (GET /vendors/:slug/overview). A section is null when the member lacks its permission. */
 export interface SellerOverview {
   products: { total: number; active: number; awaitingReview: number; drafts: number; lowStock: number; outOfStock: number; lowStockBelow: number } | null;
-  orders: { total: number; open: number; needsAction: number; completed: number; cancelled: number } | null;
+  orders: { total: number; open: number; needsAction: number; preorders?: number; completed: number; cancelled: number } | null;
   /** Product value of orders not cancelled, before fees. Not a settled amount or a payout. */
   sales: { grossSales: number } | null;
   recentOrders: { _id: string; number: string; status: string; subtotal: number; itemCount: number; createdAt: string }[] | null;
@@ -181,6 +186,8 @@ export interface SellerAnalytics {
   orders: number;
   delivered: number;
   cancelled: number;
+  /** Pre-orders still waiting for goods. They count as sales once confirmed. */
+  preorders?: number;
   paidProductSubtotal: number;
   /** The chosen period. orders and grossSales leave cancelled orders out; grossSales is before fees, not a payout. */
   period: { days: SellerAnalyticsDays; orders: number; cancelled: number; grossSales: number; averageOrder: number };
@@ -227,7 +234,7 @@ export interface SellerReviewRow {
   createdAt?: string;
 }
 export interface SellerReview {
-  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string; trustedSeller?: boolean };
+  vendor: SellerReviewRow & Partial<SellerProfile> & { reviewReason?: string; trustedSeller?: boolean; preordersSuspended?: PreordersSuspended | null };
   administration: {
     email?: string;
     phone?: string;
@@ -333,10 +340,11 @@ export const sellerApi = {
     ),
   order: (slug: string, id: string) =>
     apiRequest<{ order: SellerOrderDetail }>(`${workspace(slug)}/history/${encodeURIComponent(id)}`),
-  updateOrder: (slug: string, id: string, status: SellerOrderAction) =>
+  /** reason: only when cancelling an order still waiting on pre-order. */
+  updateOrder: (slug: string, id: string, status: SellerOrderAction, reason?: PreorderCancelReason) =>
     apiRequest<{ order: Pick<SellerOrder, "_id" | "number" | "status"> }>(
       `${workspace(slug)}/orders/${encodeURIComponent(id)}/status`,
-      json("PATCH", { status }),
+      json("PATCH", { status, reason }),
     ),
   analytics: (slug: string, days: SellerAnalyticsDays = 30) =>
     apiRequest<SellerAnalytics>(`${workspace(slug)}/analytics${toQuery({ days })}`),

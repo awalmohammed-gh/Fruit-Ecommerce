@@ -116,6 +116,14 @@ const schema = new mongoose.Schema(
     // Phase 10: a trusted seller's new listings and content edits go live without waiting for review. Set only by a
     // platform operator with vendors:manage, with a reason recorded in VendorActivity ("trust-changed").
     trustedSeller: { type: Boolean, default: false },
+    // GreenFarm stopped this seller's new pre-orders (vendors:manage); those already placed go on. Set only by
+    // controllers/preorderController.ts, recorded in VendorActivity. The seller is shown the reason.
+    preordersSuspended: {
+      type: new mongoose.Schema({
+        reason: { type: String, required: true, trim: true, maxlength: 500 }, by: { type: String, required: true, maxlength: 254 }, at: { type: Date, required: true },
+      }, { _id: false }),
+      default: undefined,
+    },
     // Phase 18: how many listings (drafts and published, not archived) this seller may keep, when it differs from
     // the platform's default (AppConfig.vendorQuotas, middleware/vendorQuotas.ts). Unset for almost every seller.
     // There is no screen for it: a platform operator sets it in the database for an unusually large seller (a
@@ -152,7 +160,7 @@ export function lockSellingVendor(vendorId: Types.ObjectId, session: ClientSessi
     { _id: vendorId, ...availableVendorStatus },
     { $inc: { commerceRevision: 1 } },
     { session, timestamps: false },
-  ).select('name slug trustedSeller').lean();
+  ).select('name slug trustedSeller preordersSuspended').lean();
 }
 
 /** Existing fulfilment and staff acceptance require approval but can continue while sales are paused. */

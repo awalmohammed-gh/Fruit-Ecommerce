@@ -3,6 +3,7 @@
  * (or "Collected" when the customer's own rider picks it up), each with its time from the order's status history.
  * A cancelled order shows only the steps it reached, then a red "Cancelled" step with when and why, instead of a full
  * row of unreached steps. A finished order (delivered or cancelled) has no pulsing "Current" step.
+ * A pre-order starts at "Pre-ordered" instead of "Order Placed", and is confirmed when its goods arrive.
  * Props: order. Not reusable outside order tracking.
  */
 import { type LucideIcon,
@@ -22,9 +23,7 @@ import type { Order } from "../../types";
 export const OrderTimeLine = ({ order }: { order: Order }) => {
   // The customer's own rider collects from the store: no GreenFarm rider steps.
   const pickup = order.fulfilment === "pickup";
-  const fullPath = pickup
-    ? ["Order Placed", "Confirmed", "Packed", "Delivered"]
-    : ["Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
+  const fullPath = [order.preorder ? "Pre-ordered" : "Order Placed", "Confirmed", "Packed", ...(pickup ? [] : ["Assigned", "Out for Delivery"]), "Delivered"];
   const cancelled = order.status === "Cancelled";
   // A cancelled order never reaches the later steps: show the ones it did reach, then the cancellation.
   const reached = fullPath.filter((status, i) => i === 0 || order.statusHistory?.some((h) => h.status === status));
@@ -35,6 +34,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
   const finished = cancelled || order.status === "Delivered";
 
   const statusIcons: Record<string, LucideIcon> = {
+    "Pre-ordered": ClockIcon,
     "Order Placed": ClockIcon,
     Confirmed: CheckIcon,
     Assigned: TruckIcon,
@@ -46,10 +46,12 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
 
   const getStatusMessage = (status: string) => {
     switch (status) {
+      case "Pre-ordered":
+        return "Your place is kept until the goods arrive";
       case "Order Placed":
         return "Your order has been placed successfully";
       case "Confirmed":
-        return "Your order has been confirmed by the seller";
+        return order.preorder ? "Your goods have arrived and your order is confirmed" : "Your order has been confirmed by the seller";
       case "Packed":
         return pickup ? "Your items are packed and ready for your rider" : "Your items are packed and ready for delivery";
       case "Assigned":
@@ -59,7 +61,8 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
       case "Delivered":
         return pickup ? "Your rider collected your order" : "Your order has been delivered";
       case "Cancelled":
-        return `${order.cancelReason || "This order was cancelled"}. Nothing is due.`;
+        // A seller's reason for a pre-order is the end of a sentence (backend config/preorderPolicy.ts).
+        return `${order.preorder && order.cancelCode === "seller" ? `The seller cancelled: ${order.cancelReason}` : order.cancelReason || "This order was cancelled"}. Nothing is due.`;
       default:
         return "";
     }

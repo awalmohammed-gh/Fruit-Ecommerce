@@ -1,6 +1,6 @@
 /**
  * Delivers order status emails after commit, including seller-originated cancellations. Each seller order has its
- * own receipt, naming the seller when it isn't GreenFarm (vendor checkout).
+ * own receipt, naming the seller when it isn't GreenFarm (vendor checkout). A pre-order's receipt says when it is expected.
  */
 import type { ClientSession } from 'mongoose';
 import User from '../models/User.js';
@@ -8,6 +8,7 @@ import type { OrderDocument } from '../models/Order.js';
 import { orderLimits } from '../config/orderLimits.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { inBackground } from './background.js';
+import { expectedText } from '../models/preorderOptions.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
 import { orderPlacedEmail, orderUpdateEmail, type OrderUpdate, type OrderUpdateDetails } from './emailTemplates.js';
 import type { AppConfig } from '../types.js';
@@ -43,7 +44,7 @@ export const startOrderEmails = (session: ClientSession) => { queues.set(session
  * `details` are copied now, so the email names the rider assigned in this transaction.
  */
 export function queueOrderEmail(order: OrderDocument, status: string, session: ClientSession, details?: OrderUpdateDetails) {
-  if (!settings.email || (status !== 'Order Placed' && !UPDATES[status])) return;
+  if (!settings.email || (!RECEIPTS.includes(status) && !UPDATES[status])) return;
   queues.get(session)?.push({ order, status, ...(details && { details: { ...details } }) });
 }
 
@@ -60,16 +61,21 @@ export function sendOrderEmails(session: ClientSession) {
 // (the partner then marks "On The Way", which sends nothing more). "Assigned" is sent by management assigning a
 // rider (a partner accepting changes nothing the customer sees), and "No Rider" when GreenFarm tells the customer
 // none is free yet. An order the customer's own rider collected is Delivered too, with its own wording.
+const RECEIPTS = ['Order Placed', 'Pre-ordered'];
 const UPDATES: Record<string, (order: OrderDocument) => OrderUpdate> = {
   Confirmed: () => 'confirmed',
+  // Pre-orders: the goods came (which confirms the order), or are expected on another date.
+  'Stock Ready': () => 'preorder-arrived',
+  'New Date': () => 'preorder-new-date',
   Assigned: () => 'rider-assigned',
   'No Rider': () => 'no-rider',
   'Picked Up': () => 'on-the-way',
   Delivered: (order) => order.fulfilment === 'pickup' ? 'collected' : 'delivered',
   'Failed Delivery': () => 'delivery-failed',
-  Cancelled: (order) => order.cancelReason === 'Cancelled by customer' ? 'cancelled-by-customer'
-    : order.cancelReason === 'Cancelled by vendor' ? 'cancelled-by-vendor'
-    : order.cancelReason.startsWith('Cancelled automatically') ? 'cancelled-automatically' : 'cancelled-by-greenfarm',
+  // cancelCode says who cancelled; orders cancelled before it existed have only the sentence.
+  Cancelled: (order) => order.cancelCode === 'customer' || order.cancelReason === 'Cancelled by customer' ? 'cancelled-by-customer'
+    : order.cancelCode === 'seller' || order.cancelReason === 'Cancelled by vendor' ? (order.preorder ? 'preorder-not-supplied' : 'cancelled-by-vendor')
+    : order.cancelCode === 'automatic' || order.cancelReason.startsWith('Cancelled automatically') ? 'cancelled-automatically' : 'cancelled-by-greenfarm',
 };
 
 async function send(email: EmailSettings, order: OrderDocument, status: string, details?: OrderUpdateDetails) {
@@ -78,11 +84,12 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
   const name = customer.name.trim().split(/\s+/)[0] ?? '';
   const link = storefrontLink(settings.siteUrl, settings.production, `/my-orders/${order._id}`);
   const number = String(order.number);
-  if (status === 'Order Placed') {
+  if (RECEIPTS.includes(status)) {
     return sendEmail(email, orderPlacedEmail({
       to: customer.email, name, number,
       items: order.items.map(({ name: item, unit, price, quantity }) => ({ name: item, unit, price, quantity })),
       subtotal: order.subtotal, deliveryFee: order.deliveryFee, tax: order.tax, total: order.total,
+      ...(order.preorder && { expected: expectedText(order.preorder.expectedFrom, order.preorder.expectedTo) }),
       address: order.shippingAddress ?? {}, link, confirmWithinHours: orderLimits.confirmWithinHours,
       ...(order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) && order.vendorSnapshot?.name && { seller: order.vendorSnapshot.name }),
     }));
@@ -92,6 +99,6 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
   return sendEmail(email, orderUpdateEmail({
     to: customer.email, name, number, update: UPDATES[status]!(order), total: order.total, link, confirmWithinHours: orderLimits.confirmWithinHours,
     ownRider: !order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID),
-    ...(details && { details }),
+    ...(status === 'Cancelled' && order.preorder ? { details: { ...details, note: order.cancelReason } } : details && { details }),
   }));
 }

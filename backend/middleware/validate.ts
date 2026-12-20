@@ -12,7 +12,10 @@ import {
 import { orderLimits } from "../config/orderLimits.js";
 import { MEASUREMENT_UNITS } from "../config/sellingUnits.js";
 import { MAX_OPTIONS, MAX_OPTION_LABEL, skuPattern } from "../models/productOptions.js";
+import { AVAILABILITIES, dayEnd } from "../models/preorderOptions.js";
+import { preorderPolicy } from "../config/preorderPolicy.js";
 import type { OptionInput } from "../services/variants.js";
+import type { PreorderInput } from "../services/preorders.js";
 import cloudinary from "../config/cloudinary.js";
 type Body = Record<string, unknown>;
 export function bodyObject(body: unknown): asserts body is Body {
@@ -214,6 +217,58 @@ export interface ProductFields {
   storage?: string;
 }
 /**
+ * A calendar day from a form ("2027-01-12") as the start of that day. Ghana's time is UTC all year.
+ * @param label how the message names it, e.g. "the closing date". @returns null for an empty field.
+ */
+export function day(value: unknown, label: string) {
+  if (value === undefined || value === null || value === "") return null;
+  const date = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null;
+  // "2027-02-31" would otherwise quietly become 3 March.
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+    throw new HttpError(400, `Check ${label}: it isn't a date`);
+  return date;
+}
+/** Reads a pre-order's fields. Whether the dates and numbers fit together is checked by services/preorders.ts. */
+function preorderFields(value: unknown, shown: string): PreorderInput {
+  bodyObject(value);
+  const body = value;
+  const fields: PreorderInput = {};
+  const required = (key: "expectedFrom" | "closesAt", label: string) => {
+    if (body[key] === undefined) return undefined;
+    const date = day(body[key], `${label} of ${shown}`);
+    if (!date) throw new HttpError(400, `Enter ${label} of ${shown}`);
+    return date;
+  };
+  const from = required("expectedFrom", "the expected date");
+  if (from) fields.expectedFrom = from;
+  // Pre-orders stay open for the whole closing day.
+  const closes = required("closesAt", "the closing date");
+  if (closes) fields.closesAt = dayEnd(closes);
+  if (body.expectedTo !== undefined) fields.expectedTo = day(body.expectedTo, `the end of the expected period of ${shown}`);
+  if (body.opensAt !== undefined) fields.opensAt = day(body.opensAt, `the opening date of ${shown}`);
+  for (const [key, label, max] of [
+    ["limit", "How many can be pre-ordered", preorderPolicy.maxLimit],
+    ["perCustomer", "How many one customer can pre-order", preorderPolicy.maxPerCustomer],
+  ] as const) {
+    if (body[key] === undefined) continue;
+    const number = body[key] === "" || body[key] === null ? NaN : Number(body[key]);
+    if (!Number.isInteger(number) || number < 1 || number > max)
+      throw new HttpError(400, `${label} of ${shown} must be a whole number from 1 to ${max.toLocaleString("en")}`);
+    fields[key] = number;
+  }
+  if (body.price !== undefined) {
+    const price = amount(body, "price");
+    if (price === 0) throw new HttpError(400, `Enter a pre-order price above zero for ${shown}, or leave it empty`);
+    fields.price = price === undefined ? null : cents(price);
+  }
+  if (body.note !== undefined) fields.note = body.note === null ? null : text(body, "note", { max: preorderPolicy.maxNote }) || null;
+  if (body.paused !== undefined) {
+    if (typeof body.paused !== "boolean") throw new HttpError(400, `Choose whether ${shown} takes new pre-orders`);
+    fields.paused = body.paused;
+  }
+  return fields;
+}
+/**
  * Reads the selling options of a product form. An entry with `_id` changes that option (only the fields sent); one without
  * adds an option. Whether a unit exists and the options differ is checked by services/variants.ts (applyOptions).
  * @throws 400 naming the option and what to fix.
@@ -258,6 +313,12 @@ function productOptions(value: unknown): OptionInput[] {
         throw new HttpError(400, key === "isActive" ? `Choose whether ${shown} is available to shoppers` : `Choose whether the size of ${shown} is approximate`);
       option[key] = value;
     }
+    if (entry.availability !== undefined) {
+      const availability = AVAILABILITIES.find((name) => name === entry.availability);
+      if (!availability) throw new HttpError(400, `Choose whether ${shown} is in stock, on pre-order or unavailable`);
+      option.availability = availability;
+    }
+    if (entry.preorder !== undefined && entry.preorder !== null) option.preorder = preorderFields(entry.preorder, shown);
     if (entry.price !== undefined) {
       option.price = cents(amount(entry, "price", { required: true })!);
       if (!option.price) throw new HttpError(400, `Enter a price above zero for ${shown}`);

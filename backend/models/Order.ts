@@ -18,6 +18,10 @@
  *   (CustomerOrder) are the only parents; their overall status is worked out from their orders (services/orders.ts).
  * - ORDER_TRANSITIONS is the one list of allowed status changes and who may make each. services/orders.ts setStatus
  *   checks it on every change, whoever makes it (customer, seller, platform staff, rider, automatic cancel).
+ * - Pre-orders are orders too: they start as "Pre-ordered", which nothing but recorded goods (services/
+ *   preorderFulfilment.ts, actor "system") can move to Confirmed. `preorder` has the dates the customer agreed to, what
+ *   changed since, and which lines' goods have come. Such an order is no sale yet: figures use NOT_SALES.
+ * - cancelCode says who cancelled; cancelReason is the sentence people read.
  * - Items and amounts are fixed once the order is created (immutable), so prices stay as they were at checkout.
  * Module: orders. Used by every order controller and services/orders.ts, checkout.ts and delivery.ts.
  *
@@ -33,9 +37,12 @@ import Vendor, { availableVendorStatus, lockSellingVendor } from './Vendor.js';
 import { DELIVERY_STATUSES } from './DeliveryAssignment.js';
 
 // Packed means ready for delivery; Assigned onwards follows the delivery partner's progress.
-export const ORDER_STATUSES = ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery', 'Delivered', 'Cancelled'] as const;
+// Pre-ordered waits for goods that haven't come; every other order starts at Order Placed.
+export const ORDER_STATUSES = ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery', 'Delivered', 'Cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const FINAL_STATUSES: OrderStatus[] = ['Delivered', 'Cancelled'];
+/** Orders no sales figure counts: cancelled ones, and pre-orders whose goods haven't come. */
+export const NOT_SALES: OrderStatus[] = ['Pre-ordered', 'Cancelled'];
 // The customer only sees the delivery code once a partner is on the way to them.
 export const OTP_VISIBLE_STATUSES: OrderStatus[] = ['Assigned', 'Out for Delivery'];
 // Management can assign a partner once the order is confirmed.
@@ -51,6 +58,7 @@ export type OrderActor = 'customer' | 'seller' | 'admin' | 'rider' | 'system';
 /**
  * The allowed status changes and who may make each. Anything not listed is refused, so an order never moves
  * backwards except where a delivery goes back to platform staff, and Delivered and Cancelled are final.
+ * - Pre-ordered → Confirmed by the system only: every line's goods were recorded as arrived and set aside for it.
  * - Order Placed → Cancelled by the system: not confirmed in time (services/orders.ts cancelUnconfirmedOrders).
  * - Confirmed or Packed → Delivered by staff: handed to the customer's own rider after checking the pickup code.
  * - Confirmed or Packed → Assigned, and Out for Delivery → Assigned: staff assign or reassign a rider.
@@ -58,6 +66,7 @@ export type OrderActor = 'customer' | 'seller' | 'admin' | 'rider' | 'system';
  * - Seller cancels are further limited to orders without an active rider (controllers/vendorOrdersController.ts).
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, readonly OrderActor[]>>> = {
+  'Pre-ordered': { Confirmed: ['system'], Cancelled: ['customer', 'seller', 'admin'] },
   'Order Placed': { Confirmed: ['seller', 'admin'], Cancelled: ['customer', 'seller', 'admin', 'system'] },
   Confirmed: { Packed: ['seller', 'admin'], Assigned: ['admin'], Delivered: ['admin'], Cancelled: ['customer', 'seller', 'admin'] },
   Packed: { Assigned: ['admin'], Delivered: ['admin'], Cancelled: ['seller', 'admin'] },
@@ -104,8 +113,43 @@ const item = new mongoose.Schema({
   sku: { type: String, immutable: true, maxlength: 40 },
 }, { _id: false });
 
+/** Who cancelled an order. Orders cancelled before this existed have only the cancelReason text. */
+export const CANCEL_CODES = ['customer', 'seller', 'greenfarm', 'automatic'] as const;
+export type CancelCode = typeof CANCEL_CODES[number];
+
+// A pre-order's promise. Each line is fixed except for its date and whether its goods have come.
+const preorderLine = new mongoose.Schema({
+  product: { type: mongoose.Schema.Types.ObjectId, ...fixed },
+  variant: { type: mongoose.Schema.Types.ObjectId, ...fixed },
+  // The opening the place was taken in (models/preorderOptions.ts), so a later one's numbers are never touched.
+  round: { type: mongoose.Schema.Types.ObjectId, ...fixed },
+  quantity: { type: Number, min: 1, ...fixed },
+  expectedFrom: { type: Date, required: true },
+  expectedTo: Date,
+  // The option's date revision this customer was last told about.
+  revision: { type: Number, required: true },
+  // When this line's goods were set aside.
+  readyAt: { type: Date, default: null },
+}, { _id: false });
+const preorder = new mongoose.Schema({
+  // What the customer agreed to at checkout, and what is expected now: the latest of the lines, since they come together.
+  agreedFrom: { type: Date, ...fixed }, agreedTo: { type: Date, immutable: true },
+  expectedFrom: { type: Date, required: true }, expectedTo: Date,
+  acceptedAt: { type: Date, ...fixed },
+  termsVersion: { type: String, maxlength: 20, ...fixed },
+  lines: { type: [preorderLine], required: true },
+  changes: { type: [new mongoose.Schema({
+    at: { type: Date, required: true }, name: { type: String, required: true },
+    from: { type: Date, required: true }, to: Date, reason: { type: String, maxlength: 300 },
+  }, { _id: false })], default: [] },
+  // When every line's goods were set aside and the order was confirmed.
+  readyAt: { type: Date, default: null },
+}, { _id: false });
+
 const schema = new mongoose.Schema({
   vendorId: vendorOwnerField(),
+  // Only on orders placed as pre-orders, and kept after they are confirmed.
+  preorder: { type: preorder, default: undefined },
   // The checkout receipt this order belongs to (Phase 11). Orders placed before then have none.
   parentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerOrder', immutable: true },
   vendorSnapshot: { type: new mongoose.Schema({
@@ -131,6 +175,7 @@ const schema = new mongoose.Schema({
   status: { type: String, enum: ORDER_STATUSES, default: 'Order Placed' },
   statusHistory: [{ _id: false, status: { type: String, enum: ORDER_STATUSES, required: true }, note: { type: String, default: '' }, timestamp: { type: Date, default: Date.now } }],
   cancelReason: { type: String, default: '' },
+  cancelCode: { type: String, enum: CANCEL_CODES },
   // The current partner and assignment. Past assignments stay in the DeliveryAssignment collection.
   deliveryPartner: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryPartner', default: null, index: true },
   assignment: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryAssignment', default: null },

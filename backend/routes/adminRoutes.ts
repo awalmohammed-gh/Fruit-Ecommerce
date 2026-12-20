@@ -36,6 +36,7 @@ import { platformAdministrators } from '../controllers/platformAdministrators.js
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 import { sellingUnitController as sellingUnits } from '../controllers/sellingUnitController.js';
 import { platformDashboardController as platform } from '../controllers/platformDashboardController.js';
+import { platformPreorders as preorders } from '../controllers/preorderController.js';
 // Everything here is admin-only management data.
 export function adminRoutes(config: AppConfig) {
   const router = Router(); router.use(adminAuth(config)); const delivery = deliveryAdminController(config);
@@ -71,6 +72,8 @@ export function adminRoutes(config: AppConfig) {
   router.patch('/vendors/:vendorId/status', manageVendors, vendorChanges, vendors.status);
   // Phase 10: trusted sellers publish without review; the reason is recorded in the seller's activity.
   router.patch('/vendors/:vendorId/trust', manageVendors, vendorChanges, vendors.trust);
+  // Stops or allows a seller's new pre-orders, with a reason; those already placed go on.
+  router.patch('/vendors/:vendorId/preorders', manageVendors, vendorChanges, preorders.suspend);
   router.put('/vendors/:vendorId/members/:userId', manageVendors, vendorChanges, vendors.membership);
   router.patch('/vendors/:vendorId/products/:id/moderation', can('catalog:write'), vendorChanges, moderateVendorProduct);
   // Phase 10: every independent seller's listings and the review queue (read-only; decisions use the route above).
@@ -99,6 +102,11 @@ export function adminRoutes(config: AppConfig) {
   router.get('/orders', readOrders, orders.list); router.get('/orders/summary', readReports, orders.summary);
   router.get('/orders/revenue', readReports, orders.revenue); router.get('/orders/products', readReports, orders.productRevenue);
   router.get('/orders/:id', readOrders, orders.get); router.patch('/orders/:id/status', can('orders:write'), orders.updateStatus);
+  // Pre-orders: every seller's, and recording goods or a new date for GreenFarm's own products.
+  const changePreorders = [can('catalog:write'), can('orders:write'), vendorChanges];
+  router.get('/preorders', readOrders, preorders.all); router.get('/preorders/own', readOrders, preorders.list);
+  router.post('/preorders/:productId/:variantId/arrivals', changePreorders, preorders.arrival);
+  router.patch('/preorders/:productId/:variantId/date', changePreorders, preorders.date);
   router.patch('/orders/:id/partner', writeDelivery, delivery.assign);
   // No GreenFarm rider free yet (tells the customer), and handing an order to the customer's own rider.
   router.post('/orders/:id/no-rider', writeDelivery, orders.noRider); router.post('/orders/:id/handover', writeDelivery, orders.handOver);

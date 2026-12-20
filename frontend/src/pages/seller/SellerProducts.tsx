@@ -33,7 +33,8 @@ import toast, { errorMessage } from "../../components/toast/toast";
 import { useResource } from "../../hooks/useResource";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { sellerApi, type SellerProduct, type SellerProductQuery } from "../../frontApisRoute/vendors";
-import { listPricePrefix, lowestStock, unitText } from "../../utils/sellingOptions";
+import { listPricePrefix, unitText } from "../../utils/sellingOptions";
+import { productStockState } from "../admin/lib/stock";
 import StockModal from "../admin/components/StockModal";
 import PricingModal from "../admin/components/PricingModal";
 import { money, number, relativeDate } from "../admin/lib/format";
@@ -194,7 +195,7 @@ export default function SellerProducts() {
 
       <DataTable label="Listings" columns={columns} rows={products.data?.products ?? null} rowKey={product => product._id}
         loading={products.loading || busy} error={products.error} onRetry={products.reload}
-        rowTone={product => listingState(product).state !== "archived" && product.stock <= 0 ? "danger" : listingState(product).state !== "archived" && lowestStock(product) < threshold ? "warning" : undefined}
+        rowTone={product => { const stock = listingState(product).state === "archived" ? "in" : productStockState(product, threshold); return stock === "out" ? "danger" : stock === "low" ? "warning" : undefined; }}
         empty={{ icon: PackageIcon, title: "No listings", text: emptyText,
           action: canWrite && !hasFilters && filters.listing === "all" ? <Link to={path("products/new")} className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link> : undefined }} />
       {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={PAGE_SIZE} noun="listings" onChange={next => setFilter("page", String(next))} />}

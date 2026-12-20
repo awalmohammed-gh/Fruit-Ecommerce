@@ -10,17 +10,17 @@ import User, { safeUser } from "../models/User.js";
 import Address, { safeAddress } from "../models/Address.js";
 import { HttpError } from "../middleware/errors.js";
 import { endAllSessions } from "../middleware/auth.js";
-import Order from "../models/Order.js";
+import Order, { NOT_SALES } from "../models/Order.js";
 import { present } from "../services/orders.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { customerCounts } from "../services/customerCounts.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 
-// Order count and spend per customer; cancelled orders count as orders but not as spend.
+// Order count and spend per customer; cancelled orders and waiting pre-orders count as orders but not as spend.
 async function orderStats(userIds: mongoose.Types.ObjectId[]) {
   const rows = await Order.aggregate<{ _id: mongoose.Types.ObjectId; orders: number; spent: number }>([
     { $match: { user: { $in: userIds } } },
-    { $group: { _id: "$user", orders: { $sum: 1 }, spent: { $sum: { $cond: [{ $eq: ["$status", "Cancelled"] }, 0, "$total"] } } } },
+    { $group: { _id: "$user", orders: { $sum: 1 }, spent: { $sum: { $cond: [{ $in: ["$status", NOT_SALES] }, 0, "$total"] } } } },
   ]);
   return new Map(rows.map((row) => [String(row._id), { orders: row.orders, totalSpent: Math.round(row.spent * 100) / 100 }]));
 }

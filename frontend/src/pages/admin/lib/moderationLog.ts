@@ -31,6 +31,8 @@ export function entryTitle(entry: ModerationEntry) {
   switch (entry.action) {
     case "status-changed": return STATUS[entry.status ?? ""] ?? "Seller status changed";
     case "trust-changed": return entry.trusted ? "Seller trusted: listings go live without review" : "Trust removed: listings are reviewed again";
+    case "preorders-suspended": return "Seller's new pre-orders stopped";
+    case "preorders-allowed": return "Seller may take pre-orders again";
     case "product-moderated": return LISTING[entry.moderationStatus ?? ""] ?? "Listing reviewed";
     case "reports-dismissed": return `Dismissed ${entry.count ?? 1} shopper report${entry.count === 1 ? "" : "s"}`;
     case "promotion-included": return "Listing added to a promotion";

@@ -35,12 +35,14 @@ import { errorMessage } from "../components/toast/toast";
 import { useResource } from "../hooks/useResource";
 import { sizedImage } from "../utils/links";
 import { orderStatusLabel } from "../utils/delivery";
+import { shortExpected } from "../utils/preorders";
 import { checkoutNumber, groupOrders, isGreenFarmOrder, sellerName } from "../utils/sellerGroups";
 
-type TabKey = "all" | "processing" | "out" | "delivered" | "cancelled";
+type TabKey = "all" | "preorders" | "processing" | "out" | "delivered" | "cancelled";
 /** The status tabs. Processing gathers every stage before the rider sets off, so no order is left without a tab. */
 const tabs: { key: TabKey; label: string; statuses: OrderStatus[] }[] = [
   { key: "all", label: "All Orders", statuses: [] },
+  { key: "preorders", label: "Pre-orders", statuses: ["Pre-ordered"] },
   { key: "processing", label: "Processing", statuses: ["Order Placed", "Confirmed", "Packed", "Assigned"] },
   { key: "out", label: "Out for Delivery", statuses: ["Out for Delivery"] },
   { key: "delivered", label: "Delivered", statuses: ["Delivered"] },
@@ -82,6 +84,7 @@ const MyOrders = () => {
 
   const getStatusIcon = (status: string) => {
     switch (status) {
+      case "Pre-ordered":
       case "Order Placed":
         return <ClockIcon className="size-3" />;
       case "Cancelled":
@@ -172,6 +175,11 @@ const MyOrders = () => {
           <span className="block sm:inline mt-1 sm:mt-0">
             {units(order)} {units(order) === 1 ? "unit" : "units"}
           </span>
+          {order.status === "Pre-ordered" && order.preorder && (
+            <span className="block mt-1 font-semibold text-amber-800">
+              {(order.preorder.changes?.length ?? 0) > 0 ? "New date: expected" : "Expected"} {shortExpected(order.preorder)}
+            </span>
+          )}
         </span>
         {/* The order page has a "Write a review" link for each item once it's delivered. */}
         {order.status === "Delivered" && (
@@ -269,7 +277,7 @@ const MyOrders = () => {
             ) : group.orders.map((order) => orderCard(order, !isGreenFarmOrder(order))))
           ) : totalOrders > 0 ? (
             <div className="text-center py-14 bg-white rounded-2xl border border-app-border/50">
-              <p className="text-ui-section text-gray-800 mb-2">No {activeLabel.toLowerCase()} orders</p>
+              <p className="text-ui-section text-gray-800 mb-2">No {activeTab === "preorders" ? "pre-orders waiting" : `${activeLabel.toLowerCase()} orders`}</p>
               <p className="text-ui-body text-app-text-light mb-5">Orders appear here when they reach this stage.</p>
               <button type="button" onClick={() => setActiveTab("all")} className="px-5 py-2.5 rounded-xl border border-app-green/40 text-ui-button font-semibold text-app-green hover:bg-green-50">View all orders</button>
             </div>

@@ -21,14 +21,14 @@
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import Product from '../models/Product.js';
-import Order, { type OrderStatus } from '../models/Order.js';
+import Order, { NOT_SALES, type OrderStatus } from '../models/Order.js';
 import VendorActivity from '../models/VendorActivity.js';
 import { GREENFARM_VENDOR_ID, type vendorData } from '../config/vendorOwnership.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { roundMoney } from '../config/pricing.js';
 import { someOptionLow, someOptionOut } from '../services/variants.js';
 
-/** Statuses of an order that is still moving: neither delivered nor cancelled. */
+/** Statuses of an order that is still moving: neither delivered nor cancelled. A pre-order isn't moving until its goods come. */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery'];
 const RECENT_ORDERS = 5;
 const RECENT_ACTIVITY = 6;
@@ -36,7 +36,7 @@ const RECENT_ACTIVITY = 6;
 type Scope = ReturnType<typeof vendorData>;
 
 export interface ProductSummary { total: number; active: number; awaitingReview: number; drafts: number; lowStock: number; outOfStock: number; lowStockBelow: number }
-export interface OrderSummary { total: number; open: number; needsAction: number; completed: number; cancelled: number }
+export interface OrderSummary { total: number; open: number; needsAction: number; preorders: number; completed: number; cancelled: number }
 
 // An aggregation expression for "the field is one of these values", treating a missing field as null
 // (older GreenFarm records have no publication or moderation status).
@@ -87,13 +87,15 @@ async function orderSummary(data: Scope): Promise<OrderSummary & { grossSales: n
       open: { $sum: { $cond: [{ $in: ['$status', OPEN_ORDER_STATUSES] }, 1, 0] } },
       // Waiting on the seller: placed (confirm it) or confirmed (pack it).
       needsAction: { $sum: { $cond: [{ $in: ['$status', ['Order Placed', 'Confirmed']] }, 1, 0] } },
+      // Waiting for goods; not part of gross sales yet.
+      preorders: { $sum: { $cond: [{ $eq: ['$status', 'Pre-ordered'] }, 1, 0] } },
       completed: { $sum: { $cond: [{ $eq: ['$status', 'Delivered'] }, 1, 0] } },
       cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
-      grossSales: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, '$subtotal', 0] } },
+      grossSales: { $sum: { $cond: [{ $in: ['$status', NOT_SALES] }, 0, '$subtotal'] } },
     } },
     { $project: { _id: 0 } },
   ]);
-  const summary = { total: 0, open: 0, needsAction: 0, completed: 0, cancelled: 0, grossSales: 0, ...totals };
+  const summary = { total: 0, open: 0, needsAction: 0, preorders: 0, completed: 0, cancelled: 0, grossSales: 0, ...totals };
   return { ...summary, grossSales: roundMoney(summary.grossSales) };
 }
 

@@ -5,6 +5,8 @@
  * Shows the picture, name, unit price, the Organic tag, an out-of-stock notice, Remove, the quantity stepper and the
  * line total (the server's, with the struck-through original price when the product is on offer).
  *
+ * A pre-ordered line says when its goods are expected, or that it can't be pre-ordered any more.
+ *
  * Props: item (the line), saving (the cart is saving: every button waits), onQuantity(line, quantity) and
  * onRemove(line), both from CartContext. The + button stops at the server's maximum for the line
  * (utils/orderLimits.ts); the server checks the quantity again on every change.
@@ -13,6 +15,7 @@ import { Link } from "react-router-dom";
 import { Leaf, Minus, Plus, Trash2 } from "lucide-react";
 import { productPath, sizedImage } from "../../utils/links";
 import { maxQuantity } from "../../utils/orderLimits";
+import { shortExpected } from "../../utils/preorders";
 import type { LineRef } from "../../utils/sellingOptions";
 import { money, type CartLineData } from "./cartShared";
 
@@ -61,9 +64,14 @@ export default function CartLine({ item, saving, onQuantity, onRemove }: CartLin
               Organic
             </span>
           )}
+          {item.mode === "preorder" && product.preorder && item.maxQuantity !== 0 && (
+            <p className="text-ui-caption text-app-green font-semibold mt-1.5">
+              Pre-order, expected {shortExpected(product.preorder)}
+            </p>
+          )}
           {item.maxQuantity === 0 && (
             <p className="text-ui-caption text-red-700 mt-2">
-              Out of stock. Remove it to check out.
+              {item.mode === "preorder" ? "Can't be pre-ordered any more. Remove it to check out." : "Out of stock. Remove it to check out."}
             </p>
           )}
           <button

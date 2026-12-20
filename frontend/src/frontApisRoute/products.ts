@@ -27,7 +27,7 @@ export interface ProductInput {
 export interface ProductQuery {
   q?: string; category?: string; stock?: StockFilter | ""; organic?: "true" | "false" | ""; minPrice?: string | number; maxPrice?: string | number;
   onSale?: boolean; sort?: string; page?: number; limit?: number; lowStockBelow?: number;
-  vendor?: string; location?: string; minRating?: number;
+  vendor?: string; location?: string; minRating?: number; availability?: "preorder";
   /** "card": only the fields a product card shows, for storefront lists. */
   view?: "card";
 }

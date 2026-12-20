@@ -21,6 +21,10 @@ const ACTIVITY: Record<string, string> = {
   "trust-changed": "Trusted seller status changed",
   "settings-updated": "Settings updated",
   "order-updated": "Order updated",
+  "preorder-arrival": "Pre-ordered goods recorded",
+  "preorder-date-changed": "Expected date of a pre-order changed",
+  "preorders-suspended": "GreenFarm stopped new pre-orders",
+  "preorders-allowed": "GreenFarm allowed pre-orders again",
   "platform-vendor-inspected": "GreenFarm reviewed your business details",
   "platform-vendor-orders-viewed": "GreenFarm viewed your orders",
   "platform-vendor-performance-viewed": "GreenFarm viewed your performance figures",
@@ -51,7 +55,7 @@ export function activityText(event: SellerActivity) {
   // (Phase 10 step 5), so it reads as "... : Mangoes (GreenFarm campaign “Fruit Week”, 18 Dec 2026 to 25 Dec 2026)".
   const promotion = event.action === "promotion-included" || event.action === "promotion-removed";
   // A listing update's reason is what changed in its selling options ("5kg bag: stock 10 to 8").
-  const reason = !event.reason ? "" : promotion || event.action === "product-updated" ? ` (${event.reason})` : `. Reason: ${event.reason}`;
+  const reason = !event.reason ? "" : promotion || event.action === "product-updated" || event.action.startsWith("preorder-") ? ` (${event.reason})` : `. Reason: ${event.reason}`;
   return event.productName
     ? `${what}: ${event.productName}${detail}${reason}`
     : `${what}${detail}${reason}`;

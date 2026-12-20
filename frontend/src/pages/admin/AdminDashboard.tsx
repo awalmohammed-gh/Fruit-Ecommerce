@@ -148,7 +148,7 @@ export default function AdminDashboard() {
                       <span className={styles.name}>{product.name}</span>
                       <span className={styles.meta}>{number(option.stock)} left · {option.label}</span>
                     </div>
-                    <StockBadge stock={option.stock} threshold={threshold} />
+                    <StockBadge stock={option.stock} threshold={threshold} availability={option.availability} />
                     {canRestock && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setRestocking({ product, optionId: option._id })}>Restock</button>}
                   </li>
                 ))}

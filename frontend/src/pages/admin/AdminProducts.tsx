@@ -19,14 +19,14 @@ import Badge, { OptionsStockBadge } from "../../components/admin/Badge";
 import { ConfirmDialog } from "../../components/admin/Modal";
 import { SearchInput, Select, Toolbar } from "../../components/admin/Filters";
 import { productsApi, type AdminProduct, type ProductQuery, type StockFilter } from "../../frontApisRoute/products";
-import { activeOptions, listPricePrefix, lowestStock, optionRows, unitText } from "../../utils/sellingOptions";
+import { activeOptions, listPricePrefix, optionRows, unitText } from "../../utils/sellingOptions";
 import StockModal from "./components/StockModal";
 import PricingModal from "./components/PricingModal";
 import { useAdminStats } from "./lib/AdminStats";
 import { useCategories } from "./lib/useCategories";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
-import { stockState } from "./lib/stock";
+import { optionStatus, productStockState } from "./lib/stock";
 import { downloadCsv } from "./lib/csv";
 import { money, number, relativeDate } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
@@ -106,7 +106,7 @@ export default function AdminProducts() {
       downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "SKU", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Stock status", "Organic", "Rating", "Updated"],
         // One line per selling option.
         optionRows(rows).map(({ product, option }) => [product.name, categories.nameOf(product.category), option.label, option.sku ?? "", option.price, option.originalPrice ?? option.price, option.discount ?? 0, option.stock,
-          stockState(option.stock, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));
+          optionStatus(option, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));
       toast.success(`Exported ${number(rows.length)} products`);
     } catch (error) {
       toast.error(errorMessage(error, "Export failed"));
@@ -193,7 +193,7 @@ export default function AdminProducts() {
           loading={products.loading}
           error={products.error}
           onRetry={products.reload}
-          rowTone={(product) => { const state = product.stock <= 0 ? "out" : lowestStock(product) < threshold ? "low" : "in"; return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
+          rowTone={(product) => { const state = productStockState(product, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
           empty={hasFilters
             ? { icon: PackageIcon, title: "No products match these filters", text: "Try a different search or clear the filters." }
             : { icon: PackageIcon, title: "No products yet", text: "Add your first product to start selling.", action: <Link to="/admin/products/new" className={`${ui.button} ${ui.primary} ${ui.small}`}><PlusIcon aria-hidden="true" /> Add product</Link> }}

@@ -5,6 +5,8 @@
  * and save (optional: the call that stores the change; the admin catalogue update by default, the seller's own product route in the
  * seller workspace). State: option, value, saving, error. The figure seen is sent along (expectedStock), so an order
  * that came in meanwhile is never overwritten: the server refuses, and the dialog shows the new figure. Shows saving, validation and server errors inline.
+ * Only options sold from stock can be chosen. One on pre-order gets its goods on the Pre-orders page, where customers who
+ * are waiting are supplied first; when a product has nothing else, the dialog says so.
  * The server checks the permission and the owner of the product; this dialog only collects the number.
  */
 import { useState, type FormEvent } from "react";
@@ -17,7 +19,7 @@ import { Notice } from "../../../components/admin/States";
 import { ApiError } from "../../../frontApisRoute/client";
 import { productsApi, type AdminProduct } from "../../../frontApisRoute/products";
 import type { OptionInput } from "../../../utils/optionForm";
-import { activeOptions, type Sold } from "../../../utils/sellingOptions";
+import { activeOptions, soldFromStock, type Sold } from "../../../utils/sellingOptions";
 import type { ProductVariant } from "../../../types";
 import { number } from "../lib/format";
 import ui from "../../../components/admin/ui.module.css";
@@ -30,8 +32,18 @@ interface StockModalProps {
 }
 
 // Quick stock update used by the products, inventory and dashboard screens.
-export default function StockModal({ product, optionId, threshold, onClose, onSaved, save: store }: StockModalProps) {
-  const options = activeOptions(product);
+export default function StockModal(props: StockModalProps) {
+  const options = activeOptions(props.product).filter(soldFromStock);
+  if (options.length) return <StockForm {...props} options={options} />;
+  return (
+    <Modal open onClose={props.onClose} title="Update stock" description={props.product.name}
+      footer={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={props.onClose}>Close</button>}>
+      <Notice tone="info">This isn't sold from stock now. For a product on pre-order, record the goods on the Pre-orders page when they arrive. To sell it from stock, edit the product and change its availability.</Notice>
+    </Modal>
+  );
+}
+
+function StockForm({ product, options, optionId, threshold, onClose, onSaved, save: store }: StockModalProps & { options: ProductVariant[] }) {
   // Starts on the option asked for, or the one that needs restocking most. Its stock is the figure the edit is based on.
   const [option, setOption] = useState<ProductVariant>(() => options.find((entry) => entry._id === optionId) ?? options.reduce((low, entry) => (entry.stock < low.stock ? entry : low)));
   const [value, setValue] = useState(String(option.stock));

@@ -18,7 +18,7 @@ import { useAdminStats } from "./lib/AdminStats";
 import { useLowStockThreshold } from "./lib/settings";
 import { adminOrdersApi } from "../../frontApisRoute/orders";
 import { optionRows } from "../../utils/sellingOptions";
-import { stockFilter, stockState } from "./lib/stock";
+import { optionStatus, stockFilter } from "./lib/stock";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { downloadCsv } from "./lib/csv";
@@ -57,7 +57,7 @@ export default function AdminReports() {
       run: async () => {
         const rows = await productsApi.report({ stock: "restock", sort: "stock_asc", lowStockBelow: threshold });
         downloadCsv("greenfarm-restock", ["Product", "Unit", "Stock", "Status", "Price (GHS)", "Stock value (GHS)"],
-          optionRows(rows, stockFilter("restock", threshold)).map(({ product, option }) => [product.name, option.label, option.stock, stockState(option.stock, threshold), option.price, Math.round(option.price * option.stock * 100) / 100]));
+          optionRows(rows, stockFilter("restock", threshold)).map(({ product, option }) => [product.name, option.label, option.stock, optionStatus(option, threshold), option.price, Math.round(option.price * option.stock * 100) / 100]));
         return rows.length;
       },
     },

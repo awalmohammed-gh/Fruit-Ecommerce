@@ -13,10 +13,12 @@
  * - A product saved before options existed has no `variants`. optionsOf gives it one implied option made of its own
  *   unit, price and stock, so every reader handles both kinds the same way.
  * - Stock counts selling units: 10 means ten bags, never ten kilograms.
+ * - An option can be sold on pre-order instead of from stock (models/preorderOptions.ts). Missing means in stock.
  * - Options are switched off, never deleted: a cancelled order must be able to put its stock back on the right one.
  */
 import mongoose, { type Types } from 'mongoose';
 import { measuredUnits, measurements, MEASUREMENT_UNITS, type MeasurementUnit } from '../config/sellingUnits.js';
+import { AVAILABILITIES, preorderOf, preorderSchema, priceNow, sellableStock, type Availability, type Preorder } from './preorderOptions.js';
 
 /** Every option ever added counts, including ones switched off. */
 export const MAX_OPTIONS = 12;
@@ -46,6 +48,9 @@ export const optionSchema = new mongoose.Schema({
   // The seller's own stock code. Never shown to shoppers.
   sku: { type: String, trim: true, maxlength: 40, match: skuPattern },
   isActive: { type: Boolean, default: true },
+  // Missing means in stock. `preorder` stays after a pre-order ends: it is the record of that opening.
+  availability: { type: String, enum: AVAILABILITIES },
+  preorder: { type: preorderSchema, default: undefined },
 });
 
 export interface ProductOption {
@@ -61,6 +66,8 @@ export interface ProductOption {
   stock: number;
   sku?: string | null;
   isActive?: boolean | null;
+  availability?: Availability | null;
+  preorder?: Preorder | null;
 }
 
 /** The product fields options are read from (a document or a lean record). */
@@ -108,17 +115,21 @@ export const optionName = (product: SoldProduct & { name: string }, option: Prod
 
 /**
  * The product-level price, unit and stock that cards, sorting, filters, deals and search engines read. They copy the
- * cheapest option in stock (the cheapest of all when none is), so a card's price can always be bought; stock is
- * the total across the options on sale.
+ * cheapest option in stock, else the cheapest on pre-order, else the cheapest of all, so a card's price can be bought
+ * whenever anything can; stock is the total that can be bought now across the options on sale.
  */
 export function summaryOf(options: readonly ProductOption[]) {
   const active = options.filter((option) => option.isActive !== false);
-  const inStock = active.filter((option) => option.stock > 0);
-  const shown = (inStock.length ? inStock : active.length ? active : options).reduce((best, option) => option.price < best.price ? option : best);
-  const originalPrice = shown.originalPrice ?? shown.price;
+  const inStock = active.filter((option) => sellableStock(option) > 0);
+  const onPreorder = active.filter((option) => preorderOf(option));
+  const choice = inStock.length ? inStock : onPreorder.length ? onPreorder : active.length ? active : options;
+  const shown = choice.reduce((best, option) => priceNow(option) < priceNow(best) ? option : best);
+  const price = priceNow(shown);
+  // A pre-order price is its own price, not a discount on the normal one.
+  const originalPrice = preorderOf(shown)?.price != null ? price : shown.originalPrice ?? price;
   return {
-    price: shown.price, originalPrice, discount: discountFor(shown.price, originalPrice), unit: shown.label,
-    stock: active.reduce((sum, option) => sum + option.stock, 0),
+    price, originalPrice, discount: discountFor(price, originalPrice), unit: shown.label,
+    stock: active.reduce((sum, option) => sum + sellableStock(option), 0),
   };
 }
 

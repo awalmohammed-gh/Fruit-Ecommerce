@@ -102,7 +102,7 @@ async function productPage(key: string, siteUrl: string, siteName: string): Prom
   const parent: [string, string] = category ? [category.name, `/category/${product.category}`] : ['Shop', '/products'];
   const path = `/products/${product.slug ?? product._id}`;
   const description = product.seoDescription || summary(product.description);
-  const inStock = product.stock > 0;
+  const availability = product.stock > 0 ? 'InStock' : product.preorder?.state === 'open' ? 'PreOrder' : 'OutOfStock';
   return {
     title: product.seoTitle || `${product.name} | ${siteName}`,
     description,
@@ -129,7 +129,8 @@ async function productPage(key: string, siteUrl: string, siteName: string): Prom
             : { '@type': 'Offer', price: product.price.toFixed(2) }),
           url: `${siteUrl}${path}`,
           priceCurrency: 'GHS',
-          availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+          availability: `https://schema.org/${availability}`,
+          ...(availability === 'PreOrder' && { availabilityStarts: product.preorder!.expectedFrom.toISOString().slice(0, 10) }),
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: product.seller.name },
         } }),

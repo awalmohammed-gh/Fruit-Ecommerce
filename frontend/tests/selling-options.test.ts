@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ProductVariant } from "../src/types/index.ts";
-import { activeOptions, hasChoices, lineKey, listPricePrefix, lowestStock, optionIdentity, optionRows, optionsOf, pricePrefix, startingOption, suggestedLabel, unitText, withOption } from "../src/utils/sellingOptions.ts";
+import { activeOptions, hasChoices, lineKey, listPricePrefix, optionIdentity, optionRows, optionsOf, pricePrefix, startingOption, suggestedLabel, unitText, withOption } from "../src/utils/sellingOptions.ts";
 import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type OptionDraft } from "../src/utils/optionForm.ts";
 import { groupCartItems } from "../src/utils/sellerGroups.ts";
 import { maxQuantity } from "../src/utils/orderLimits.ts";
@@ -52,7 +52,7 @@ test("stock lists have a row per option on sale, and a filter keeps only the opt
   assert.deepEqual(activeOptions(rice).map((option) => option._id), ["p1", "v2"]);
   assert.deepEqual(optionRows([rice, old]).map((row) => [row.key, row.several]), [["p1:p1", true], ["p1:v2", true], ["p9:p9", false]]);
   assert.deepEqual(optionRows([rice], (option) => option.stock === 0).map((row) => [row.option.label, row.several]), [["5kg bag", true]]);
-  assert.deepEqual([unitText(rice), unitText(old), listPricePrefix(rice), listPricePrefix(old), lowestStock(rice)], ["2 options", "200g", "From ", "", 0]);
+  assert.deepEqual([unitText(rice), unitText(old), listPricePrefix(rice), listPricePrefix(old)], ["2 options", "200g", "From ", ""]);
 });
 
 test("labels and sizes follow the server's rules", () => {

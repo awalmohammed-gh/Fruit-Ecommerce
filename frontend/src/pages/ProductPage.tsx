@@ -15,6 +15,8 @@
  * quantity, total and cart actions follow the option chosen. The page opens on the option whose price the card showed,
  * or the one named by ?option= (links from the basket). After that only the shopper changes it: an option that sells
  * out stays chosen and can't be bought, and one the seller withdraws leaves nothing chosen, with a note.
+ * An option on pre-order has no stock: PreorderTerms shows when its goods are expected, until when it can be pre-ordered and
+ * what the customer agrees to, and "Pre-order now" opens the seller's pre-order checkout.
  * The quantity picker, Add to cart and Buy now appear only when the seller can take online orders (checkoutAvailable);
  * otherwise a note explains that online checkout is unavailable.
  * Phase 11: independent sellers' listings can be bought once marketplace checkout is on. Their public stock only says
@@ -36,6 +38,7 @@ import ProductTabs from "../components/product/ProductTabs";
 import ProductShelves from "../components/product/ProductShelves";
 import SellerCard from "../components/product/SellerCard";
 import VariantPicker from "../components/product/VariantPicker";
+import PreorderTerms from "../components/product/PreorderTerms";
 import { activeOptions, startingOption, withOption } from "../utils/sellingOptions";
 import "./product.css";
 import * as m from "motion/react-m";
@@ -44,6 +47,7 @@ import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
 import ReportListing from "../components/product/ReportListing";
 import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../utils/orderLimits";
+import { checkoutPath as checkoutAddress, preorderClosedText } from "../utils/preorders";
 
 const MotionLink = m.create(Link);
 
@@ -72,10 +76,12 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
   const cartItem = option && items.find((item) => item.product._id === product._id && (item.variant ?? product._id) === option._id);
   // The public catalogue can show a listing before order placement is available for its seller.
   const checkoutAvailable = product.checkoutAvailable !== false;
-  const available = product.stock > 0;
+  // Its goods still have to come: pre-ordered instead of bought, and only while the pre-order is open.
+  const preorder = option && product.stock <= 0 ? product.preorder : undefined;
+  const available = product.stock > 0 || preorder?.state === "open";
   // An independent seller's public stock only says in stock or not (Phase 11), so counts are shown for GreenFarm's own.
   const exact = exactStock(product);
-  const lowStock = checkoutAvailable && exact && available && product.stock < 10;
+  const lowStock = checkoutAvailable && exact && product.stock > 0 && product.stock < 10;
   const limit = maxQuantity(product, cartItem);
   // The quantity picked for one option may be more than another has.
   const displayQuantity = cartItem?.quantity ?? Math.max(1, Math.min(quantity, limit));
@@ -94,10 +100,10 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
   // Only named when there was something to choose: the server adds a product's only option by itself.
   const variantId = several ? option?._id : undefined;
   const primaryAction = () => (cartItem ? setIsCartOpen(true) : addToCart(product, displayQuantity, undefined, variantId));
-  const primaryLabel = !option ? "Choose an option" : !available ? "Out of stock" : cartItem ? "View your cart" : "Add to cart";
+  const primaryLabel = !option ? "Choose an option" : !available ? (preorder && preorderClosedText(preorder)) || "Out of stock" : cartItem ? "View your cart" : "Add to cart";
   // Buy now: this seller's checkout, after adding the chosen quantity (already in the basket: straight there).
   // Signed out, it asks to sign in like Add to cart does, then adds the item.
-  const checkoutPath = product.seller ? `/checkout/${encodeURIComponent(product.seller.slug)}` : "/checkout";
+  const checkoutPath = product.seller ? checkoutAddress(product.seller.slug, preorder ? "preorder" : "now") : "/checkout";
   const buyNow = () => (cartItem ? navigate(checkoutPath) : addToCart(product, displayQuantity, () => navigate(checkoutPath), variantId));
   const total = currency(product.price * displayQuantity);
 
@@ -115,7 +121,7 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
 
       <div className="pd-top">
         <m.div className="pd-gallery" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease }}>
-          <ProductGallery product={listing.stock > 0 ? { ...product, stock: listing.stock } : product} />
+          <ProductGallery product={listing.stock > 0 ? { ...product, stock: listing.stock } : { ...product, preorder: preorder?.state === "open" ? preorder : listing.preorder }} />
         </m.div>
 
         {/* Details: each block fades up in reading order. */}
@@ -143,7 +149,8 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
             <VariantPicker options={options} chosen={option?._id} onChoose={setOptionId} exact={checkoutAvailable && exact} />
           </m.div>}
           <m.div variants={fadeUp} aria-live="polite">
-            {!option ? <p className="pd-stock low" role="status"><CircleAlert aria-hidden="true" />The option you picked is no longer sold. Choose another one.</p>
+            {preorder ? <PreorderTerms preorder={preorder} seller={product.seller?.name ?? "GreenFarm"} />
+              : !option ? <p className="pd-stock low" role="status"><CircleAlert aria-hidden="true" />The option you picked is no longer sold. Choose another one.</p>
               : !available ? <p className="pd-stock out"><CircleX aria-hidden="true" />{several ? `${product.unit} is out of stock` : "Currently out of stock"}</p>
               : lowStock ? <p className="pd-stock low"><CircleAlert aria-hidden="true" />Only {product.stock} left. Order soon</p>
               : <p className="pd-stock in"><CircleCheck aria-hidden="true" />{checkoutAvailable && exact ? `In stock (${product.stock} available)` : "In stock"}</p>}
@@ -161,8 +168,8 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
                 {cartItem ? <Check aria-hidden="true" /> : <ShoppingCart aria-hidden="true" />}{primaryLabel}
               </button>
             </div>
-            <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">Buy now</button>
-            {displayQuantity >= limit && available && <p role="status" className="pd-limit">{limit >= MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${limit} available.`}</p>}
+            <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">{preorder ? "Pre-order now" : "Buy now"}</button>
+            {displayQuantity >= limit && available && <p role="status" className="pd-limit">{preorder ? `Up to ${limit} per customer.` : limit >= MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${limit} available.`}</p>}
           </m.div> : <m.p variants={fadeUp} className="pd-unavailable">Online checkout is currently unavailable for this seller.</m.p>}
 
         </m.div>

@@ -5,12 +5,15 @@
  * These mirror the server's rules (vendorOrdersController transitions) for display; the server enforces them.
  * Vendor checkout: sellers see the "Packed" status as "Ready for pickup" (a GreenFarm rider collects it next). The
  * status itself is unchanged, so the server, admin and delivery screens keep using "Packed".
+ * Pre-orders: a "Pre-ordered" order waits for goods. It is confirmed by recording them on the Pre-orders page, never by
+ * hand, so all a seller can do with it is cancel, saying why (cancelReasons).
  */
-import type { SellerOrderAction, SellerOrderStage } from "../../../frontApisRoute/vendors";
+import type { PreorderCancelReason, SellerOrderAction, SellerOrderStage } from "../../../frontApisRoute/vendors";
 
 export const ORDER_STAGES: { value: SellerOrderStage; label: string }[] = [
   { value: "all", label: "All" },
   { value: "needs-action", label: "To confirm or prepare" },
+  { value: "preorders", label: "Pre-orders" },
   { value: "in-progress", label: "In progress" },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
@@ -24,11 +27,19 @@ export function stageFromParam(value: string | null): SellerOrderStage {
 export function sellerActions(status: string): SellerOrderAction[] {
   if (status === "Order Placed") return ["Confirmed", "Cancelled"];
   if (status === "Confirmed") return ["Packed", "Cancelled"];
-  if (status === "Packed") return ["Cancelled"];
+  if (status === "Packed" || status === "Pre-ordered") return ["Cancelled"];
   return [];
 }
 
 export const actionLabel: Record<SellerOrderAction, string> = { Confirmed: "Confirm order", Packed: "Mark ready for pickup", Cancelled: "Cancel order" };
+
+/** Why a pre-order can't be supplied, as the seller chooses it. The server writes the customer's sentence. */
+export const cancelReasons: { value: PreorderCancelReason; label: string }[] = [
+  { value: "not-supplied", label: "The goods didn't come" },
+  { value: "shortage", label: "Not enough of them came" },
+  { value: "quality", label: "They weren't good enough to sell" },
+  { value: "other", label: "Another reason" },
+];
 
 /** An order status in a seller's words: "Packed" is "Ready for pickup"; every other status reads as it is. */
 export const sellerStatusLabel = (status: string) => status === "Packed" ? "Ready for pickup" : status;
@@ -37,13 +48,15 @@ export interface ProgressStep { label: string; state: "done" | "current" | "upco
 
 /**
  * The order's way from placed to delivered, for the progress bar. A cancelled order shows the steps it reached and
- * then "Cancelled"; a pickup order ends with "Collected" instead of the rider steps.
+ * then "Cancelled"; a pickup order ends with "Collected" instead of the rider steps. A pre-order starts with
+ * "Pre-ordered" in place of "Placed".
  */
 export function progressSteps(status: string, fulfilment: "delivery" | "pickup", reached: string[]): ProgressStep[] {
+  const first = status === "Pre-ordered" || reached.includes("Pre-ordered") ? ["Pre-ordered", "Pre-ordered"] : ["Order Placed", "Placed"];
   const steps = fulfilment === "pickup"
-    ? [["Order Placed", "Placed"], ["Confirmed", "Confirmed"], ["Packed", "Ready for pickup"], ["Delivered", "Collected"]]
-    : [["Order Placed", "Placed"], ["Confirmed", "Confirmed"], ["Packed", "Ready for pickup"], ["Out for Delivery", "With the rider"], ["Delivered", "Delivered"]];
-  const order = ["Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
+    ? [first, ["Confirmed", "Confirmed"], ["Packed", "Ready for pickup"], ["Delivered", "Collected"]]
+    : [first, ["Confirmed", "Confirmed"], ["Packed", "Ready for pickup"], ["Out for Delivery", "With the rider"], ["Delivered", "Delivered"]];
+  const order = ["Pre-ordered", "Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
   if (status === "Cancelled") {
     const done = steps.filter(([key]) => reached.includes(key!) || (key === "Out for Delivery" && reached.includes("Assigned")));
     return [...done.map(([, label]) => ({ label: label!, state: "done" as const })), { label: "Cancelled", state: "current" }];

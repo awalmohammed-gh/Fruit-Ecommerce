@@ -98,10 +98,10 @@ test('the status table allows each actor only its own steps, and nothing leaves 
   const backwards = ORDER_STATUSES.flatMap(from => ORDER_STATUSES.filter(to => to !== 'Cancelled' && ORDER_STATUSES.indexOf(to) < ORDER_STATUSES.indexOf(from))
     .flatMap(to => actors.filter(actor => canTransition(from, to, actor)).map(actor => `${from} → ${to} (${actor})`)));
   assert.deepEqual(backwards.sort(), ['Assigned → Packed (rider)', 'Out for Delivery → Assigned (admin)', 'Out for Delivery → Packed (rider)']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'customer'), ['Order Placed', 'Confirmed']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'seller'), ['Order Placed', 'Confirmed', 'Packed']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'system'), ['Order Placed']);
-  assert.deepEqual(statusesAllowing('Cancelled', 'admin'), ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery']);
+  assert.deepEqual(statusesAllowing('Cancelled', 'customer'), ['Pre-ordered', 'Order Placed', 'Confirmed']);
+  assert.deepEqual(statusesAllowing('Cancelled', 'seller'), ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed']);
+  assert.deepEqual(statusesAllowing('Cancelled', 'system'), ['Order Placed'], 'pre-orders are never cancelled automatically');
+  assert.deepEqual(statusesAllowing('Cancelled', 'admin'), ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery']);
   assert.deepEqual(statusesAllowing('Delivered', 'rider'), ['Out for Delivery']);
   assert.deepEqual(statusesAllowing('Delivered', 'admin'), ['Confirmed', 'Packed'], "staff hand over to the customer's own rider");
   for (const to of ['Assigned', 'Out for Delivery', 'Delivered'] as OrderStatus[]) {

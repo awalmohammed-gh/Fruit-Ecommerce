@@ -25,6 +25,7 @@ export const appPromoBannerData = {
 };
 
 export const statusColors: Record<string, string> = {
+    "Pre-ordered": "bg-amber-100 text-amber-800",
     "Order Placed": "bg-blue-100 text-blue-700",
     Confirmed: "bg-indigo-100 text-indigo-700",
     Assigned: "bg-indigo-100 text-indigo-700",

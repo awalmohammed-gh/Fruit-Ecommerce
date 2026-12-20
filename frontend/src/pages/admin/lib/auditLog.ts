@@ -15,6 +15,8 @@ const SELLER_STATUS: Record<string, string> = {
 const TITLES: Record<string, string> = {
   created: "Added a seller",
   "trust-changed": "Changed trusted-seller status",
+  "preorders-suspended": "Stopped a seller's new pre-orders",
+  "preorders-allowed": "Allowed a seller's pre-orders again",
   "member-granted": "Gave a person access to a seller",
   "member-revoked": "Removed a person from a seller",
   "member-updated": "Changed a person's seller access",
@@ -66,6 +68,8 @@ const TITLES: Record<string, string> = {
   "delivery-rate-saved": "Changed a delivery rate",
   "delivery-settings-saved": "Changed the delivery fee",
   "selling-unit-saved": "Changed a selling unit",
+  "preorder-arrival": "Recorded pre-ordered goods",
+  "preorder-date-changed": "Changed a pre-order's expected date",
   "broadcast-sent": "Sent a broadcast notification",
 };
 const DOCUMENT: Record<string, string> = {

@@ -25,6 +25,7 @@ import RateLimit from "../models/RateLimit.js";
 import PasswordReset from "../models/PasswordReset.js";
 import Notification, { NotificationCounter } from "../models/Notification.js";
 import NotificationReceipt from "../models/NotificationReceipt.js";
+import StockArrival from "../models/StockArrival.js";
 import ListingReport from "../models/ListingReport.js";
 import SellerApplicationDraft from "../models/SellerApplicationDraft.js";
 import PromotionCampaign from "../models/PromotionCampaign.js";
@@ -144,6 +145,7 @@ export async function prepareDatabase() {
       NotificationReceipt,
       NotificationCounter,
       ListingReport,
+      StockArrival,
       PromotionCampaign,
     ].map(async (model) => {
       await (model as mongoose.Model<unknown>).init();

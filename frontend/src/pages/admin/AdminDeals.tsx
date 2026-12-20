@@ -106,7 +106,7 @@ export default function AdminDeals() {
     { key: "now", header: "Sale price", align: "right", render: ({ option }) => <strong className={ui.num}>{money(option.price)}</strong> },
     { key: "discount", header: "Discount", render: ({ option }) => <Badge tone="deal" dot={false}>{option.discount}% off</Badge> },
     { key: "saving", header: "Customer saves", align: "right", render: ({ option }) => <span className={ui.num}>{money((option.originalPrice ?? option.price) - option.price)}</span> },
-    { key: "stock", header: "Stock", render: ({ option }) => <StockBadge stock={option.stock} threshold={threshold} /> },
+    { key: "stock", header: "Stock", render: ({ option }) => <StockBadge stock={option.stock} threshold={threshold} availability={option.availability} /> },
     {
       key: "actions", header: "", align: "right", render: (row) => (
         <ActionMenu label={`Actions for ${row.product.name}, ${row.option.label}`} actions={[

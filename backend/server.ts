@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import { connectDatabase } from "./config/database.js";
 import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
+import { sweepPreorders } from "./services/preorderFulfilment.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 
@@ -19,6 +20,9 @@ async function start() {
   const sweep = () => cancelUnconfirmedOrders()
     .then((count) => { if (count) console.log(`Cancelled ${count} unconfirmed order${count === 1 ? "" : "s"}`); })
     .catch(() => console.error("Unable to cancel unconfirmed orders"))
+    // Pre-orders: finishes interrupted updates and reports dates that passed (services/preorderFulfilment.ts).
+    .then(() => sweepPreorders())
+    .catch(() => console.error("Unable to check pre-orders"))
     // Documents stored while no malware scanner was available are scanned once one is configured.
     .then(() => scanPendingDocuments())
     .catch(() => console.error("Unable to scan pending documents"));

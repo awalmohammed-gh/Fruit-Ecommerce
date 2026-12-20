@@ -13,7 +13,8 @@ import type { SellerSummary } from "../utils/sellerGroups";
 export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number; feeEnabled?: boolean; freeDeliveryEnabled?: boolean }
 export interface CartLine { productId: string; variantId?: string; quantity: number }
 export interface QuoteItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; originalPrice: number; quantity: number; stock: number }
-export interface QuoteProblem { productId: string; variantId?: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }
+/** The last three reasons are about pre-orders: closed, no places left, or more than one customer may take. */
+export interface QuoteProblem { productId: string; variantId?: string; name?: string; reason: "unavailable" | "insufficient_stock" | "preorder_closed" | "preorder_full" | "customer_limit"; available: number }
 /** One seller's part of a quote: its own items, problems, delivery fee, tax and total. */
 export interface QuoteGroup { seller: Pick<SellerSummary, "name" | "slug">; items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number }
 export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number; groups?: QuoteGroup[] }
@@ -30,8 +31,8 @@ export interface Checkout {
 }
 export type ReceiptStatus = "in_progress" | "completed" | "partly_completed" | "cancelled";
 /** My Orders tabs the server can page through ("all" is no status). */
-export type MyOrdersTab = "processing" | "out" | "delivered" | "cancelled";
-/** Every order of the customer, counted by the server: how many, per status, and what they spent (cancelled left out). */
+export type MyOrdersTab = "preorders" | "processing" | "out" | "delivered" | "cancelled";
+/** Every order of the customer, counted by the server: how many, per status, and what they spent (cancelled, and pre-orders still waiting, left out). */
 export interface MyOrdersSummary { orders: number; byStatus: Partial<Record<OrderStatus, number>>; spent: number }
 /** One page of My Orders, newest first. next asks for the following (older) page; the first page also has the summary. */
 export interface MyOrdersPage { orders: Order[]; next: string | null; summary?: MyOrdersSummary }
@@ -57,7 +58,7 @@ export const ordersApi = {
   cancelPickup: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/pickup`, { method: "DELETE" }),
 };
 
-export type OrderStage = "pending" | "processing" | "completed" | "cancelled";
+export type OrderStage = "preorders" | "pending" | "processing" | "completed" | "cancelled";
 // Phase 14: vendor narrows the list to one seller's orders (the admin's seller page).
 export interface AdminOrderQuery { stage?: OrderStage | ""; q?: string; payment?: "paid" | "unpaid" | ""; page?: number; limit?: number; vendor?: string }
 export interface PeriodFigure { revenue: number; orders: number }

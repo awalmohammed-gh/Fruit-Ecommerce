@@ -2,14 +2,17 @@
  * One seller's profile panel for the admin (Phase 14: the Profile tab of /admin/vendors/:vendorId, moved here from
  * AdminVendors.tsx unchanged in behaviour): business details and private contact details, verification documents
  * (five-minute viewing links, vendors:manage only, every opening recorded), the status decisions (approve, reject,
- * suspend, reinstate, reopen; a rejection needs a reason) and the trusted-seller switch (a reason is required).
+ * suspend, reinstate, reopen; a rejection needs a reason), the trusted-seller switch and the pre-orders switch (each
+ * needs a reason).
  * The backend enforces vendors:manage for every change, records it in the seller's activity log and emails the
  * seller; these checks only hide controls. Not reusable outside the admin seller page.
  */
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Panel from '../../../components/admin/Panel';
 import { errorMessage } from '../../../components/toast/toast';
 import { confirmUnscanned, sellerStatusLabel, vendorReviewApi, type DocumentCheck, type SellerReview, type SellerReviewDocument, type SellerStatus } from '../../../frontApisRoute/vendors';
+import { adminPreorders, type PreordersSuspended } from '../../../frontApisRoute/preorders';
 import { fileSize } from '../../../utils/sellerApplicationForm';
 import type { useResource } from '../../../hooks/useResource';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
@@ -64,6 +67,50 @@ function TrustSeller({ vendorId, trusted, onChanged }: { vendorId: string; trust
     {message && <p role="status">{message}</p>}
     <button type="button" disabled={busy} className={`${ui.button} ${trusted ? ui.ghost : ui.primary}`} onClick={() => void change()}>
       {trusted ? 'Stop trusting this seller' : 'Mark as trusted seller'}
+    </button>
+  </section>;
+}
+
+/**
+ * Pre-orders switch: stops a seller's new pre-orders, or allows them again. Those already placed go on either way.
+ * Props: vendorId, suspended (why and since when, or nothing), onChanged(next) to update the parent. State: reason, busy,
+ * error, message. Calls adminPreorders.suspend; the server checks vendors:manage, logs it and tells the seller why.
+ */
+function SellerPreorderSwitch({ vendorId, suspended, onChanged }: { vendorId: string; suspended: PreordersSuspended | null | undefined; onChanged: (suspended: PreordersSuspended | null) => void }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  async function change() {
+    if (busy) return;
+    if (!reason.trim()) { setError('Give a reason for this change. The seller is told.'); return; }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const answer = await adminPreorders.suspend(vendorId, !suspended, reason.trim());
+      setReason('');
+      setMessage(`${answer.message}.`);
+      onChanged(answer.preordersSuspended);
+    } catch (failure) {
+      setError(errorMessage(failure, 'Unable to change this'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="space-y-3 border-t border-current/10 pt-4" aria-labelledby="seller-preorders-heading">
+    <h3 id="seller-preorders-heading" className="font-semibold">Pre-orders: {suspended ? 'New ones stopped' : 'Allowed'}</h3>
+    <p>{suspended
+      ? `Stopped ${dateTime(suspended.at)}: ${suspended.reason}`
+      : 'If this seller keeps letting customers down, you can stop their new pre-orders. Everything else they sell stays open.'} <Link to={`/admin/preorders?vendor=${vendorId}`} className="underline">See their pre-orders</Link></p>
+    <label className="block space-y-1">
+      <span>Reason (required, shown to the seller)</span>
+      <textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={500} className="block w-full rounded-lg border border-current/20 bg-transparent p-2" />
+    </label>
+    {error && <p role="alert">{error}</p>}
+    {message && <p role="status">{message}</p>}
+    <button type="button" disabled={busy} className={`${ui.button} ${suspended ? ui.primary : ui.ghost}`} onClick={() => void change()}>
+      {suspended ? 'Allow pre-orders again' : 'Stop new pre-orders'}
     </button>
   </section>;
 }
@@ -193,7 +240,9 @@ export default function VendorProfile({ id, detail, onChanged }: { id: string; d
             onClick={() => void decide(action.status)}>{action.label}</button>
         ))}</div>
         {vendor.status === 'approved' && <TrustSeller vendorId={vendor._id} trusted={vendor.trustedSeller === true}
-          onChanged={trustedSeller => detail.update(current => ({ ...current, vendor: { ...current.vendor, trustedSeller } }))} />}</>}
+          onChanged={trustedSeller => detail.update(current => ({ ...current, vendor: { ...current.vendor, trustedSeller } }))} />}
+        {vendor.status === 'approved' && <SellerPreorderSwitch vendorId={vendor._id} suspended={vendor.preordersSuspended}
+          onChanged={preordersSuspended => detail.update(current => ({ ...current, vendor: { ...current.vendor, preordersSuspended } }))} />}</>}
       </>}
     </div>
   </Panel>;

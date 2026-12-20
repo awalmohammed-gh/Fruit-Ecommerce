@@ -8,6 +8,7 @@
  * left out. With one seller the drawer estimates delivery and tax as before.
  * Vendor checkout: each seller is checked out separately, so the button opens the only seller's checkout
  * (/checkout/<slug>), or with several sellers the basket page, where each seller has its own Checkout button.
+ * Pre-orders are a part of their own (utils/sellerGroups.ts): marked, and checked out separately.
  */
 import { useNavigate } from "react-router-dom";
 import { usePricing } from "../../hooks/usePricing";
@@ -16,6 +17,8 @@ import { useCart } from "../../context/CartContext";
 import { maxQuantity } from "../../utils/orderLimits";
 import { sizedImage } from "../../utils/links";
 import { lineKey } from "../../utils/sellingOptions";
+import { shortExpected } from "../../utils/preorders";
+import { groupCheckoutLabel, groupCheckoutPath, groupKey } from "../cart/cartShared";
 import {
   ArrowRightIcon,
   MinusIcon,
@@ -62,6 +65,9 @@ const CartModal = () => {
 
   // An estimate from the server's pricing rules; checkout confirms the exact amounts.
   const several = sellerGroups.length > 1;
+  // What the drawer says above a part: its seller, and whether it is a pre-order. One seller's goods in stock need neither.
+  const heading = (group: (typeof sellerGroups)[number]) =>
+    (group.mode === "preorder" ? `Pre-order from ${group.seller.name}` : several ? `From ${group.seller.name}` : undefined);
   // Several sellers: the server's totals for the whole cart. One seller: the local estimate, as before.
   const estimated = estimate(cartTotal);
   const totals = several ? (cartTotals ? { ...cartTotals, toFreeDelivery: 0 } : null) : estimated;
@@ -122,8 +128,8 @@ const CartModal = () => {
             </div>
           ) : (
             sellerGroups.map((group) => (
-              <div key={group.seller.slug} className="space-y-3" role={several ? "group" : undefined} aria-label={several ? `From ${group.seller.name}` : undefined}>
-              {several && <p className="text-ui-caption font-semibold uppercase tracking-widest text-app-text-light">From {group.seller.name}</p>}
+              <div key={groupKey(group)} className="space-y-3" role={heading(group) ? "group" : undefined} aria-label={heading(group)}>
+              {heading(group) && <p className="text-ui-caption font-semibold uppercase tracking-widest text-app-text-light">{heading(group)}</p>}
               {group.items.map((item) => (
               <div
                 className="flex gap-3 bg-linear-to-r from-app-cream/50 to-app-cream/30 rounded-xl p-3 hover:shadow-md transition-all duration-300 group"
@@ -149,6 +155,7 @@ const CartModal = () => {
                     })}{" "}
                     / {item.product.unit}
                   </p>
+                  {item.mode === "preorder" && item.product.preorder && <p className="text-ui-caption text-app-green mt-0.5">Expected {shortExpected(item.product.preorder)}</p>}
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-1.5">
                       <button
@@ -221,7 +228,7 @@ const CartModal = () => {
               </div>
 
               <div className="flex justify-between text-ui-body">
-                <span className="text-app-text-light">{several ? `Delivery (${sellerGroups.length} sellers)` : "Delivery Fee"}</span>
+                <span className="text-app-text-light">{several ? `Delivery (${sellerGroups.length} orders)` : "Delivery Fee"}</span>
                 <span className="font-semibold">
                   {!totals ? (
                     <span className="text-app-text-light text-ui-caption">At checkout</span>
@@ -283,11 +290,11 @@ const CartModal = () => {
               <button
                 onClick={() => {
                   setIsCartOpen(false);
-                  navigate(several || !sellerGroups[0] ? "/cart" : `/checkout/${encodeURIComponent(sellerGroups[0].seller.slug)}`);
+                  navigate(several || !sellerGroups[0] ? "/cart" : groupCheckoutPath(sellerGroups[0]));
                 }}
                 className="w-full py-3.5 bg-app-orange text-white font-semibold rounded-xl hover:bg-orange-600 transition-all duration-300 flex-center gap-2 active:scale-[0.98] shadow-lg hover:shadow-xl group"
               >
-                {several || !sellerGroups[0] ? "Choose a seller to check out" : `Checkout ${sellerGroups[0].seller.name}`}
+                {several || !sellerGroups[0] ? "Choose what to check out" : groupCheckoutLabel(sellerGroups[0])}
                 <ArrowRightIcon className="size-4 group-hover:translate-x-1 transition-transform duration-300" />
               </button>
             </div>

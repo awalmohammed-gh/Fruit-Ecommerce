@@ -6,7 +6,7 @@
  * Mirrors backend models/productOptions.ts and config/sellingUnits.ts, which decide; here they only suggest labels and
  * show mistakes before saving. Nothing here is sent back as a price.
  */
-import type { MeasurementUnit, Product, ProductVariant } from "../types";
+import type { Availability, MeasurementUnit, Product, ProductVariant } from "../types";
 
 /** Options per product, including ones switched off. The server enforces it. */
 export const MAX_OPTIONS = 12;
@@ -25,7 +25,7 @@ const measurements: Record<MeasurementUnit, { kind: string; base: number; shown:
 };
 
 /** The product fields options are read from. */
-export type Sold = Pick<Product, "_id" | "unit" | "price" | "stock"> & { originalPrice?: number; discount?: number; variants?: ProductVariant[] };
+export type Sold = Pick<Product, "_id" | "unit" | "price" | "stock" | "preorder"> & { originalPrice?: number; discount?: number; variants?: ProductVariant[] };
 
 /** Every option sent with a product. Without any (a product card, an older answer), the one its own fields describe. */
 export function optionsOf(product: Sold): ProductVariant[] {
@@ -35,20 +35,24 @@ export function optionsOf(product: Sold): ProductVariant[] {
 /** The options on sale (management lists also carry the ones switched off). */
 export const activeOptions = (product: Sold) => optionsOf(product).filter((option) => option.isActive !== false);
 
+/** Whether an option is sold from its stock: not on pre-order and not marked unavailable. */
+export const soldFromStock = (option: { availability?: Availability | undefined }) => !option.availability || option.availability === "in-stock";
+
 /** Whether a shopper has to choose an option before adding the product to the cart. */
 export const hasChoices = (product: Pick<Product, "optionCount">) => (product.optionCount ?? 1) > 1;
 /** "From " before a card's price when the product's options have different prices. */
 export const pricePrefix = (product: Pick<Product, "priceVaries">) => (product.priceVaries ? "From " : "");
 
-/** The option the product page opens on: the one whose price the card showed (the cheapest in stock). */
+/** The option the product page opens on: the one whose price the card showed (the cheapest in stock, else open for pre-orders). */
 export function startingOption(options: ProductVariant[]) {
   const inStock = options.filter((option) => option.stock > 0);
-  return (inStock.length ? inStock : options).reduce<ProductVariant | undefined>((best, option) => (!best || option.price < best.price ? option : best), undefined);
+  const open = options.filter((option) => option.preorder?.state === "open");
+  return (inStock.length ? inStock : open.length ? open : options).reduce<ProductVariant | undefined>((best, option) => (!best || option.price < best.price ? option : best), undefined);
 }
 
 /** The product as it reads with one option chosen: that option's price, unit, discount and stock. */
 export function withOption<T extends Sold>(product: T, option: ProductVariant): T {
-  return { ...product, price: option.price, originalPrice: option.originalPrice ?? option.price, discount: option.discount ?? 0, unit: option.label, stock: option.stock };
+  return { ...product, price: option.price, originalPrice: option.originalPrice ?? option.price, discount: option.discount ?? 0, unit: option.label, stock: option.stock, preorder: option.preorder };
 }
 
 /** Identifies a cart line: the product and the option chosen. Older answers without an option mean the product's first. */
@@ -84,8 +88,6 @@ export function optionIdentity(option: { sellingUnit: string; packageQuantity?: 
 export const unitText = (product: Sold) => { const { length } = activeOptions(product); return length > 1 ? `${length} options` : product.unit; };
 /** "From " when the options on sale have different prices (management lists carry the options themselves). */
 export const listPricePrefix = (product: Sold) => (new Set(activeOptions(product).map((option) => option.price)).size > 1 ? "From " : "");
-/** The stock of the option that needs restocking most, for highlighting a product in a list. */
-export const lowestStock = (product: Sold) => Math.min(...activeOptions(product).map((option) => option.stock));
 
 /** One row of a stock list: a product and one of its options. `several` says the option needs naming. */
 export interface OptionRow<T> { key: string; product: T; option: ProductVariant; several: boolean }

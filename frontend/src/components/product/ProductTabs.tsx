@@ -12,6 +12,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Leaf, Mail, Phone } from "lucide-react";
 import type { Product, ProductVariant } from "../../types";
+import { expectedText, preorderClosedText } from "../../utils/preorders";
 import { usePricing } from "../../hooks/usePricing";
 import { useStoreContact } from "../../hooks/useSiteContent";
 
@@ -94,7 +95,7 @@ export default function ProductTabs({ product, options, categoryName, checkoutAv
               <div><dt>Category</dt><dd>{categoryName}</dd></div>
               <div><dt>{options.length > 1 ? "Sold as" : "Unit"}</dt><dd>{options.length > 1 ? options.map((option) => option.label).join(", ") : product.unit}</dd></div>
               <div><dt>Organic</dt><dd>{product.isOrganic ? "Yes" : "No"}</dd></div>
-              <div><dt>Availability</dt><dd>{available ? checkoutAvailable && exact ? `${product.stock} in stock` : "In stock" : "Out of stock"}</dd></div>
+              <div><dt>Availability</dt><dd>{available ? checkoutAvailable && exact ? `${product.stock} in stock` : "In stock" : product.preorder ? `${preorderClosedText(product.preorder) ?? "Pre-order"}, expected ${expectedText(product.preorder)}` : "Out of stock"}</dd></div>
               {product.seller && <div><dt>Sold by</dt><dd>{product.seller.name}</dd></div>}
             </dl>
             {product.storage && <div className="pd-storage"><h3>Storage instructions</h3><p className="whitespace-pre-line">{product.storage}</p></div>}

@@ -22,6 +22,7 @@ import { EmptyState, ErrorState, LoadingState, Notice } from "../../components/a
 import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
 import { sellerApi, type SellerOrderItem } from "../../frontApisRoute/vendors";
+import { expectedText } from "../../utils/preorders";
 import pages from "../admin/pages.module.css";
 import { date, money, number } from "../admin/lib/format";
 import SellerOrderActions from "./SellerOrderActions";
@@ -29,8 +30,9 @@ import { progressSteps, sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
-const itemColumns: Column<SellerOrderItem>[] = [
-  { key: "item", header: "Item", primary: true, render: item => <div className={ui.productCell}><Thumb src={item.image} /><div className={ui.cellStack}><span className={ui.cellPrimary}>{item.name}</span><span className={ui.cellSecondary}>{item.unit}</span></div></div> },
+/** ready: for an order waiting on pre-order, the options whose goods are here. */
+const itemColumns = (ready?: string[]): Column<SellerOrderItem>[] => [
+  { key: "item", header: "Item", primary: true, render: item => <div className={ui.productCell}><Thumb src={item.image} /><div className={ui.cellStack}><span className={ui.cellPrimary}>{item.name}</span><span className={ui.cellSecondary}>{item.unit}{ready && (ready.includes(item.variant ?? "") ? " · here, set aside" : " · still to come")}</span></div></div> },
   { key: "quantity", header: "Quantity", align: "right", render: item => <span className={ui.num}>{number(item.quantity)}</span> },
   { key: "price", header: "Price", align: "right", render: item => <span className={ui.num}>{money(item.price)}</span> },
   { key: "total", header: "Total", align: "right", render: item => <strong className={ui.num}>{money(item.price * item.quantity)}</strong> },
@@ -51,6 +53,8 @@ export default function SellerOrderDetail() {
     return <LoadingState label="Loading order" />;
   }
   const canUpdate = seller.status === "approved" && seller.permissions.includes("orders:write") && order.canUpdate;
+  const waiting = order.status === "Pre-ordered" && !!order.preorder;
+  const moved = waiting && (order.preorder!.agreedFrom !== order.preorder!.expectedFrom || (order.preorder!.agreedTo ?? null) !== (order.preorder!.expectedTo ?? null));
   const steps = progressSteps(order.status, order.fulfilment, order.timeline.map(entry => entry.status));
 
   return (
@@ -58,7 +62,8 @@ export default function SellerOrderDetail() {
       <PageHeader title={`Order #${order.number}`} description={`Placed ${date(order.createdAt, true)}`} actions={back} />
       {order.status === "Order Placed" && canUpdate && <Notice tone="info">Confirm this order once you can fulfil it, then mark it packed when it's ready for the rider.</Notice>}
       {order.riderAssigned && order.status !== "Delivered" && <Notice tone="info">A GreenFarm rider has this order now, so it can't be changed here. Contact GreenFarm if something is wrong.</Notice>}
-      {order.status === "Cancelled" && <Notice tone="warning">This order was cancelled{order.cancelReason ? ` (${order.cancelReason.replace(/\.$/, "")}).` : "."} Its items went back into stock.</Notice>}
+      {waiting && <Notice tone="info">This is a pre-order, expected {expectedText(order.preorder!)}.{moved && ` The customer first agreed to ${expectedText({ expectedFrom: order.preorder!.agreedFrom, expectedTo: order.preorder!.agreedTo })}.`} It is confirmed for you once you record its goods on the <Link to={path("preorders")} className={pages.textLink}>Pre-orders page</Link>.</Notice>}
+      {order.status === "Cancelled" && <Notice tone="warning">This order was cancelled{order.cancelReason ? ` (${order.cancelReason.replace(/\.$/, "")}).` : "."}{!order.preorder || order.preorder.readyAt ? " Its items went back into stock." : ""}</Notice>}
 
       <Panel title="Progress" description={order.fulfilment === "pickup" ? "The customer's own rider collects this order." : "A GreenFarm rider collects and delivers this order."}
         actions={<OrderStatusBadge status={order.status} label={sellerStatusLabel(order.status)} />}>
@@ -74,7 +79,7 @@ export default function SellerOrderDetail() {
 
       <div className={pages.mainGrid}>
         <Panel flush title="Items" description="Only the items from your business in this order.">
-          <DataTable label="Order items" columns={itemColumns} rows={order.items} rowKey={item => `${item.product}-${item.variant ?? ""}`}
+          <DataTable label="Order items" columns={itemColumns(waiting ? order.preorder!.ready : undefined)} rows={order.items} rowKey={item => `${item.product}-${item.variant ?? ""}`}
             empty={{ title: "No items" }} />
           <dl className={pages.summaryList} style={{ padding: "12px 20px" }}>
             <div><dt>Products total</dt><dd><strong>{money(order.subtotal)}</strong></dd></div>

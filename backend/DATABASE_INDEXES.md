@@ -244,6 +244,10 @@ Every query these served is served by the index that replaced it. Running querie
 
 Options are stored inside their product, and no index was added for them. The measured requests read the same documents as before. The low and out-of-stock filters look inside `variants`, which no index serves, but the seller index narrows the listings first: 520 documents for a seller's "needs restocking", 1,105 for GreenFarm's "out of stock". Both are in `scripts/explainQueries.ts`.
 
+## Pre-orders
+
+Two indexes, both on the new `stockarrivals` collection: `{ vendorId: 1, requestKey: 1 }` (unique: the same delivery is never counted twice) and `{ vendorId: 1, createdAt: -1 }` (a seller's history). A seller's waiting orders are narrowed by the existing seller index on `orders`. The administrator's list and the 15-minute check look for `variants.availability: "pre-order"`, which no index serves, so they read through the products. They have not been measured on a large catalogue.
+
 ## Checklist for a new query
 
 1. **Start from the request.** What does it filter on, what order does it want, how many rows does it return?

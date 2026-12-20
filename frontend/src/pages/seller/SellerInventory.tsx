@@ -3,6 +3,7 @@
  * ordered lowest stock first, with low-stock rows highlighted and a quick "Update stock" action on each row.
  * Every selling option has its own row (option, unit, SKU, price, stock, status); a stock filter keeps only the options
  * it matches. A page counts listings, so it can show more rows than listings.
+ * An option on pre-order has no stock to update here: its row leads to the Pre-orders page, where its goods are recorded.
  * Archived listings are left out. The low-stock limit is the business's own setting (Settings, from step 4).
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: catalog:read). Children: StatCard, Segmented, SearchInput,
@@ -16,7 +17,7 @@
  */
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
-import { BanknoteIcon, BoxesIcon, PackageCheckIcon, PackageXIcon, TriangleAlertIcon } from "lucide-react";
+import { BanknoteIcon, BoxesIcon, CalendarClockIcon, PackageCheckIcon, PackageXIcon, TriangleAlertIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import StatCard from "../../components/admin/StatCard";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -29,8 +30,8 @@ import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
 import { sellerApi, type SellerProduct, type SellerProductQuery } from "../../frontApisRoute/vendors";
 import { useSellingUnits } from "../../hooks/useSellingUnits";
-import { optionRows, type OptionRow } from "../../utils/sellingOptions";
-import { stockFilter } from "../admin/lib/stock";
+import { optionRows, soldFromStock, type OptionRow } from "../../utils/sellingOptions";
+import { optionStatus, stockFilter } from "../admin/lib/stock";
 import StockModal from "../admin/components/StockModal";
 import { money, number } from "../admin/lib/format";
 import { sellerReady } from "./lib/navigation";
@@ -85,9 +86,12 @@ export default function SellerInventory() {
     { key: "sku", header: "SKU", render: ({ option }) => option.sku ? <span className={ui.mono}>{option.sku}</span> : <span className={ui.cellSecondary}>–</span> },
     { key: "price", header: "Price", align: "right", render: ({ option }) => <span className={ui.num}>{money(option.price)}</span> },
     { key: "stock", header: "In stock", align: "right", render: ({ option }) => <strong className={ui.num}>{number(option.stock)}</strong> },
-    { key: "status", header: "Status", render: ({ option }) => <StockBadge stock={option.stock} threshold={threshold} /> },
+    { key: "status", header: "Status", render: ({ option }) => <StockBadge stock={option.stock} threshold={threshold} availability={option.availability} /> },
     ...(canWrite ? [{
-      key: "actions", header: "", align: "right" as const, render: (row: OptionRow<SellerProduct>) => (
+      key: "actions", header: "", align: "right" as const, render: (row: OptionRow<SellerProduct>) => !soldFromStock(row.option) ? (
+        row.option.availability === "pre-order" && seller.permissions.includes("orders:read")
+          ? <Link to={path("preorders")} className={`${ui.button} ${ui.secondary} ${ui.small}`}><CalendarClockIcon aria-hidden="true" /> Pre-orders</Link> : null
+      ) : (
         <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setStocking(row)} aria-label={`Update stock of ${row.product.name}, ${row.option.label}`}>
           <BoxesIcon aria-hidden="true" /> Update stock
         </button>
@@ -117,7 +121,7 @@ export default function SellerInventory() {
       </Toolbar>
       <DataTable label="Inventory" columns={columns} rows={products.data ? optionRows(products.data.products, stockFilter(view, threshold)) : null} rowKey={row => row.key}
         loading={products.loading} error={products.error} onRetry={products.reload}
-        rowTone={({ option }) => option.stock <= 0 ? "danger" : option.stock < threshold ? "warning" : undefined}
+        rowTone={({ option }) => { const state = optionStatus(option, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
         empty={{ icon: BoxesIcon, title: view === "all" && !q ? "No listings yet" : "Nothing here",
           text: view === "all" && !q ? "Listings you add will appear here with their stock." : "No listings match this stock level." }} />
       {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={PAGE_SIZE} noun="listings" onChange={next => setFilter("page", String(next))} />}

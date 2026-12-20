@@ -30,7 +30,7 @@ import { HttpError } from '../middleware/errors.js';
 export const moderationKinds = ['seller', 'listing', 'promotion', 'report'] as const;
 export type ModerationKind = typeof moderationKinds[number];
 const ACTIONS = {
-  seller: ['status-changed', 'trust-changed'],
+  seller: ['status-changed', 'trust-changed', 'preorders-suspended', 'preorders-allowed'],
   listing: ['product-moderated'],
   promotion: ['promotion-included', 'promotion-removed'],
 } as const;

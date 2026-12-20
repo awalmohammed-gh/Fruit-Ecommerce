@@ -318,6 +318,15 @@ export default function SellerOverview() {
                     value={data?.orders ? number(data.orders.needsAction) : "–"}
                     note="To confirm or pack"
                   />
+                  {!!data?.orders?.preorders && (
+                    <MiniStat
+                      dot="info"
+                      label="Pre-orders"
+                      value={number(data.orders.preorders)}
+                      note="Waiting for goods"
+                      to={path("preorders")}
+                    />
+                  )}
                   <MiniStat
                     dot="success"
                     label="Completed"
