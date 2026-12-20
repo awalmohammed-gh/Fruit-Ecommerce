@@ -8,6 +8,8 @@
  */
 import { apiRequest, uploadRequest } from "./client";
 import { toQuery } from "./products";
+import type { OptionInput } from "../utils/optionForm";
+import type { ProductVariant } from "../types";
 
 export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
 export const sellerStatusLabel: Record<SellerStatus, string> = {
@@ -74,7 +76,10 @@ export interface SellerProduct {
   /** The "was" price; above price means the listing is on sale. */
   originalPrice: number;
   discount: number;
+  /** The total across the options on sale; price and unit are those of the cheapest one in stock. */
   stock: number;
+  /** Every selling option, including ones switched off. */
+  variants?: ProductVariant[];
   publicationStatus?: "draft" | "published" | "archived";
   moderationStatus?: "pending" | "approved" | "rejected" | "removed";
   /** GreenFarm's reason for a rejection or removal (Phase 10). Only the seller's team sees it. */
@@ -86,12 +91,9 @@ export interface SellerProductInput {
   name: string;
   description: string;
   category: string;
-  unit: string;
   image: string;
-  price: number;
-  /** null takes the listing off sale. */
-  originalPrice?: number | null;
-  stock: number;
+  /** The selling options that are new or changed (utils/optionForm.ts); ones left out stay as they are. */
+  variants?: OptionInput[];
   isOrganic?: boolean;
   storage?: string;
   gallery?: string[];
@@ -114,7 +116,7 @@ export interface SellerProductStats {
   stockUnits: number; inventoryValue: number; lowStockBelow: number;
 }
 export interface Paged { page: number; limit: number; total: number; totalPages: number }
-export interface SellerOrderItem { product: string; name: string; image: string; unit: string; price: number; quantity: number }
+export interface SellerOrderItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; quantity: number }
 /** A row of the seller's order list. No customer details are ever included. */
 export interface SellerOrder {
   _id: string;

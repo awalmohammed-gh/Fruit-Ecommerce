@@ -227,6 +227,8 @@ results.push(await measure('Vendor directory', shopperAgent, '/api/vendors?view=
 results.push(await measure('My Orders', shopperAgent, '/api/orders'));
 results.push(await measure('Seller: overview', sellerAgent, '/api/vendors/measure-farm/overview'));
 results.push(await measure('Seller: products', sellerAgent, '/api/vendors/measure-farm/products?limit=20'));
+results.push(await measure('Seller: inventory, needs restocking', sellerAgent, '/api/vendors/measure-farm/products?limit=20&stock=restock&lowStockBelow=10'));
+results.push(await measure('Admin: stock, out of stock', adminAgent, '/api/products/manage/list?limit=20&stock=out'));
 results.push(await measure('Seller: orders', sellerAgent, '/api/vendors/measure-farm/orders'));
 results.push(await measure('Seller: analytics, 90 days', sellerAgent, '/api/vendors/measure-farm/analytics?days=90'));
 results.push(await measure('Admin: platform overview', adminAgent, '/api/admin/overview'));

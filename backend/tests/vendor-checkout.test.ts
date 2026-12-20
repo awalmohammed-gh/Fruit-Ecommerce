@@ -322,7 +322,7 @@ test('a route GreenFarm does not deliver stops the order; a route without a rate
 test('stock problems stop the order before anything moves, and keep the cart', async () => {
   const failed = (await place(ama, 'hill-farm', amaAddress, { expectedTotal: 56 }).expect(409)).body;
   assert.match(failed.message, /Only 2 of Pepper left/);
-  assert.deepEqual(failed.problems, [{ productId: pepper, name: 'Pepper', reason: 'insufficient_stock', available: 2 }]);
+  assert.deepEqual(failed.problems, [{ productId: pepper, variantId: pepper, name: 'Pepper', reason: 'insufficient_stock', available: 2 }]);
   assert.equal(await stockOf(pepper), 2);
   assert.deepEqual(await cartIds(ama), [yam, pepper].sort());
 });

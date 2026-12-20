@@ -99,7 +99,7 @@ test('vendor membership scopes private resources and preserves the existing Gree
   await anonymous.get(`/api/products/${itemB._id}/reviews`).expect(404);
   await alice.post('/api/cart').set(header).send({ productId: itemB._id, quantity: 1 }).expect(404);
   const quote = (await anonymous.post('/api/orders/quote').set(header).send({ items: [{ productId: itemB._id, quantity: 1 }] }).expect(200)).body.quote;
-  assert.deepEqual(quote.problems, [{ productId: itemB._id, reason: 'unavailable', available: 0 }]);
+  assert.deepEqual(quote.problems, [{ productId: itemB._id, variantId: itemB._id, reason: 'unavailable', available: 0 }]);
   const seo = await anonymous.get('/api/seo').query({ path: `/products/${itemB.slug}` }).expect(200);
   assert.equal(seo.body.status, 404);
   const description = (page: PageMeta) => page.tags.find(tag => tag.attributes.name === 'description')?.attributes.content ?? '';

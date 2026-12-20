@@ -27,6 +27,7 @@
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, ownedByVendor, vendorOwnerField } from '../config/vendorOwnership.js';
 import CustomerOrder from './CustomerOrder.js';
+import { activeOption } from './productOptions.js';
 import Product, { listingAvailability } from './Product.js';
 import Vendor, { availableVendorStatus, lockSellingVendor } from './Vendor.js';
 import { DELIVERY_STATUSES } from './DeliveryAssignment.js';
@@ -89,9 +90,18 @@ const item = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', ...fixed },
   name: { type: String, ...fixed },
   image: { type: String, ...fixed },
+  // The selling option's label at checkout ("5kg bag"): what every order page and email shows.
   unit: { type: String, ...fixed },
   price: money,
+  // How many of the option, so two 5kg bags are 2.
   quantity: { type: Number, min: 1, ...fixed },
+  // The option bought, so a cancelled order restocks exactly it. Orders from before options existed have none of these.
+  variant: { type: mongoose.Schema.Types.ObjectId, immutable: true },
+  sellingUnit: { type: String, immutable: true, maxlength: 40 },
+  packageQuantity: { type: Number, immutable: true },
+  measurementUnit: { type: String, immutable: true, maxlength: 10 },
+  approximate: { type: Boolean, immutable: true },
+  sku: { type: String, immutable: true, maxlength: 40 },
 }, { _id: false });
 
 const schema = new mongoose.Schema({
@@ -180,11 +190,15 @@ schema.pre('validate', async function () {
     return;
   }
   const productIds = [...new Set(this.items.map(line => String(line.product)))];
-  const ownedProducts = await Product.countDocuments({
+  const owned = await Product.find({
     _id: { $in: productIds }, ...ownedByVendor(this.vendorId), ...listingAvailability(this.vendorId),
-  }).session(session);
-  if (ownedProducts !== productIds.length) {
-    this.invalidate('items', 'Every line must be a published, approved listing owned by the order vendor');
+  }).select('unit price stock variants').session(session).lean();
+  const ownedById = new Map(owned.map(product => [String(product._id), product]));
+  if (!this.items.every(line => {
+    const product = ownedById.get(String(line.product));
+    return product && activeOption(product, line.variant ?? line.product);
+  })) {
+    this.invalidate('items', 'Every line must be a selling option of a published, approved listing owned by the order vendor');
     return;
   }
   this.vendorSnapshot = { name: vendor.name, slug: vendor.slug };

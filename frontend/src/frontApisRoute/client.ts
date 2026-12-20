@@ -15,6 +15,8 @@ export class ApiError extends Error {
   status: number;
   /** A machine-readable cause the server sent with some errors, e.g. why a reset link can't be used. */
   reason?: string;
+  /** The stock now, when the server refused a save because it changed meanwhile (409 stock_changed). */
+  currentStock?: number;
   constructor(message: string, status: number, reason?: string) {
     super(message);
     this.status = status;
@@ -82,7 +84,9 @@ async function send<T>(
     // The server names which sign-in a 401 is about (and has already cleared its cookie); end only that one.
     if (response.status === 401 && accounts.includes(data.account)) endLocalSession(data.account);
     const message = typeof data.message === "string" && data.message.trim() ? data.message : fallbackMessage(response.status);
-    throw new ApiError(message, response.status, typeof data.reason === "string" ? data.reason : undefined);
+    const failure = new ApiError(message, response.status, typeof data.reason === "string" ? data.reason : undefined);
+    if (data.code === "stock_changed" && typeof data.stock === "number") failure.currentStock = data.stock;
+    throw failure;
   }
   return data as T;
 }

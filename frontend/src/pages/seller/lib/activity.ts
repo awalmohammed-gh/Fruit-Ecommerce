@@ -50,7 +50,8 @@ export function activityText(event: SellerActivity) {
   // GreenFarm's stated reason (Phase 10), e.g. why a listing was removed. A promotion's reason is the campaign itself
   // (Phase 10 step 5), so it reads as "... : Mangoes (GreenFarm campaign “Fruit Week”, 18 Dec 2026 to 25 Dec 2026)".
   const promotion = event.action === "promotion-included" || event.action === "promotion-removed";
-  const reason = !event.reason ? "" : promotion ? ` (${event.reason})` : `. Reason: ${event.reason}`;
+  // A listing update's reason is what changed in its selling options ("5kg bag: stock 10 to 8").
+  const reason = !event.reason ? "" : promotion || event.action === "product-updated" ? ` (${event.reason})` : `. Reason: ${event.reason}`;
   return event.productName
     ? `${what}: ${event.productName}${detail}${reason}`
     : `${what}${detail}${reason}`;

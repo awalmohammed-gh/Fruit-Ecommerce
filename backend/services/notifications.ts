@@ -220,15 +220,16 @@ export async function notifyOrder(order: OrderDocument, status: string, session:
 /**
  * After an order takes `quantity` units of a product, tells the admin when it has just run out, or has just
  * dropped below their low-stock limit. Only the order that crosses the line sends a notice, not every order after.
+ * `product.name` may include the selling option ("Rice (5kg bag)"); `search` is the product's own name, for the link.
  */
-export async function notifyStockChange(product: { _id: unknown; name: string }, before: number, after: number, session: ClientSession) {
+export async function notifyStockChange(product: { _id: unknown; name: string }, before: number, after: number, session: ClientSession, search = product.name) {
   const out = after <= 0 && before > 0;
   const threshold = out ? 0 : await lowStockThreshold(session);
   if (!out && !(before >= threshold && after < threshold)) return;
   await notifyAdmin('lowStock', {
     title: out ? 'Out of stock' : 'Low stock',
     message: out ? `${product.name} has sold out.` : `${product.name} is running low: ${after} left.`,
-    link: `/admin/inventory/low-stock?q=${encodeURIComponent(product.name.slice(0, 200))}`,
+    link: `/admin/inventory/low-stock?q=${encodeURIComponent(search.slice(0, 200))}`,
   }, session);
 }
 

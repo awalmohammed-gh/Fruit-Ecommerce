@@ -9,10 +9,11 @@ import { toQuery, type Pagination } from "./products";
 import type { Order, OrderStatus } from "../types";
 import type { SellerSummary } from "../utils/sellerGroups";
 
-export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number }
-export interface CartLine { productId: string; quantity: number }
-export interface QuoteItem { product: string; name: string; image: string; unit: string; price: number; originalPrice: number; quantity: number; stock: number }
-export interface QuoteProblem { productId: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }
+/** feeEnabled false: every delivery is free. freeDeliveryEnabled false: no order size makes delivery free. */
+export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number; feeEnabled?: boolean; freeDeliveryEnabled?: boolean }
+export interface CartLine { productId: string; variantId?: string; quantity: number }
+export interface QuoteItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; originalPrice: number; quantity: number; stock: number }
+export interface QuoteProblem { productId: string; variantId?: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }
 /** One seller's part of a quote: its own items, problems, delivery fee, tax and total. */
 export interface QuoteGroup { seller: Pick<SellerSummary, "name" | "slug">; items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number }
 export interface Quote { items: QuoteItem[]; problems: QuoteProblem[]; subtotal: number; deliveryFee: number; tax: number; total: number; groups?: QuoteGroup[] }
@@ -69,7 +70,8 @@ export interface OrderSummary {
 }
 export type Granularity = "daily" | "weekly" | "monthly";
 export interface RevenueBucketResponse { start: string; end: string; revenue: number; orders: number }
-export interface ProductRevenue { product: string; name: string; image: string; unit: string; units: number; revenue: number; stock: number | null }
+/** One row per product and selling option. */
+export interface ProductRevenue { product: string; variant?: string | null; name: string; image: string; unit: string; units: number; revenue: number; stock: number | null }
 
 // Admin order management and reporting.
 export const adminOrdersApi = {

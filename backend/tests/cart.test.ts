@@ -62,7 +62,7 @@ test('cart survives a new page/client through the cookie and stores only referen
   assert.equal(restored.body.items[0].product.price, 20);
   const stored = await Cart.findOne({ user: aliceId }).lean();
   assert.equal(String(stored!.items[0]!.product), productId);
-  assert.deepEqual(Object.keys(stored!.items[0]!).sort(), ['product', 'quantity']);
+  assert.deepEqual(Object.keys(stored!.items[0]!).sort(), ['product', 'quantity', 'variant']);
   assert.equal((await request(app).get('/api/auth/me').set('Cookie', aliceCookie).expect(200)).body.user._id, aliceId);
 });
 

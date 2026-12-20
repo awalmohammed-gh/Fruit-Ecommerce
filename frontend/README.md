@@ -1,6 +1,6 @@
 # GreenFarm frontend
 
-The web app for GreenFarm, a grocery delivery store in Accra. One React app serves three areas:
+The web app for GreenFarm, a grocery delivery store serving all of Ghana. One React app serves three areas:
 
 | Area | Start page | Who uses it |
 | --- | --- | --- |

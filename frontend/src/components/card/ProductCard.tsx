@@ -3,7 +3,8 @@
  * the product page (product/ProductShelves.tsx). Feature: storefront. Reusable.
  * Props: product (a public listing with its seller and checkoutAvailable) and an optional homepage shelf variant.
  * Uses useCart() for the full-width "Add to cart" button, which becomes a quantity stepper once the product is in
- * the basket. Shows the seller with VendorLink. Listings whose seller
+ * the basket. A product with several selling options says "From" its lowest price and "Choose option", which opens
+ * its page. Shows the seller with VendorLink. Listings whose seller
  * can't take online orders yet show a note instead of cart controls. No loading state of its own: the shelf
  * shows placeholders until data arrives.
  */
@@ -14,6 +15,7 @@ import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { productPath, sizedImage } from "../../utils/links";
 import { maxQuantity } from "../../utils/orderLimits";
+import { hasChoices, pricePrefix } from "../../utils/sellingOptions";
 
 const formatPrice = (price: number) =>
   price.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
@@ -62,7 +64,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
 
       <div className="flex flex-col flex-1 px-1.5 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2 text-ui-caption text-app-text-light">
-          <span>Per {product.unit}</span>
+          <span>{hasChoices(product) ? `${product.optionCount} options` : `Per ${product.unit}`}</span>
           {product.reviewCount > 0 && (
             <span className="inline-flex items-center gap-1">
               <Star className="size-3.5 text-amber-600 fill-amber-500" aria-hidden="true" />
@@ -82,7 +84,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
         <div className="product-card-buy mt-auto pt-3 flex flex-col gap-2.5">
           <div className="product-card-prices min-w-0">
             <p className="product-card-price text-ui-card font-semibold text-app-green leading-none wrap-anywhere">
-              {formatPrice(product.price)}
+              {pricePrefix(product)}{formatPrice(product.price)}
             </p>
             {product.originalPrice > product.price && (
               <p className="product-card-original text-ui-caption text-app-text-light line-through mt-1">
@@ -93,6 +95,14 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
 
           {product.checkoutAvailable === false ? (
             <span className="text-ui-caption text-app-text-light">Online checkout unavailable</span>
+          ) : hasChoices(product) && available ? (
+            <Link
+              to={productPath(product)}
+              aria-label={`Choose an option for ${product.name}`}
+              className="product-card-add inline-flex h-10 w-full items-center justify-center rounded-full bg-app-green px-3 text-ui-button font-semibold text-white hover:bg-app-green-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 transition-colors"
+            >
+              <span className="truncate">Choose option</span>
+            </Link>
           ) : cartItem ? (
             <div
               role="group"
@@ -102,7 +112,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
               <button
                 type="button"
                 aria-label="Decrease quantity"
-                onClick={() => updateQuantity(product._id, cartItem.quantity - 1)}
+                onClick={() => updateQuantity(cartItem, cartItem.quantity - 1)}
                 className="size-8 sm:size-9 flex-center rounded-full hover:bg-app-green-light"
               >
                 <Minus className="size-3.5" />
@@ -114,7 +124,7 @@ const ProductCard = ({ product, variant }: { product: Product; variant?: "home" 
                 type="button"
                 aria-label="Increase quantity"
                 disabled={cartItem.quantity >= maxQuantity(product, cartItem)}
-                onClick={() => updateQuantity(product._id, cartItem.quantity + 1)}
+                onClick={() => updateQuantity(cartItem, cartItem.quantity + 1)}
                 className="size-8 sm:size-9 flex-center rounded-full hover:bg-app-green-light disabled:opacity-40"
               >
                 <Plus className="size-3.5" />

@@ -53,12 +53,12 @@ after(async () => { await mongoose.disconnect(); await database?.stop(); });
 
 test('pricing comes from the server and quotes flag stock problems instead of failing', async () => {
   const { pricing } = (await request(app).get('/api/orders/pricing').expect(200)).body;
-  assert.deepEqual(pricing, configured, 'the storefront gets exactly the configured pricing');
+  assert.deepEqual(pricing, { ...configured, feeEnabled: true, freeDeliveryEnabled: true }, 'the storefront gets the starting charges until an administrator changes them');
   const { quote } = (await request(app).post('/api/orders/quote').set(header).send({ items: [{ productId: mango, quantity: 2, price: 1 }, { productId: cheese, quantity: 3 }] }).expect(200)).body;
   assert.equal(quote.subtotal, 20 * 2 + 130 * 3);
   assert.equal(quote.deliveryFee, 0);
   assert.equal(quote.tax, 43);
-  assert.deepEqual(quote.problems, [{ productId: cheese, name: 'Cheese', reason: 'insufficient_stock', available: 2 }]);
+  assert.deepEqual(quote.problems, [{ productId: cheese, variantId: cheese, name: 'Cheese', reason: 'insufficient_stock', available: 2 }]);
   await request(app).post('/api/orders/quote').set(header).send({ items: [] }).expect(400);
 });
 

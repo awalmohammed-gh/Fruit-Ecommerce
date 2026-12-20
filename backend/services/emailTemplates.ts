@@ -44,7 +44,7 @@ function layout({ subject, preview, content, footer }: { subject: string; previe
         </tr>
         <tr>
           <td align="center" style="padding:20px 16px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:${MUTED};">
-            GreenFarm, fresh groceries delivered in Accra.<br>${footer}
+            GreenFarm, fresh groceries delivered across Ghana.<br>${footer}
           </td>
         </tr>
       </table>
@@ -80,7 +80,7 @@ export function passwordResetEmail({ to, name, link, minutes }: PasswordResetEma
     "If you didn't ask to reset your password, you can ignore this email. Your password stays the same and nobody can change it without this link.",
     '',
     'GreenFarm',
-    'Fresh groceries delivered in Accra',
+    'Fresh groceries delivered across Ghana',
   ].join('\n');
 
   const safeLink = escapeHtml(link);
@@ -155,7 +155,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
     ...(link ? ['', 'Follow your order here:', link] : []),
     '',
     'GreenFarm',
-    'Fresh groceries delivered in Accra',
+    'Fresh groceries delivered across Ghana',
   ].join('\n');
 
   const cell = 'padding:10px 0;border-bottom:1px solid #f0e8dc;font-size:15px;line-height:1.4;';
@@ -262,7 +262,7 @@ export function orderUpdateEmail({ to, name, number, update, total, link, confir
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const wording = updateWording(update, number, money(total), confirmWithinHours, details, ownRider);
   const text = [greeting, '', ...wording.lines.flatMap((line) => [line, '']), ...(link ? [`${wording.button}: ${link}`, ''] : []),
-    'GreenFarm', 'Fresh groceries delivered in Accra'].join('\n');
+    'GreenFarm', 'Fresh groceries delivered across Ghana'].join('\n');
   const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">
               <tr>
                 <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
@@ -310,7 +310,7 @@ export function signUpCodeEmail({ to, name, code, minutes }: SignUpCodeEmail): E
     "If you didn't try to create a GreenFarm account, you can ignore this email. No account is created without this code.",
     '',
     'GreenFarm',
-    'Fresh groceries delivered in Accra',
+    'Fresh groceries delivered across Ghana',
   ].join('\n');
 
   const html = layout({

@@ -3,6 +3,7 @@
  * Props: product, a public listing that includes its discount, seller and checkoutAvailable.
  * Puts the discount first, shows "Sold by <seller>" with a store icon (VendorLink), and uses useCart() for the add button and
  * quantity stepper. Listings whose seller can't take online orders yet show a note instead of cart controls.
+ * A product with several selling options shows "From" its lowest price and "Choose option", which opens its page.
  * Loading and empty states belong to the parent page.
  * State: none of its own; the cart line comes from CartContext. Reusable for any discounted listing.
  */
@@ -13,6 +14,7 @@ import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
 import { productPath, sizedImage } from "../../utils/links";
 import { maxQuantity } from "../../utils/orderLimits";
+import { hasChoices, pricePrefix } from "../../utils/sellingOptions";
 
 const money = (value: number) => value.toLocaleString("en-GH", {style:"currency",currency:"GHS"});
 
@@ -29,12 +31,12 @@ export default function DealProductCard({product}:{product:Product}) {
       <Link to={productPath(product)} className="deal-card-name"><h3>{product.name}</h3></Link>
       {product.seller && <p className="deal-card-seller"><Store aria-hidden="true" /><span>Sold by</span><VendorLink seller={product.seller} /></p>}
       {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
-      <div className="deal-card-prices"><strong>{money(product.price)}</strong><s>{money(product.originalPrice)}</s></div>
+      <div className="deal-card-prices"><strong>{pricePrefix(product)}{money(product.price)}</strong><s>{money(product.originalPrice)}</s></div>
       <p className="deal-card-saving">You save {money(Math.max(0,product.originalPrice-product.price))}</p>
-      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
-        <button type="button" disabled={saving} onClick={() => updateQuantity(product._id,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
+      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : hasChoices(product) && available ? <Link to={productPath(product)} className="deal-card-add" aria-label={`Choose an option for ${product.name}`}>Choose option</Link> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+        <button type="button" disabled={saving} onClick={() => updateQuantity(item,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
         <output aria-live="polite">{item.quantity}</output>
-        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(product._id,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>
+        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(item,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>
       </div> : <button type="button" className="deal-card-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name} is out of stock`}><ShoppingCart size={17} aria-hidden="true" />{available ? "Add to Cart" : "Out of stock"}</button>}
     </div>
   </article>;

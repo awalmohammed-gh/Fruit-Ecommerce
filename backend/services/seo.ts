@@ -16,7 +16,7 @@ import { siteContent } from './content.js';
 import { runningCampaignFields } from './promotions.js';
 
 /** GreenFarm's own store description when its record has none; kept the same as the storefront's. */
-const OFFICIAL_STORE_DESCRIPTION = 'Fresh produce, pantry staples and everyday groceries from GreenFarm, delivered across Accra.';
+const OFFICIAL_STORE_DESCRIPTION = 'Fresh produce, pantry staples and everyday groceries from GreenFarm, delivered across Ghana.';
 
 // Search-engine and sharing metadata for every storefront address, built from the database.
 // One place decides each page's title, description, canonical URL, robots rule, sharing tags and
@@ -121,10 +121,14 @@ async function productPage(key: string, siteUrl: string, siteName: string): Prom
         category: categoryName,
         url: `${siteUrl}${path}`,
         ...(product.checkoutAvailable && { offers: {
-          '@type': 'Offer',
+          // Several selling options at different prices are offered as a range.
+          ...(product.priceVaries
+            ? { '@type': 'AggregateOffer', offerCount: product.optionCount,
+                lowPrice: Math.min(...product.variants.map((option) => option.price)).toFixed(2),
+                highPrice: Math.max(...product.variants.map((option) => option.price)).toFixed(2) }
+            : { '@type': 'Offer', price: product.price.toFixed(2) }),
           url: `${siteUrl}${path}`,
           priceCurrency: 'GHS',
-          price: product.price.toFixed(2),
           availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: product.seller.name },

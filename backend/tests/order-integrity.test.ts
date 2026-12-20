@@ -189,14 +189,14 @@ test('a checkout that fails part-way leaves stock untouched, and stock never goe
   const yamBefore = await stockOf(yam);
   const failure = new Error('failed after reserving');
   await assert.rejects(transaction(async session => {
-    await reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, quantity: 4 }], session);
+    await reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, variantId: yam, quantity: 4 }], session);
     throw failure;
   }), failure);
   assert.equal(await stockOf(yam), yamBefore, 'the reservation was rolled back');
 
   // Two lines: the second can't be reserved, so the first is put back too.
   const scarce = String((await Product.create({ ...listing, vendorId: GREENFARM_VENDOR_ID, name: 'Honey', price: 30, stock: 1 }))._id);
-  await assert.rejects(transaction(session => reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, quantity: 1 }, { productId: scarce, quantity: 2 }], session)),
+  await assert.rejects(transaction(session => reserveStock(GREENFARM_VENDOR_ID, [{ productId: yam, variantId: yam, quantity: 1 }, { productId: scarce, variantId: scarce, quantity: 2 }], session)),
     (error: unknown) => error instanceof HttpError && error.status === 409 && /Only 1 of Honey left/.test(error.message));
   assert.deepEqual([await stockOf(yam), await stockOf(scarce)], [yamBefore, 1]);
 

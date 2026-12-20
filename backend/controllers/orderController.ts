@@ -30,6 +30,7 @@ import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { pricing } from "../config/pricing.js";
 import { orderLimits } from "../config/orderLimits.js";
+import { deliveryCharges } from "../services/deliveryFees.js";
 import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
@@ -90,9 +91,10 @@ function placedAnswer(placed: NonNullable<Awaited<ReturnType<typeof placedWith>>
 
 export const orderController = {
   pricing: async (_req: Request, res: Response) => {
-    // Fixed in config/pricing.ts; it only changes with a deployment.
-    sharedCache(res, 3600);
-    res.json({ pricing, limits: { maxPerProduct: orderLimits.maxPerProduct } });
+    // Estimates only (the server prices every order), so a minute-old copy after an administrator's change is fine.
+    const charges = await deliveryCharges();
+    sharedCache(res, 60);
+    res.json({ pricing: { ...pricing, ...charges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct } });
   },
   /**
    * Current prices and stock for a cart, before the customer commits: the flat totals the storefront always read,

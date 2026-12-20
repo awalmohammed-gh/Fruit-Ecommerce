@@ -10,6 +10,29 @@ export interface Category {
     image: string;
 }
 
+/** What a package size is given in. */
+export type MeasurementUnit = "kg" | "g" | "l" | "ml" | "pieces";
+
+/** One way a product is sold (a 5kg bag, one olonka), with its own price and stock. */
+export interface ProductVariant {
+    _id: string;
+    /** What shoppers read: "5kg bag". */
+    label: string;
+    /** The selling unit's code; empty for a product saved before selling options existed. */
+    sellingUnit: string;
+    packageQuantity?: number | null;
+    measurementUnit?: MeasurementUnit | null;
+    /** The size is "about": market containers are rarely exact. */
+    approximate?: boolean;
+    price: number;
+    originalPrice?: number | null;
+    discount?: number;
+    stock: number;
+    /** Only sent to the seller's team and GreenFarm staff. */
+    sku?: string | null;
+    isActive?: boolean;
+}
+
 export interface Product {
     _id: string;
     name: string;
@@ -35,12 +58,20 @@ export interface Product {
     gallery?: string[];
     /** Storage instructions for the product page; empty when the admin hasn't written any. */
     storage?: string;
+    /** How many options are on sale, and whether their prices differ (cards then say "From"). */
+    optionCount?: number;
+    priceVaries?: boolean;
+    /** The options themselves: on the product page (those on sale) and in management lists (all of them). */
+    variants?: ProductVariant[];
     createdAt: string;
     updatedAt?: string;
 }
 
 export interface CartItem {
+    /** Carries the chosen option's price, unit, discount and stock. */
     product: Product;
+    /** The chosen option's ID. */
+    variant?: string;
     quantity: number;
     /** From the server's cart: the most of this line that can be bought now (the real stock, up to the per-order limit). */
     maxQuantity?: number;
@@ -50,6 +81,14 @@ export interface CartItem {
 
 export interface OrderItem {
     product: string;
+    /** The option bought and its details, as they were when the order was placed. Older orders have none. */
+    variant?: string;
+    sellingUnit?: string;
+    packageQuantity?: number;
+    measurementUnit?: MeasurementUnit;
+    approximate?: boolean;
+    /** Admin view only. */
+    sku?: string;
     name: string;
     image: string;
     unit: string;

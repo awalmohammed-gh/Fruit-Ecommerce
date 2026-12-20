@@ -9,4 +9,8 @@ export function stockState(stock: number, threshold: number): StockState {
   return stock < threshold ? "low" : "in";
 }
 
+/** Whether an option's stock belongs in a list filtered to "in", "low", "out" or "restock" (anything else: all of them). */
+export const stockFilter = (view: string, threshold: number) => ({ stock }: { stock: number }) =>
+  view === "in" ? stock > 0 : view === "out" ? stock <= 0 : view === "low" ? stock > 0 && stock < threshold : view === "restock" ? stock < threshold : true;
+
 export const stockLabel: Record<StockState, string> = { in: "In stock", low: "Low stock", out: "Out of stock" };

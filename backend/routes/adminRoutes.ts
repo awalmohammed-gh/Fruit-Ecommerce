@@ -34,6 +34,7 @@ import { adminSellerApplicationController as applications } from '../controllers
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
+import { sellingUnitController as sellingUnits } from '../controllers/sellingUnitController.js';
 import { platformDashboardController as platform } from '../controllers/platformDashboardController.js';
 // Everything here is admin-only management data.
 export function adminRoutes(config: AppConfig) {
@@ -105,11 +106,19 @@ export function adminRoutes(config: AppConfig) {
   // Delivery rates by route (vendor checkout): staff with delivery:write set fees; each change is recorded on the rate.
   router.get('/delivery/rates', readDelivery, deliveryRates.list);
   router.put('/delivery/rates', writeDelivery, perAccount('admin-delivery-rate', { max: 120, windowMs: 60_000 }), deliveryRates.save);
+  // The delivery fee for every route: on or off, the default fee and the free-delivery level.
+  router.put('/delivery/settings', writeDelivery, perAccount('admin-delivery-settings', { max: 30, windowMs: 60_000 }), deliveryRates.saveSettings);
   router.get('/delivery/applications', readDelivery, delivery.applications); router.get('/delivery/applications/:id', readDelivery, delivery.application);
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);
   router.get('/delivery/partners', readDelivery, delivery.partners);
   router.get('/delivery/assignments', readDelivery, delivery.assignments); router.get('/delivery/assignments/:id', readDelivery, delivery.assignment);
+  // The units products are sold in (kilogram, bag, olonka...), under the same permission as categories.
+  const taxonomy = can('categories:manage');
+  const unitChanges = perAccount('admin-selling-unit', { max: 60, windowMs: 60_000 });
+  router.get('/selling-units', taxonomy, sellingUnits.list);
+  router.post('/selling-units', taxonomy, unitChanges, sellingUnits.create);
+  router.patch('/selling-units/:code', taxonomy, unitChanges, sellingUnits.update);
   // Storefront content (Settings): hero, store info, section text, ads, and promotional banners.
   const marketplace = can('marketplace:manage');
   router.get('/content', marketplace, content.get); router.put('/content/:block', marketplace, content.save);

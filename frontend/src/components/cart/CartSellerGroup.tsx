@@ -12,6 +12,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Store } from "lucide-react";
 import { vendorPath } from "../../utils/links";
+import { lineKey, type LineRef } from "../../utils/sellingOptions";
 import CartLine from "./CartLine";
 import { checkoutPath, money, type CartSellerGroupData } from "./cartShared";
 
@@ -20,8 +21,8 @@ interface CartSellerGroupProps {
   headings: boolean;
   several: boolean;
   saving: boolean;
-  onQuantity: (productId: string, quantity: number) => void;
-  onRemove: (productId: string) => void;
+  onQuantity: (line: LineRef, quantity: number) => void;
+  onRemove: (line: LineRef) => void;
 }
 
 /** One seller's lines, subtotal and checkout button; see the file comment. */
@@ -49,7 +50,7 @@ export default function CartSellerGroup({ group, headings, several, saving, onQu
       )}
       <ul className="rounded-2xl border border-app-border bg-white divide-y divide-app-border">
         {group.items.map((item) => (
-          <CartLine key={item.product._id} item={item} saving={saving} onQuantity={onQuantity} onRemove={onRemove} />
+          <CartLine key={lineKey(item)} item={item} saving={saving} onQuantity={onQuantity} onRemove={onRemove} />
         ))}
       </ul>
       {several && (

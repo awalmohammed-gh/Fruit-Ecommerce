@@ -1,6 +1,6 @@
 /**
  * Seller promotions page (Phase 9), at /seller/:slug/promotions: the business's listings on sale, with the
- * discount, the saving and the stock of each, and actions to start, change or end a discount. A discount is an
+ * discount, the saving and the stock of each discounted selling option, and actions to start, change or end a discount. A discount is an
  * original ("was") price above the selling price; the server works out the percentage. There are no coupons or
  * platform-funded promotions: the seller discounts their own products only.
  *
@@ -10,7 +10,7 @@
  * State: q, page, picking (picker open), pricing (the listing being priced), ending (the discount to end), busy.
  * Hooks: useSellerWorkspace, useResource.
  * API: GET /api/vendors/:slug/products?onSale=true&sort=discount (and &stock=out for a count), GET /api/vendors/:slug/products/stats,
- * PATCH /api/vendors/:slug/products/:id ({ price, originalPrice } or { originalPrice: null }). Price changes do not
+ * PATCH /api/vendors/:slug/products/:id (one option's price and originalPrice, or originalPrice null). Price changes do not
  * send a listing back for review.
  * States: loading rows, error with retry, empty (with a "New discount" action), a notice when the business cannot
  * sell yet (actions are then hidden). Not reusable outside the seller workspace.
@@ -35,6 +35,7 @@ import { EmptyState, ErrorState, Notice } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
 import { sellerApi, type SellerProduct } from "../../frontApisRoute/vendors";
+import { optionRows, unitText, type OptionRow } from "../../utils/sellingOptions";
 import PricingModal from "../admin/components/PricingModal";
 import { money, number } from "../admin/lib/format";
 import adminPages from "../admin/pages.module.css";
@@ -67,7 +68,7 @@ function ProductPicker({ slug, onPick, onClose }: { slug: string; onPick: (produ
                   <Thumb src={product.image} size={36} />
                   <div className={adminPages.listMain}>
                     <span className={adminPages.name}>{product.name}</span>
-                    <span className={adminPages.meta}>{money(product.price)} · {product.unit}{product.discount > 0 ? ` · already ${product.discount}% off` : ""}</span>
+                    <span className={adminPages.meta}>{money(product.price)} · {unitText(product)}{product.discount > 0 ? ` · already ${product.discount}% off` : ""}</span>
                   </div>
                   <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => onPick(product)}>{product.discount > 0 ? "Edit" : "Select"}</button>
                 </li>
@@ -85,17 +86,17 @@ export default function SellerPromotions() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [picking, setPicking] = useState(false);
-  const [pricing, setPricing] = useState<SellerProduct | null>(null);
-  const [ending, setEnding] = useState<SellerProduct | null>(null);
+  const [pricing, setPricing] = useState<{ product: SellerProduct; optionId?: string } | null>(null);
+  const [ending, setEnding] = useState<OptionRow<SellerProduct> | null>(null);
   const [busy, setBusy] = useState(false);
   const query = { q, onSale: true, sort: "discount", page, limit: PAGE_SIZE };
   const deals = useResource(`seller-promotions:${seller.slug}:${JSON.stringify(query)}`, () => sellerApi.products(seller.slug, query));
   const stats = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
   const soldOut = useResource(`seller-promotions-out:${seller.slug}`, () => sellerApi.products(seller.slug, { onSale: true, stock: "out", limit: 1 }));
   const counts = stats.data?.stats;
-  const rows = deals.data?.products ?? [];
+  const rows = deals.data ? optionRows(deals.data.products, option => (option.discount ?? 0) > 0) : null;
   // Figures for the page in view; the server orders by discount, so the first row has the biggest.
-  const biggest = rows[0]?.discount ?? 0;
+  const biggest = Math.max(0, ...(rows ?? []).map(row => row.option.discount ?? 0));
 
   const refresh = () => { deals.reload(); stats.reload(); soldOut.reload(); };
 
@@ -103,8 +104,8 @@ export default function SellerPromotions() {
     if (!ending) return;
     setBusy(true);
     try {
-      await sellerApi.updateProduct(seller.slug, ending._id, { originalPrice: null });
-      toast.success(`Discount on ${ending.name} ended`);
+      await sellerApi.updateProduct(seller.slug, ending.product._id, { variants: [{ _id: ending.option._id, originalPrice: null }] });
+      toast.success(`Discount on ${ending.product.name}${ending.several ? ` (${ending.option.label})` : ""} ended`);
       setEnding(null);
       refresh();
     } catch (error) {
@@ -120,25 +121,25 @@ export default function SellerPromotions() {
     </button>
   );
 
-  const columns: Column<SellerProduct>[] = [
+  const columns: Column<OptionRow<SellerProduct>>[] = [
     {
-      key: "product", header: "Product", primary: true, render: product => (
+      key: "product", header: "Product", primary: true, render: ({ product, option }) => (
         <div className={ui.productCell}>
           <Thumb src={product.image} />
-          <div className={ui.cellStack}><span className={ui.cellPrimary}>{product.name}</span><span className={ui.cellSecondary}>{product.unit}</span></div>
+          <div className={ui.cellStack}><span className={ui.cellPrimary}>{product.name}</span><span className={ui.cellSecondary}>{option.label}</span></div>
         </div>
       ),
     },
-    { key: "was", header: "Original price", align: "right", render: product => <span className={`${ui.num} ${ui.cellSecondary}`} style={{ textDecoration: "line-through" }}>{money(product.originalPrice)}</span> },
-    { key: "now", header: "Sale price", align: "right", render: product => <strong className={ui.num}>{money(product.price)}</strong> },
-    { key: "discount", header: "Discount", render: product => <Badge tone="deal" dot={false}>{product.discount}% off</Badge> },
-    { key: "saving", header: "Customer saves", align: "right", render: product => <span className={ui.num}>{money(product.originalPrice - product.price)}</span> },
-    { key: "stock", header: "Stock", render: product => <StockBadge stock={product.stock} threshold={counts?.lowStockBelow ?? 10} /> },
+    { key: "was", header: "Original price", align: "right", render: ({ option }) => <span className={`${ui.num} ${ui.cellSecondary}`} style={{ textDecoration: "line-through" }}>{money(option.originalPrice ?? option.price)}</span> },
+    { key: "now", header: "Sale price", align: "right", render: ({ option }) => <strong className={ui.num}>{money(option.price)}</strong> },
+    { key: "discount", header: "Discount", render: ({ option }) => <Badge tone="deal" dot={false}>{option.discount}% off</Badge> },
+    { key: "saving", header: "Customer saves", align: "right", render: ({ option }) => <span className={ui.num}>{money((option.originalPrice ?? option.price) - option.price)}</span> },
+    { key: "stock", header: "Stock", render: ({ option }) => <StockBadge stock={option.stock} threshold={counts?.lowStockBelow ?? 10} /> },
     ...(canWrite ? [{
-      key: "actions", header: "", align: "right" as const, render: (product: SellerProduct) => (
-        <ActionMenu label={`Actions for ${product.name}`} actions={[
-          { label: "Change discount", icon: PencilIcon, onSelect: () => setPricing(product) },
-          { label: "End discount", icon: XCircleIcon, danger: true, separated: true, onSelect: () => setEnding(product) },
+      key: "actions", header: "", align: "right" as const, render: (row: OptionRow<SellerProduct>) => (
+        <ActionMenu label={`Actions for ${row.product.name}, ${row.option.label}`} actions={[
+          { label: "Change discount", icon: PencilIcon, onSelect: () => setPricing({ product: row.product, optionId: row.option._id }) },
+          { label: "End discount", icon: XCircleIcon, danger: true, separated: true, onSelect: () => setEnding(row) },
         ]} />
       ),
     }] : []),
@@ -169,12 +170,12 @@ export default function SellerPromotions() {
         <DataTable
           label="Products on sale"
           columns={columns}
-          rows={deals.data?.products ?? null}
-          rowKey={product => product._id}
+          rows={rows}
+          rowKey={row => row.key}
           loading={deals.loading}
           error={deals.error}
           onRetry={deals.reload}
-          rowTone={product => (product.stock <= 0 ? "danger" : undefined)}
+          rowTone={({ option }) => (option.stock <= 0 ? "danger" : undefined)}
           empty={q
             ? { icon: TagIcon, title: "No discounts match", text: "Try another product name." }
             : { icon: TagIcon, title: "No products on sale", text: "Put a product on sale to show a discount badge in the store.", action: canWrite ? newButton(true) : undefined }}
@@ -182,12 +183,12 @@ export default function SellerPromotions() {
         {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={PAGE_SIZE} noun="discounts" onChange={setPage} />}
       </Panel>
 
-      {picking && <ProductPicker slug={seller.slug} onClose={() => setPicking(false)} onPick={product => { setPicking(false); setPricing(product); }} />}
-      {pricing && <PricingModal product={pricing} onClose={() => setPricing(null)}
-        save={prices => sellerApi.updateProduct(seller.slug, pricing._id, prices)}
+      {picking && <ProductPicker slug={seller.slug} onClose={() => setPicking(false)} onPick={product => { setPicking(false); setPricing({ product }); }} />}
+      {pricing && <PricingModal {...pricing} onClose={() => setPricing(null)}
+        save={variants => sellerApi.updateProduct(seller.slug, pricing.product._id, { variants })}
         onSaved={() => { setPricing(null); refresh(); }} />}
       <ConfirmDialog open={!!ending} busy={busy} onClose={() => setEnding(null)} onConfirm={() => void endDiscount()} title="End this discount?" confirmLabel="End discount"
-        message={<><strong>{ending?.name}</strong> will stay at {ending ? money(ending.price) : ""} with no discount. To change the price, edit the product.</>} />
+        message={<><strong>{ending?.product.name}{ending?.several ? ` (${ending.option.label})` : ""}</strong> will stay at {ending ? money(ending.option.price) : ""} with no discount. To change the price, edit the product.</>} />
     </div>
   );
 }

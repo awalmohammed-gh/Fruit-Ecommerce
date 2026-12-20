@@ -40,7 +40,7 @@ import CustomerOrder from '../models/CustomerOrder.js';
 import Order, { type OrderDocument } from '../models/Order.js';
 import Product from '../models/Product.js';
 import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
-import { deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
+import { deliveryCharges, deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
 import { notifyOrder } from './notifications.js';
 import { newDeliveryOtp, present, quoteCart, receiptStatus, reserveStock, withPartner, type CartLine } from './orders.js';
 
@@ -93,15 +93,16 @@ export async function bySeller(lines: CartLine[], session: ClientSession | null)
  * order the sellers first appear. Delivery uses the default fee, because the cart has no address yet; the seller's
  * checkout quote has the real rate. A seller with nothing that can be bought has no part: its lines are reported as
  * unavailable problems instead.
- * @param lines product IDs and quantities, already validated and merged (validate.cartItems).
+ * @param lines product and option IDs and quantities, already validated and merged (validate.cartItems).
  * Reads: Product, Vendor.
  */
 export async function quoteCheckout(lines: CartLine[], session: ClientSession | null = null): Promise<CheckoutQuote> {
   const { groups, missing } = await bySeller(lines, session);
-  const problems: Problem[] = missing.map((line) => ({ productId: line.productId, reason: 'unavailable', available: 0 }));
+  const problems: Problem[] = missing.map((line) => ({ productId: line.productId, variantId: line.variantId, reason: 'unavailable', available: 0 }));
   // One seller at a time: a transaction's session can't run operations in parallel.
   const priced = [];
-  for (const group of groups) priced.push({ ...group, ...await quoteCart(group.vendorId, group.lines, session) });
+  const charges = await deliveryCharges(session);
+  for (const group of groups) priced.push({ ...group, ...await quoteCart(group.vendorId, group.lines, session, { charges }) });
   const open = priced.filter((group) => group.items.length);
   const sellers = await Vendor.find({ _id: { $in: open.map((group) => group.vendorId) } }).select('name slug').session(session).lean();
   const sellerOf = new Map(sellers.map((seller) => [String(seller._id), { name: seller.name, slug: seller.slug }]));
@@ -122,8 +123,11 @@ export async function quoteCheckout(lines: CartLine[], session: ClientSession | 
   };
 }
 
-/** Caps an independent seller's stock figure at what one customer may buy, so their exact stock stays private. */
-function shownStock<T extends { stock: number }>(vendorId: Types.ObjectId, item: T): T {
+/**
+ * A line as the customer sees it: without the seller's stock code, and an independent seller's stock capped at what
+ * one customer may buy, so their exact stock stays private.
+ */
+function shownStock<T extends { stock: number; sku?: string | undefined }>(vendorId: Types.ObjectId, { sku: _sku, ...item }: T) {
   return vendorId.equals(GREENFARM_VENDOR_ID) ? item : { ...item, stock: Math.min(item.stock, orderLimits.maxPerProduct) };
 }
 const shownProblems = (problems: Problem[]) => problems.map((problem) => ({ ...problem, available: Math.min(problem.available, orderLimits.maxPerProduct) }));
@@ -172,7 +176,7 @@ export async function checkoutSeller(slug: unknown, session: ClientSession | nul
  */
 export async function sellerCart(userId: Types.ObjectId, vendorId: Types.ObjectId, session: ClientSession | null = null) {
   const cart = await Cart.findOne({ user: userId }).select('items __v').session(session).lean();
-  const all = cart?.items.map((line) => ({ productId: String(line.product), quantity: line.quantity })) ?? [];
+  const all = cart?.items.map((line) => ({ productId: String(line.product), variantId: String(line.variant ?? line.product), quantity: line.quantity })) ?? [];
   const { groups } = await bySeller(all, session);
   const lines = groups.find((group) => group.vendorId.equals(vendorId))?.lines ?? [];
   return { cart: cart ? { _id: cart._id, version: cart.__v ?? 0 } : null, lines };
@@ -203,8 +207,9 @@ export interface SellerCheckoutQuote extends SellerPriced {
  * Reads: Product, Vendor, DeliveryRate.
  */
 export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toRegion: string | null, session: ClientSession | null = null): Promise<SellerCheckoutQuote> {
-  const delivery = toRegion ? await deliveryFeeFor(seller._id, toRegion, session) : null;
-  const priced = lines.length ? await quoteCart(seller._id, lines, session, delivery?.fee) : { items: [], problems: [], ...orderTotals(0, delivery?.fee) };
+  const charges = await deliveryCharges(session);
+  const delivery = toRegion ? await deliveryFeeFor(seller._id, toRegion, charges, session) : null;
+  const priced = lines.length ? await quoteCart(seller._id, lines, session, { charges, fee: delivery?.fee }) : { items: [], problems: [], ...orderTotals(0, charges, delivery?.fee) };
   return { ...priced, seller, lines, delivery };
 }
 
@@ -306,7 +311,8 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
     vendorId: seller._id,
     user: input.user._id,
     customer: { name: input.user.fullName, email: input.user.email, phone: input.user.phone ?? '' },
-    items: quote.items.map(({ product, name, image, unit, price, quantity }) => ({ product, name, image, unit, price, quantity })),
+    // Everything about the option is copied, so later edits to the listing never change a placed order.
+    items: quote.items.map(({ stock: _stock, originalPrice: _originalPrice, ...item }) => item),
     shippingAddress: input.shippingAddress,
     paymentMethod: 'cash',
     deliveryInstructions: input.deliveryInstructions,
@@ -319,8 +325,12 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
   await order.save({ session });
   // Only the bought lines leave the cart: other sellers' items stay. With the cart's version, a cart changed by
   // another tab since it was read stops the checkout instead of losing that change (the transaction rolls back).
-  const bought = input.lines.map((line) => new mongoose.Types.ObjectId(line.productId));
-  const pull = { $pull: { items: { product: { $in: bought } } }, $inc: { __v: 1 } };
+  const bought = input.lines.map((line) => {
+    const variant = new mongoose.Types.ObjectId(line.variantId);
+    // A line saved before options existed has no option: it is the product's first one, which has the product's ID.
+    return { product: new mongoose.Types.ObjectId(line.productId), variant: line.variantId === line.productId ? { $in: [variant, null] } : variant };
+  });
+  const pull = { $pull: { items: { $or: bought } }, $inc: { __v: 1 } };
   if (input.cart) {
     const { matchedCount } = await Cart.updateOne({ _id: input.cart._id, __v: input.cart.version }, pull, { session });
     if (!matchedCount) throw new HttpError(409, 'Your basket changed while you were checking out. Check your order and try again.', { code: 'cart_changed' });

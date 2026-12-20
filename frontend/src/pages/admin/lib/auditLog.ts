@@ -64,6 +64,8 @@ const TITLES: Record<string, string> = {
   "delivery-assigned": "Assigned a rider",
   "delivery-inspected": "Opened a delivery",
   "delivery-rate-saved": "Changed a delivery rate",
+  "delivery-settings-saved": "Changed the delivery fee",
+  "selling-unit-saved": "Changed a selling unit",
   "broadcast-sent": "Sent a broadcast notification",
 };
 const DOCUMENT: Record<string, string> = {

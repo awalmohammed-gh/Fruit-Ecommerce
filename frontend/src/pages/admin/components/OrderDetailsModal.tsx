@@ -161,7 +161,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
             <thead><tr><th scope="col">Item</th><th scope="col" className={ui.alignRight}>Qty</th><th scope="col" className={ui.alignRight}>Total</th></tr></thead>
             <tbody>
               {order.items.map((item) => (
-                <tr key={item.product}>
+                <tr key={`${item.product}:${item.variant ?? ""}`}>
                   <td><div className={ui.productCell}><Thumb src={item.image} size={36} /><div className={ui.cellStack}><span className={ui.cellPrimary}>{item.name}</span><span className={ui.cellSecondary}>{money(item.price)} · {item.unit}</span></div></div></td>
                   <td className={`${ui.alignRight} ${ui.num}`}>{item.quantity}</td>
                   <td className={`${ui.alignRight} ${ui.num}`}>{money(item.price * item.quantity)}</td>

@@ -85,9 +85,9 @@ test('seller notices reach only the right business and the members allowed to se
   await mongoose.connection.transaction(session => notifyOrder(greenfarm, 'Order Placed', session, true));
 
   // Stock: an order takes Pears from 12 to 9, below farm-a's level of 10.
-  await mongoose.connection.transaction(session => reserveStock(new mongoose.Types.ObjectId(vendorA._id), [{ productId: pears._id, quantity: 3 }], session));
+  await mongoose.connection.transaction(session => reserveStock(new mongoose.Types.ObjectId(vendorA._id), [{ productId: pears._id, variantId: pears._id, quantity: 3 }], session));
   // A second order that stays above zero doesn't repeat the notice.
-  await mongoose.connection.transaction(session => reserveStock(new mongoose.Types.ObjectId(vendorA._id), [{ productId: pears._id, quantity: 1 }], session));
+  await mongoose.connection.transaction(session => reserveStock(new mongoose.Types.ObjectId(vendorA._id), [{ productId: pears._id, variantId: pears._id, quantity: 1 }], session));
 
   const feed = async (agent: typeof alice, slug = 'farm-a') => (await agent.get(`/api/vendors/${slug}/notifications`).expect(200)).body as
     { notifications: Notice[]; unreadCount: number; nextBefore: number | null };

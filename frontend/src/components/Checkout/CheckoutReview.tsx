@@ -8,9 +8,10 @@
 import { ArrowLeft, Check, MapPin, MessageSquare, PencilLine, Store } from "lucide-react";
 import type { SavedAddress } from "../../frontApisRoute/addresses";
 import { sizedImage } from "../../utils/links";
+import { lineKey } from "../../utils/sellingOptions";
 import { useConnection } from "../../pwa/connection";
 
-type ReviewLine = {product:{_id:string;name:string;image:string;price:number};quantity:number};
+type ReviewLine = {product:{_id:string;name:string;unit:string;image:string;price:number};variant?:string;quantity:number};
 interface Props {
   address: SavedAddress;
   seller: string;
@@ -24,7 +25,7 @@ interface Props {
 }
 const money=(value:number)=>value.toLocaleString("en-GH",{style:"currency",currency:"GHS"});
 export default function CheckoutReview({address,seller,items,handlePlaceOrder,loading,disabled,total,instructions,setStep}:Props) {
-  const line=(item:ReviewLine)=><div key={item.product._id}><img src={sizedImage(item.product.image,120)} alt="" width="64" height="54" /><p><strong>{item.product.name}</strong><span>Qty: {item.quantity}</span></p><b>{money(item.product.price*item.quantity)}</b></div>;
+  const line=(item:ReviewLine)=><div key={lineKey(item)}><img src={sizedImage(item.product.image,120)} alt="" width="64" height="54" /><p><strong>{item.product.name}</strong><span>{item.product.unit} · Qty: {item.quantity}</span></p><b>{money(item.product.price*item.quantity)}</b></div>;
   // An order is only placed by the server; offline, the button waits instead of failing after a tap.
   const offline = useConnection() !== "online";
   return <section className="checkout-panel checkout-review" aria-labelledby="checkout-review-heading">

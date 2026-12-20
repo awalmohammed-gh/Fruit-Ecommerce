@@ -6,10 +6,12 @@
  * services/orderEmails.ts.
  *
  * Concurrency and integrity (Phase 12; MARKETPLACE_PHASE_12_ORDERS.md explains each):
- * - reserveStock: one conditional decrement per line ({stock: {$gte: quantity}} with $inc), so two shoppers can't both
- *   buy the last unit. It runs inside the checkout transaction, so a later failure puts every decrement back.
+ * - reserveStock: one conditional decrement per line, on the chosen selling option (stock >= quantity with $inc), so two
+ *   shoppers can't both buy the last unit. It runs inside the checkout transaction, so a later failure puts every
+ *   decrement back.
  * - restoreStock: claims the order's stockRestored flag with one conditional update first and only then adds the
- *   stock back, so a cancelled order restocks exactly once even if two cancels race.
+ *   stock back to the option that was bought, so a cancelled order restocks exactly once even if two cancels race.
+ * - The product's summary fields (price, unit and stock shown on cards) follow the options in the same transaction.
  * - setStatus: every status change is checked against ORDER_TRANSITIONS for the actor making it.
  * - transaction: wraps dependent writes; MongoDB rejects the second of two transactions writing the same document,
  *   and the retry re-reads the new state, so conflicting status changes are serialized.
@@ -20,13 +22,17 @@ import { GREENFARM_VENDOR_ID, vendorData } from "../config/vendorOwnership.js";
 import Product, { listingAvailability } from "../models/Product.js";
 import Vendor, { availableVendorStatus, lockSellingVendor } from "../models/Vendor.js";
 import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, canTransition, paymentStatus, type OrderActor, type OrderDocument, type OrderStatus } from "../models/Order.js";
-import { orderTotals, roundMoney } from "../config/pricing.js";
+import { orderTotals, roundMoney, type DeliveryCharges } from "../config/pricing.js";
+import { activeOption, hasOptions, optionName, optionsOf, summaryOf, type SoldProduct } from "../models/productOptions.js";
+import { deliveryCharges } from "./deliveryFees.js";
 import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
 import { notifyOrder, notifyStockChange, notifyVendorStock } from "./notifications.js";
 import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
 
-export interface CartLine { productId: string; quantity: number }
+/** One selling option and how many of it. `variantId` is the product's own ID for its first (or only) option. */
+export interface CartLine { productId: string; variantId: string; quantity: number }
+const optionFields = { name: 1, unit: 1, price: 1, originalPrice: 1, discount: 1, stock: 1, variants: 1 } as const;
 
 async function sellingVendor(vendorId: mongoose.Types.ObjectId, session: ClientSession | null) {
   return !!await Vendor.exists({ _id: vendorId, ...availableVendorStatus }).session(session);
@@ -34,25 +40,30 @@ async function sellingVendor(vendorId: mongoose.Types.ObjectId, session: ClientS
 
 /**
  * Prices a cart from the database. `problems` lists lines that can't be fulfilled
- * (removed product, not enough stock) instead of failing, so the storefront can explain them.
- * `deliveryFee` is the order's delivery rate (services/deliveryFees.ts); left out, the default fee.
+ * (removed product or option, not enough stock) instead of failing, so the storefront can explain them.
+ * `delivery` has the current charges and the order's rate (services/deliveryFees.ts); left out, they are read here and
+ * the default fee applies.
  */
-export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null, deliveryFee?: number) {
+export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null, delivery?: { charges: DeliveryCharges; fee?: number | undefined }) {
   const products = await sellingVendor(vendorId, session) ? await Product.find(vendorData(vendorId).where({
     _id: { $in: lines.map((line) => line.productId) }, ...listingAvailability(vendorId),
   }, true)).session(session) : [];
   const byId = new Map(products.map((product) => [String(product._id), product]));
   const items = [];
-  const problems: { productId: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }[] = [];
+  const problems: { productId: string; variantId: string; name?: string; reason: "unavailable" | "insufficient_stock"; available: number }[] = [];
   for (const line of lines) {
     const product = byId.get(line.productId);
-    if (!product) { problems.push({ productId: line.productId, reason: "unavailable", available: 0 }); continue; }
-    if (product.stock < line.quantity) problems.push({ productId: line.productId, name: product.name, reason: "insufficient_stock", available: product.stock });
-    items.push({ product: product._id, name: product.name, image: product.image, unit: product.unit, price: product.price, quantity: line.quantity,
-      originalPrice: product.originalPrice ?? product.price, stock: product.stock });
+    const option = product && activeOption(product, line.variantId);
+    const { productId, variantId } = line;
+    if (!product || !option) { problems.push({ productId, variantId, ...(product && { name: product.name }), reason: "unavailable", available: 0 }); continue; }
+    if (option.stock < line.quantity) problems.push({ productId, variantId, name: optionName(product, option), reason: "insufficient_stock", available: option.stock });
+    items.push({ product: product._id, variant: option._id, name: product.name, image: product.image, unit: option.label, price: option.price, quantity: line.quantity,
+      originalPrice: option.originalPrice ?? option.price, stock: option.stock,
+      sellingUnit: option.sellingUnit || undefined, packageQuantity: option.packageQuantity ?? undefined, measurementUnit: option.measurementUnit ?? undefined,
+      approximate: option.approximate || undefined, sku: option.sku ?? undefined });
   }
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  return { items, problems, ...orderTotals(subtotal, deliveryFee) };
+  return { items, problems, ...orderTotals(subtotal, delivery?.charges ?? await deliveryCharges(session), delivery?.fee) };
 }
 
 /** The seller's own low-stock level (Vendor.lowStockThreshold, 10 by default). Reads one vendor. */
@@ -61,7 +72,18 @@ async function vendorLowStock(vendorId: mongoose.Types.ObjectId, session: Client
   return vendor?.lowStockThreshold ?? 10;
 }
 
-// Conditional decrement: two shoppers can't both buy the last unit. Tells the admin when a product runs low or out.
+/** Brings the product's summary fields in line with its options, when they differ. Inside the stock change's transaction. */
+async function saveSummary(product: SoldProduct, session: ClientSession) {
+  if (!hasOptions(product)) return;
+  const summary = summaryOf(optionsOf(product));
+  if ((Object.keys(summary) as (keyof typeof summary)[]).some((key) => summary[key] !== product[key]))
+    await Product.updateOne({ _id: product._id }, { $set: summary }, { session });
+}
+
+/**
+ * Takes the lines' stock, or throws (409) when an option is gone or has too little, which rolls the checkout back.
+ * Conditional decrement: two shoppers can't both buy the last unit. Tells the seller when an option runs low or out.
+ */
 export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession) {
   // The reserved seller has no platform lifecycle mutations. Only independent sellers need the registry write lock.
   const selling = vendorId.equals(GREENFARM_VENDOR_ID)
@@ -73,16 +95,30 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
   const listing = listingAvailability(vendorId);
   let threshold: number | undefined;
   for (const line of lines) {
-    const before = await Product.findOneAndUpdate(data.where({ _id: line.productId, stock: { $gte: line.quantity }, ...listing }, true), { $inc: { stock: -line.quantity } },
-      { session, returnDocument: "before", projection: { name: 1, stock: 1 } });
-    if (!before) {
-      const product = await Product.findOne(data.where({ _id: line.productId, ...listing }, true)).session(session);
-      throw new HttpError(409, product ? `Only ${product.stock} of ${product.name} left. Update your cart and try again.` : "A product in your cart is no longer available");
+    const variant = new mongoose.Types.ObjectId(line.variantId);
+    const enough = { $gte: line.quantity };
+    const options = { session, returnDocument: "after", projection: optionFields } as const;
+    const product = await Product.findOneAndUpdate(
+      data.where({ _id: line.productId, ...listing, variants: { $elemMatch: { _id: variant, isActive: true, stock: enough } } }, true),
+      { $inc: { "variants.$.stock": -line.quantity, stock: -line.quantity } }, options).lean()
+      // A product without saved options: its own stock is the stock of its one option, which has the product's ID.
+      ?? (line.variantId === line.productId ? await Product.findOneAndUpdate(
+        data.where({ _id: line.productId, ...listing, "variants.0": { $exists: false }, stock: enough }, true),
+        { $inc: { stock: -line.quantity } }, options).lean() : null);
+    if (!product) {
+      const current = await Product.findOne(data.where({ _id: line.productId, ...listing }, true)).session(session);
+      const option = current && activeOption(current, line.variantId);
+      throw new HttpError(409, option ? `Only ${option.stock} of ${optionName(current, option)} left. Update your cart and try again.`
+        : "A product in your cart is no longer available");
     }
+    await saveSummary(product, session);
+    const sold = activeOption(product, line.variantId)!;
+    const notice = { _id: product._id, name: optionName(product, sold) };
+    const left = sold.stock;
     // The existing low-stock alert uses the GreenFarm threshold and platform recipient. An independent seller's team is
     // told instead, at the business's own level (Phase 9).
-    if (vendorId.equals(GREENFARM_VENDOR_ID)) await notifyStockChange(before, before.stock, before.stock - line.quantity, session);
-    else await notifyVendorStock(vendorId, before, before.stock, before.stock - line.quantity, threshold ??= await vendorLowStock(vendorId, session), session);
+    if (vendorId.equals(GREENFARM_VENDOR_ID)) await notifyStockChange(notice, left + line.quantity, left, session, product.name);
+    else await notifyVendorStock(vendorId, notice, left + line.quantity, left, threshold ??= await vendorLowStock(vendorId, session), session);
   }
 }
 
@@ -100,10 +136,16 @@ export async function restoreStock(order: OrderDocument, session: ClientSession)
     { session, projection: { items: 1 } },
   );
   if (!claimed) return false;
-  // Scope every referenced product in the bulk. A removed product or a bad historical reference is skipped.
-  if (claimed.items.length) await Product.bulkWrite(claimed.items.map(item => ({ updateOne: {
-    filter: data.where({ _id: item.product }, true), update: { $inc: { stock: item.quantity } },
-  } })), { session });
+  // Each product is looked up in this seller's scope. A removed product or a bad historical reference is skipped.
+  for (const item of claimed.items) {
+    const options = { session, returnDocument: "after", projection: optionFields } as const;
+    // Orders from before options name no option: the product's first one, which has the product's ID. An option that
+    // has been switched off since still gets its stock back; it just isn't counted as on sale.
+    const product = await Product.findOneAndUpdate(data.where({ _id: item.product, "variants._id": item.variant ?? item.product }, true),
+      { $inc: { "variants.$.stock": item.quantity } }, options).lean();
+    if (product) await saveSummary(product, session);
+    else await Product.updateOne(data.where({ _id: item.product, "variants.0": { $exists: false } }, true), { $inc: { stock: item.quantity } }, { session });
+  }
   return true;
 }
 
@@ -156,8 +198,10 @@ type Audience = "customer" | "admin" | "partner";
 export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment" | "isPaid">, audience: Audience) {
   const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
+  // The seller's stock codes are for the seller and GreenFarm, not the customer or the rider.
+  const items = fields.items.map(({ sku, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
-  return { ...fields, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
+  return { ...fields, items, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
 }
 
 /** Overall progress of a Phase 11 receipt, worked out from its seller orders. */

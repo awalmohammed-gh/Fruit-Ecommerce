@@ -17,7 +17,7 @@ export function CheckoutHeader() {
 
 export function CheckoutBenefits() {
   return <section className="checkout-benefits" aria-label="Shopping benefits"><div className="checkout-container checkout-benefits-inner">
-    <div><Truck aria-hidden="true" /><p><strong>Reliable delivery</strong><span>To your doorstep in Accra</span></p></div>
+    <div><Truck aria-hidden="true" /><p><strong>Reliable delivery</strong><span>To your doorstep, across Ghana</span></p></div>
     <div><Leaf aria-hidden="true" /><p><strong>Fresh & quality produce</strong><span>From trusted farms</span></p></div>
     <div><ShieldCheck aria-hidden="true" /><p><strong>Secure checkout</strong><span>Pay safely on delivery</span></p></div>
   </div></section>;

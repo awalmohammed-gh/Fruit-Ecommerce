@@ -78,7 +78,7 @@ export default function CartSignInDialog() {
                 <ShoppingBag className="size-5 shrink-0" aria-hidden="true" />
                 <p>
                   <span className="font-semibold">Please sign in to add items to your cart.</span>{" "}
-                  {pendingAdd.product.name} will be added as soon as you're signed in.
+                  {pendingAdd.product.name}{pendingAdd.variantId ? ` (${pendingAdd.product.unit})` : ""} will be added as soon as you're signed in.
                 </p>
               </div>
             }

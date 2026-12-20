@@ -401,8 +401,8 @@ function Catalogue({ search }: { search: boolean }) {
                 <p className="catalog-hero-lead">
                   {category
                     ? selectedCategory?.description ||
-                      "Handpicked quality groceries delivered straight to your doorstep in Accra."
-                    : "Explore crisp produce, bakery favourites, dairy, beverages and everyday pantry staples, all delivered across Accra."}
+                      "Handpicked quality groceries delivered straight to your doorstep, anywhere in Ghana."
+                    : "Explore crisp produce, bakery favourites, dairy, beverages and everyday pantry staples, all delivered across Ghana."}
                 </p>
               </div>
             </div>
@@ -652,7 +652,7 @@ function Catalogue({ search }: { search: boolean }) {
               </h2>
               <p>
                 Fresh groceries, pantry staples, and more - delivered
-                <br className="catalog-desktop-break" /> reliably across Accra.
+                <br className="catalog-desktop-break" /> reliably across Ghana.
               </p>
               <ContentLink
                 to={delivery?.buttonLink || "/products"}

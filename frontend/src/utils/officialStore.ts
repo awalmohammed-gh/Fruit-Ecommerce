@@ -9,7 +9,7 @@
 import type { PublicVendor } from "../frontApisRoute/vendors";
 
 export const OFFICIAL_STORE_DEFAULTS = {
-  description: "Fresh produce, pantry staples and everyday groceries from GreenFarm, delivered across Accra.",
+  description: "Fresh produce, pantry staples and everyday groceries from GreenFarm, delivered across Ghana.",
   businessCategory: "Groceries",
   location: "Accra, Ghana",
 } as const;

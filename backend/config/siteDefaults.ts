@@ -7,7 +7,7 @@ const hero = {
   label: 'Welcome to Green Farm',
   heading: 'Fresh Produce,',
   highlight: 'Better Living.',
-  description: 'Fill your kitchen with farm-fresh groceries and everyday favourites. Shop in a few clicks, delivered to your doorstep in Accra.',
+  description: 'Fill your kitchen with farm-fresh groceries and everyday favourites. Shop in a few clicks, delivered to your doorstep, anywhere in Ghana.',
   primaryText: 'Shop Now',
   primaryLink: '/products',
   secondaryText: 'Browse Categories',
@@ -18,8 +18,8 @@ const hero = {
 // Search and sharing defaults. Pages without their own SEO text fall back to these.
 export const SEO_DEFAULTS = {
   siteName: 'GreenFarm',
-  defaultTitle: 'GreenFarm | Fresh Groceries Delivered in Accra',
-  defaultDescription: 'Shop fresh fruit, vegetables, dairy, bakery and pantry staples online. GreenFarm delivers farm-fresh groceries to your door in Accra, Ghana.',
+  defaultTitle: 'GreenFarm | Fresh Groceries Delivered Across Ghana',
+  defaultDescription: 'Shop fresh fruit, vegetables, dairy, bakery and pantry staples online. GreenFarm delivers farm-fresh groceries to your door, anywhere in Ghana.',
   socialImage: '/content/hero-banner.jpg',
 };
 
@@ -31,14 +31,14 @@ export const DEFAULT_CONTENT = {
     phone: '024 152 9904',
     email: 'info@greenfarm.com',
   },
-  announcement: { active: true, message: 'Fresh groceries delivered across Accra', secondary: 'Green Farm produce delivery daily' },
+  announcement: { active: true, message: 'Fresh groceries delivered across Ghana', secondary: 'Green Farm produce delivery daily' },
   hero: { mode: 'single' as const, autoplaySeconds: 6, single: hero, slides: [hero] },
   sections: {
     features: [
       { title: 'Fresh selection', description: 'Produce and daily essentials' },
       { title: 'Doorstep delivery', description: 'Less carrying, more living' },
       { title: 'Easy shopping', description: 'Your groceries in a few clicks' },
-      { title: 'Serving Accra', description: 'Shop from the comfort of home' },
+      { title: 'Serving all of Ghana', description: 'Shop from the comfort of home' },
     ],
     categories: { eyebrow: 'Something for every kitchen', heading: 'Shop by category', description: 'From fresh picks to the essentials you reach for every day.' },
     popular: { eyebrow: 'Make room for your favourites', heading: 'Popular picks', description: 'Explore some of our highest-rated groceries.' },

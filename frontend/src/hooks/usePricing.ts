@@ -27,7 +27,9 @@ export function usePricing(needed = true) {
   const pricing = data?.pricing ?? null;
   const estimate = (subtotal: number) => {
     if (!pricing) return null;
-    const deliveryFee = subtotal > pricing.freeDeliveryOver ? 0 : pricing.deliveryFee;
+    // Administrators can switch the delivery fee off (delivery is then free) and the free-delivery level off.
+    const free = pricing.feeEnabled === false || (pricing.freeDeliveryEnabled !== false && subtotal > pricing.freeDeliveryOver);
+    const deliveryFee = free ? 0 : pricing.deliveryFee;
     const tax = round(subtotal * pricing.taxRate);
     return { deliveryFee, tax, total: round(subtotal + deliveryFee + tax), toFreeDelivery: Math.max(0, round(pricing.freeDeliveryOver - subtotal)) };
   };

@@ -240,6 +240,10 @@ MongoDB never drops an index by itself. After the deploy, the replaced indexes s
 
 Every query these served is served by the index that replaced it. Running queries simply re-plan.
 
+## Selling options
+
+Options are stored inside their product, and no index was added for them. The measured requests read the same documents as before. The low and out-of-stock filters look inside `variants`, which no index serves, but the seller index narrows the listings first: 520 documents for a seller's "needs restocking", 1,105 for GreenFarm's "out of stock". Both are in `scripts/explainQueries.ts`.
+
 ## Checklist for a new query
 
 1. **Start from the request.** What does it filter on, what order does it want, how many rows does it return?

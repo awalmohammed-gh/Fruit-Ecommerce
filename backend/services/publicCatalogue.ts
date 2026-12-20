@@ -22,15 +22,26 @@ type ProductFilter = QueryFilter<ProductDocument>;
 export const publicCardFields = {
   _id: 1, name: 1, slug: 1, category: 1, price: 1, originalPrice: 1, discount: 1,
   image: 1, unit: 1, stock: 1, isOrganic: 1, rating: 1, reviewCount: 1,
+  // How many selling options can be chosen, and whether their prices differ ("From GH₵20").
+  optionCount: 1, priceVaries: 1,
   seller: 1, checkoutAvailable: 1,
 } as const;
 
 const publicDetailFields = {
-  ...publicCardFields, description: 1, gallery: 1, storage: 1, seoTitle: 1, seoDescription: 1,
+  ...publicCardFields, variants: 1, description: 1, gallery: 1, storage: 1, seoTitle: 1, seoDescription: 1,
   createdAt: 1, updatedAt: 1,
 } as const;
 
-export type PublicProduct = Pick<ProductDocument, keyof typeof publicDetailFields & keyof ProductDocument> & {
+/** A selling option as shoppers see it: never its SKU, and an independent seller's stock only as 1 or 0. */
+export interface PublicOption {
+  _id: mongoose.Types.ObjectId; label: string; sellingUnit?: string; packageQuantity?: number; measurementUnit?: string; approximate?: boolean;
+  price: number; originalPrice: number; discount: number; stock: number;
+}
+export type PublicProduct = Omit<Pick<ProductDocument, keyof typeof publicDetailFields & keyof ProductDocument>, 'variants'> & {
+  /** The options on sale; one, made from the product's own unit and price, when it has no saved options. */
+  variants: PublicOption[];
+  optionCount: number;
+  priceVaries: boolean;
   seller: { name: string; slug: string; verified: boolean };
   checkoutAvailable: boolean;
 };
@@ -45,6 +56,18 @@ export function productKey(key: string) {
 const legacy = { $eq: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, GREENFARM_VENDOR_ID] };
 /** Stock as shoppers see it: GreenFarm's quantity, otherwise 1 (in stock) or 0. Sort or filter on stock only after this. */
 export const maskStock: PipelineStage.Set = { $set: { stock: { $cond: [legacy, '$stock', { $cond: [{ $gt: ['$stock', 0] }, 1, 0] }] } } };
+/** The options on sale (one implied option for a product without saved ones), joined to each public product as `onSale`. */
+const optionsOnSale: PipelineStage.Set = { $set: { onSale: { $cond: [
+  { $gt: [{ $size: { $ifNull: ['$variants', []] } }, 0] },
+  { $filter: { input: '$variants', as: 'option', cond: { $ne: ['$$option.isActive', false] } } },
+  [{ _id: '$_id', label: '$unit', price: '$price', originalPrice: '$originalPrice', discount: '$discount', stock: '$stock' }],
+] } } };
+const publicOptions = { $map: { input: '$onSale', as: 'option', in: {
+  _id: '$$option._id', label: '$$option.label', sellingUnit: '$$option.sellingUnit', packageQuantity: '$$option.packageQuantity',
+  measurementUnit: '$$option.measurementUnit', approximate: '$$option.approximate', price: '$$option.price',
+  originalPrice: { $ifNull: ['$$option.originalPrice', '$$option.price'] }, discount: { $ifNull: ['$$option.discount', 0] },
+  stock: { $cond: [legacy, '$$option.stock', { $cond: [{ $gt: ['$$option.stock', 0] }, 1, 0] }] },
+} } };
 // An array owner could otherwise match several registry rows; the schema never writes one.
 const notArray = { $not: { $type: 'array' } };
 
@@ -96,8 +119,12 @@ export async function publicListings<T = PublicProduct>(filter: ProductFilter = 
       pipeline: [{ $match: { ...availableVendorStatus, ...(location && { location }) } }, { $project: sellerCardProjection }],
     } },
     { $unwind: '$seller' },
+    optionsOnSale,
     { $project: {
       ...publicDetailFields,
+      variants: publicOptions,
+      optionCount: { $size: '$onSale' },
+      priceVaries: { $ne: [{ $min: '$onSale.price' }, { $max: '$onSale.price' }] },
       // Every listing here belongs to a seller open for orders (the join above), so with marketplace checkout on all of them can be bought.
       checkoutAvailable: marketplaceCheckout() ? { $literal: true } : legacy,
       stock: maskStock.$set.stock,

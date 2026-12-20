@@ -50,7 +50,7 @@ const promises = [
   { Icon: Tag, title: "Great savings", text: "Deals every week" },
   { Icon: Leaf, title: "Farm-fresh quality", text: "Freshness, guaranteed" },
   { Icon: ShieldCheck, title: "Secure checkout", text: "Pay in cash on delivery" },
-  { Icon: Truck, title: "Reliable delivery", text: "Doorstep delivery in Accra" },
+  { Icon: Truck, title: "Reliable delivery", text: "Doorstep delivery across Ghana" },
 ];
 
 const scrollToOffers = () => document.getElementById("offers-selection")?.scrollIntoView({
@@ -197,7 +197,7 @@ export default function FlashDeals() {
         <div>
           <span className="offers-card-tag">Basket savings</span>
           <h2 id="offers-more-heading">More value in <span>every basket.</span></h2>
-          <p>Stock up on weekly deals and enjoy reliable doorstep delivery anywhere in Accra.</p>
+          <p>Stock up on weekly deals and enjoy reliable doorstep delivery anywhere in Ghana.</p>
           <button type="button" onClick={showAll} className="offers-featured-button">Shop All Deals <ArrowRight size={16} aria-hidden="true" /></button>
         </div>
       </section>

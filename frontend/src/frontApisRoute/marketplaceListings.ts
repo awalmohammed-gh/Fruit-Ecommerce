@@ -12,6 +12,7 @@
  */
 import { apiRequest } from "./client";
 import { toQuery } from "./products";
+import type { ProductVariant } from "../types";
 
 /** "reported" (Phase 10 step 3): listings with open shopper reports, in any state, most-reported first. */
 export type ListingState = "review" | "reported" | "live" | "draft" | "rejected" | "removed" | "archived" | "all";
@@ -41,6 +42,8 @@ export interface MarketplaceListing {
   image: string;
   unit: string;
   stock: number;
+  /** Every selling option of the listing, including ones the seller switched off. */
+  variants?: ProductVariant[];
   isOrganic: boolean;
   publicationStatus: PublicationStatus;
   moderationStatus: ModerationStatus;

@@ -1,6 +1,6 @@
 /**
  * The product page's information tabs. Feature: storefront (product page redesign). Used by pages/ProductPage.tsx.
- * Props: product, its category name, whether its seller takes online orders (checkoutAvailable) and whether its stock
+ * Props: product (as it reads with the chosen selling option), options (every option on sale), its category name, whether its seller takes online orders (checkoutAvailable) and whether its stock
  * count may be shown (exact). Replaces the earlier collapsible panels; the same information is kept:
  * - Description: "About this product" and, when the description lists several points, "Key benefits".
  * - Specifications: category, unit, organic, availability, seller, and the storage instructions when there are any.
@@ -11,7 +11,7 @@
  */
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Leaf, Mail, Phone } from "lucide-react";
-import type { Product } from "../../types";
+import type { Product, ProductVariant } from "../../types";
 import { usePricing } from "../../hooks/usePricing";
 import { useStoreContact } from "../../hooks/useSiteContent";
 
@@ -32,7 +32,7 @@ const tabs: { key: TabKey; label: string }[] = [
 ];
 
 /** Description, Specifications and Delivery & Returns, with a Reviews link that scrolls to the reviews section. */
-export default function ProductTabs({ product, categoryName, checkoutAvailable, exact }: { product: Product; categoryName: string; checkoutAvailable: boolean; exact: boolean }) {
+export default function ProductTabs({ product, options, categoryName, checkoutAvailable, exact }: { product: Product; options: ProductVariant[]; categoryName: string; checkoutAvailable: boolean; exact: boolean }) {
   const [active, setActive] = useState<TabKey>("description");
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const { pricing } = usePricing(deliveryOpened);
@@ -92,7 +92,7 @@ export default function ProductTabs({ product, categoryName, checkoutAvailable, 
           <div className="pd-specs">
             <dl className="pd-facts">
               <div><dt>Category</dt><dd>{categoryName}</dd></div>
-              <div><dt>Unit</dt><dd>{product.unit}</dd></div>
+              <div><dt>{options.length > 1 ? "Sold as" : "Unit"}</dt><dd>{options.length > 1 ? options.map((option) => option.label).join(", ") : product.unit}</dd></div>
               <div><dt>Organic</dt><dd>{product.isOrganic ? "Yes" : "No"}</dd></div>
               <div><dt>Availability</dt><dd>{available ? checkoutAvailable && exact ? `${product.stock} in stock` : "In stock" : "Out of stock"}</dd></div>
               {product.seller && <div><dt>Sold by</dt><dd>{product.seller.name}</dd></div>}
@@ -108,9 +108,11 @@ export default function ProductTabs({ product, categoryName, checkoutAvailable, 
               {!checkoutAvailable ? <p>Online checkout is currently unavailable for this seller.</p>
                 : pricing ? (
                   <ul>
-                    <li><Check aria-hidden="true" />Free delivery on orders over {currency(pricing.freeDeliveryOver)}.</li>
-                    <li><Check aria-hidden="true" />Orders below that pay a flat {currency(pricing.deliveryFee)} delivery fee.</li>
-                    <li><Check aria-hidden="true" />We deliver across Accra, and the exact total is confirmed at checkout.</li>
+                    {pricing.feeEnabled === false ? <li><Check aria-hidden="true" />Delivery is free on every order.</li> : <>
+                      {pricing.freeDeliveryEnabled !== false && <li><Check aria-hidden="true" />Free delivery on orders over {currency(pricing.freeDeliveryOver)}.</li>}
+                      <li><Check aria-hidden="true" />{pricing.freeDeliveryEnabled !== false ? "Below that, delivery" : "Delivery"} usually costs {currency(pricing.deliveryFee)}. Some regions have their own fee.</li>
+                    </>}
+                    <li><Check aria-hidden="true" />We deliver across Ghana, and the exact total is confirmed at checkout.</li>
                   </ul>
                 ) : <p>Delivery fees are shown at checkout.</p>}
             </div>

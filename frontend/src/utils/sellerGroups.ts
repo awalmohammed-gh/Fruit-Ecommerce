@@ -26,11 +26,13 @@ export const GREENFARM: SellerSummary = { name: "GreenFarm", slug: GREENFARM_SLU
  * cover (a stale screen) still shows, under its product's seller, with no totals until the cart is reloaded.
  */
 export function groupCartItems<T extends { product: { _id: string; seller?: SellerSummary } }>(items: T[], groups: CartGroup[] = []) {
-  const byId = new Map(items.map((item) => [item.product._id, item]));
+  // A product can be on several lines: one for each selling option chosen.
+  const byId = new Map<string, T[]>();
+  for (const item of items) byId.set(item.product._id, [...(byId.get(item.product._id) ?? []), item]);
   const placed = new Set<string>();
   const result: { seller: SellerSummary; items: T[]; totals: SellerTotals | null }[] = [];
   for (const group of groups) {
-    const lines = group.productIds.flatMap((id) => { const item = byId.get(id); return item ? [item] : []; });
+    const lines = [...new Set(group.productIds)].flatMap((id) => byId.get(id) ?? []);
     if (!lines.length) continue;
     lines.forEach((item) => placed.add(item.product._id));
     const { seller, subtotal, deliveryFee, tax, total } = group;

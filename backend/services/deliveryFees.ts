@@ -4,23 +4,26 @@
  * Purpose: decides what delivery costs, and whether GreenFarm delivers at all, from the seller's pickup region to the
  * customer's saved address. The storefront never sends or calculates a fee: services/checkout.ts asks here for every
  * quote and again when the order is placed.
- * Module: delivery. Dependencies: models/DeliveryRate.ts, models/Vendor.ts (the private administration region the
- * seller gave when applying), config/pricing.ts (GreenFarm's store region and the default fee).
+ * Module: delivery. Dependencies: models/DeliverySettings.ts (the charges administrators set), models/DeliveryRate.ts,
+ * models/Vendor.ts (the private administration region the seller gave when applying), config/pricing.ts (GreenFarm's
+ * store region and the starting charges).
  *
  * Rules, in order:
  * 1. The pickup region: GreenFarm's store (pricing.storeRegion), or the seller's administration.region. A seller with
  *    no usable region is charged the default fee, the same as before rates existed.
  * 2. The rate for that route (one indexed read). Inactive: not delivered, and checkout stops. No rate: the default
  *    fee, so routes cost what they always did until platform staff set one.
- * 3. Free delivery over pricing.freeDeliveryOver is applied afterwards by orderTotals, whatever the rate.
+ * 3. orderTotals then makes delivery free when administrators switched the fee off, or above the free-delivery level.
+ *    A route that isn't delivered stays undeliverable either way. GreenFarm delivers to all 16 regions of Ghana.
  *
  * Privacy: the seller's region stays on the server. Callers only show the customer's own region.
  */
 import type { ClientSession, Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
-import { pricing } from '../config/pricing.js';
+import { pricing, type DeliveryCharges } from '../config/pricing.js';
 import { regions } from '../config/regions.js';
 import DeliveryRate from '../models/DeliveryRate.js';
+import DeliverySettings from '../models/DeliverySettings.js';
 import Vendor from '../models/Vendor.js';
 
 export interface DeliveryFee {
@@ -32,6 +35,18 @@ export interface DeliveryFee {
   toRegion: string;
 }
 
+/**
+ * The delivery charges in force: what administrators saved, or the starting values. Read afresh each time (one lookup
+ * by _id), so switching the fee off reaches the next cart, quote and order straight away.
+ */
+export async function deliveryCharges(session: ClientSession | null = null): Promise<DeliveryCharges> {
+  const saved = await DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver').session(session).lean();
+  return {
+    feeEnabled: saved?.feeEnabled ?? true, deliveryFee: saved?.deliveryFee ?? pricing.deliveryFee,
+    freeDeliveryEnabled: saved?.freeDeliveryEnabled ?? true, freeDeliveryOver: saved?.freeDeliveryOver ?? pricing.freeDeliveryOver,
+  };
+}
+
 /** Where this seller's orders are collected. Reads: Vendor (its private region) for independent sellers only. */
 async function pickupRegion(vendorId: Types.ObjectId, session: ClientSession | null) {
   if (vendorId.equals(GREENFARM_VENDOR_ID)) return pricing.storeRegion;
@@ -41,14 +56,14 @@ async function pickupRegion(vendorId: Types.ObjectId, session: ClientSession | n
 }
 
 /**
- * The delivery fee from `vendorId`'s pickup region to `toRegion`.
+ * The delivery fee from `vendorId`'s pickup region to `toRegion`; `charges` are the current ones (deliveryCharges).
  * Reads: Vendor (independent sellers), DeliveryRate (one lookup by its unique route index).
  */
-export async function deliveryFeeFor(vendorId: Types.ObjectId, toRegion: string, session: ClientSession | null = null): Promise<DeliveryFee> {
+export async function deliveryFeeFor(vendorId: Types.ObjectId, toRegion: string, charges: DeliveryCharges, session: ClientSession | null = null): Promise<DeliveryFee> {
   const fromRegion = await pickupRegion(vendorId, session);
   const rate = fromRegion
     ? await DeliveryRate.findOne({ fromRegion, toRegion }).select('fee active').session(session).lean()
     : null;
-  if (rate && !rate.active) return { fee: pricing.deliveryFee, available: false, toRegion };
-  return { fee: rate?.fee ?? pricing.deliveryFee, available: true, toRegion };
+  if (rate && !rate.active) return { fee: charges.deliveryFee, available: false, toRegion };
+  return { fee: rate?.fee ?? charges.deliveryFee, available: true, toRegion };
 }

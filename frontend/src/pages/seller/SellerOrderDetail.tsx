@@ -74,7 +74,7 @@ export default function SellerOrderDetail() {
 
       <div className={pages.mainGrid}>
         <Panel flush title="Items" description="Only the items from your business in this order.">
-          <DataTable label="Order items" columns={itemColumns} rows={order.items} rowKey={item => `${item.product}-${item.name}`}
+          <DataTable label="Order items" columns={itemColumns} rows={order.items} rowKey={item => `${item.product}-${item.variant ?? ""}`}
             empty={{ title: "No items" }} />
           <dl className={pages.summaryList} style={{ padding: "12px 20px" }}>
             <div><dt>Products total</dt><dd><strong>{money(order.subtotal)}</strong></dd></div>

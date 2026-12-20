@@ -1,5 +1,8 @@
 /**
  * Marketplace listing and inventory. Vendor ownership is stable across edits and stock changes.
+ * Selling options: `variants` holds the ways the product is sold, each with its own price and stock
+ * (models/productOptions.ts). When it is set, price, originalPrice, discount, unit and stock are a summary of it, worked
+ * out on every save; products from before options have no `variants` and those fields are the product's own.
  * Moderation (Phase 10): "pending", "approved", "rejected" (the seller may fix and resubmit) and "removed" (taken
  * down by GreenFarm as prohibited or inappropriate; the seller can't republish it, only a platform moderator can
  * reinstate it). moderationNote is GreenFarm's reason for a rejection or removal, shown to the seller only.
@@ -8,6 +11,9 @@
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorOwnerField } from '../config/vendorOwnership.js';
+import { MAX_OPTIONS, MAX_OPTION_LABEL, discountFor, optionSchema, summaryOf } from './productOptions.js';
+
+export { discountFor };
 
 export const categorySlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -15,12 +21,6 @@ export const categorySlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function slugify(name: string) {
   return name.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-}
-
-// 140 -> 130 is a 7% discount. A product that isn't marked down is always 0.
-export function discountFor(price: number, originalPrice: number) {
-  if (!(originalPrice > price)) return 0;
-  return Math.round(((originalPrice - price) / originalPrice) * 100);
 }
 
 const wholeNumber = { validator: Number.isInteger, message: '{PATH} must be a whole number' };
@@ -58,8 +58,14 @@ const schema = new mongoose.Schema({
   storage: { type: String, trim: true, default: '', maxlength: 600 },
   // Free-form slug rather than an enum so new categories don't need a schema change.
   category: { type: String, required: true, trim: true, lowercase: true, maxlength: 60, match: categorySlug },
-  unit: { type: String, required: true, trim: true, maxlength: 30 },
+  // With options: the label of the one whose price is shown.
+  unit: { type: String, required: true, trim: true, maxlength: MAX_OPTION_LABEL },
   stock: { type: Number, required: true, default: 0, min: 0, validate: wholeNumber },
+  // Left out entirely (not an empty list) for a product without saved options.
+  variants: {
+    type: [optionSchema], default: undefined,
+    validate: { validator: (options?: unknown[]) => !options || options.length <= MAX_OPTIONS, message: `A product can have up to ${MAX_OPTIONS} selling options` },
+  },
   isOrganic: { type: Boolean, default: false },
   // Owned by the review system; the product endpoints never write these.
   rating: { type: Number, default: 0, min: 0, max: 5 },
@@ -91,6 +97,14 @@ schema.pre('validate', function () {
     const greenFarm = this.vendorId?.equals(GREENFARM_VENDOR_ID);
     this.publicationStatus ??= greenFarm ? 'published' : 'draft';
     this.moderationStatus ??= greenFarm ? 'approved' : 'pending';
+  }
+  if (this.variants?.length) {
+    for (const option of this.variants) {
+      option.originalPrice ??= option.price;
+      if (option.originalPrice < option.price) this.invalidate('variants', 'Original price cannot be lower than the selling price');
+      option.discount = discountFor(option.price, option.originalPrice);
+    }
+    this.set(summaryOf(this.variants));
   }
   if (this.originalPrice == null) this.originalPrice = this.price;
   if (this.originalPrice < this.price) this.invalidate('originalPrice', 'Original price cannot be lower than the selling price');

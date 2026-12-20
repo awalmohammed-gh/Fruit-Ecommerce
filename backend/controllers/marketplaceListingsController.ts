@@ -40,7 +40,7 @@ type State = typeof states[number];
 const independentSellers = { vendorId: { $nin: [GREENFARM_VENDOR_ID, null] } } as const;
 
 // What the table needs; the detail view adds the shopper-facing text and photos.
-const ROW_FIELDS = 'vendorId name slug category price originalPrice discount image unit stock isOrganic publicationStatus moderationStatus moderationNote createdAt updatedAt';
+const ROW_FIELDS = 'vendorId name slug category price originalPrice discount image unit stock variants isOrganic publicationStatus moderationStatus moderationNote createdAt updatedAt';
 const DETAIL_FIELDS = `${ROW_FIELDS} description gallery storage seoTitle seoDescription rating reviewCount`;
 const VENDOR_FIELDS = 'name slug status operationalStatus trustedSeller';
 

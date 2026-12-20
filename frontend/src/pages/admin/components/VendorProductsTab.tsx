@@ -20,6 +20,7 @@ import { useResource } from "../../../hooks/useResource";
 import { sizedImage } from "../../../utils/links";
 import { listingState } from "../lib/listingState";
 import { money, number } from "../lib/format";
+import { listPricePrefix, unitText } from "../../../utils/sellingOptions";
 import styles from "../AdminVendorDetail.module.css";
 
 const PAGE = 20;
@@ -54,7 +55,7 @@ export default function VendorProductsTab({
           <Thumb src={sizedImage(row.image, 88)} alt="" />
           <span>
             {row.name}
-            <small>{row.unit}</small>
+            <small>{unitText(row)}</small>
           </span>
         </span>
       ),
@@ -63,7 +64,7 @@ export default function VendorProductsTab({
       key: "price",
       header: "Price",
       align: "right",
-      render: (row) => money(row.price),
+      render: (row) => `${listPricePrefix(row)}${money(row.price)}`,
     },
     {
       key: "stock",

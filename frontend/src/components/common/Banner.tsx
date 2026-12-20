@@ -36,7 +36,7 @@ const Banner = () => {
     // Until the content arrives, keep the bar's space so the page doesn't jump down when it appears. Not when this
     // browser saw no bar last time (turned off, or dismissed this session): holding space for a bar that then
     // doesn't come moves the whole page up instead.
-    if (!data) return expected && !dismissed ? <AnnouncementBar announcement={{ message: 'Farm-fresh groceries delivered to your doorstep, across Accra.', secondary: '' }} placeholder /> : null
+    if (!data) return expected && !dismissed ? <AnnouncementBar announcement={{ message: 'Farm-fresh groceries delivered to your doorstep, across Ghana.', secondary: '' }} placeholder /> : null
     if (!announcement || !shown) return null
 
     const dismissBanner = () => {
@@ -55,7 +55,7 @@ export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false, 
             <div className="flex-center gap-2 min-w-0">
               {compact ? <TruckIcon className="size-4 shrink-0" aria-hidden="true" /> : <LeafIcon className="size-4 shrink-0" aria-hidden="true" />}
               {/* A non-breaking space keeps the line height while the message loads. */}
-              <span className='font-medium truncate'>{!compact && announcement.message === 'Fresh groceries delivered across Accra' ? 'Farm-fresh groceries delivered to your doorstep, across Accra.' : announcement.message || ' '}</span>
+              <span className='font-medium truncate'>{!compact && /^Fresh groceries delivered across (Accra|Ghana)$/.test(announcement.message) ? 'Farm-fresh groceries delivered to your doorstep, across Ghana.' : announcement.message || ' '}</span>
             </div>
             {announcement.secondary && <>
             <span className='hidden sm:inline text-white/40' aria-hidden="true">| </span>

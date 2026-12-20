@@ -1,14 +1,16 @@
 /**
  * Seller add / edit listing page (Phase 9), at /seller/:slug/products/new and /seller/:slug/products/:id.
  *
- * Fields: name, description, storage, category (the store's active categories), unit, selling price, optional
- * original price (a discount), stock, organic label, main photo (upload or URL) and publication (draft or published;
+ * Fields: name, description, storage, category (the store's active categories), the selling options (SellingOptionsEditor:
+ * each with its unit, size, price, optional original price, stock and SKU), organic label, main photo (upload or URL) and publication (draft or published;
  * an archived listing can be restored to draft). Shows the listing's review state and explains which edits send it
  * back to GreenFarm for review. Layout and controls follow the admin product form (Panel, ImageField, admin classes).
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: catalog:read; the Add product entry needs catalog:write).
- * State: form (strings while typing), errors, serverError, saving, uploading, confirmArchive, archiving.
- * Hooks: useSellerWorkspace, useResource (the listing when editing), useStoreCategories, useParams, useNavigate.
+ * State: form (strings while typing), drafts (the selling options), errors, serverError, saving, uploading, confirmArchive, archiving.
+ * Hooks: useSellerWorkspace, useResource (the listing when editing), useSellingUnits, useStoreCategories, useParams,
+ * useNavigate. Only changed options are sent, and their stock only when it was edited (utils/optionForm.ts): if an
+ * order changed it meanwhile, the save is refused and the form shows the new figure.
  * API: GET/POST/PATCH/DELETE /api/vendors/:slug/products[/:id], POST /api/vendors/:slug/uploads/product-image.
  * States: loading, not found (another business's or a deleted ID gives 404), read-only (no catalog:write, or the
  * business can't sell yet), validation errors next to fields, server errors above the form.
@@ -28,33 +30,33 @@ import ui from "../../components/admin/ui.module.css";
 import toast, { errorMessage } from "../../components/toast/toast";
 import { useResource } from "../../hooks/useResource";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
+import { useSellingUnits } from "../../hooks/useSellingUnits";
+import SellingOptionsEditor from "../../components/admin/SellingOptionsEditor";
+import { ApiError } from "../../frontApisRoute/client";
+import { blankOption, checkOptions, draftOf, optionInputs, withFreshStock, type SellingUnit } from "../../utils/optionForm";
+import { optionsOf } from "../../utils/sellingOptions";
 import { sellerApi, type SellerProduct, type SellerProductInput } from "../../frontApisRoute/vendors";
 import ImageField from "../admin/settings/ImageField";
 import pages from "../admin/pages.module.css";
-import { date, money } from "../admin/lib/format";
-import { discountPreview } from "../admin/lib/useCategories";
+import { date } from "../admin/lib/format";
 import { listingState } from "./lib/listings";
 import { sellerReady } from "./lib/navigation";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
 interface FormState {
-  name: string; description: string; storage: string; category: string; unit: string; image: string;
-  price: string; originalPrice: string; stock: string; isOrganic: boolean; publicationStatus: SellerProductInput["publicationStatus"];
+  name: string; description: string; storage: string; category: string; image: string; isOrganic: boolean; publicationStatus: SellerProductInput["publicationStatus"];
 }
 type Field = keyof FormState;
 
 const blank: FormState = {
-  name: "", description: "", storage: "", category: "", unit: "", image: "", price: "", originalPrice: "", stock: "0",
-  isOrganic: false, publicationStatus: "draft",
+  name: "", description: "", storage: "", category: "", image: "", isOrganic: false, publicationStatus: "draft",
 };
 
 function formFor(product: SellerProduct): FormState {
   return {
     name: product.name, description: product.description, storage: product.storage ?? "", category: product.category,
-    unit: product.unit, image: product.image, price: String(product.price),
-    originalPrice: product.originalPrice > product.price ? String(product.originalPrice) : "",
-    stock: String(product.stock), isOrganic: !!product.isOrganic, publicationStatus: product.publicationStatus ?? "published",
+    image: product.image, isOrganic: !!product.isOrganic, publicationStatus: product.publicationStatus ?? "published",
   };
 }
 
@@ -64,17 +66,7 @@ function validate(form: FormState) {
   if (!form.name.trim()) errors.name = "Enter the product name.";
   if (!form.description.trim()) errors.description = "Describe the product.";
   if (!form.category) errors.category = "Choose a category.";
-  if (!form.unit.trim()) errors.unit = "Enter the unit, e.g. 1kg or 1 bunch.";
   if (!form.image.trim()) errors.image = "Add a photo.";
-  const price = Number(form.price);
-  if (form.price.trim() === "" || !Number.isFinite(price) || price < 0) errors.price = "Enter a price of zero or more.";
-  if (form.originalPrice.trim() !== "") {
-    const original = Number(form.originalPrice);
-    if (!Number.isFinite(original) || original < 0) errors.originalPrice = "Enter a price of zero or more, or leave it blank.";
-    else if (!errors.price && original < price) errors.originalPrice = "The original price can't be lower than the selling price.";
-  }
-  const stock = Number(form.stock);
-  if (form.stock.trim() === "" || !Number.isInteger(stock) || stock < 0) errors.stock = "Stock must be a whole number of zero or more.";
   return errors;
 }
 
@@ -84,8 +76,11 @@ export default function SellerProductForm() {
   const editing = id !== undefined && id !== "new";
   // Scoped to the listing, so editing another listing never opens with this one's form.
   const listing = useResource(editing ? `seller-product:${seller.slug}:${id}` : null, () => sellerApi.product(seller.slug, id!), editing ? `${seller.slug}:${id}` : null);
-  if (!editing) return <ListingForm key="new" />;
-  if (listing.data) return <ListingForm key={listing.data.product._id} product={listing.data.product} onChanged={listing.reload} />;
+  // The options need the selling units' names, so the form waits for both.
+  const { units, error: unitsError, reload: reloadUnits } = useSellingUnits();
+  if (unitsError) return <ErrorState message={unitsError} onRetry={reloadUnits} />;
+  if (units && !editing) return <ListingForm key="new" units={units} />;
+  if (units && listing.data) return <ListingForm key={listing.data.product._id} units={units} product={listing.data.product} onChanged={listing.reload} />;
   if (listing.errorStatus === 404 || listing.errorStatus === 400)
     return <EmptyState icon={PackageSearchIcon} title="Listing not found" text="It may belong to another business, or the address is wrong."
       action={<Link to={path("products")} className={`${ui.button} ${ui.secondary}`}>Back to products</Link>} />;
@@ -93,12 +88,17 @@ export default function SellerProductForm() {
   return <LoadingState label="Loading listing" />;
 }
 
-/** The form itself. Props: product (absent when adding), onChanged (reload after archiving or restoring). */
-function ListingForm({ product, onChanged }: { product?: SellerProduct; onChanged?: () => void }) {
+/** The form itself. Props: units (the selling units), product (absent when adding), onChanged (reload after archiving or restoring). */
+function ListingForm({ units, product, onChanged }: { units: SellingUnit[]; product?: SellerProduct; onChanged?: () => void }) {
   const { seller, path } = useSellerWorkspace();
   const navigate = useNavigate();
   const categories = useStoreCategories();
   const [form, setForm] = useState<FormState>(product ? formFor(product) : blank);
+  const [drafts, setDrafts] = useState(() => product ? optionsOf(product).map(option => draftOf(option, units)) : [blankOption("new-1")]);
+  // Problems with the options show once a save was tried, then update while typing.
+  const [tried, setTried] = useState(false);
+  const optionCheck = checkOptions(drafts, units);
+  const { data: figures } = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -110,9 +110,6 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
   const state = product ? listingState(product, trusted) : null;
   // Phase 10: a listing GreenFarm removed is read-only; only GreenFarm can reinstate it.
   const locked = state?.state === "archived" || state?.state === "removed";
-  const price = Number(form.price);
-  const original = form.originalPrice.trim() === "" ? price : Number(form.originalPrice);
-  const discount = discountPreview(price, original);
   const categoryMissing = !!form.category && !categories.categories.some(category => category.slug === form.category);
 
   const set = <K extends Field>(key: K, value: FormState[K]) => {
@@ -128,13 +125,14 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
     if (saving || uploading || !canWrite) return;
     const found = validate(form);
     setErrors(found);
-    if (Object.keys(found).length) { setServerError("Check the highlighted fields."); return; }
+    setTried(true);
+    if (Object.keys(found).length || Object.keys(optionCheck.errors).length || optionCheck.general) { setServerError("Check the highlighted fields."); return; }
     setSaving(true);
     setServerError("");
+    const variants = optionInputs(drafts, units);
     const input: SellerProductInput = {
       name: form.name.trim(), description: form.description.trim(), storage: form.storage.trim(), category: form.category,
-      unit: form.unit.trim(), image: form.image.trim(), price, stock: Number(form.stock), isOrganic: form.isOrganic,
-      originalPrice: form.originalPrice.trim() === "" ? null : Number(form.originalPrice),
+      image: form.image.trim(), isOrganic: form.isOrganic, ...(variants.length && { variants }),
       publicationStatus: product ? form.publicationStatus : publish ? "published" : "draft",
     };
     try {
@@ -143,6 +141,11 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
       toast.success(product ? `${result.product.name} saved · ${next.label}` : `${result.product.name} added · ${next.label}`);
       navigate(path("products"));
     } catch (failure) {
+      // Stock sold or changed since the form opened: show the new figures beside what was typed.
+      if (product && failure instanceof ApiError && failure.currentStock !== undefined) {
+        const fresh = await sellerApi.product(seller.slug, product._id).catch(() => null);
+        if (fresh) setDrafts(current => withFreshStock(current, optionsOf(fresh.product)));
+      }
       setServerError(errorMessage(failure, "Unable to save the listing"));
       setSaving(false);
     }
@@ -207,7 +210,7 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                 <div className={ui.formGrid}>
                   <div className={`${ui.field} ${ui.span2}`}>
                     <label className={ui.label} htmlFor="listing-name">Product name</label>
-                    <input id="listing-name" className={ui.input} maxLength={120} value={form.name} onChange={event => set("name", event.target.value)} placeholder="e.g. Kontomire, 1 bunch" {...fieldProps("name")} />
+                    <input id="listing-name" className={ui.input} maxLength={120} value={form.name} onChange={event => set("name", event.target.value)} placeholder="e.g. Kontomire" {...fieldProps("name")} />
                     {fieldError("name")}
                   </div>
                   <div className={`${ui.field} ${ui.span2}`}>
@@ -229,9 +232,11 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                     {fieldError("category") || (categories.error ? <span className={ui.hint}>Categories couldn't load. <button type="button" className={pages.textLink} onClick={categories.reload}>Try again</button></span> : null)}
                   </div>
                   <div className={ui.field}>
-                    <label className={ui.label} htmlFor="listing-unit">Unit</label>
-                    <input id="listing-unit" className={ui.input} maxLength={30} value={form.unit} onChange={event => set("unit", event.target.value)} placeholder="e.g. 1kg, 1 bunch, 12 pieces" {...fieldProps("unit")} />
-                    {fieldError("unit") || <span className={ui.hint}>The amount one purchase includes.</span>}
+                    <span className={ui.label}>Organic</span>
+                    <label className={ui.switchRow}>
+                      <span className={ui.cellStack}><span className={ui.cellPrimary}>Certified organic</span><span className={ui.cellSecondary}>Shows the organic label and filter</span></span>
+                      <input type="checkbox" role="switch" className={ui.switch} checked={form.isOrganic} onChange={event => set("isOrganic", event.target.checked)} />
+                    </label>
                   </div>
                 </div>
               </Panel>
@@ -242,46 +247,9 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                   category="product-image" upload={(file, onProgress) => sellerApi.uploadImage(seller.slug, "product", file, onProgress)} />
               </Panel>
 
-              <Panel title="Pricing" description="Add an original price to show a discount. Price changes don't need a new review.">
-                <div className={ui.formGrid}>
-                  <div className={ui.field}>
-                    <label className={ui.label} htmlFor="listing-price">Selling price</label>
-                    <div className={ui.affix}><span className={ui.affixText}>GHS</span>
-                      <input id="listing-price" className={`${ui.input} ${ui.num}`} type="number" min={0} step="0.01" inputMode="decimal" value={form.price} onChange={event => set("price", event.target.value)} placeholder="0.00" {...fieldProps("price")} />
-                    </div>
-                    {fieldError("price") || <span className={ui.hint}>What shoppers pay.</span>}
-                  </div>
-                  <div className={ui.field}>
-                    <label className={ui.label} htmlFor="listing-original">Original price <span className={ui.optional}>(optional)</span></label>
-                    <div className={ui.affix}><span className={ui.affixText}>GHS</span>
-                      <input id="listing-original" className={`${ui.input} ${ui.num}`} type="number" min={0} step="0.01" inputMode="decimal" value={form.originalPrice} onChange={event => set("originalPrice", event.target.value)} placeholder="Blank if not on sale" {...fieldProps("originalPrice")} />
-                    </div>
-                    {fieldError("originalPrice") || <span className={ui.hint}>Shown struck through next to the selling price.</span>}
-                  </div>
-                  <div className={`${ui.field} ${ui.span2}`}>
-                    <span className={ui.label}>Discount</span>
-                    <div className={pages.inlineStatus}>
-                      {discount > 0 ? <Badge tone="deal">{discount}% off · shoppers save {money(original - price)}</Badge> : <Badge tone="neutral">No discount</Badge>}
-                    </div>
-                  </div>
-                </div>
-              </Panel>
-
-              <Panel title="Stock" description="Listings with 0 stock stay visible as out of stock. Stock changes don't need a new review.">
-                <div className={ui.formGrid}>
-                  <div className={ui.field}>
-                    <label className={ui.label} htmlFor="listing-stock">Units in stock</label>
-                    <input id="listing-stock" className={`${ui.input} ${ui.num}`} type="number" min={0} step={1} inputMode="numeric" value={form.stock} onChange={event => set("stock", event.target.value)} {...fieldProps("stock")} />
-                    {fieldError("stock")}
-                  </div>
-                  <div className={ui.field}>
-                    <span className={ui.label}>Organic</span>
-                    <label className={ui.switchRow}>
-                      <span className={ui.cellStack}><span className={ui.cellPrimary}>Certified organic</span><span className={ui.cellSecondary}>Shows the organic label and filter</span></span>
-                      <input type="checkbox" role="switch" className={ui.switch} checked={form.isOrganic} onChange={event => set("isOrganic", event.target.checked)} />
-                    </label>
-                  </div>
-                </div>
+              <Panel title="Product selling options" description="How shoppers can buy this product: by the bag, the olonka, the kilogram... Each option has its own price and stock. Price and stock changes don't need a new review.">
+                <SellingOptionsEditor drafts={drafts} units={units} errors={tried ? optionCheck.errors : {}} general={tried ? optionCheck.general : undefined}
+                  threshold={figures?.stats.lowStockBelow ?? 10} onChange={change => { setDrafts(change); setServerError(""); }} />
               </Panel>
             </div>
 
@@ -301,7 +269,7 @@ function ListingForm({ product, onChanged }: { product?: SellerProduct; onChange
                   )}
                   {product && !locked && <span className={ui.hint}>{trusted
                     ? "As a trusted seller, your changes go live without a new review."
-                    : "Changing the name, description, storage, category, unit, photo or organic label sends the listing back to GreenFarm for review."}</span>}
+                    : "Changing the name, description, storage, category, photo or organic label, adding a selling option, or changing an option's name, unit or size sends the listing back to GreenFarm for review."}</span>}
                   {!product && <span className={ui.hint}>{trusted
                     ? "Publish to put it in the store straight away, or save a draft to finish later."
                     : "Publish to send it to GreenFarm for review, or save a draft to finish later."}</span>}

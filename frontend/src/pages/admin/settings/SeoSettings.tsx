@@ -43,7 +43,7 @@ export default function SeoSettings(props: SectionProps) {
             <div className={s.fields}>
               <TextField label="Site name" value={seo.siteName} onChange={(siteName) => set({ siteName })} max={60} placeholder="GreenFarm"
                 hint={`Added to page titles, e.g. “Cheese 200g | ${seo.siteName || "GreenFarm"}”.`} error={missing(seo.siteName, "the site name")} />
-              <TextField label="Homepage title" value={seo.defaultTitle} onChange={(defaultTitle) => set({ defaultTitle })} max={70} placeholder="GreenFarm | Fresh Groceries Delivered in Accra"
+              <TextField label="Homepage title" value={seo.defaultTitle} onChange={(defaultTitle) => set({ defaultTitle })} max={70} placeholder="GreenFarm | Fresh Groceries Delivered Across Ghana"
                 hint="Around 50–60 characters shows in full on Google." error={missing(seo.defaultTitle, "a title")} />
               <TextField label="Default description" multiline value={seo.defaultDescription} onChange={(defaultDescription) => set({ defaultDescription })} max={160}
                 hint="Used on the homepage, and for pages that have no description of their own." error={missing(seo.defaultDescription, "a description")} />

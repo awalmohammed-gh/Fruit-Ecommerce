@@ -25,7 +25,7 @@ interface Props {
 export default function CheckoutAddress({ address, setAddress, setStep, instructions, setInstructions }: Props) {
   const { addresses, loading, saving, error, refresh, createAddress, updateAddress } = useAddresses();
   const { user } = useCustomerAuth();
-  const emptyForm = (): AddressInput => ({label:"Home",fullName:user?.fullName || "",phone:user?.phone || "",addressLine1:"",addressLine2:"",city:"Accra",region:"Greater Accra",digitalAddress:"",landmark:"",country:"Ghana",isDefault:addresses.length===0});
+  const emptyForm = (): AddressInput => ({label:"Home",fullName:user?.fullName || "",phone:user?.phone || "",addressLine1:"",addressLine2:"",city:"",region:"",digitalAddress:"",landmark:"",country:"Ghana",isDefault:addresses.length===0});
   const [form, setForm] = useState<AddressInput>(emptyForm);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);

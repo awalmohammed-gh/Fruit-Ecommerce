@@ -13,7 +13,7 @@ const defaultPartner: Advert = {
   active: true,
   label: "Delivery partners",
   title: "Become a delivery partner",
-  description: "Help GreenFarm deliver fresh groceries to homes across Accra.",
+  description: "Help GreenFarm deliver fresh groceries to homes across Ghana.",
   points: [],
   ctaText: "Apply to deliver",
   ctaLink: "/delivery-partner/apply",

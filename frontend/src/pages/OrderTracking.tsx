@@ -301,7 +301,7 @@ const OrderTracking = () => {
                         </Link>
                       )}
                       <p className="text-ui-caption text-app-text-light">
-                        Qty: {item.quantity} ×{" "}
+                        {item.unit} · Qty: {item.quantity} ×{" "}
                         {item.price.toLocaleString("en-GH", {
                           style: "currency",
                           currency: "GHS",

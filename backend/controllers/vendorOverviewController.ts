@@ -26,6 +26,7 @@ import VendorActivity from '../models/VendorActivity.js';
 import { GREENFARM_VENDOR_ID, type vendorData } from '../config/vendorOwnership.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { roundMoney } from '../config/pricing.js';
+import { someOptionLow, someOptionOut } from '../services/variants.js';
 
 /** Statuses of an order that is still moving: neither delivered nor cancelled. */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery'];
@@ -63,8 +64,9 @@ async function productSummary(vendorId: Types.ObjectId, data: Scope, threshold: 
       // Published and waiting for GreenFarm; a draft isn't submitted yet (same rule as ?listing=review).
       awaitingReview: { $sum: { $cond: [{ $and: [{ $eq: ['$publicationStatus', 'published'] }, { $eq: ['$moderationStatus', 'pending'] }] }, 1, 0] } },
       drafts: { $sum: { $cond: [{ $eq: ['$publicationStatus', 'draft'] }, 1, 0] } },
-      lowStock: { $sum: { $cond: [{ $and: [{ $gt: ['$stock', 0] }, { $lt: ['$stock', threshold] }] }, 1, 0] } },
-      outOfStock: { $sum: { $cond: [{ $lte: ['$stock', 0] }, 1, 0] } },
+      // A listing counts when any of its selling options on sale is low or out, like the inventory lists.
+      lowStock: { $sum: { $cond: [someOptionLow(threshold), 1, 0] } },
+      outOfStock: { $sum: { $cond: [someOptionOut, 1, 0] } },
     } },
     { $project: { _id: 0 } },
   ]);

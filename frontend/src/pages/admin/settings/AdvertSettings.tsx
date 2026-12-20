@@ -97,7 +97,7 @@ export default function AdvertSettings(props: SectionProps) {
             : <Hidden what="The announcement bar" />}
           <SwitchField label="Show the announcement bar" checked={announcement.active} onChange={(active) => setAnnouncement({ active })} />
           <div className={ui.formGrid}>
-            <TextField label="Message" value={announcement.message} onChange={(message) => setAnnouncement({ message })} max={90} placeholder="Fresh groceries delivered across Accra" error={announcementProblem} />
+            <TextField label="Message" value={announcement.message} onChange={(message) => setAnnouncement({ message })} max={90} placeholder="Fresh groceries delivered across Ghana" error={announcementProblem} />
             <TextField label="Second message" optional value={announcement.secondary} onChange={(secondary) => setAnnouncement({ secondary })} max={90} hint="Shown beside the first on larger screens." />
           </div>
         </div>

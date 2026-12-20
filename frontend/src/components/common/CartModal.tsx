@@ -15,6 +15,7 @@ import { useEffect, useRef } from "react";
 import { useCart } from "../../context/CartContext";
 import { maxQuantity } from "../../utils/orderLimits";
 import { sizedImage } from "../../utils/links";
+import { lineKey } from "../../utils/sellingOptions";
 import {
   ArrowRightIcon,
   MinusIcon,
@@ -126,7 +127,7 @@ const CartModal = () => {
               {group.items.map((item) => (
               <div
                 className="flex gap-3 bg-linear-to-r from-app-cream/50 to-app-cream/30 rounded-xl p-3 hover:shadow-md transition-all duration-300 group"
-                key={item.product._id}
+                key={lineKey(item)}
               >
                 <img
                   src={sizedImage(item.product.image, 128)}
@@ -153,10 +154,10 @@ const CartModal = () => {
                       <button
                         type="button"
                         disabled={saving}
-                        aria-label={`Decrease quantity of ${item.product.name}`}
+                        aria-label={`Decrease quantity of ${item.product.name}, ${item.product.unit}`}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center hover:bg-app-green hover:border-app-green hover:text-white transition-all duration-300 active:scale-95"
                         onClick={() =>
-                          updateQuantity(item.product._id, item.quantity - 1)
+                          updateQuantity(item, item.quantity - 1)
                         }
                       >
                         <MinusIcon className="size-3" />
@@ -166,11 +167,11 @@ const CartModal = () => {
                       </span>
                       <button
                         type="button"
-                        aria-label={`Increase quantity of ${item.product.name}`}
+                        aria-label={`Increase quantity of ${item.product.name}, ${item.product.unit}`}
                         disabled={saving || item.quantity >= maxQuantity(item.product, item)}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center hover:bg-app-green hover:border-app-green hover:text-white transition-all duration-300 active:scale-95"
                         onClick={() =>
-                          updateQuantity(item.product._id, item.quantity + 1)
+                          updateQuantity(item, item.quantity + 1)
                         }
                       >
                         <PlusIcon className="size-3" />
@@ -189,8 +190,8 @@ const CartModal = () => {
                       <button
                         type="button"
                         disabled={saving}
-                        aria-label={`Remove ${item.product.name} from cart`}
-                        onClick={() => removeFromCart(item.product._id)}
+                        aria-label={`Remove ${item.product.name}, ${item.product.unit}, from cart`}
+                        onClick={() => removeFromCart(item)}
                         className="p-1.5 text-app-text-light hover:text-red-500 hover:bg-red-50 rounded-lg transition-all duration-300"
                       >
                         <TrashIcon className="size-4" />
@@ -248,7 +249,7 @@ const CartModal = () => {
                 </div>
               )}
 
-              {totals && deliveryFee > 0 && !several && (
+              {totals && deliveryFee > 0 && !several && pricing?.freeDeliveryEnabled !== false && (
                 <div className="bg-orange-50 rounded-lg p-2 text-center">
                   <p className="text-ui-caption text-orange-600 flex items-center gap-2">
                     <TruckIcon className="size-4"/> Add GHS {totals.toFreeDelivery.toFixed(2)} more

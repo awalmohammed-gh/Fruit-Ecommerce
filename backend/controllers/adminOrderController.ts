@@ -312,15 +312,20 @@ export const adminOrderController = {
     });
     res.json({ granularity, buckets });
   },
-  // Units and revenue per product, with the product's live stock when it still exists.
+  // Units and revenue per selling option (two sizes of a product are two rows), with the option's live stock when it
+  // still exists. Orders from before options existed count towards the product's first option, which has its ID.
   productRevenue: async (_req: Request, res: Response) => {
     const rows = await Order.aggregate([
       { $match: counted },
       { $unwind: "$items" },
-      { $group: { _id: "$items.product", name: { $last: "$items.name" }, image: { $last: "$items.image" }, unit: { $last: "$items.unit" },
+      { $group: { _id: { product: "$items.product", variant: { $ifNull: ["$items.variant", "$items.product"] } }, name: { $last: "$items.name" }, image: { $last: "$items.image" }, unit: { $last: "$items.unit" },
         units: { $sum: "$items.quantity" }, revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } } } },
-      { $lookup: { from: "products", localField: "_id", foreignField: "_id", as: "current", pipeline: [{ $project: { stock: 1 } }] } },
-      { $project: { _id: 0, product: "$_id", name: 1, image: 1, unit: 1, units: 1, revenue: { $round: ["$revenue", 2] }, stock: { $ifNull: [{ $first: "$current.stock" }, null] } } },
+      { $lookup: { from: "products", localField: "_id.product", foreignField: "_id", as: "current", pipeline: [{ $project: { stock: 1, variants: 1 } }] } },
+      { $set: { current: { $first: "$current" } } },
+      { $project: { _id: 0, product: "$_id.product", variant: "$_id.variant", name: 1, image: 1, unit: 1, units: 1, revenue: { $round: ["$revenue", 2] },
+        stock: { $ifNull: [{ $cond: [{ $gt: [{ $size: { $ifNull: ["$current.variants", []] } }, 0] },
+          { $first: { $map: { input: { $filter: { input: "$current.variants", as: "option", cond: { $eq: ["$$option._id", "$_id.variant"] } } }, as: "option", in: "$$option.stock" } } },
+          "$current.stock"] }, null] } } },
       { $sort: { revenue: -1 } },
     ]);
     res.json({ products: rows });

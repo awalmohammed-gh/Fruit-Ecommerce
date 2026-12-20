@@ -7,6 +7,7 @@
  * tone and label, so a status looks the same on every screen. Colour is never the only cue: each has its text.
  */
 import type { ReactNode } from "react";
+import { activeOptions, type Sold } from "../../utils/sellingOptions";
 import { orderStage, STAGE_LABEL, type OrderStage } from "../../pages/admin/lib/orders";
 import { stockLabel, stockState } from "../../pages/admin/lib/stock";
 import type { DeliveryStatus } from "../../types";
@@ -40,6 +41,15 @@ export function PaymentBadge({ paid }: { paid: boolean }) {
 export function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
   const state = stockState(stock, threshold);
   return <Badge tone={state === "in" ? "success" : state === "low" ? "warning" : "danger"}>{stockLabel[state]}</Badge>;
+}
+
+/** The stock status of a whole product: with several selling options, how many of them are out of stock or low. */
+export function OptionsStockBadge({ product, threshold }: { product: Sold; threshold: number }) {
+  const options = activeOptions(product);
+  const out = options.filter((option) => option.stock <= 0).length;
+  const low = options.filter((option) => stockState(option.stock, threshold) === "low").length;
+  if (options.length === 1 || out === options.length || !(out || low)) return <StockBadge stock={product.stock} threshold={options.length === 1 ? threshold : 0} />;
+  return <Badge tone="warning">{out ? `${out} of ${options.length} out of stock` : `${low} of ${options.length} low`}</Badge>;
 }
 
 export function ActiveBadge({ active }: { active: boolean }) {

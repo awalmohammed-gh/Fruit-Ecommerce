@@ -104,7 +104,7 @@ test('profile updates and suspension protect publishing and preserve existing or
   await admin.patch(`/api/admin/vendors/${vendorId}/products/${product._id}/moderation`).set(headers)
     .send({ moderationStatus: 'approved', updatedAt: product.updatedAt }).expect(200);
   const seller = new mongoose.Types.ObjectId(vendorId);
-  const lines = [{ productId: product._id as string, quantity: 1 }];
+  const lines = [{ productId: product._id as string, variantId: product._id as string, quantity: 1 }];
   assert.equal((await quoteCart(seller, lines)).problems.length, 0);
   const order = await Order.create({
     vendorId, user: otherId, customer: { name: 'Buyer', email: 'other@example.test' },

@@ -26,6 +26,8 @@ import { EmptyState, ErrorState } from "../../components/admin/States";
 import { productsApi, type AdminProduct } from "../../frontApisRoute/products";
 import { adminOrdersApi } from "../../frontApisRoute/orders";
 import type { Order } from "../../types";
+import { optionRows } from "../../utils/sellingOptions";
+import { stockFilter } from "./lib/stock";
 import StockModal from "./components/StockModal";
 import OrderDetailsModal from "./components/OrderDetailsModal";
 import MarketplaceOverview from "./components/MarketplaceOverview";
@@ -58,7 +60,7 @@ export default function AdminDashboard() {
   const recent = useResource(`recent-orders:${version}`, () => adminOrdersApi.list({ limit: 6 }));
   const restock = useResource(canReadCatalog ? `dashboard-restock:${admin?._id}:${threshold}` : null, () => productsApi.listManaged({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }), admin?._id ?? null);
   const [viewing, setViewing] = useState<Order | null>(null);
-  const [restocking, setRestocking] = useState<AdminProduct | null>(null);
+  const [restocking, setRestocking] = useState<{ product: AdminProduct; optionId: string } | null>(null);
 
   const series = useMemo(() => labelBuckets(revenue.data?.buckets ?? [], granularity), [revenue.data, granularity]);
   const currentPeriod = series[series.length - 1]?.value ?? 0;
@@ -139,15 +141,15 @@ export default function AdminDashboard() {
             : restock.data.products.length === 0 ? <EmptyState icon={PackageCheckIcon} title="Stock levels look healthy" text={`Every product has at least ${number(threshold)} units.`} />
             : (
               <ul className={styles.list}>
-                {restock.data.products.map((product) => (
-                  <li key={product._id} className={styles.listItem}>
+                {optionRows(restock.data.products, stockFilter("restock", threshold)).slice(0, 6).map(({ key, product, option }) => (
+                  <li key={key} className={styles.listItem}>
                     <Thumb src={product.image} size={38} />
                     <div className={styles.listMain}>
                       <span className={styles.name}>{product.name}</span>
-                      <span className={styles.meta}>{number(product.stock)} left · {product.unit}</span>
+                      <span className={styles.meta}>{number(option.stock)} left · {option.label}</span>
                     </div>
-                    <StockBadge stock={product.stock} threshold={threshold} />
-                    {canRestock && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setRestocking(product)}>Restock</button>}
+                    <StockBadge stock={option.stock} threshold={threshold} />
+                    {canRestock && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setRestocking({ product, optionId: option._id })}>Restock</button>}
                   </li>
                 ))}
               </ul>
@@ -168,7 +170,7 @@ export default function AdminDashboard() {
           onChange={(updated) => { setViewing(updated); setVersion((value) => value + 1); }} />
       )}
       {restocking && (
-        <StockModal product={restocking} threshold={threshold} onClose={() => setRestocking(null)}
+        <StockModal {...restocking} threshold={threshold} onClose={() => setRestocking(null)}
           onSaved={() => { setRestocking(null); restock.reload(); stats.refresh("products"); }} />
       )}
     </>
