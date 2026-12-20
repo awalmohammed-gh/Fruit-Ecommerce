@@ -10,9 +10,26 @@ import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 
 
+// The driver's names for "the database could not be reached in time", as opposed to a wrong password or setting.
+const networkErrors = /^(MongoNetwork|MongoServerSelection|MongoWaitQueueTimeout|MongooseServerSelection)/;
+
+// A short network drop while starting should not leave the API off until someone restarts it, so it tries 5 times.
+async function connectWithRetries() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await connectDatabase(process.env.MONGODB_URI, process.env.MONGODB_DB_NAME?.trim() || undefined);
+    } catch (error) {
+      if (attempt === 5 || !(error instanceof Error && networkErrors.test(error.name))) throw error;
+      console.error(`The database did not answer in time (${error.name}). Trying again in 5 seconds (${attempt} of 4)`);
+      await mongoose.disconnect();
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+}
+
 async function start() {
   const app = createApp();
-  await connectDatabase(process.env.MONGODB_URI, process.env.MONGODB_DB_NAME?.trim() || undefined);
+  await connectWithRetries();
   connectCloudinary();
   const port = Number(process.env.PORT || 5000);
   const server = app.listen(port, () => console.log(`GreenFarm API ready on port ${port}`));

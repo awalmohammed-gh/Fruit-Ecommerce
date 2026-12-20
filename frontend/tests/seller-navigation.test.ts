@@ -18,8 +18,8 @@ const paths = (seller: Parameters<typeof visibleSellerNavigation>[0]) =>
   visibleSellerNavigation(seller).flatMap(section => section.items.map(item => item.path));
 
 test('the sidebar follows the member\'s permissions and the business status', () => {
-  const owner = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite'];
-  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'orders', 'preorders', 'analytics', 'profile', 'settings']);
+  const owner = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite', 'earnings:read', 'payouts:write'];
+  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'orders', 'preorders', 'analytics', 'earnings', 'profile', 'settings']);
   assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read', 'catalog:write'] }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions']);
   // Settings opens with either of its sections: the stock setting (settings:read) or the team (members:invite).
   assert.deepEqual(paths({ status: 'approved', permissions: ['settings:read'] }), ['overview', 'notifications', 'settings']);
@@ -30,8 +30,8 @@ test('the sidebar follows the member\'s permissions and the business status', ()
   // Under review or rejected: nothing but the overview, whatever the role.
   assert.deepEqual(paths({ status: 'pending', permissions: owner }), ['overview']);
   assert.deepEqual(paths({ status: 'rejected', permissions: owner }), ['overview']);
-  // Suspended: notices and the order history still answer, the rest of the workspace doesn't.
-  assert.deepEqual(paths({ status: 'suspended', permissions: owner }), ['overview', 'notifications', 'orders']);
+  // Suspended: notices, the order history and the seller's money still answer, the rest of the workspace doesn't.
+  assert.deepEqual(paths({ status: 'suspended', permissions: owner }), ['overview', 'notifications', 'orders', 'earnings']);
   assert.deepEqual(paths({ status: 'suspended', permissions: ['catalog:read'] }), ['overview', 'notifications']);
   assert.equal(sellerCanOpen({ status: 'approved', permissions: [] }, { path: 'analytics', permission: 'analytics:read' }), false);
 });

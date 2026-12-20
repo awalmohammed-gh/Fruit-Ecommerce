@@ -9,6 +9,8 @@
  *   code. Mobile money is only offered once an administrator has saved that number.
  * - GreenFarm has no payment provider, so a mobile money payment is what the rider typed until the office finds it on
  *   GreenFarm's statement (`check`). One transaction ID can pay for one order only (unique index and a check here).
+ * - A short hand-in leaves a shortage (models/RiderShortage.ts) until the rider repays it or GreenFarm lets it go. The
+ *   orders still count as handed in, so a seller never waits for a rider's mistake.
  * - Cash is held by the rider until the office counts it (handIn). What a rider holds is always worked out from the
  *   orders, never kept as a running total, so it can't drift. Orders delivered before this existed have no `payment`
  *   and count for nobody.
@@ -16,6 +18,7 @@
 import type { ClientSession, Types } from 'mongoose';
 import Order, { PAYMENT_WAYS, type OrderDocument, type PaymentWay } from '../models/Order.js';
 import RiderHandIn from '../models/RiderHandIn.js';
+import RiderShortage from '../models/RiderShortage.js';
 import RiderPaymentSettings, { DEFAULT_CASH_LIMIT, MOMO_NETWORKS, type MomoNetwork } from '../models/RiderPaymentSettings.js';
 import { roundMoney } from '../config/pricing.js';
 import * as validate from '../middleware/validate.js';
@@ -139,7 +142,31 @@ export async function handIn(partner: Types.ObjectId, orderIds: string[], counte
     partner, orders: orders.map((order) => ({ order: order._id, number: order.number, amount: order.payment!.amount })),
     expected, counted, difference, reason: difference ? reason : '', by,
   }], { session });
+  if (difference < 0) await RiderShortage.create([{ partner, handIn: record!._id, amount: -difference, left: -difference, reason }], { session });
   const done = await Order.updateMany(mine, { $set: { 'payment.handIn': record!._id } }, { session });
   if (done.modifiedCount !== orders.length) throw changed();
   return record!;
+}
+
+/** Cash each rider's short hand-ins still leave missing, by rider ID. No IDs: every rider with some. */
+export async function shortagesLeft(partnerIds?: unknown[]) {
+  const rows = await RiderShortage.aggregate<{ _id: Types.ObjectId; left: number }>([
+    { $match: { left: { $gt: 0 }, ...(partnerIds && { partner: { $in: partnerIds } }) } }, { $group: { _id: '$partner', left: { $sum: '$left' } } },
+  ]);
+  return new Map(rows.map((row): [string, number] => [String(row._id), roundMoney(row.left)]));
+}
+
+/**
+ * Brings a shortage down: the rider repaid some of it, or GreenFarm lets some of it go. Two staff saving at once: the
+ * second is refused by the record's version and sees what is left.
+ */
+export async function settleShortage(id: string, kind: 'repaid' | 'let-go', amount: number, note: string, by: string, session: ClientSession) {
+  const shortage = await RiderShortage.findById(id).session(session);
+  if (!shortage) throw new HttpError(404, 'Shortage not found');
+  if (!shortage.left) throw new HttpError(409, 'This shortage is already settled');
+  if (amount <= 0 || amount > shortage.left) throw new HttpError(400, `Enter an amount up to GH₵${shortage.left.toFixed(2)}`);
+  shortage.left = roundMoney(shortage.left - amount);
+  shortage.entries.push({ kind, amount, note, by, at: new Date() });
+  await shortage.save({ session });
+  return shortage;
 }

@@ -12,6 +12,8 @@
  * "platform-vendor-performance-viewed" (an operator opened the seller's performance figures). Both appear in the
  * platform audit log (services/auditLog.ts).
  * Pre-orders: "preorder-arrival" and "preorder-date-changed" (the seller's team; reason says what), and
+ * "payout-details-changed": the owner changed where their money is sent (never the number). "platform-order-refunded":
+ * GreenFarm gave a customer money back.
  * "preorders-suspended" and "preorders-allowed" (a platform operator, with the reason).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
@@ -21,6 +23,7 @@ import { recordOperation, type OperationAction } from './PlatformOperation.js';
 const platformOrderActions = [
   'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
   'platform-delivery-assigned', 'platform-delivery-inspected', 'platform-delivery-completed',
+  'platform-order-refunded',
 ] as const;
 
 const schema = new mongoose.Schema({
@@ -33,7 +36,7 @@ const schema = new mongoose.Schema({
     enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
       'platform-vendor-inspected', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
-      'preorder-arrival', 'preorder-date-changed', 'preorders-suspended', 'preorders-allowed',
+      'preorder-arrival', 'preorder-date-changed', 'preorders-suspended', 'preorders-allowed', 'payout-details-changed',
       ...platformOrderActions],
   },
   targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -60,7 +63,7 @@ const GREENFARM_ORDER_ACTION: Record<typeof platformOrderActions[number], Operat
   'platform-order-inspected': 'order-inspected', 'platform-order-status': 'order-status-changed',
   'platform-order-rider-notice': 'order-rider-notice', 'platform-order-handover': 'order-handover',
   'platform-delivery-assigned': 'delivery-assigned', 'platform-delivery-inspected': 'delivery-inspected',
-  'platform-delivery-completed': 'delivery-completed-without-code',
+  'platform-delivery-completed': 'delivery-completed-without-code', 'platform-order-refunded': 'order-refunded',
 };
 
 /**

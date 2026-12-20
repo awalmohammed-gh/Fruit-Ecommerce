@@ -231,17 +231,18 @@ type Audience = "customer" | "admin" | "partner";
  */
 // Accepts populated and unpopulated documents alike.
 export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment" | "isPaid">, audience: Audience) {
-  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, payment, ...fields } = order.toObject();
+  // GreenFarm's percentage, the rider's part and the payment to the seller are on the Finance pages only.
+  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, commission: _commission, riderShare: _share, payout: _payout, refunded, refundedDelivery: _delivery, payment, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
   // The seller's stock codes are for the seller and GreenFarm, not the customer or the rider.
-  const items = fields.items.map(({ sku, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
+  const items = fields.items.map(({ sku, commissionRate: _rate, commission: _part, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
   // How it was paid. Who holds the cash and the office's notes are for staff only; the customer sees whether their money
   // has been confirmed, and the receipt once it has (services/receipts.ts).
   const paid = payment && (audience === "admin" ? payment : { method: payment.method, amount: payment.amount, at: payment.at,
     ...(payment.reference && { reference: payment.reference }), ...(audience === "customer" && { state: customerPaymentState(payment) }) });
   const receipt = audience === "customer" ? receiptOf({ isPaid: order.isPaid, number: fields.number, fulfilment: order.fulfilment, payment }) : null;
-  return { ...fields, items, ...(paid && { payment: paid }), ...(receipt && { receipt }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
+  return { ...fields, items, ...(refunded && audience !== "partner" && { refunded }), ...(paid && { payment: paid }), ...(receipt && { receipt }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
 }
 
 /** Overall progress of a Phase 11 receipt, worked out from its seller orders. */

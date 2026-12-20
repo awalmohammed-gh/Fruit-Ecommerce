@@ -131,7 +131,7 @@ function itemsAndAmounts({ items, subtotal, deliveryFee, tax, total }: Bought, t
       '',
       `Subtotal: ${money(subtotal)}`,
       `Delivery: ${delivery}`,
-      `Tax: ${money(tax)}`,
+      ...(tax ? [`Tax: ${money(tax)}`] : []),
       `${totalLabel}: ${money(total)}`,
     ],
     html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">
@@ -140,7 +140,7 @@ function itemsAndAmounts({ items, subtotal, deliveryFee, tax, total }: Bought, t
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
               ${sum('Subtotal', money(subtotal))}
               ${sum('Delivery', delivery)}
-              ${sum('Tax', money(tax))}
+              ${tax ? sum('Tax', money(tax)) : ''}
               ${sum(totalLabel, money(total), true)}
             </table>`,
   };
@@ -283,11 +283,12 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
 
 /** The order changes customers are emailed about (services/orderEmails.ts). */
 export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-way' | 'delivered' | 'delivery-failed'
-  | 'preorder-arrived' | 'preorder-new-date' | 'preorder-not-supplied' | 'cancelled-by-customer' | 'cancelled-by-vendor' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
+  | 'refunded' | 'preorder-arrived' | 'preorder-new-date' | 'preorder-not-supplied' | 'cancelled-by-customer' | 'cancelled-by-vendor' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
 
 /** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected, on the receipt),
  * a pre-order's new expected date (preorder-new-date, with the seller's reason as the note) or why it wasn't supplied (note). */
-export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean; }
+export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean;
+  /** What a customer got back, in words (refunded). */ refund?: string; }
 
 interface OrderUpdateEmail {
   to: string;
@@ -329,6 +330,8 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
         'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
     case 'delivery-failed': return { subject: `We couldn't deliver your GreenFarm order #${number}`, heading: "We couldn't deliver your order", button: 'Track your order',
       lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
+    case 'refunded': return { subject: `Your refund for GreenFarm order #${number}`, heading: 'We sent you a refund', button: 'View your order',
+      lines: [`You got ${details.refund ?? 'money'} back for your order #${number}.`, ...(details.note ? [`Reason: ${details.note}`] : []), 'If you did not receive it, please contact GreenFarm.'] };
     case 'preorder-arrived': return { subject: `Your GreenFarm pre-order #${number} has arrived`, heading: 'Your pre-order has arrived', button: 'Track your order',
       lines: [`Good news: the goods for your order #${number} have arrived, and we are getting them ready for delivery.`,
         `Please have ${total} ready, as you pay ${payWords(details.mobileMoney)} when it is delivered. We will email you again when it's on its way.`] };
@@ -524,6 +527,31 @@ export function sellerDecisionEmail({ to, name, business, decision, reason, link
     footer: `You received this email because ${escapeHtml(to)} applied to sell or owns a business on GreenFarm Seller Center.`,
   });
   return { to, subject: wording.subject, text, html };
+}
+
+interface SellerMoneyEmail { to: string; name: string; business: string; heading: string; lines: string[]; link: string | null }
+
+/** To a seller's owner about GreenFarm's percentage, a payment to them, or a refund (services/sellerNotices.ts). */
+export function sellerMoneyEmail({ to, name, business, heading, lines, link }: SellerMoneyEmail): EmailMessage {
+  const greeting = name ? `Hi ${name},` : 'Hello,';
+  const subject = `${heading}: ${business}`;
+  const text = [greeting, '', ...lines.flatMap((line) => [line, '']), ...(link ? [`Open Seller Center: ${link}`, ''] : []), 'GreenFarm Seller Center'].join('\n');
+  const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">
+              <tr>
+                <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
+                  <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">Open Seller Center</a>
+                </td>
+              </tr>
+            </table>` : '';
+  const html = layout({
+    subject, preview: escapeHtml(lines[0] ?? heading),
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(heading)}</h1>
+            <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
+            ${lines.map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
+            ${button}`,
+    footer: `You received this email because ${escapeHtml(to)} owns ${escapeHtml(business)} on GreenFarm Seller Center.`,
+  });
+  return { to, subject, text, html };
 }
 
 interface SellerEmailCodeEmail { to: string; name: string; code: string; minutes: number }

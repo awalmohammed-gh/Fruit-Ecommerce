@@ -39,6 +39,8 @@ cash, or a confirmed payment is checked again, the customer is told.
 - **Mobile money**: compare each transaction ID with GreenFarm's statement, then "Money received". "Something's wrong"
   moves it to "Not found", or to cash when that is how it was really paid.
 - **Hand-ins**: every count, newest first. These can't be changed.
+- **Missing cash**: when a count is short, the difference stays here until the rider repays it, or staff who handle
+  finance let it go with a reason (see `FINANCE.md`). The rider sees it on their dashboard.
 - **Settings**: GreenFarm's mobile money number and the cash limit (GH₵1,000 until changed). Without a number, riders
   and customers are offered cash only.
 

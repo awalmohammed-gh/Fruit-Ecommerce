@@ -14,10 +14,13 @@ export function requirePlatformPermission(...permissions: PlatformPermission[]):
   };
 }
 
-export const requireSuperAdmin: RequestHandler = (req, _res, next) => {
-  if (req.admin?.platformRole !== 'super-admin') throw new HttpError(403, 'Only the platform super admin can manage administrators');
+const superAdminOnly = (what: string): RequestHandler => (req, _res, next) => {
+  if (req.admin?.platformRole !== 'super-admin') throw new HttpError(403, `Only the platform super admin can ${what}`);
   next();
 };
+export const requireSuperAdmin: RequestHandler = superAdminOnly('manage administrators');
+/** Percentages, tax, the rider's part and opening payments to sellers. No permission can be given for these. */
+export const requireFinanceOwner: RequestHandler = superAdminOnly('change the finance rules');
 
 export const requirePlatformPasswordRotation: RequestHandler = (req, _res, next) => {
   if (!req.admin || req.admin.mustChangePassword) throw new HttpError(403, 'Change your temporary password first');

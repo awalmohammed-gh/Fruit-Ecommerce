@@ -6,6 +6,7 @@
  * Props: drafts and onChange (the parent keeps what is typed, utils/optionForm.ts), units (the selling units to choose
  * from; null while loading), rules (the product's type, and whether this form changed it), errors (by option key, shown once the parent asks), general (a message for the whole
  * list), threshold (the low-stock limit, for the status badge).
+ * receives (optional; sellers only): what the seller keeps of a price, shown under it (utils/commission.ts).
  * State: in each card, whether a saved option's package and size are open.
  * No requests: the parent saves, and the server checks the unit, size, prices, stock and owner again.
  * The label fills itself in from the unit and size until it is typed over; emptying it goes back to the suggestion.
@@ -45,14 +46,17 @@ interface EditorProps {
   errors: Record<string, OptionErrors>;
   general?: string | undefined;
   threshold: number;
+  receives?: ReceivesLine | undefined;
 }
+/** A line about what the seller keeps of this price; null when there is nothing to say. */
+type ReceivesLine = (price: number, saved: string | null) => string | null;
 
 const identityOf = (draft: OptionDraft) => optionIdentity({ sellingUnit: draft.sellingUnit, ...sizeOf(draft), label: "" });
 /** A new option with nothing about its unit or size yet. */
 const untouched = (draft: OptionDraft) => !draft.saved && !draft.sellingUnit && !draft.labelEdited;
 const sizeFields = ["fit", "pack", "sellingUnit", "packageQuantity", "measurementUnit", "itemCount", "itemUnit", "sizeName"] as const;
 
-export default function SellingOptionsEditor({ drafts, onChange, units, rules, errors, general, threshold }: EditorProps) {
+export default function SellingOptionsEditor({ drafts, onChange, units, rules, errors, general, threshold, receives }: EditorProps) {
   const { type } = rules;
   const set = (key: string, fields: Partial<OptionDraft>) => onChange((current) => current.map((draft) => (draft.key === key ? { ...draft, ...fields } : draft)));
   // The key only has to differ from the other options' keys (saved options use their ID).
@@ -88,7 +92,7 @@ export default function SellingOptionsEditor({ drafts, onChange, units, rules, e
     <div className={styles.list}>
       {starting && usualSizes}
       {drafts.map((draft, index) => (
-        <OptionCard key={draft.key} draft={draft} position={index + 1} units={units ?? []} rules={rules} errors={errors[draft.key] ?? {}} threshold={threshold}
+        <OptionCard key={draft.key} draft={draft} position={index + 1} units={units ?? []} rules={rules} errors={errors[draft.key] ?? {}} threshold={threshold} receives={receives}
           onSet={(fields) => set(draft.key, fields)}
           onRemove={!draft.saved && drafts.length > 1 ? () => onChange((current) => current.filter((entry) => entry.key !== draft.key)) : undefined} />
       ))}
@@ -112,12 +116,12 @@ const availabilities: (Choice & { value: Availability })[] = [
 const ghs = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
 interface CardProps {
-  draft: OptionDraft; position: number; units: SellingUnit[]; rules: TypeRules; errors: OptionErrors; threshold: number;
+  draft: OptionDraft; position: number; units: SellingUnit[]; rules: TypeRules; errors: OptionErrors; threshold: number; receives: ReceivesLine | undefined;
   onSet: (fields: Partial<OptionDraft>) => void; onRemove: (() => void) | undefined;
 }
 
 /** One option's fields, and a line with what shoppers will read. The unit and its size are PackageFields. */
-function OptionCard({ draft, position, units, rules, errors, threshold, onSet, onRemove }: CardProps) {
+function OptionCard({ draft, position, units, rules, errors, threshold, receives, onSet, onRemove }: CardProps) {
   const id = useId();
   const measured = measuredUnits[draft.sellingUnit];
   const label = shownLabel(draft, units, rules.type);
@@ -143,6 +147,7 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
 
   const part = (number: number, title: ReactNode) => <h4 className={styles.part}><span aria-hidden="true">{number}</span>{title}</h4>;
   const one = label ? `one "${label}"` : "one";
+  const kept = price > 0 ? receives?.(price, draft.saved?._id ?? null) : null;
 
   return (
     <fieldset className={`${styles.option} ${draft.isActive ? "" : styles.off}`} aria-label={`Selling option ${position}: ${name}`}>
@@ -178,7 +183,7 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
 
       {part(2, "Price and stock")}
       <div className={styles.grid}>
-        {field("price", "Selling price", money("price"), `What a shopper pays for ${one}.`)}
+        {field("price", "Selling price", money("price"), <>What a shopper pays for {one}.{kept && <strong className={styles.kept}>{kept}</strong>}</>)}
         {field("stock", "Stock", (props) => (
           <input {...props} className={`${ui.input} ${ui.num}`} type="number" min={0} step={1} inputMode="numeric" value={draft.stock} onChange={(event) => onSet({ stock: event.target.value })} />
         ), draft.saved && validStock && stock !== draft.saved.stock ? `Was ${draft.saved.stock}.` : draft.availability === "pre-order" ? "Stays 0 until the goods arrive." : `How many ${label ? `"${label}"` : "of this option"} you have.`)}

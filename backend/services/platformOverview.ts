@@ -9,8 +9,8 @@
  *   review and listings with open shopper reports.
  * - customers (customers:read or customers:write): shopper accounts, active accounts and new this month.
  * - sales (reports:read): orders, gross marketplace sales (every seller's order totals; cancelled orders and pre-orders still waiting left out),
- *   GreenFarm's own store sales and the commission earned from other sellers. GreenFarm charges sellers no fees or
- *   commission (config/sellerAgreements.ts), so GreenFarm's platform revenue is its own store sales; commission is 0.
+ *   GreenFarm's own store sales and the commission earned from other sellers. Platform revenue is the two
+ *   together. Commission is what orders carry (services/commission.ts); it is 0 until the Super Admin starts it.
  * - delivery (delivery:read, delivery:write or reports:read): orders placed in the last 30 days that were
  *   delivered or cancelled, the delivered and cancellation rates, the average time from order to delivery, failed
  *   delivery attempts and deliveries under way now.
@@ -32,6 +32,8 @@ import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnersh
 import type { PlatformPermission } from '../config/platformPermissions.js';
 import type { AdminProfile } from '../middleware/auth.js';
 import { auditLog } from './auditLog.js';
+import { commissionOn, financeSettings } from './finance.js';
+import CommissionRate, { rateKey } from '../models/CommissionRate.js';
 
 const DAY = 86_400_000;
 const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
@@ -101,23 +103,32 @@ async function sales(now: Date) {
       total: { $sum: '$total' }, orders: { $sum: 1 },
     } },
   ]);
+  // Only orders that carry some, from an index of their own, so the pass above stays inside the revenue index.
+  const [taken, settings, normal] = await Promise.all([
+    Order.aggregate<{ _id: boolean; total: number }>([
+      { $match: { commission: { $gt: 0 }, status: { $nin: NOT_SALES } } },
+      { $group: { _id: { $gte: ['$createdAt', monthStart(now)] }, total: { $sum: '$commission' } } },
+    ]),
+    financeSettings(), CommissionRate.findById(rateKey.normal).select('rate').lean(),
+  ]);
+  const commissionIn = (thisMonth: boolean) => taken.filter((row) => row._id || !thisMonth).reduce((sum, row) => sum + row.total, 0);
   const totalOrders = rows.reduce((sum, row) => sum + row.orders, 0);
   const sum = (keep: (row: (typeof rows)[number]) => boolean) => ['greenFarm', 'sellers'].map((seller) => {
     const matching = rows.filter((row) => row._id.seller === seller && !row._id.noSale && keep(row));
     return { _id: seller, total: matching.reduce((total, row) => total + row.total, 0), orders: matching.reduce((total, row) => total + row.orders, 0) };
   });
   const result = { allTime: sum(() => true), thisMonth: sum((row) => row._id.thisMonth) };
-  const period = (rows: { _id: string; total: number; orders: number }[]) => {
+  const period = (rows: { _id: string; total: number; orders: number }[], commission: number) => {
     const part = (key: string) => rows.find((row) => row._id === key) ?? { total: 0, orders: 0 };
     const greenFarm = part('greenFarm'), others = part('sellers');
     return {
       grossSales: roundMoney(greenFarm.total + others.total), orders: greenFarm.orders + others.orders,
       greenFarmSales: roundMoney(greenFarm.total), sellerSales: roundMoney(others.total),
-      // No seller fees or commission yet (see the file header).
-      commission: 0, platformRevenue: roundMoney(greenFarm.total),
+      commission: roundMoney(commission), platformRevenue: roundMoney(greenFarm.total + commission),
     };
   };
-  return { totalOrders, commissionRate: 0, allTime: period(result?.allTime ?? []), thisMonth: period(result?.thisMonth ?? []) };
+  return { totalOrders, commissionRate: commissionOn(settings, now) ? normal?.rate ?? 0 : 0,
+    allTime: period(result?.allTime ?? [], commissionIn(false)), thisMonth: period(result?.thisMonth ?? [], commissionIn(true)) };
 }
 
 async function delivery(now: Date) {

@@ -88,7 +88,7 @@ export interface DeliverySummary {
   today: number;
   activity?: { total: number; completed: number; inProgress: number };
   /** Today's payments; held is every cash order still to hand in, and limit what the office wants a rider to stay under. */
-  cash?: { collected: number; mobileMoney: number; expected: number; held: number; heldOrders: number; limit: number };
+  cash?: { collected: number; mobileMoney: number; expected: number; held: number; heldOrders: number; limit: number; /** Missing from past hand-ins and not settled yet. */ missing?: number };
 }
 export interface HistoryQuery { status?: DeliveryStatus | ""; from?: string; to?: string; page?: number; q?: string }
 

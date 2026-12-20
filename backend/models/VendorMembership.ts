@@ -4,11 +4,12 @@
  */
 import mongoose from 'mongoose';
 
-export const vendorPermissions = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite'] as const;
+export const vendorPermissions = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite', 'earnings:read', 'payouts:write'] as const;
 export type VendorPermission = typeof vendorPermissions[number];
 export const permissionsByRole = {
   owner: vendorPermissions,
-  manager: ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read'],
+  // Only the owner decides where the money goes (payouts:write); a manager can be allowed to see what was earned.
+  manager: ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'earnings:read'],
   catalog: ['catalog:read', 'catalog:write'],
   fulfilment: ['orders:read', 'orders:write'],
 } as const satisfies Record<string, readonly VendorPermission[]>;

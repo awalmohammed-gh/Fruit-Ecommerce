@@ -56,9 +56,11 @@ import { ApiError } from "../../frontApisRoute/client";
 import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type OptionDraft, type SellingUnit } from "../../utils/optionForm";
 import { optionsOf } from "../../utils/sellingOptions";
 import { sellerApi, type SellerProduct, type SellerProductInput } from "../../frontApisRoute/vendors";
+import { earningsApi } from "../../frontApisRoute/earnings";
+import { commissionRate, percentText, split } from "../../utils/commission";
 import ImageField from "../admin/settings/ImageField";
 import pages from "../admin/pages.module.css";
-import { date } from "../admin/lib/format";
+import { date, money } from "../admin/lib/format";
 import { listingState } from "./lib/listings";
 import { sellerReady } from "./lib/navigation";
 import { firstProblem, PRODUCT_STEPS, quickGuide, stepFromParam, stepGuide, stepNames, type ProductStep } from "./lib/productSteps";
@@ -139,6 +141,14 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   const [start, setStart] = useState(() => filledPart(form, drafts));
   const optionCheck = checkOptions(drafts, units, rules);
   const { data: figures } = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
+  // Helps only: without it the line about what the seller keeps isn't shown, and the form works as before.
+  const { data: commission } = useResource(`seller-commission:${seller.slug}:${product?._id ?? "new"}`, () => earningsApi.commission(seller.slug, product?._id));
+  const receives = (price: number, size: string | null) => {
+    const rate = commission?.startsAt ? commissionRate(commission, form.category, size) : 0;
+    if (!commission || !rate) return null;
+    const { receive } = split(price, rate);
+    return commission.on ? `You will receive ${money(receive)}. GreenFarm keeps ${percentText(rate)}.` : `From ${date(commission.startsAt!)} you will receive ${money(receive)}. GreenFarm will keep ${percentText(rate)}.`;
+  };
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -396,7 +406,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
             {summary("prices")}
             <Panel title="Sizes and prices" description="Fill in one box for each size you sell.">
               <SellingOptionsEditor drafts={drafts} units={units} rules={rules} errors={tried || quick ? optionCheck.errors : {}} general={tried ? optionCheck.general : undefined}
-                threshold={figures?.stats.lowStockBelow ?? 10} onChange={change => { setDrafts(change); setServerError(""); }} />
+                receives={receives} threshold={figures?.stats.lowStockBelow ?? 10} onChange={change => { setDrafts(change); setServerError(""); }} />
             </Panel>
           </StepLayout></section>
 

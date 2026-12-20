@@ -4,7 +4,7 @@
  * or by week for 90 days), the five best-selling products and all-time totals.
  *
  * Gross sales are the product value of orders that were not cancelled, before fees. They are not settled earnings
- * or payouts: GreenFarm has no payout feature yet, so the page says so instead of suggesting otherwise.
+ * or payments: those are on SellerEarnings, and the page says so instead of suggesting otherwise.
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: analytics:read). Children: PageHeader, Segmented,
  * StatCard, Panel, RevenueChart, MiniStat/MiniStatRow, EmptyState, ErrorState, Notice.
@@ -65,7 +65,7 @@ export default function SellerAnalytics() {
         description="Sales from your own orders. Cancelled orders, and pre-orders still waiting for goods, are left out."
         actions={<Segmented label="Period" value={`${days}` as const} onChange={choose} options={PERIODS} />}
       />
-      <Notice tone="info">Gross sales are the value of products ordered, before any fees. They are not a payout or settled earnings.</Notice>
+      <Notice tone="info">Gross sales are the value of products ordered, before GreenFarm's part. What you receive is on the Earnings page.</Notice>
       {analytics.error && <ErrorState message={analytics.error} onRetry={analytics.reload} />}
 
       <section className={ui.statGrid} aria-label={`Figures for the last ${days} days`}>

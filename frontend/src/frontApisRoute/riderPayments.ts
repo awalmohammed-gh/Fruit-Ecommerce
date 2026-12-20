@@ -1,7 +1,7 @@
 /**
  * Rider cash and mobile money for platform staff (/api/admin/delivery). Module: admin API.
  * cash: what every rider still holds, with the settings. rider: one rider's orders to hand in. handIn: the office counted
- * them. mobileMoney and check: payments riders recorded, checked against GreenFarm's statement. saveSettings: the cash
+ * them. shortages and settle: cash missing from hand-ins, until it is repaid or let go. mobileMoney and check: payments riders recorded, checked against GreenFarm's statement. saveSettings: the cash
  * limit and GreenFarm's mobile money number. The server needs delivery:read to look and delivery:write to change, and
  * records who did what. Used by pages/admin/AdminRiderCash.tsx.
  */
@@ -12,6 +12,11 @@ export interface RiderCash { _id: string; fullName: string; phone: string; regio
 export interface HeldOrder { _id: string; number: string; amount: number; at: string }
 type Person = { _id: string; fullName: string; phone: string } | null;
 export interface HandIn { _id: string; partner: Person; orders: { number: string; amount: number }[]; expected: number; counted: number; difference: number; reason: string; by: string; createdAt: string }
+/** Cash missing from a hand-in: left is what is still missing, entries what brought it down. */
+export interface Shortage {
+  _id: string; partner: Person; amount: number; left: number; reason: string; createdAt: string;
+  entries: { kind: "repaid" | "let-go"; amount: number; note: string; by: string; at: string }[];
+}
 export type MomoState = "pending" | "confirmed" | "problem";
 export interface MomoPayment { _id: string; number: string; customer: string; amount: number; reference: string; at: string; rider: Person; check: { state: MomoState; note: string; by?: string; at?: string } }
 /** An empty momoNumber: mobile money isn't offered. */
@@ -26,11 +31,13 @@ const send = (method: string, body: unknown): RequestInit => ({ method, body: JS
 const id = encodeURIComponent;
 
 export const riderPaymentsApi = {
-  cash: () => apiRequest<{ riders: RiderCash[]; total: number; momo: { toCheck: number; problems: number }; settings: RiderPaymentSettings }>("/admin/delivery/cash"),
+  cash: () => apiRequest<{ riders: RiderCash[]; total: number; momo: { toCheck: number; problems: number }; shortages: { riders: number; left: number }; settings: RiderPaymentSettings }>("/admin/delivery/cash"),
   rider: (partner: string) => apiRequest<{ orders: HeldOrder[]; held: { amount: number; orders: number } }>(`/admin/delivery/cash/${id(partner)}`),
   handIn: (partner: string, body: { orders: string[]; counted: number; reason: string }) =>
     apiRequest<{ message: string; handIn: HandIn }>(`/admin/delivery/cash/${id(partner)}/hand-in`, send("POST", body)),
   handIns: (page: number) => apiRequest<{ handIns: HandIn[]; pagination: Pagination }>(`/admin/delivery/hand-ins${toQuery({ page })}`),
+  shortages: (state: "open" | "settled", page: number) => apiRequest<{ shortages: Shortage[]; pagination: Pagination }>(`/admin/delivery/shortages${toQuery({ state, page })}`),
+  settle: (shortage: string, body: { kind: "repaid" | "let-go"; amount: number; note: string }) => apiRequest<{ message: string }>(`/admin/delivery/shortages/${id(shortage)}/settle`, send("POST", body)),
   mobileMoney: (state: MomoState, page: number) => apiRequest<{ payments: MomoPayment[]; pagination: Pagination }>(`/admin/delivery/mobile-money${toQuery({ state, page })}`),
   check: (order: string, result: "confirmed" | "problem" | "cash", note = "") =>
     apiRequest<{ message: string }>(`/admin/delivery/mobile-money/${id(order)}`, send("PATCH", { result, note })),

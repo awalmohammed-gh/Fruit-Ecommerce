@@ -1,6 +1,7 @@
 /**
  * The office's side of payment at the door (/api/admin). Module: delivery administration.
  * - cash, riderCash, handIn, handIns: what each rider still holds, counting what they bring in, and the history.
+ * - shortages, settleShortage: cash missing from hand-ins, until it is repaid or let go.
  * - mobileMoney, checkMobileMoney: payments riders recorded, checked against GreenFarm's mobile money statement.
  * - saveSettings: the cash limit and GreenFarm's mobile money account.
  * - complete: finishing a delivery without the customer's code, after phoning them, with a reason.
@@ -16,6 +17,7 @@ import DeliveryPartner from '../models/DeliveryPartner.js';
 import Order, { MOMO_CHECKS, type MomoCheck } from '../models/Order.js';
 import { recordOperation } from '../models/PlatformOperation.js';
 import RiderHandIn from '../models/RiderHandIn.js';
+import RiderShortage from '../models/RiderShortage.js';
 import RiderPaymentSettings, { MAX_CASH_LIMIT, MOMO_NETWORKS, type MomoNetwork } from '../models/RiderPaymentSettings.js';
 import { auditPlatformOrder } from '../models/VendorActivity.js';
 import { roundMoney } from '../config/pricing.js';
@@ -24,7 +26,8 @@ import { HttpError } from '../middleware/errors.js';
 import { record } from '../services/delivery.js';
 import { createNotification, notifyOrder } from '../services/notifications.js';
 import { setStatus, transaction } from '../services/orders.js';
-import { cashHeld, handIn, heldOrders, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments } from '../services/riderPayments.js';
+import { cashHeld, handIn, heldOrders, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, settleShortage, shortagesLeft } from '../services/riderPayments.js';
+import { operatorCan } from '../services/platformOverview.js';
 import { adminOrderView } from './adminOrderController.js';
 
 const PAGE = 20;
@@ -59,15 +62,16 @@ async function shownSettings() {
 export const riderPaymentController = {
   /** GET: every rider holding cash (most first), the total, how many mobile money payments wait for a check, and the settings. */
   cash: async (_req: Request, res: Response) => {
-    const [held, toCheck, problems, settings] = await Promise.all([
-      cashHeld(),
+    const [held, missing, toCheck, problems, settings] = await Promise.all([
+      cashHeld(), shortagesLeft(),
       Order.countDocuments({ 'payment.method': 'mobile-money', 'payment.check.state': 'pending' }),
       Order.countDocuments({ 'payment.method': 'mobile-money', 'payment.check.state': 'problem' }),
       shownSettings(),
     ]);
     const partners = await DeliveryPartner.find({ _id: { $in: [...held.keys()] } }).select(`${RIDER} applicationStatus`).lean();
     const riders = partners.map((partner) => ({ ...partner, ...held.get(String(partner._id))! })).sort((a, b) => b.amount - a.amount);
-    res.json({ riders, total: roundMoney(riders.reduce((sum, entry) => sum + entry.amount, 0)), momo: { toCheck, problems }, settings });
+    res.json({ riders, total: roundMoney(riders.reduce((sum, entry) => sum + entry.amount, 0)), momo: { toCheck, problems },
+      shortages: { riders: missing.size, left: roundMoney([...missing.values()].reduce((sum, left) => sum + left, 0)) }, settings });
   },
   /** GET: the delivered cash orders one rider still has to hand in (the oldest MAX_ORDERS). */
   riderCash: async (req: Request, res: Response) => {
@@ -114,6 +118,44 @@ export const riderPaymentController = {
       RiderHandIn.estimatedDocumentCount(),
     ]);
     res.json({ handIns: rows, pagination: pagination(page, total) });
+  },
+  /** GET ?state=open|settled&page: cash missing from hand-ins, newest first. */
+  shortages: async (req: Request, res: Response) => {
+    const state = req.query.state ?? 'open';
+    if (state !== 'open' && state !== 'settled') throw new HttpError(400, 'Choose missing or settled');
+    const page = pageOf(req), filter = { left: state === 'open' ? { $gt: 0 } : 0 };
+    const [shortages, total] = await Promise.all([
+      RiderShortage.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).populate('partner', RIDER).lean(), RiderShortage.countDocuments(filter),
+    ]);
+    res.json({ shortages, pagination: pagination(page, total) });
+  },
+  /**
+   * POST: the rider repaid missing cash, or GreenFarm lets it go. Body: { kind: "repaid" | "let-go", amount, note }.
+   * Letting money go needs finance:write and a note. Nobody settles their own shortage.
+   */
+  settleShortage: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const kind = req.body.kind as 'repaid' | 'let-go';
+    if (kind !== 'repaid' && kind !== 'let-go') throw new HttpError(400, 'Choose whether the rider repaid it or GreenFarm lets it go');
+    if (kind === 'let-go' && !operatorCan(req.admin, 'finance:write')) throw new HttpError(403, 'Only staff who handle finance can let missing cash go');
+    const paid = amount(req.body.amount, 1_000_000, 'the amount');
+    const note = validate.text(req.body, 'note', { required: kind === 'let-go', max: 300 });
+    const id = validate.id(req.params.id, 'Shortage');
+    const saved = await transaction(async (session) => {
+      const saved = await settleShortage(id, kind, paid, note, req.admin.email, session);
+      const partner = await DeliveryPartner.findById(saved.partner).select('fullName email').session(session).lean();
+      if (partner?.email === req.admin.email.toLowerCase()) throw new HttpError(403, 'Someone else has to settle your own shortage');
+      await recordOperation(req.admin, 'rider-shortage-settled', { kind: 'partner', id: String(saved.partner), label: partner?.fullName }, `${cedis(paid)} ${kind === 'repaid' ? 'repaid' : 'let go'}, ${cedis(saved.left)} left`, session, note);
+      await createNotification({
+        audience: 'individual', recipient: String(saved.partner), recipientAccount: 'partner', type: 'payment', title: kind === 'repaid' ? 'Missing cash repaid' : 'Missing cash let go',
+        message: `GreenFarm recorded ${cedis(paid)} as ${kind === 'repaid' ? 'repaid by you' : 'no longer owed'}. ${saved.left ? `${cedis(saved.left)} is still missing.` : 'Nothing is missing from this hand-in now.'}`, link: '/delivery-partner/dashboard',
+      }, session);
+      return saved;
+    }).catch((error: unknown) => {
+      if (error instanceof mongoose.Error.VersionError) throw new HttpError(409, 'Someone else changed this shortage just now. Reload the page and try again.');
+      throw error;
+    });
+    res.json({ message: saved.left ? `Saved. ${cedis(saved.left)} is still missing.` : 'Saved. This shortage is settled.', left: saved.left });
   },
   /** GET ?state&page: mobile money payments in one state (default: waiting for a check), oldest first while they wait. */
   mobileMoney: async (req: Request, res: Response) => {

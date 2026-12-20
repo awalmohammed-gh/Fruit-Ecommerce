@@ -31,10 +31,11 @@ import { promotionController as promotions } from '../controllers/promotionContr
 import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
-import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
+import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 import { riderPaymentController as riderPayments } from '../controllers/riderPaymentController.js';
+import { financeController as finance } from '../controllers/financeController.js';
 import { sellingUnitController as sellingUnits } from '../controllers/sellingUnitController.js';
 import { productTypeController as productTypes } from '../controllers/productTypeController.js';
 import { platformDashboardController as platform } from '../controllers/platformDashboardController.js';
@@ -125,6 +126,21 @@ export function adminRoutes(config: AppConfig) {
   router.get('/delivery/mobile-money', readDelivery, riderPayments.mobileMoney); router.patch('/delivery/mobile-money/:id', paymentChanges, riderPayments.checkMobileMoney);
   router.put('/delivery/payment-settings', paymentChanges, riderPayments.saveSettings);
   router.post('/orders/:id/complete', paymentChanges, riderPayments.complete);
+  router.get('/delivery/shortages', readDelivery, riderPayments.shortages); router.post('/delivery/shortages/:id/settle', paymentChanges, riderPayments.settleShortage);
+  // Finance. Looking needs finance:read; paying sellers and refunds finance:write; the rules and percentages are the Super Admin's alone.
+  const readFinance = can('finance:read', 'finance:write');
+  const financeChanges = perAccount('admin-finance', { max: 120, windowMs: 60_000 });
+  const writeFinance = [can('finance:write'), financeChanges];
+  const ownFinance = [requireFinanceOwner, financeChanges];
+  router.get('/finance/overview', readFinance, finance.overview);
+  router.get('/finance/settings', readFinance, finance.settings); router.put('/finance/settings', ownFinance, finance.saveSettings);
+  router.get('/finance/rates', readFinance, finance.rates); router.get('/finance/rates/products', readFinance, finance.products);
+  router.put('/finance/rates/:scope', ownFinance, finance.saveRate); router.put('/finance/rates/:scope/:id', ownFinance, finance.saveRate);
+  router.get('/finance/sellers', readFinance, finance.sellers); router.get('/finance/sellers/:vendorId', readFinance, finance.seller);
+  router.post('/finance/sellers/:vendorId/payouts', writeFinance, finance.pay); router.post('/finance/sellers/:vendorId/corrections', writeFinance, finance.correct);
+  router.get('/finance/payouts', readFinance, finance.payouts); router.post('/finance/payouts/:id/:result', writeFinance, finance.finish);
+  router.get('/finance/refunds', readFinance, finance.refunds); router.get('/finance/refunds/order/:number', readFinance, finance.refundable);
+  router.post('/finance/refunds/sums', readFinance, finance.refundSums); router.post('/finance/refunds', writeFinance, finance.refund);
   router.get('/delivery/applications', readDelivery, delivery.applications); router.get('/delivery/applications/:id', readDelivery, delivery.application);
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);

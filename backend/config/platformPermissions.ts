@@ -1,8 +1,11 @@
-/** Allowlist for delegated platform operations. Administrator management is reserved to the bootstrap super admin. */
+/**
+ * Allowlist for delegated platform operations. Administrator management is reserved to the bootstrap super admin, and so
+ * are the finance rules (percentages, tax, the rider's part, opening payments): finance:write pays sellers and records refunds.
+ */
 export const platformPermissions = [
   'vendors:read', 'vendors:manage', 'catalog:read', 'catalog:write', 'categories:manage',
   'customers:read', 'customers:write', 'orders:read', 'orders:write',
-  'delivery:read', 'delivery:write', 'reports:read', 'marketplace:manage',
+  'delivery:read', 'delivery:write', 'finance:read', 'finance:write', 'reports:read', 'marketplace:manage',
   'notifications:broadcast', 'activity:read',
 ] as const;
 

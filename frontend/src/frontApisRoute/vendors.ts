@@ -121,7 +121,7 @@ export interface SellerProductStats {
   stockUnits: number; inventoryValue: number; lowStockBelow: number;
 }
 export interface Paged { page: number; limit: number; total: number; totalPages: number }
-export interface SellerOrderItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; quantity: number }
+export interface SellerOrderItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; quantity: number; /** GreenFarm's percentage on it; only with earnings:read. */ commissionRate?: number }
 /** A row of the seller's order list. No customer details are ever included. */
 export interface SellerOrder {
   _id: string;
@@ -154,6 +154,8 @@ export interface SellerOrderDetail {
   deliveryArea: string | null;
   riderAssigned: boolean;
   canUpdate: boolean;
+  /** GreenFarm's part, refunds taken from the seller (below zero) and what is left; only with earnings:read. */
+  earnings?: { commission: number; refunds: number; receive: number };
   /** A pre-order: what the customer agreed to, what is expected now, and the options whose goods are here (ready). */
   preorder?: { agreedFrom: string; agreedTo?: string | null; expectedFrom: string; expectedTo?: string | null; readyAt: string | null; ready: string[] };
 }

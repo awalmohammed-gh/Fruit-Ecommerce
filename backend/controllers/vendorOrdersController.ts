@@ -19,6 +19,8 @@ import type { Request, Response } from 'express';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { bodyObject, id } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
+import SellerAdjustment from '../models/SellerAdjustment.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import Order, { NOT_SALES, canTransition, paymentStatus } from '../models/Order.js';
 import { isPreorderCancelReason, preorderCancelReasons } from '../config/preorderPolicy.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
@@ -78,16 +80,22 @@ export const vendorOrders = {
    *   deliveryassignments; writes nothing.
    */
   detail: async (req: Request, res: Response) => {
-    const { data } = authorizedVendor(req);
+    const { id: vendorId, data, permissions } = authorizedVendor(req);
     const orderId = id(req.params.orderId, 'Order ID');
     const order = await Order.findOne(data.where({ _id: orderId }))
-      .select('number items status statusHistory fulfilment deliveryStatus subtotal isPaid cancelReason createdAt preorder customer.name shippingAddress.city shippingAddress.region')
+      .select('number items status statusHistory fulfilment deliveryStatus subtotal commission refunded isPaid cancelReason createdAt preorder customer.name shippingAddress.city shippingAddress.region')
       .lean();
     if (!order) throw new HttpError(404, 'Order not found');
     const riderAssigned = !!await DeliveryAssignment.exists({ order: order._id, active: true });
     const area = [order.shippingAddress?.city, order.shippingAddress?.region].filter(Boolean).join(', ');
+    // What the business gets for this order. Only for members who may see earnings, and not for orders from before percentages.
+    const seesMoney = permissions.includes('earnings:read') && !vendorId.equals(GREENFARM_VENDOR_ID) && typeof order.commission === 'number';
+    const corrections = seesMoney && order.refunded ? await SellerAdjustment.find({ vendorId, order: order._id }).select('amount').lean() : [];
     res.json({ order: {
-      _id: order._id, number: order.number, status: order.status, items: order.items, subtotal: order.subtotal,
+      _id: order._id, number: order.number, status: order.status, subtotal: order.subtotal,
+      items: order.items.map(({ commissionRate, commission: _part, ...item }) => ({ ...item, ...(seesMoney && { commissionRate }) })),
+      ...(seesMoney && { earnings: { commission: order.commission, refunds: roundMoney(corrections.reduce((sum, entry) => sum + entry.amount, 0)),
+        receive: roundMoney(order.subtotal - order.commission! + corrections.reduce((sum, entry) => sum + entry.amount, 0)) } }),
       isPaid: order.isPaid, paymentStatus: paymentStatus(order), fulfilment: order.fulfilment, deliveryStatus: order.deliveryStatus ?? null,
       cancelReason: order.cancelReason || undefined, createdAt: order.createdAt,
       timeline: (order.statusHistory ?? []).map(entry => ({ status: entry.status, at: entry.timestamp })),

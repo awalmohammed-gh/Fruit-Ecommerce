@@ -22,6 +22,7 @@ import type { ClientSession, Types } from 'mongoose';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { pricing, type DeliveryCharges } from '../config/pricing.js';
 import { regions } from '../config/regions.js';
+import { financeSettings, taxPercent } from './finance.js';
 import DeliveryRate from '../models/DeliveryRate.js';
 import DeliverySettings from '../models/DeliverySettings.js';
 import Vendor from '../models/Vendor.js';
@@ -36,14 +37,17 @@ export interface DeliveryFee {
 }
 
 /**
- * The delivery charges in force: what administrators saved, or the starting values. Read afresh each time (one lookup
- * by _id), so switching the fee off reaches the next cart, quote and order straight away.
+ * The delivery charges in force, and the tax: what administrators saved, or the starting values. Read afresh each time
+ * (two lookups by _id), so switching the fee or the tax off reaches the next cart, quote and order straight away.
  */
 export async function deliveryCharges(session: ClientSession | null = null): Promise<DeliveryCharges> {
-  const saved = await DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver').session(session).lean();
+  const read = () => DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver').session(session).lean();
+  // A transaction does one thing at a time.
+  const [saved, finance] = session ? [await read(), await financeSettings(session)] : await Promise.all([read(), financeSettings()]);
   return {
     feeEnabled: saved?.feeEnabled ?? true, deliveryFee: saved?.deliveryFee ?? pricing.deliveryFee,
     freeDeliveryEnabled: saved?.freeDeliveryEnabled ?? true, freeDeliveryOver: saved?.freeDeliveryOver ?? pricing.freeDeliveryOver,
+    taxRate: taxPercent(finance) / 100,
   };
 }
 

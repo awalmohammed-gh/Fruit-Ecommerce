@@ -46,7 +46,7 @@ export default function OrderReceipt() {
     ["Customer", order.shippingAddress.fullName],
     ["Sold by", sellerName(order)],
   ];
-  const amounts: [string, string][] = [["Subtotal", money(order.subtotal)], ["Delivery", order.deliveryFee ? money(order.deliveryFee) : "Free"], ["Tax", money(order.tax)]];
+  const amounts: [string, string][] = [["Subtotal", money(order.subtotal)], ["Delivery", order.deliveryFee ? money(order.deliveryFee) : "Free"], ...(order.tax ? [["Tax", money(order.tax)] as [string, string]] : [])];
 
   return (
     <div className="w-full max-w-2xl mx-auto">
@@ -86,6 +86,7 @@ export default function OrderReceipt() {
         <dl className="pt-4 space-y-1.5 text-ui-body">
           {amounts.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-app-text-light">{label}</dt><dd className="tabular-nums text-gray-700">{value}</dd></div>)}
           <div className="flex justify-between gap-4 pt-3 mt-1 border-t-2 border-app-border text-ui-card font-semibold text-gray-900"><dt>Total paid</dt><dd className="tabular-nums">{money(order.total)}</dd></div>
+          {!!order.refunded && <div className="flex justify-between gap-4 pt-1.5"><dt className="text-app-text-light">Given back to you</dt><dd className="tabular-nums text-gray-700">{money(order.refunded)}</dd></div>}
         </dl>
         <p className="mt-6 text-ui-caption text-app-text-light text-center">Thank you for shopping with GreenFarm.</p>
       </article>
