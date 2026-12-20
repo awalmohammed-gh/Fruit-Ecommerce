@@ -39,10 +39,12 @@ import type { AppConfig } from '../types.js';
  * suspensions take effect at once instead of when the token expires.
  */
 export const COOKIE: Record<AccountType, string> = { customer: 'customerToken', admin: 'adminToken', partner: 'deliveryPartnerToken' };
-// How long a sign-in lasts. The admin can do the most damage with a stolen session, so theirs is shortest.
-const LIFETIME_SECONDS: Record<AccountType, number> = { customer: 7 * 86_400, admin: 12 * 3_600, partner: 7 * 86_400 };
-// The admin is also signed out after 30 minutes without a request, e.g. a dashboard left open on a shared computer.
-const ADMIN_IDLE_MS = 30 * 60_000;
+// How long a sign-in lasts. The admin can do the most damage with a stolen session, so theirs is shortest: a working
+// day on GreenFarm's own computer (24 hours), after which they sign in again.
+const LIFETIME_SECONDS: Record<AccountType, number> = { customer: 7 * 86_400, admin: 24 * 3_600, partner: 7 * 86_400 };
+// The admin is also signed out after this long without a request. As long as the sign-in itself, so a dashboard left
+// open between tasks stays signed in; on a shared computer, sign out when done.
+const ADMIN_IDLE_MS = 24 * 3_600_000;
 const ISSUER = 'greenfarm-api';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const UNKNOWN_ACCOUNT_HASH = bcrypt.hashSync('greenfarm-unregistered-identity', 12);

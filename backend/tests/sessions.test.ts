@@ -61,7 +61,7 @@ test('production cookies are Secure; SameSite=None is only allowed with them', a
   assert.match(line, /Secure/);
   assert.match(line, /SameSite=None/);
   assert.match(line, /Domain=greenfarm.test/);
-  assert.match(line, /Max-Age=43200/, 'admin sign-ins last 12 hours');
+  assert.match(line, /Max-Age=86400/, 'admin sign-ins last 24 hours');
   assert.match(response.headers['strict-transport-security'] ?? '', /max-age=/);
   assert.throws(() => createApp({ jwtSecret: randomBytes(48).toString('hex'), secureCookies: false, sameSite: 'none' }), /HTTPS/);
   assert.throws(() => createApp({ jwtSecret: randomBytes(48).toString('hex'), origins: ['*'] }), /exact origins/);
@@ -160,14 +160,19 @@ test('a password change signs out every other browser; deactivation and suspensi
   assert.equal(ended.body.account, 'partner');
 });
 
-test('an admin sign-in ends after 30 minutes without activity', async () => {
+test('an admin stays signed in through long breaks, and the sign-in ends after 24 hours', async () => {
   const office = browser(app);
   await office.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
   await office.get('/api/admin/orders').expect(200);
-  await Session.updateMany({ accountType: 'admin' }, { lastSeenAt: new Date(Date.now() - 20 * 60_000) });
+  // Hours away from the dashboard (it used to end after 30 minutes).
+  await Session.updateMany({ accountType: 'admin' }, { lastSeenAt: new Date(Date.now() - 5 * 3_600_000) });
   await office.get('/api/admin/orders').expect(200);
   assert.ok((await Session.findOne({ accountType: 'admin' }).sort({ createdAt: -1 }))!.lastSeenAt!.getTime() > Date.now() - 60_000, 'activity is recorded');
-  await Session.updateMany({ accountType: 'admin' }, { lastSeenAt: new Date(Date.now() - 31 * 60_000) });
+  const latest = await Session.findOne({ accountType: 'admin' }).sort({ createdAt: -1 });
+  const lasts = latest!.expiresAt.getTime() - latest!.createdAt!.getTime();
+  assert.ok(Math.abs(lasts - 24 * 3_600_000) < 60_000, `the sign-in lasts 24 hours (${lasts} ms)`);
+  // A whole day without a request: signed out.
+  await Session.updateMany({ accountType: 'admin' }, { lastSeenAt: new Date(Date.now() - 24 * 3_600_000 - 60_000) });
   const idle = await office.get('/api/admin/orders').expect(401);
   assert.equal(idle.body.account, 'admin');
   assert.equal((await office.get('/api/auth/admin/me').expect(200)).body.admin, null, 'the cookie was cleared');
