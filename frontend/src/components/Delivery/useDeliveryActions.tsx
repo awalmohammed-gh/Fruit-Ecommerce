@@ -4,9 +4,9 @@
  *
  * next() runs the one step that fits the current status; delivering (DeliverDialog: items, payment, then the code),
  * declining and a failed attempt ask first in a PortalDialog. Render `dialogs` once on the page.
- * arrive() tells the customer the rider is at the door, so they can pay by mobile money on their order page;
- * checkPayment() asks whether that money has arrived.
- * API: deliveryApi.advance, arrived, momoCheck, deliver, decline and fail. The server checks that the delivery is the
+ * checkPayment() asks whether the customer's mobile money (paid on their order page) has arrived; choosing mobile money
+ * at the door is in DeliverDialog.
+ * API: deliveryApi.advance, momoCheck, deliver, decline and fail. The server checks that the delivery is the
  * partner's own and that the step is allowed.
  */
 import { useState } from "react";
@@ -18,7 +18,7 @@ import { deliveryApi, FAILURE_REASONS, type FailureReason, type PartnerDelivery 
 import { NEXT_ACTION } from "../../utils/delivery";
 
 type Dialog = { kind: "deliver" | "decline" | "fail"; delivery: PartnerDelivery } | null;
-const STEP_DONE = { Accepted: "Delivery accepted", "Picked Up": "Marked as picked up", "On The Way": "Delivery started" } as const;
+const STEP_DONE = { Accepted: "Delivery accepted", "Picked Up": "Picked up", "On The Way": "Delivery started" } as const;
 
 /**
  * Everything a partner can do to a delivery, shared by the dashboard, the deliveries list and the details page.
@@ -54,7 +54,6 @@ export function useDeliveryActions(onChanged: () => void) {
     if (action.next === "Delivered") return setDialog({ kind: "deliver", delivery });
     void run(delivery, () => deliveryApi.advance(delivery._id, action.next as "Accepted" | "Picked Up" | "On The Way"), STEP_DONE[action.next]);
   };
-  const arrive = (delivery: PartnerDelivery) => { void run(delivery, () => deliveryApi.arrived(delivery._id), "The customer knows you are here"); };
   const checkPayment = async (delivery: PartnerDelivery) => {
     setWorking(delivery._id);
     try {
@@ -84,7 +83,6 @@ export function useDeliveryActions(onChanged: () => void) {
     <>
       {dialog?.kind === "deliver" && (
         <DeliverDialog delivery={dialog.delivery} busy={busy} onClose={close} onRefused={() => fail(dialog.delivery, "Customer refused delivery")}
-          onCheckPayment={() => { void checkPayment(dialog.delivery).then(close); }}
           onConfirm={(code, payment) => { void run(dialog.delivery, () => deliveryApi.deliver(dialog.delivery._id, code, payment), payment ? "Delivered and paid" : "Delivered. No cash to collect."); }} />
       )}
       {dialog?.kind === "decline" && (
@@ -113,5 +111,5 @@ export function useDeliveryActions(onChanged: () => void) {
     </>
   );
 
-  return { working, next, arrive, checkPayment, decline, fail, dialogs };
+  return { working, next, checkPayment, decline, fail, dialogs };
 }

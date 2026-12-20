@@ -2,7 +2,7 @@
  * MomoPay: paying by mobile money on the order page, through Paystack (backend/services/paystack.ts). Module:
  * components/OrderTracking; shown on OrderTracking above the delivery code.
  *
- * Before the rider arrives it only says this will be possible. Once they have: "Pay with mobile money" opens Paystack's
+ * Before the rider asks for mobile money it only says how. Once they have (they chose Mobile money at the door): "Pay with mobile money" opens Paystack's
  * own secure page (mobile money only), or the customer pays the rider in cash. While a payment is open it says to
  * approve it on the phone, with "Check payment", "Open the payment page again" and "Pay cash instead". When Paystack
  * sends the customer back (?momo=<reference> in the address) the payment is checked once at once.
@@ -116,7 +116,7 @@ export function MomoPay({ order, onChanged }: { order: Order; onChanged: () => v
           </button>
         </div>
       </> : momo.canPay ? <>
-        <p className="text-ui-body text-app-text-light mb-3">Your rider has arrived. Check your items, then pay one of these ways.</p>
+        <p className="text-ui-body text-app-text-light mb-3">Your rider is at your door. Check your items, then pay.</p>
         <div className="space-y-2">
           <button type="button" onClick={() => { void pay(); }} disabled={busy} className={primary}>
             {spin("pay") ?? <SmartphoneIcon className="size-5" aria-hidden="true" />}Pay with mobile money
@@ -127,7 +127,7 @@ export function MomoPay({ order, onChanged }: { order: Order; onChanged: () => v
         </div>
         <p className="text-ui-caption text-app-text-light mt-2">Mobile money opens Paystack's secure page: MTN, Telecel or AirtelTigo. You get your receipt as soon as it is paid.</p>
       </> : (
-        <p className="text-ui-body text-app-text-light">When your rider arrives you can pay here by mobile money, or pay them in cash.</p>
+        <p className="text-ui-body text-app-text-light">At your door, pay the rider in cash, or tell them you will pay by mobile money: the Pay button then appears here.</p>
       )}
 
       <ConfirmDialog open={confirmingCash} title="Pay in cash instead?" tone="primary"

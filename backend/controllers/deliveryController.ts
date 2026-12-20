@@ -315,8 +315,9 @@ export function deliveryController(config: AppConfig) {
       res.json({ delivery: await forPartner(assignment, await Order.findById(assignment.order).select(ORDER_FIELDS)) });
     },
     /**
-     * POST: the rider is at the customer's address. The customer is told, and their order page now offers mobile money
-     * (services/paystack.ts) as well as cash. Only while On The Way; tapping again changes nothing.
+     * POST: the rider is at the customer's door and the customer will pay by mobile money (the rider chose it in the
+     * delivery dialog). The customer is told, and their order page now shows "Pay with mobile money"
+     * (services/paystack.ts). Only while On The Way; sending it again changes nothing.
      */
     arrived: async (req: Request, res: Response) => {
       const { assignment, order } = await transaction(async (session) => {
@@ -331,8 +332,8 @@ export function deliveryController(config: AppConfig) {
         await createNotification({
           audience: "individual", recipient: String(order.user), recipientAccount: "customer", type: "order",
           title: "Your rider has arrived",
-          message: order.isPaid ? `Your rider is outside with order #${order.number}. Check your items, then give them your delivery code.`
-            : `Your rider is outside with order #${order.number}. Check your items, then pay in cash or by mobile money on your order page.`,
+          message: order.isPaid ? `Your rider is at your door with order #${order.number}. Check your items, then give them your delivery code.`
+            : `Your rider is at your door with order #${order.number}. Open your order page and tap "Pay with mobile money".`,
           link: `/my-orders/${order._id}`,
         }, session);
         return { assignment, order };

@@ -7,6 +7,7 @@ import type { ProfileInput } from "../frontApisRoute/auth";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { ApiError } from "../frontApisRoute/client";
 import { RECONNECTED_EVENT } from "../pwa/connection";
+import { retryWait } from "../utils/signInCheck";
 export type { AdminAccount } from "../frontApisRoute/auth";
 
 /** The admin signed in at the secret sign-in address (the adminToken cookie). Never a customer. */
@@ -33,16 +34,29 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [checkedAttempt, setCheckedAttempt] = useState(-1);
   const [admin, setAdmin] = useState<AdminAccount | null>(null);
   const [unreachable, setUnreachable] = useState(false);
+  const [retries, setRetries] = useState(0);
 
-  // On load (and refresh) of an admin page, and when another tab signs the admin in or out.
+  // On load (and refresh) of an admin page, and when another tab signs the admin in or out. Only the server saying
+  // "signed out" (401) signs the page out; a busy or slow server is asked again (utils/signInCheck.ts) while the page waits.
   useEffect(() => {
     if (!inWorkspace || checkedAttempt === attempt) return;
     let active = true;
-    authApi.adminCurrent().then(({ admin }) => { if (active) { setAdmin(admin); setUnreachable(false); } })
-      .catch((failure: unknown) => { if (active) { setAdmin(null); setUnreachable(failure instanceof ApiError && failure.status === 0); } })
-      .finally(() => { if (active) setCheckedAttempt(attempt); });
-    return () => { active = false; };
-  }, [inWorkspace, attempt, checkedAttempt]);
+    let timer: number | undefined;
+    authApi.adminCurrent().then(({ admin }) => {
+      if (!active) return;
+      setAdmin(admin); setUnreachable(false); setRetries(0); setCheckedAttempt(attempt);
+    }).catch((failure: unknown) => {
+      if (!active) return;
+      const status = failure instanceof ApiError ? failure.status : -1;
+      const wait = retryWait(status, retries);
+      if (wait !== null) {
+        timer = window.setTimeout(() => { setRetries((value) => value + 1); setAttempt((value) => value + 1); }, wait);
+        return;
+      }
+      setAdmin(null); setUnreachable(status === 0); setRetries(0); setCheckedAttempt(attempt);
+    });
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [inWorkspace, attempt, checkedAttempt, retries]);
 
   // The check couldn't reach the server (offline or server down): check again once the connection is back.
   useEffect(() => {
