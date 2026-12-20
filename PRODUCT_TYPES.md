@@ -36,15 +36,15 @@ The server checks all of them again, whatever the browser sends.
 
 ## The product form
 
-A seller adds a product in four steps, one on the screen at a time: **Product**, **Photo**, **Prices**, **Check**. A step opens when the one before it is complete, and the phone's Back button returns to the previous one. A saved product opens at any step and can be saved from all of them. GreenFarm's own form stays on one page. Both use the same fields:
+A seller adds a product in four steps, one on the screen at a time: **Product**, **Photo**, **Prices**, **Check**. A step opens when the one before it is complete, and the phone's Back button returns to the previous one. A saved product opens at any step and can be saved from all of them. GreenFarm's own form stays on one page. Every answer is in view as a button, with a line saying what to do, and each of the seller's steps has a short "What to do" beside it (above it on phones). Both use the same fields:
 
 1. The seller types a name. `recognise` compares whole words with the list, including local names such as kontomire and pona. More words win ("rice flour" is flour), then the last one ("milk chocolate" is chocolate).
-2. "This looks like Rice" appears with **Use this**. Nothing is chosen until the seller presses it. It is a guess: "Rice cooker" looks like rice too.
-3. The seller chooses from lists: **Package or unit** (bag, bottle, kilogram), **Measured in** (kilograms, litres, number of items inside) and **Size** (25 kg). Recommended packages and the product's usual sizes come first. Units the server would refuse are left out.
+2. "This looks like Rice" appears with **Use this**. Nothing is chosen until the seller presses it. It is a guess: "Rice cooker" looks like rice too. If another type is chosen that the name says nothing about ("Fresh tomatoes" as Rice), the form says so on the first and last step. It never stops the seller.
+3. The seller taps the category, then the product type (shown under its subcategory), and later the **Package or unit** (bag, bottle, kilogram), **Measured in** (kilograms, litres, number of items inside) and **Size** (25 kg). Recommended packages and the product's usual sizes come first. Units the server would refuse are left out.
    - The measurement follows the package, so choosing a bag of rice already says kilograms.
-   - A size that isn't listed can be typed: **Not listed? Type it**. Where a size isn't needed, it can be left as "Not said".
+   - A size that isn't there can be typed in the box under the others. Where a size isn't needed, it can be left as "Not said".
 4. **Usual sizes** are buttons that fill in an option (25kg bag, tray of 30 eggs). They never fill in a price or stock.
-   Each size then asks for its price, availability and stock. **Change size** and **More choices** (old price, name, SKU, stop selling) open the rest. A part with a mistake opens by itself.
+   Each size then asks for its price, availability and stock. The extras (old price, name, SKU, stop selling) come last. Only a saved option's package and size wait behind **Change size**, and they open by themselves when something in them is wrong.
 5. **Measured in** also says how a container's size is given:
 
 | Choice | Example | Fields | Label |
@@ -74,7 +74,7 @@ The sizes listed first are the type's examples, which administrators manage on t
 
 ## The All Categories menu
 
-Shoppers browse the same list. The menu's categories are the active subcategories, 24 unless an administrator changes them. On computers they are blocks on the left, and the product types of the selected one are beside them. On phones and tablets a category opens to show its product types. Where a main category has several subcategories, it is a small link next to them.
+Shoppers browse the same list. On computers the active main categories are blocks on the left, and clicking or pointing at one shows its subcategories beside them, each with its product types. On phones and tablets a category opens to show its subcategories, and a subcategory opens to show its product types.
 
 | Address | Lists |
 | --- | --- |
@@ -82,8 +82,8 @@ Shoppers browse the same list. The menu's categories are the active subcategorie
 | `/category/grains-cereals-legumes?subcategory=rice-grains` | One subcategory |
 | `/category/grains-cereals-legumes?type=rice` | One product type |
 
-- Where a main category has only one subcategory, the menu uses the main category's name, picture, count and address.
-- The counts are exactly what each page lists (`GET /api/product-types/summary`). A subcategory's picture is its newest product's, or else the main category's.
+- Where a main category has only one subcategory, the menu shows its product types directly.
+- The counts are exactly what each page lists (`GET /api/categories` and `GET /api/product-types/summary`).
 - Products without a type are found by their names, using the type's words. They are not changed. One whose name isn't recognised only appears in its main category, until it is given a type.
 - "Something else" is for sellers and isn't in the menu.
 - If the product types can't be loaded, the menu still lists the main categories.

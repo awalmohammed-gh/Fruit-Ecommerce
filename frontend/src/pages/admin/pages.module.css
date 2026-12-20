@@ -75,7 +75,7 @@
 .summaryList dt { color: var(--gf-muted); }
 .summaryList dd { margin: 0; font-weight: 600; color: var(--gf-ink); font-variant-numeric: tabular-nums; text-align: right; }
 .actionBar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 20px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-header); backdrop-filter: blur(6px); box-shadow: 0 -8px 24px -18px rgba(27, 48, 34, .3); }
-.actionBarEnd { display: flex; gap: 8px; margin-left: auto; }
+.actionBarEnd { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
 /* Inventory inline editing */
 .inlineStock { display: inline-flex; align-items: center; gap: 6px; }

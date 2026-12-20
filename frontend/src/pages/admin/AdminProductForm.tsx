@@ -18,6 +18,7 @@ import Panel from "../../components/admin/Panel";
 import SeoFields from "../../components/admin/SeoFields";
 import { OptionsStockBadge } from "../../components/admin/Badge";
 import ProductTypePicker, { TypeSuggestion } from "../../components/admin/ProductTypePicker";
+import Choices from "../../components/admin/Choices";
 import SellingOptionsEditor from "../../components/admin/SellingOptionsEditor";
 import { ConfirmDialog } from "../../components/admin/Modal";
 import { ErrorState, LoadingState, Notice } from "../../components/admin/States";
@@ -242,13 +243,10 @@ function ProductForm({ units, catalogue, product }: { units: SellingUnit[]; cata
                     placeholder="e.g. Keep refrigerated at 1–4°C. Once opened, use within 3 days." />
                   <span className={ui.hint}>Shown under "Storage instructions" on the product page. Leave blank to hide it. {form.storage.length}/600</span>
                 </div>
-                <div className={ui.field}>
-                  <label className={ui.label} htmlFor="product-category">Category</label>
-                  <select id="product-category" className={ui.select} value={form.category} onChange={(event) => setCategory(event.target.value)} {...field("category")}>
-                    <option value="">{categories.data ? "Select a category" : "Loading categories…"}</option>
-                    {categoryMissing && <option value={form.category}>{categories.nameOf(form.category)}</option>}
-                    {categories.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
+                <div className={`${ui.field} ${ui.span2}`}>
+                  <span className={ui.label} id="product-category-label">Category</span>
+                  <Choices control={{ id: "product-category", ...field("category") }} value={form.category} empty="Loading categories…" onChange={(category) => setCategory(category)}
+                    groups={[{ choices: [...(categoryMissing ? [{ value: form.category, label: categories.nameOf(form.category) }] : []), ...categories.options] }]} />
                   {error("category") || <span className={ui.hint}>Missing one? <Link to="/admin/categories" className={styles.textLink}>Manage categories</Link></span>}
                 </div>
                 <ProductTypePicker catalogue={catalogue} category={form.category} value={form.productType} onChange={(code) => set("productType", code)} required={needsType} error={shown("productType")} />

@@ -6,7 +6,7 @@
  * Props: drafts and onChange (the parent keeps what is typed, utils/optionForm.ts), units (the selling units to choose
  * from; null while loading), rules (the product's type, and whether this form changed it), errors (by option key, shown once the parent asks), general (a message for the whole
  * list), threshold (the low-stock limit, for the status badge).
- * State: in each card, which parts are unfolded.
+ * State: in each card, whether a saved option's package and size are open.
  * No requests: the parent saves, and the server checks the unit, size, prices, stock and owner again.
  * The label fills itself in from the unit and size until it is typed over; emptying it goes back to the suggestion.
  * A saved option can be switched off but not removed, because past orders refer to it; a new one can be removed.
@@ -18,11 +18,11 @@
  * Product types: with a type, its units come first (PackageFields) and its usual sizes are buttons that fill in an option.
  * An option that doesn't suit the type says so at once, and nothing typed is cleared until the seller presses the button.
  *
- * Kept short: a new option is lists to choose from (PackageFields), then the price, availability and stock. A saved one
- * starts with its package and size folded away ("Change size"), and what few sellers need is under "More choices". A part
- * with a mistake in it unfolds by itself, and stays open while it is being corrected.
+ * Each card has three numbered parts, all in view: the package and size (PackageFields), the price and stock, and the
+ * extras. Only a saved option's package and size wait behind "Change size", because prices are changed far more often and
+ * another size goes back for review. They open by themselves when something in them is wrong.
  */
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import type { Availability } from "../../types";
 import { blankOption, presetFields, shownLabel, sizeOf, typeProblem, waitingFor, type OptionDraft, type OptionErrors, type PreorderDraft, type SellingUnit, type TypeRules } from "../../utils/optionForm";
@@ -30,6 +30,7 @@ import { MAX_PER_PRODUCT } from "../../utils/orderLimits";
 import { addDays, MAX_PREORDER_DAYS, MAX_PREORDER_NOTE, today } from "../../utils/preorders";
 import { MAX_OPTIONS, measuredUnits, optionIdentity } from "../../utils/sellingOptions";
 import Badge, { StockBadge } from "./Badge";
+import Choices, { type Choice } from "./Choices";
 import { fieldsFor, optional, type Control, type Field } from "./optionField";
 import PackageFields from "./PackageFields";
 import { Notice } from "./States";
@@ -50,7 +51,6 @@ const identityOf = (draft: OptionDraft) => optionIdentity({ sellingUnit: draft.s
 /** A new option with nothing about its unit or size yet. */
 const untouched = (draft: OptionDraft) => !draft.saved && !draft.sellingUnit && !draft.labelEdited;
 const sizeFields = ["fit", "pack", "sellingUnit", "packageQuantity", "measurementUnit", "itemCount", "itemUnit", "sizeName"] as const;
-const extraFields = ["label", "originalPrice", "sku"] as const;
 
 export default function SellingOptionsEditor({ drafts, onChange, units, rules, errors, general, threshold }: EditorProps) {
   const { type } = rules;
@@ -69,37 +69,46 @@ export default function SellingOptionsEditor({ drafts, onChange, units, rules, e
     return units.some((unit) => unit.code === preset.sellingUnit) && !taken.has(identityOf(draft)) ? [{ fields, label: shownLabel(draft, units, type) }] : [];
   });
 
+  const starting = drafts.some(untouched);
+  const usualSizes = type && usual.length > 0 && (
+    <div className={styles.usual}>
+      <div className={ui.cellStack}>
+        <span className={ui.label} id="usual-sizes">{starting ? "Quick start" : "Usual sizes"}</span>
+        <span className={ui.hint}>{starting ? `Tap a usual size for ${type.name} and we fill in part 1 for you. Or choose it yourself below.` : "Tap one to add it."}</span>
+      </div>
+      <div className={styles.usualList} role="group" aria-labelledby="usual-sizes">
+        {usual.map(({ fields, label }) => (
+          <button key={label} type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => addUsual(fields)} aria-label={`Add ${label}`}><PlusIcon aria-hidden="true" /> {label}</button>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div className={styles.list}>
+      {starting && usualSizes}
       {drafts.map((draft, index) => (
         <OptionCard key={draft.key} draft={draft} position={index + 1} units={units ?? []} rules={rules} errors={errors[draft.key] ?? {}} threshold={threshold}
           onSet={(fields) => set(draft.key, fields)}
           onRemove={!draft.saved && drafts.length > 1 ? () => onChange((current) => current.filter((entry) => entry.key !== draft.key)) : undefined} />
       ))}
       {general && <Notice tone="error">{general}</Notice>}
-      {usual.length > 0 && (
-        <div className={styles.usual} role="group" aria-label="Usual sizes">
-          <span className={ui.hint}>{drafts.some(untouched) ? "Or tap a usual size:" : "Usual sizes:"}</span>
-          {usual.map(({ fields, label }) => (
-            <button key={label} type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => addUsual(fields)} aria-label={`Add ${label}`}><PlusIcon aria-hidden="true" /> {label}</button>
-          ))}
-        </div>
-      )}
+      {!starting && usualSizes}
       <div className={styles.foot}>
         <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={add} disabled={drafts.length >= MAX_OPTIONS}>
           <PlusIcon aria-hidden="true" /> Add another size
         </button>
-        <span className={ui.hint}>{drafts.length >= MAX_OPTIONS ? `Up to ${MAX_OPTIONS} options, including ones switched off.` : "For example a bigger bag, or the same product by the crate."}</span>
+        <span className={ui.hint}>{drafts.length >= MAX_OPTIONS ? `Up to ${MAX_OPTIONS} options, including ones switched off.` : "Do you also sell it in another size? Add it here, for example a bigger bag."}</span>
       </div>
     </div>
   );
 }
 
-const availabilityNotes: Record<Availability, string> = {
-  "in-stock": "Shoppers can buy what you have in stock.",
-  "pre-order": "Shoppers order now and get it when it arrives.",
-  unavailable: "Shoppers see it, but can't order it.",
-};
+const availabilities: (Choice & { value: Availability })[] = [
+  { value: "in-stock", label: "In stock", hint: "Shoppers can buy what you have in stock." },
+  { value: "pre-order", label: "On pre-order", hint: "Shoppers order now and get it when it arrives." },
+  { value: "unavailable", label: "Not available", hint: "Shoppers see it, but can't order it." },
+];
 const ghs = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
 interface CardProps {
@@ -123,9 +132,7 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
 
   // A saved size starts folded. Once open it stays open: a choice must never make a field disappear.
   const [sizing, setSizing] = useState(!draft.saved || !draft.sellingUnit);
-  const [more, setMore] = useState(!draft.isActive);
   if (!sizing && (problem || sizeFields.some((key) => errors[key]))) setSizing(true);
-  if (!more && extraFields.some((key) => errors[key])) setMore(true);
 
   const field = fieldsFor(id, errors);
   const money = (key: "price" | "originalPrice") => (props: { id: string }) => (
@@ -134,13 +141,16 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
     </div>
   );
 
+  const part = (number: number, title: ReactNode) => <h4 className={styles.part}><span aria-hidden="true">{number}</span>{title}</h4>;
+  const one = label ? `one "${label}"` : "one";
+
   return (
     <fieldset className={`${styles.option} ${draft.isActive ? "" : styles.off}`} aria-label={`Selling option ${position}: ${name}`}>
       <div className={styles.head}>
         <h3 className={styles.title}>{name}</h3>
         <div className={styles.status}>
           {discount > 0 && <Badge tone="deal" dot={false}>{discount}% off</Badge>}
-          {!draft.isActive ? <Badge tone="neutral">Not on sale</Badge> : validStock && <StockBadge stock={stock} threshold={threshold} availability={draft.availability} />}
+          {!draft.isActive ? <Badge tone="neutral">Not on sale</Badge> : validStock && (draft.saved || stock > 0 || draft.availability !== "in-stock") && <StockBadge stock={stock} threshold={threshold} availability={draft.availability} />}
           {onRemove && <button type="button" className={ui.iconButton} onClick={onRemove} aria-label={`Remove ${name}`} title="Remove"><Trash2Icon aria-hidden="true" /></button>}
         </div>
       </div>
@@ -156,21 +166,30 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
         </div>
       )}
 
+      {part(1, "Package and size")}
+      <div className={styles.questions}>
+        {sizing ? <PackageFields draft={draft} onSet={onSet} units={units} type={rules.type} field={field} /> : (
+          <div className={styles.saved}>
+            <span>{name}</span>
+            <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setSizing(true)} aria-label={`Change the size of ${name}`}><PencilIcon aria-hidden="true" /> Change size</button>
+          </div>
+        )}
+      </div>
+
+      {part(2, "Price and stock")}
       <div className={styles.grid}>
-        {sizing && <PackageFields draft={draft} onSet={onSet} units={units} type={rules.type} field={field} />}
-        {field("price", "Selling price", money("price"))}
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor={`${id}-availability`}>Product availability</label>
-          <select id={`${id}-availability`} className={ui.select} value={draft.availability} disabled={waiting > 0} aria-describedby={`${id}-availability-note`} onChange={(event) => onSet({ availability: event.target.value as Availability })}>
-            <option value="in-stock">In stock</option>
-            <option value="pre-order">On pre-order</option>
-            <option value="unavailable">Not available</option>
-          </select>
-          <span id={`${id}-availability-note`} className={ui.hint}>{waiting ? `Customers are waiting for ${waiting}. Record what arrives on the Pre-orders page.` : availabilityNotes[draft.availability]}</span>
-        </div>
+        {field("price", "Selling price", money("price"), `What a shopper pays for ${one}.`)}
         {field("stock", "Stock", (props) => (
           <input {...props} className={`${ui.input} ${ui.num}`} type="number" min={0} step={1} inputMode="numeric" value={draft.stock} onChange={(event) => onSet({ stock: event.target.value })} />
         ), draft.saved && validStock && stock !== draft.saved.stock ? `Was ${draft.saved.stock}.` : draft.availability === "pre-order" ? "Stays 0 until the goods arrive." : `How many ${label ? `"${label}"` : "of this option"} you have.`)}
+      </div>
+      <div className={styles.questions}>
+        <div className={ui.field}>
+          <span id={`${id}-availability-label`} className={ui.label}>Product availability</span>
+          <span id={`${id}-availability-note`} className={ui.hint}>{waiting ? `Customers are waiting for ${waiting}. Record what arrives on the Pre-orders page.` : "Can shoppers have it now, or later?"}</span>
+          <Choices control={{ id: `${id}-availability`, "aria-describedby": `${id}-availability-note` }} value={draft.availability} disabled={waiting > 0} cards empty="Choose one"
+            groups={[{ choices: availabilities }]} onChange={(value) => onSet({ availability: value as Availability })} />
+        </div>
       </div>
 
       {draft.availability === "pre-order" && (
@@ -186,21 +205,16 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
         </div>
       )}
 
-      <div className={styles.folds}>
-        {!sizing && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setSizing(true)} aria-label={`Change the size of ${name}`}><PencilIcon aria-hidden="true" /> Change size</button>}
-        <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} aria-expanded={more} aria-controls={`${id}-more`} onClick={() => setMore(!more)}>{more ? "Fewer choices" : "More choices"}</button>
-        {!more && <span className={ui.hint}>Old price, your own name or code, stop selling it</span>}
-      </div>
-      <div id={`${id}-more`} hidden={!more}>
+      {part(3, <>Extras {optional}</>)}
       <div className={styles.grid}>
         {field("originalPrice", <>Original price {optional}</>, money("originalPrice"), "If you reduced the price. Shoppers see it crossed out.")}
         {field("label", "Name shoppers see", (props) => (
           <input {...props} className={ui.input} maxLength={40} value={label} onChange={(event) => onSet({ label: event.target.value, labelEdited: true })}
             onBlur={() => { if (draft.labelEdited && !draft.label.trim()) onSet({ labelEdited: false }); }} placeholder="e.g. 5kg bag" />
-        ), draft.labelEdited ? undefined : "Filled in from the unit and size.")}
+        ), draft.labelEdited ? undefined : "We fill this in from part 1. You can change it.")}
         {field("sku", <>SKU {optional}</>, (props) => (
-          <input {...props} className={ui.input} maxLength={40} value={draft.sku} onChange={(event) => onSet({ sku: event.target.value })} placeholder="Your own code" />
-        ))}
+          <input {...props} className={ui.input} maxLength={40} value={draft.sku} onChange={(event) => onSet({ sku: event.target.value })} placeholder="e.g. RICE-25" />
+        ), "Your own code for it. Shoppers don't see it.")}
       </div>
       <div className={styles.switches}>
         {!measured && draft.pack !== "none" && draft.packageQuantity.trim() !== "" && (
@@ -213,7 +227,6 @@ function OptionCard({ draft, position, units, rules, errors, threshold, onSet, o
           <span className={ui.cellStack}><span className={ui.cellPrimary}>{draft.availability === "in-stock" ? "Available to shoppers" : "Show to shoppers"}</span><span className={ui.cellSecondary}>Off: shoppers no longer see this option</span></span>
           <input type="checkbox" role="switch" className={ui.switch} checked={draft.isActive} onChange={(event) => onSet({ isActive: event.target.checked })} />
         </label>
-      </div>
       </div>
 
       {label && draft.isActive && price > 0 && (

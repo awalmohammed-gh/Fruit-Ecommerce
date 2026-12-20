@@ -1,8 +1,10 @@
-/* The seller's product form: its numbered steps, the chosen product type, and the check before sending. */
-.form { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 820px; }
+/* The seller's product form: its numbered steps, each step with its directions, and the check before sending. It fills the
+   page; the parts of a step sit beside each other as far as there is room (the sidebar takes some, so the step itself is
+   measured, not the window). */
+.form { display: flex; flex-direction: column; gap: 16px; width: 100%; }
 .fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* Focused when a step opens, so a screen reader starts there. It isn't a control, so it has no outline. */
-.section { display: flex; flex-direction: column; gap: 16px; outline: none; }
+.section { outline: none; container-type: inline-size; }
 .section[hidden] { display: none; }
 .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .steps li { position: relative; }
@@ -16,14 +18,25 @@
 .dot svg { width: 16px; height: 16px; }
 .step[data-done] .dot { border-color: var(--gf-accent); color: var(--gf-accent); }
 .step[aria-current] .dot { border-color: var(--gf-solid); background: var(--gf-solid); color: var(--gf-on-solid); }
-/* "Rice, in Grains, Cereals & Legumes", with a button to choose again. */
-.chosen { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--gf-border); border-radius: 12px; background: var(--gf-accent-soft); }
-.chosen > span { display: flex; flex-direction: column; min-width: 0; }
-.chosen strong { color: var(--gf-ink); font-weight: 600; }
-.more > summary { padding: 10px 0; color: var(--gf-accent); font-size: var(--gf-type-body); font-weight: 600; cursor: pointer; }
-.more > summary:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; border-radius: 6px; }
-.moreFields { display: flex; flex-direction: column; gap: 16px; padding-top: 8px; }
+.layout, .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* What to do on this step. */
+.guide { padding: 16px 18px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-accent-soft); }
+.guide h2 { margin: 0 0 10px; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 600; }
+.guide ol { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: line; }
+.guide li { display: flex; gap: 10px; color: var(--gf-text); font-size: var(--gf-type-body); line-height: 1.5; counter-increment: line; }
+.guide li::before { content: counter(line); display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gf-surface); color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 700; }
+.questions { display: flex; flex-direction: column; gap: 24px; }
+@container (min-width: 900px) {
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: start; }
+  .guide { position: sticky; top: 92px; grid-column: 2; }
+  .main { grid-column: 1; grid-row: 1; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+}
+@container (max-width: 899px) { .pair { display: flex; flex-direction: column; gap: 16px; } }
 .summary { display: flex; flex-direction: column; }
+.about { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
+.about > div { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+@container (max-width: 520px) { .about { grid-template-columns: minmax(0, 1fr); } }
 .part { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 0; border-top: 1px solid var(--gf-border-soft); }
 .part:first-child { padding-top: 0; border-top: 0; }
 .partHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }

@@ -1,0 +1,27 @@
+/* Answers to tap (Choices.tsx). They wrap to fit any width, and are 44px high so a thumb finds them. */
+.choices { display: flex; flex-wrap: wrap; gap: 12px 24px; min-width: 0; }
+/* Small groups share a line; a long one takes its own. */
+.group { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+.title { font-size: var(--gf-type-caption); font-weight: 600; color: var(--gf-text-2); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { position: relative; display: inline-flex; align-items: center; gap: 9px; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 8px 14px 8px 12px; border: 1px solid var(--gf-border); border-radius: 12px; background: var(--gf-surface); color: var(--gf-text); font-size: var(--gf-type-body); line-height: 1.35; cursor: pointer; }
+.choice:hover { border-color: var(--gf-border-hover); }
+.choice:has(input:checked) { border-color: var(--gf-accent); background: var(--gf-accent-soft); color: var(--gf-ink); box-shadow: inset 0 0 0 1px var(--gf-accent); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.choice:has(input:disabled) { cursor: not-allowed; opacity: .6; }
+.choice input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: var(--gf-accent); cursor: inherit; }
+.photo { display: grid; flex-shrink: 0; place-items: center; width: 40px; height: 40px; border-radius: 9px; overflow: hidden; background: var(--gf-accent-soft); color: var(--gf-accent); }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.photo svg { width: 20px; height: 20px; }
+.text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.choices[aria-invalid="true"] .choice:not(:has(input:checked)) { border-color: var(--gf-danger); }
+/* Wider answers in even columns. */
+.cards .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.cards .group { width: 100%; }
+.cards .choice { display: flex; }
+@media (max-width: 639px) {
+  /* Two pictures side by side: the button itself moves to the corner, so the name has room. */
+  .cards .row:has(.photo) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards .choice:has(.photo) { flex-direction: column; align-items: flex-start; padding: 10px 12px; }
+  .cards .choice:has(.photo) input { position: absolute; top: 12px; right: 12px; }
+}

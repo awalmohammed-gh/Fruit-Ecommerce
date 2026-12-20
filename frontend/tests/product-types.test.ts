@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ProductVariant } from "../src/types/index.ts";
-import { categoryOf, hasTypes, misfit, recognise, type ProductCatalogue, type ProductType } from "../src/utils/productTypes.ts";
+import { categoryOf, hasTypes, misfit, recognise, suggestedType, type ProductCatalogue, type ProductType } from "../src/utils/productTypes.ts";
 import { amountChoices, countChoices, usualMeasure } from "../src/utils/packageSizes.ts";
 import { blankOption, checkOptions, draftOf, optionInputs, presetFields, presetOf, shownLabel, typeProblem, unitFields, type OptionDraft } from "../src/utils/optionForm.ts";
 import { optionIdentity, suggestedLabel } from "../src/utils/sellingOptions.ts";
@@ -29,6 +29,18 @@ const tomatoes = type("tomatoes", "Tomatoes", "vegetables", { words: ["tomato"] 
 const types = [rice, flour, eggs, milk, chocolate, water, berries, tomatoes];
 const draft = (fields: Partial<OptionDraft>): OptionDraft => ({ ...blankOption("new-1"), price: "60", stock: "3", ...fields });
 const chosen = (entry: ProductType) => ({ type: entry, changed: true });
+
+test("a type is suggested when none is chosen, or when the name speaks of another one", () => {
+  const something = type("rice-grains-other", "Something else", "rice-grains", {});
+  const suggested = (name: string, chosen: string) => suggestedType(name, chosen, [...types, something])?.code ?? null;
+  assert.equal(suggested("Fresh tomatoes", ""), "tomatoes");
+  assert.equal(suggested("Fresh tomatoes", "rice"), "tomatoes", "listed as rice by mistake");
+  assert.equal(suggested("Fresh tomatoes", "tomatoes"), null);
+  assert.equal(suggested("Rice flour", "rice"), null, "the name does speak of rice");
+  assert.equal(suggested("Fresh tomatoes", "rice-grains-other"), null, "chosen on purpose");
+  assert.equal(suggested("Fresh tomatoes", "switched-off"), null, "a type that is no longer offered is left alone");
+  assert.equal(suggested("Golden harvest", "rice"), null);
+});
 
 test("a product is recognised by whole words; more words win, then the last one", () => {
   const found = (name: string) => recognise(name, types)?.code ?? null;
