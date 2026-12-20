@@ -21,6 +21,9 @@ import { roundMoney } from '../config/pricing.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { createNotification } from './notifications.js';
+// orderEmails.ts and this module use each other, but only inside functions, so the order they load in doesn't matter.
+import { queueOrderEmail } from './orderEmails.js';
+import { receiptOf } from './receipts.js';
 
 /** GreenFarm's mobile money account as riders and customers see it. */
 export interface MobileMoney { network: string; number: string; name: string }
@@ -78,13 +81,28 @@ export async function recordPayment(order: OrderDocument, paid: DoorPayment, par
   order.paidAt = at;
 }
 
-/** Tells the customer which payment was recorded, so a wrong one doesn't go unnoticed. */
-export async function notifyPayment(order: OrderDocument, session: ClientSession) {
+/**
+ * Tells the customer what happened to their money, so a wrong record doesn't go unnoticed. `event`:
+ * recorded: the order was just delivered and paid (the email goes with the delivery, notifyOrder);
+ * confirmed: the office found the mobile money; cash: it was cash after all; reopened: a confirmed payment is checked again.
+ * Once there is a receipt the notice opens it, and confirmed and cash also email it.
+ */
+export async function notifyPayment(order: OrderDocument, session: ClientSession, event: 'recorded' | 'confirmed' | 'cash' | 'reopened' = 'recorded') {
+  const { payment, number } = order;
+  if (!payment) return;
+  const amount = `GH₵${payment.amount.toFixed(2)}`;
+  const checking = 'You get your receipt when it is confirmed.';
+  const [title, message] = event === 'confirmed' ? ['Payment confirmed', `We received your mobile money payment of ${amount} for order #${number}. Open your receipt.`]
+    : event === 'cash' ? ['Payment recorded as cash', `Your payment of ${amount} for order #${number} is now recorded as cash. Open your receipt, and contact GreenFarm if this is wrong.`]
+    : event === 'reopened' ? ['Checking your payment again', `We are checking your mobile money payment of ${amount} for order #${number} again. ${checking}`]
+    : payment.method === 'cash' ? ['Payment received', `We received your cash payment of ${amount} for order #${number}. Open your receipt.`]
+    : ['Payment recorded', `We are checking your mobile money payment of ${amount} for order #${number} (transaction ID ${payment.reference}). ${checking}`];
   await createNotification({
-    audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'payment',
-    title: 'Payment received', message: `${order.payment?.method === 'mobile-money' ? 'Mobile money' : 'Cash'} payment for order #${order.number} has been recorded.`,
-    link: `/my-orders/${order._id}`,
+    audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'payment', title, message,
+    link: `/my-orders/${order._id}${receiptOf(order) ? '/receipt' : ''}`,
   }, session);
+  if (event === 'confirmed') queueOrderEmail(order, 'Payment Confirmed', session);
+  if (event === 'cash') queueOrderEmail(order, 'Payment Corrected', session);
 }
 
 /** Delivered cash orders whose money the office hasn't counted yet. Named this way so the partial index serves it. */

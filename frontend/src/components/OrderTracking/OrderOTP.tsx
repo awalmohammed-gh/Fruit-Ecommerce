@@ -1,14 +1,23 @@
 /**
  * OrderOTP: the customer's delivery (or pickup) code on the order tracking page, given to the rider at the door.
  * It says the order of things at the door (check, pay, code last) and where to pay by mobile money, when GreenFarm
- * takes it (order.payTo). Module: components/OrderTracking. Props: order. The server only includes the code while a partner is on the way, or
- * while the customer's own rider is due to collect, so nothing shows otherwise.
+ * takes it (order.payTo), with a button that copies the number. Module: components/OrderTracking. Props: order.
+ * The server only includes the code while a partner is on the way, or while the customer's own rider is due to collect, so nothing shows otherwise.
  */
-import { KeyRoundIcon } from 'lucide-react'
+import { CopyIcon, KeyRoundIcon } from 'lucide-react'
+import toast from '../toast/toast'
 import type { Order } from '../../types'
 import { payIn } from '../../utils/doorPayment'
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" })
+
+/** Copies the mobile money number for the customer's mobile money app. Without clipboard access, they read it. */
+const CopyNumber = ({ number }: { number: string }) => (
+    <button type="button" className="mt-2 mb-1 min-h-11 px-4 rounded-xl bg-white text-app-green text-ui-button font-semibold flex items-center gap-2"
+        onClick={() => { void Promise.resolve().then(() => navigator.clipboard.writeText(number.replace(/\s/g, ""))).then(() => toast.success("Number copied"), () => toast.error("Couldn't copy. Please type the number.")); }}>
+        <CopyIcon className="size-4" aria-hidden="true" />Copy the number
+    </button>
+)
 
 // The server only includes the code while a partner is on the way, or while the customer's own rider is due to collect.
 export const OrderOTP = ({ order }: { order: Order }) => {
@@ -29,7 +38,7 @@ export const OrderOTP = ({ order }: { order: Order }) => {
             </div>
             {!pickup && <ol className="list-decimal pl-5 mb-4 space-y-1 text-ui-body text-white/90">
                 <li>Check your items while the rider waits.</li>
-                <li>Pay {money(order.total)} {payIn(!!order.payTo)}.{order.payTo && <> For mobile money, pay GreenFarm's number, not the rider's: <strong className="text-white">{order.payTo.network} <span className="whitespace-nowrap">{order.payTo.number}</span>, {order.payTo.name}</strong>.</>}</li>
+                <li>Pay {money(order.total)} {payIn(!!order.payTo)}.{order.payTo && <> For mobile money, pay GreenFarm's number, not the rider's: <strong className="text-white">{order.payTo.network} <span className="whitespace-nowrap">{order.payTo.number}</span>, {order.payTo.name}</strong>. <CopyNumber number={order.payTo.number} /></>}</li>
                 <li>Give the rider this code. Something wrong? Keep the code and tell the rider.</li>
             </ol>}
             <div className="flex gap-2 mt-2">

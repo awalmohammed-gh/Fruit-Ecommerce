@@ -53,6 +53,8 @@ async function onTheWay(rider: Agent, riderId: string, steps = ['Accepted', 'Pic
   return { id: order._id as string, number: order.number as string, total: order.total as number, delivery: assigned.assignment as string, otp };
 }
 const deliver = (rider: Agent, delivery: string, body: object) => rider.post(`/api/delivery/deliveries/${delivery}/deliver`).set(header).send(body);
+/** The customer's newest notice about a payment. */
+const lastPaymentNotice = async () => (await ama.get('/api/notifications').expect(200)).body.notifications.find((row: { type: string }) => row.type === 'payment') as { title: string; message: string; link: string };
 const held = async (rider: Agent) => (await rider.get('/api/delivery/summary').expect(200)).body.summary.cash.held as number;
 const momo = { cashLimit: 1000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' };
 const saveSettings = (body: object, agent: Agent = admin) => agent.put('/api/admin/delivery/payment-settings').set(header).send(body);
@@ -85,7 +87,10 @@ test('a delivery is completed only with the items checked, a payment and the cod
   await deliver(yaw, order.delivery, { ...paidCash, otp: order.otp }).expect(200);
   assert.equal(await held(yaw), order.total);
   const seen = (await ama.get(`/api/orders/${order.id}`).expect(200)).body.order;
-  assert.deepEqual(Object.keys(seen.payment).sort(), ['amount', 'at', 'method'], 'the customer never sees who holds the cash');
+  assert.deepEqual(Object.keys(seen.payment).sort(), ['amount', 'at', 'method', 'state'], 'the customer never sees who holds the cash');
+  assert.deepEqual([seen.payment.state, seen.receipt], ['received', { number: `R-${order.number}`, paidBy: 'Cash' }], 'cash has a receipt at once');
+  const notice = await lastPaymentNotice();
+  assert.deepEqual([notice.title, notice.link], ['Payment received', `/my-orders/${order.id}/receipt`]);
 });
 
 test('mobile money goes only to the saved GreenFarm number, and one transaction ID pays for one order', async () => {
@@ -121,6 +126,37 @@ test('mobile money goes only to the saved GreenFarm number, and one transaction 
   const [third, fourth] = [await onTheWay(yaw, yawId), await onTheWay(efua, efuaId)];
   const both = await Promise.all([deliver(yaw, third.delivery, { ...paidMomo('55555555'), otp: third.otp }), deliver(efua, fourth.delivery, { ...paidMomo('55555555'), otp: fourth.otp })]);
   assert.deepEqual(both.map((result) => result.status).sort(), [200, 409]);
+});
+
+test('the customer has no receipt for mobile money until it is confirmed, and is told when that changes', async () => {
+  await saveSettings(momo).expect(200);
+  const order = await onTheWay(yaw, yawId);
+  await deliver(yaw, order.delivery, { ...paidMomo('700000001'), otp: order.otp }).expect(200);
+  const mine = async () => (await ama.get(`/api/orders/${order.id}`).expect(200)).body.order;
+  const check = (body: object) => admin.patch(`/api/admin/delivery/mobile-money/${order.id}`).set(header).send(body).expect(200);
+  const state = async () => { const seen = await mine(); return [seen.payment.state, seen.receipt?.paidBy]; };
+  assert.deepEqual(await state(), ['checking', undefined]);
+  let notice = await lastPaymentNotice();
+  assert.deepEqual([notice.title, notice.link], ['Payment recorded', `/my-orders/${order.id}`]);
+  assert.match(notice.message, /We are checking .+700000001/);
+
+  await check({ result: 'problem', note: 'Not on the statement' });
+  assert.deepEqual(await state(), ['checking', undefined], 'the customer is not told it is missing: staff call them');
+  assert.doesNotMatch(JSON.stringify(await mine()), /Not on the statement/);
+  assert.equal((await lastPaymentNotice()).title, 'Payment recorded');
+
+  await check({ result: 'confirmed' });
+  assert.deepEqual(await state(), ['confirmed', 'Mobile money']);
+  notice = await lastPaymentNotice();
+  assert.deepEqual([notice.title, notice.link], ['Payment confirmed', `/my-orders/${order.id}/receipt`]);
+
+  await check({ result: 'problem', note: 'Confirmed the wrong one' });
+  assert.deepEqual([await state(), (await lastPaymentNotice()).title], [['checking', undefined], 'Checking your payment again']);
+  await check({ result: 'cash', note: 'The rider took cash' });
+  assert.deepEqual([await state(), (await lastPaymentNotice()).title], [['received', 'Cash'], 'Payment recorded as cash']);
+  assert.equal((await mine()).payment.reference, undefined);
+  // The receipt is for the customer: the rider isn't sent it.
+  assert.equal((await yaw.get(`/api/delivery/deliveries/${order.delivery}`).expect(200)).body.delivery.order.receipt, undefined);
 });
 
 test('the office counts cash once, for the orders on screen, and a difference needs a reason', async () => {

@@ -6,7 +6,8 @@
  * orders offer "send your own rider" (RiderChoice).
  * Vendor checkout: this page is also the order confirmation. Opened straight after placing (router state
  * { placed: true }), it starts with a thank-you naming the seller, the amount to pay and what happens next.
- * Payment reads "Paid", "Pay on arrival" or, for a cancelled order, "No payment due". Dates use Ghana's format.
+ * Payment reads "Paid", "Checking" (mobile money GreenFarm hasn't confirmed), "Pay on arrival" or, for a cancelled order,
+ * "No payment due", with a link to the receipt (/my-orders/:id/receipt) once there is one. Dates use Ghana's format.
  * Pre-orders: while the goods haven't come, PreorderStatus shows when they are expected and every change of date, and the
  * customer can cancel. Once they have, it is an ordinary order.
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
@@ -34,6 +35,7 @@ import {
   UserIcon,
   StarIcon,
   CircleCheckIcon,
+  ReceiptTextIcon,
 } from "lucide-react";
 import { OrderOTP } from "../components/OrderTracking/OrderOTP";
 import LiveMap from "../components/OrderTracking/LiveMap";
@@ -61,9 +63,10 @@ const OrderTracking = () => {
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const active = !!order && order.status !== "Delivered" && order.status !== "Cancelled";
+  const checking = order?.payment?.state === "checking";
   const { reload, update } = result;
   // Status, rider and live location change while the order is on its way.
-  useVisiblePolling(reload, 15_000, active);
+  useVisiblePolling(reload, active ? 15_000 : 60_000, active || checking);
 
   if (!order && !result.error) {
     return <Loading />;
@@ -265,16 +268,20 @@ const OrderTracking = () => {
                 </span>
                 <span
                   className={`text-ui-caption font-semibold px-2 py-1 rounded-full ${
-                    order.isPaid
+                    order.isPaid && !checking
                       ? "bg-green-100 text-green-700"
                       : order.status === "Cancelled"
                       ? "bg-gray-100 text-gray-600"
                       : "bg-orange-100 text-orange-700"
                   }`}
                 >
-                  {order.isPaid ? "Paid" : order.status === "Cancelled" ? "No payment due" : "Pay on arrival"}
+                  {checking ? "Checking" : order.isPaid ? "Paid" : order.status === "Cancelled" ? "No payment due" : "Pay on arrival"}
                 </span>
               </div>
+              {checking && <p className="mt-2 text-ui-caption text-app-text-light">GreenFarm is checking this payment. Your receipt appears here when it is confirmed.</p>}
+              {order.receipt && <Link to={`/my-orders/${order._id}/receipt`} className="mt-3 min-h-11 flex items-center justify-center gap-2 rounded-xl border border-app-green text-app-green text-ui-button font-semibold hover:bg-green-50">
+                <ReceiptTextIcon className="size-4" aria-hidden="true" />View receipt
+              </Link>}
             </div>
 
             {/* Order Items */}

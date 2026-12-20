@@ -210,8 +210,12 @@ export interface Order {
      */
     payment?: {
         method: "cash" | "mobile-money"; amount: number; at: string; reference?: string;
+        /** Customer only. checking: mobile money GreenFarm hasn't found yet, so there is no receipt. */
+        state?: "received" | "checking" | "confirmed";
         check?: { state: "pending" | "confirmed" | "problem"; note: string }; handIn?: string | null; withoutCode?: { reason: string; by: string };
     };
+    /** Customer only, once the money is certain (backend/services/receipts.ts). */
+    receipt?: { number: string; paidBy: string };
     /** Customer only, while a rider has the order: GreenFarm's mobile money account to pay to. */
     payTo?: { network: string; number: string; name: string };
     /** Phase 12, from the server: unpaid, paid (cash collected) or void (cancelled before any payment). */

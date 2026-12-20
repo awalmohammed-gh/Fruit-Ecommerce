@@ -4,12 +4,14 @@
  *
  * Everything is in view with its direction, and the last button waits until all three are done. Mobile money is
  * offered only when GreenFarm has a number (order.mobileMoney, from the server), and shows that number so the customer
- * never pays the rider's own. The server checks it all again and writes Delivered and Paid together.
+ * never pays the rider's own; "Show the customer where to pay" opens it full screen (PayScreen) before anything is
+ * chosen. The server checks it all again and writes Delivered and Paid together.
  * Props: delivery, busy, onConfirm(code, payment), onRefused (the customer won't take or pay for it), onClose.
- * State: the tick, the payment, the transaction ID and the code; kept when the server refuses, so nothing is retyped.
+ * State: the tick, the payment, the transaction ID, the code and whether the pay screen is open; kept when the server refuses, so nothing is retyped.
  */
 import { useState, type ReactNode } from "react";
-import { BanknoteIcon, SmartphoneIcon } from "lucide-react";
+import { BanknoteIcon, ScanEyeIcon, SmartphoneIcon } from "lucide-react";
+import PayScreen from "./PayScreen";
 import PortalDialog from "./PortalDialog";
 import { inputClass } from "./ApplicationForm";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
@@ -39,6 +41,7 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
   const [method, setMethod] = useState<PaymentWay | "">("");
   const [reference, setReference] = useState("");
   const [code, setCode] = useState("");
+  const [showing, setShowing] = useState(false);
   const order = delivery.order;
   const account = order?.mobileMoney ?? null;
   const paid = method === "cash" || (method === "mobile-money" && isReference(reference));
@@ -47,7 +50,8 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
     ...(account ? [{ value: "mobile-money" as const, label: "Mobile money received", Icon: SmartphoneIcon }] : []),
   ];
 
-  return (
+  // The pay screen is beside the dialog, not inside it: React would pass its Escape and clicks on to the dialog.
+  return (<>
     <PortalDialog title={`Deliver order #${order?.number ?? ""}`} confirmLabel="Delivered and paid" busy={busy} disabled={!checked || !paid || code.length !== 6}
       onClose={onClose} onConfirm={() => { if (method) onConfirm(code, method === "cash" ? { method } : { method, reference: cleanReference(reference) }); }}>
       <div className="space-y-5 mt-4">
@@ -68,15 +72,17 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
               </label>
             ))}
           </div>
+          {account && <button type="button" disabled={busy} onClick={() => setShowing(true)}
+            className="mt-2 w-full min-h-12 px-3 py-2 rounded-xl border-2 border-app-green text-app-green text-ui-button font-semibold flex-center gap-2 hover:bg-green-50">
+            <ScanEyeIcon className="size-5 shrink-0" aria-hidden="true" />No cash? Show where to pay
+          </button>}
           {!account && <p className="text-ui-caption text-app-text-light mt-2">Only cash for now. Never take mobile money on your own number.</p>}
           {account && method === "mobile-money" && (
             <div className="mt-3 rounded-xl bg-app-cream p-3">
-              <p className="text-ui-body text-zinc-700">The customer pays GreenFarm, never your own number:</p>
-              <p className="text-ui-body font-semibold text-app-green">{account.network} <span className="whitespace-nowrap tabular-nums">{account.number}</span>, {account.name}</p>
-              <label htmlFor="door-reference" className="block text-ui-label font-medium text-app-green mt-3 mb-1.5">Transaction ID from the customer's message</label>
+              <label htmlFor="door-reference" className="block text-ui-label font-medium text-app-green mb-1.5">Transaction ID from the customer's message</label>
               <input id="door-reference" value={reference} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={busy}
                 onChange={(event) => setReference(event.target.value)} className={inputClass} placeholder="e.g. 12345678901" aria-describedby="door-reference-hint" />
-              <p id="door-reference-hint" className="text-ui-caption text-app-text-light mt-1.5">The office checks this ID against GreenFarm's account.</p>
+              <p id="door-reference-hint" className="text-ui-caption text-app-text-light mt-1.5">The office checks this ID, then the customer gets their receipt. Not sure the money arrived? Call GreenFarm before you finish.</p>
             </div>
           )}
         </Step>
@@ -94,5 +100,6 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
         </button>
       </div>
     </PortalDialog>
-  );
+    {showing && order && account && <PayScreen number={order.number} total={order.total} account={account} onClose={() => setShowing(false)} />}
+  </>);
 }

@@ -32,6 +32,7 @@ import { HttpError } from "../middleware/errors.js";
 import { orderLimits } from "../config/orderLimits.js";
 import { notifyOrder, notifyStockChange, notifyVendorStock } from "./notifications.js";
 import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
+import { customerPaymentState, receiptOf } from "./receipts.js";
 import { afterCommit, runAfterCommit, startAfterCommit } from "./afterCommit.js";
 // These two modules use each other, but only inside functions, so the order they load in doesn't matter.
 import { catchUp } from "./preorderFulfilment.js";
@@ -235,9 +236,12 @@ export function present(order: Pick<OrderDocument, "toObject" | "status" | "tota
   // The seller's stock codes are for the seller and GreenFarm, not the customer or the rider.
   const items = fields.items.map(({ sku, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
-  // How it was paid. Who holds the cash and what the office found are for staff only.
-  const paid = payment && (audience === "admin" ? payment : { method: payment.method, amount: payment.amount, at: payment.at, ...(payment.reference && { reference: payment.reference }) });
-  return { ...fields, items, ...(paid && { payment: paid }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
+  // How it was paid. Who holds the cash and the office's notes are for staff only; the customer sees whether their money
+  // has been confirmed, and the receipt once it has (services/receipts.ts).
+  const paid = payment && (audience === "admin" ? payment : { method: payment.method, amount: payment.amount, at: payment.at,
+    ...(payment.reference && { reference: payment.reference }), ...(audience === "customer" && { state: customerPaymentState(payment) }) });
+  const receipt = audience === "customer" ? receiptOf({ isPaid: order.isPaid, number: fields.number, fulfilment: order.fulfilment, payment }) : null;
+  return { ...fields, items, ...(paid && { payment: paid }), ...(receipt && { receipt }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
 }
 
 /** Overall progress of a Phase 11 receipt, worked out from its seller orders. */
