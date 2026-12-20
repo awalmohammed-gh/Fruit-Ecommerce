@@ -11,7 +11,8 @@ import { inBackground } from './background.js';
 import { expectedText } from '../models/preorderOptions.js';
 import { riderPayments } from './riderPayments.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
-import { orderPlacedEmail, orderUpdateEmail, type OrderUpdate, type OrderUpdateDetails } from './emailTemplates.js';
+import { orderPlacedEmail, orderUpdateEmail, paymentReceiptEmail, type OrderUpdate, type OrderUpdateDetails, type PaymentReceiptEvent } from './emailTemplates.js';
+import { receiptOf } from './receipts.js';
 import type { AppConfig } from '../types.js';
 
 /**
@@ -24,7 +25,9 @@ import type { AppConfig } from '../types.js';
  * queued only after the transaction commits: a change that is rolled back sends nothing, and a retried transaction
  * starts its queue again. Emails go out in the background, so a mail problem never holds up or undoes an order.
  *
- * The receipt is always sent. Updates follow the customer's "Order updates" switch in their settings.
+ * The order receipt is always sent, and so is the payment receipt: with the delivery (or collection) when the order was paid
+ * in cash, and for mobile money once the office has confirmed it. Until then the delivered email says it is being
+ * checked. Updates follow the customer's "Order updates" switch in their settings.
  */
 interface Settings { email: EmailSettings | null; siteUrl: string; production: boolean }
 let settings: Settings = { email: null, siteUrl: '', production: false };
@@ -45,7 +48,7 @@ export const startOrderEmails = (session: ClientSession) => { queues.set(session
  * `details` are copied now, so the email names the rider assigned in this transaction.
  */
 export function queueOrderEmail(order: OrderDocument, status: string, session: ClientSession, details?: OrderUpdateDetails) {
-  if (!settings.email || (!RECEIPTS.includes(status) && !UPDATES[status])) return;
+  if (!settings.email || (!RECEIPTS.includes(status) && !UPDATES[status] && !Object.hasOwn(PAID, status))) return;
   queues.get(session)?.push({ order, status, ...(details && { details: { ...details } }) });
 }
 
@@ -71,12 +74,19 @@ const UPDATES: Record<string, (order: OrderDocument) => OrderUpdate> = {
   Assigned: () => 'rider-assigned',
   'No Rider': () => 'no-rider',
   'Picked Up': () => 'on-the-way',
-  Delivered: (order) => order.fulfilment === 'pickup' ? 'collected' : 'delivered',
+  // Only while mobile money is being checked; otherwise the payment receipt goes out instead.
+  Delivered: () => 'delivered',
   'Failed Delivery': () => 'delivery-failed',
   // cancelCode says who cancelled; orders cancelled before it existed have only the sentence.
   Cancelled: (order) => order.cancelCode === 'customer' || order.cancelReason === 'Cancelled by customer' ? 'cancelled-by-customer'
     : order.cancelCode === 'seller' || order.cancelReason === 'Cancelled by vendor' ? (order.preorder ? 'preorder-not-supplied' : 'cancelled-by-vendor')
     : order.cancelCode === 'automatic' || order.cancelReason.startsWith('Cancelled automatically') ? 'cancelled-automatically' : 'cancelled-by-greenfarm',
+};
+// Events that send the payment receipt, and what it says happened.
+const PAID: Record<string, (order: OrderDocument) => PaymentReceiptEvent> = {
+  Delivered: (order) => order.fulfilment === 'pickup' ? 'collected' : 'delivered',
+  'Payment Confirmed': () => 'confirmed',
+  'Payment Corrected': () => 'corrected',
 };
 
 async function send(email: EmailSettings, order: OrderDocument, status: string, details?: OrderUpdateDetails) {
@@ -85,22 +95,32 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
   const name = customer.name.trim().split(/\s+/)[0] ?? '';
   const link = storefrontLink(settings.siteUrl, settings.production, `/my-orders/${order._id}`);
   const number = String(order.number);
+  const bought = {
+    items: order.items.map(({ name: item, unit, price, quantity }) => ({ name: item, unit, price, quantity })),
+    subtotal: order.subtotal, deliveryFee: order.deliveryFee, tax: order.tax, total: order.total,
+    ...(order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) && order.vendorSnapshot?.name && { seller: order.vendorSnapshot.name }),
+  };
   // The receipt reads nothing first, so it always leaves before any later email about the same order.
   if (RECEIPTS.includes(status)) {
     return sendEmail(email, orderPlacedEmail({
-      to: customer.email, name, number,
-      items: order.items.map(({ name: item, unit, price, quantity }) => ({ name: item, unit, price, quantity })),
-      subtotal: order.subtotal, deliveryFee: order.deliveryFee, tax: order.tax, total: order.total,
+      to: customer.email, name, number, ...bought,
       ...(order.preorder && { expected: expectedText(order.preorder.expectedFrom, order.preorder.expectedTo) }),
       address: order.shippingAddress ?? {}, link, confirmWithinHours: orderLimits.confirmWithinHours,
-      ...(order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) && order.vendorSnapshot?.name && { seller: order.vendorSnapshot.name }),
     }));
   }
+  const receipt = PAID[status] && receiptOf(order);
+  if (receipt) {
+    return sendEmail(email, paymentReceiptEmail({
+      to: customer.email, name, number, ...bought, event: PAID[status]!(order), receipt, paidAt: order.paidAt ?? new Date(),
+      reference: order.payment?.reference ?? '', collector: details?.collector ?? '', link: link && `${link}/receipt`,
+    }));
+  }
+  if (!UPDATES[status]) return;
   const [user, { mobileMoney }] = await Promise.all([User.findById(order.user).select('isActive preferences.notifications.order').lean(), riderPayments()]);
   if (!user || !user.isActive || user.preferences?.notifications?.order === false) return;
   return sendEmail(email, orderUpdateEmail({
     to: customer.email, name, number, update: UPDATES[status]!(order), total: order.total, link, confirmWithinHours: orderLimits.confirmWithinHours,
     ownRider: !order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID),
-    details: { ...details, mobileMoney: !!mobileMoney, paidByMobileMoney: order.payment?.method === 'mobile-money', ...(status === 'Cancelled' && order.preorder && { note: order.cancelReason }) },
+    details: { ...details, mobileMoney: !!mobileMoney, ...(status === 'Cancelled' && order.preorder && { note: order.cancelReason }) },
   }));
 }

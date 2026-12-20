@@ -1,0 +1,7 @@
+/* Printing: only the receipt. The :has() rules apply only while a receipt is on the page, so other pages print as before. */
+@media print {
+  body:has(.paper) *:not(.paper, .paper *, :has(.paper)) { display: none !important; }
+  body:has(.paper), body:has(.paper) :has(.paper) { display: block !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; max-width: none !important; background: #fff !important; }
+  .paper { border: 0 !important; box-shadow: none !important; padding: 0 !important; break-inside: auto; print-color-adjust: exact; }
+  .paper li { break-inside: avoid; }
+}

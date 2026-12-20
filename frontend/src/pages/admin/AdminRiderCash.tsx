@@ -116,7 +116,7 @@ function MobileMoney({ canWrite, onChanged }: { canWrite: boolean; onChanged: ()
   ];
   return (
     <>
-      <Toolbar end={<span className={ui.hint}>Compare each ID with GreenFarm's mobile money messages.</span>}>
+      <Toolbar end={<span className={ui.hint}>Compare each ID with GreenFarm's mobile money messages. The customer gets the receipt when you confirm.</span>}>
         <Segmented label="Payment state" value={state} onChange={(next) => { setState(next); setPage(1); }}
           options={[{ value: "pending", label: "To check" }, { value: "problem", label: "Not found" }, { value: "confirmed", label: "Received" }]} />
       </Toolbar>

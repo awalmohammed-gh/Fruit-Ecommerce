@@ -130,7 +130,7 @@ export default function CheckoutOrder() {
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-app-border/50">
                 <p className="text-ui-caption text-app-text-light">
                   {units(order)} {units(order) === 1 ? "unit" : "units"} · delivery {order.deliveryFee === 0 ? "free" : money(order.deliveryFee)}
-                  {order.status !== "Cancelled" && <> · <strong className="text-gray-800">{order.isPaid ? `Paid ${money(order.total)}` : `Pay this rider ${money(order.total)}`}</strong></>}
+                  {order.status !== "Cancelled" && <> · <strong className="text-gray-800">{order.payment?.state === "checking" ? "Payment being checked" : order.isPaid ? `Paid ${money(order.total)}` : `Pay this rider ${money(order.total)}`}</strong></>}
                 </p>
                 <Link to={`/my-orders/${order._id}`} className="inline-flex items-center gap-1 text-ui-button font-semibold text-app-green hover:text-app-orange">
                   {order.status === "Cancelled" ? "View order" : "Track this delivery"}<ChevronRightIcon className="size-4" aria-hidden="true" />

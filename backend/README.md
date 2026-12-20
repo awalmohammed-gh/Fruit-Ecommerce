@@ -81,7 +81,7 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | POST | `/api/orders/quote` | Public: price a cart (`items: [{ productId, variantId, quantity }]`; without `variantId`, the product's first option) and report stock problems |
 | POST | `/api/orders` | Customer: place an order (`addressId`, `paymentMethod: "cash"`, `items`) |
 | GET | `/api/orders` | Customer: their orders |
-| GET | `/api/orders/:id` | Customer: one of their orders, with the delivery code while a rider is on the way |
+| GET | `/api/orders/:id` | Customer: one of their orders, with the delivery code while a rider is on the way and `receipt` once the payment is certain |
 | POST | `/api/orders/:id/cancel` | Customer: cancel while the order is Order Placed or Confirmed |
 | GET | `/api/admin/orders` | Admin: orders (`stage`, `q`, `payment`, `page`, `limit`) with stage counts |
 | GET | `/api/admin/orders/summary` | Admin: orders by status and revenue for today, this week and this month vs the previous period |

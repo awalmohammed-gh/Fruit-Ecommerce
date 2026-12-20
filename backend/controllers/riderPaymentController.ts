@@ -152,6 +152,7 @@ export const riderPaymentController = {
       // Pressed twice: nothing to change.
       if (payment.check?.state === result && payment.check.note === note) return order.number;
       const toCash = result === 'cash';
+      const before = payment.check?.state;
       order.set('payment.check', { state: toCash ? 'problem' : result, note: toCash ? `${note} (was ${payment.reference})` : note, by: req.admin.email, at: new Date() });
       if (toCash) {
         order.set('payment.method', 'cash');
@@ -162,11 +163,15 @@ export const riderPaymentController = {
         }, session);
       }
       await order.save({ session });
+      // The customer hears only what changes for them: confirmed (with the receipt), cash after all, or checked again.
+      if (toCash) await notifyPayment(order, session, 'cash');
+      else if (result === 'confirmed' && before !== 'confirmed') await notifyPayment(order, session, 'confirmed');
+      else if (result === 'problem' && before === 'confirmed') await notifyPayment(order, session, 'reopened');
       await recordOperation(req.admin, 'mobile-money-checked', { kind: 'order', id, label: `#${order.number}` },
         { confirmed: 'money received', problem: 'money not found', cash: 'recorded as cash' }[result], session, note);
       return order.number;
     });
-    res.json({ message: { confirmed: `Payment for #${number} confirmed`, problem: `Payment for #${number} marked as not found`, cash: `#${number} is now cash the rider holds` }[result] });
+    res.json({ message: { confirmed: `Payment for #${number} confirmed. The customer has the receipt.`, problem: `Payment for #${number} marked as not found`, cash: `#${number} is now cash the rider holds` }[result] });
   },
   /**
    * PUT: the cash limit and GreenFarm's mobile money account. Body: { cashLimit, momoNetwork, momoNumber, momoName }.

@@ -108,14 +108,114 @@ export function passwordResetEmail({ to, name, link, minutes }: PasswordResetEma
 
 const money = (value: number) => value.toLocaleString('en-GH', { style: 'currency', currency: 'GHS' });
 
-interface OrderPlacedEmail {
+interface Bought {
+  items: { name: string; unit: string; price: number; quantity: number }[];
+  subtotal: number; deliveryFee: number; tax: number; total: number;
+}
+
+/** An order's items and amounts, as the order receipt and the payment receipt both show them. */
+function itemsAndAmounts({ items, subtotal, deliveryFee, tax, total }: Bought, totalLabel = 'Total') {
+  const delivery = deliveryFee ? money(deliveryFee) : 'Free';
+  const cell = 'padding:10px 0;border-bottom:1px solid #f0e8dc;font-size:15px;line-height:1.4;';
+  const itemRow = (item: Bought['items'][number]) => `<tr>
+                <td style="${cell}">${escapeHtml(item.name)}<br><span style="font-size:13px;color:${MUTED};">${item.quantity} x ${escapeHtml(money(item.price))} / ${escapeHtml(item.unit)}</span></td>
+                <td align="right" style="${cell}white-space:nowrap;vertical-align:top;">${escapeHtml(money(item.price * item.quantity))}</td>
+              </tr>`;
+  const sum = (label: string, value: string, strong = false) => `<tr>
+                <td style="padding:4px 0;font-size:${strong ? 17 : 14}px;${strong ? `font-weight:700;color:${GREEN};` : `color:${MUTED};`}">${label}</td>
+                <td align="right" style="padding:4px 0;font-size:${strong ? 17 : 14}px;white-space:nowrap;${strong ? `font-weight:700;color:${GREEN};` : `color:${MUTED};`}">${escapeHtml(value)}</td>
+              </tr>`;
+  return {
+    text: [
+      ...items.map((item) => `${item.quantity} x ${item.name} (${item.unit}): ${money(item.price * item.quantity)}`),
+      '',
+      `Subtotal: ${money(subtotal)}`,
+      `Delivery: ${delivery}`,
+      `Tax: ${money(tax)}`,
+      `${totalLabel}: ${money(total)}`,
+    ],
+    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">
+              ${items.map(itemRow).join('\n              ')}
+            </table>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+              ${sum('Subtotal', money(subtotal))}
+              ${sum('Delivery', delivery)}
+              ${sum('Tax', money(tax))}
+              ${sum(totalLabel, money(total), true)}
+            </table>`,
+  };
+}
+
+/** What a payment receipt says happened: delivered or collected and paid in cash, mobile money confirmed, or corrected to cash. */
+export type PaymentReceiptEvent = 'delivered' | 'collected' | 'confirmed' | 'corrected';
+interface PaymentReceiptEmail extends Bought {
+  to: string; name: string; number: string; event: PaymentReceiptEvent;
+  receipt: { number: string; paidBy: string };
+  paidAt: Date;
+  /** The mobile money transaction ID, or "" for cash. */
+  reference: string;
+  /** Who collected the order, when the customer sent their own rider. */
+  collector: string;
+  seller?: string;
+  /** The receipt's page on the storefront; null when the public address isn't usable. */
+  link: string | null;
+}
+
+/** The receipt for a payment: what was bought, how much was paid, how and when. Sent once the money is certain (services/receipts.ts). */
+export function paymentReceiptEmail({ to, name, number, event, receipt, paidAt, reference, collector, seller, link, ...bought }: PaymentReceiptEmail): EmailMessage {
+  const greeting = name ? `Hi ${name},` : 'Hello,';
+  const subject = `Your receipt for GreenFarm order #${number}`;
+  const total = money(bought.total);
+  const lead = {
+    delivered: `Your order #${number} has been delivered, and we received your cash payment of ${total}.`,
+    collected: `Your rider${collector ? `, ${collector},` : ''} collected your order #${number} from GreenFarm, and we received your cash payment of ${total}.`,
+    confirmed: `We received your mobile money payment of ${total} for order #${number}.`,
+    corrected: `Your payment of ${total} for order #${number} is now recorded as cash. Please contact GreenFarm if this is wrong.`,
+  }[event];
+  // Ghana keeps UTC all year.
+  const facts: [string, string][] = [
+    ['Receipt number', receipt.number],
+    ['Date paid', paidAt.toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })],
+    ['Paid by', receipt.paidBy],
+    ...(reference ? [['Transaction ID', reference] as [string, string]] : []),
+    ...(seller ? [['Sold by', seller] as [string, string]] : []),
+  ];
+  const amounts = itemsAndAmounts(bought, 'Total paid');
+  const thanks = 'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.';
+  const text = [greeting, '', lead, '', ...facts.map(([label, value]) => `${label}: ${value}`), '', ...amounts.text, '', thanks,
+    ...(link ? ['', `View or print your receipt: ${link}`] : []), '', 'GreenFarm', 'Fresh groceries delivered across Ghana'].join('\n');
+  const html = layout({
+    subject,
+    preview: `${receipt.number}: ${total} paid. ${lead}`,
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Your receipt</h1>
+            <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
+            <p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(lead)}</p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;padding:8px 16px;background:#f4f8f1;border-radius:10px;">
+              ${facts.map(([label, value]) => `<tr>
+                <td style="padding:4px 12px 4px 0;font-size:14px;color:${MUTED};white-space:nowrap;vertical-align:top;">${label}</td>
+                <td align="right" style="padding:4px 0;font-size:14px;font-weight:700;color:${TEXT};word-break:break-word;">${escapeHtml(value)}</td>
+              </tr>`).join('\n              ')}
+            </table>
+            ${amounts.html}
+            ${link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
+              <tr>
+                <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
+                  <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">View or print your receipt</a>
+                </td>
+              </tr>
+            </table>` : ''}
+            <p style="margin:0;font-size:14px;line-height:1.6;color:${MUTED};">${thanks}</p>`,
+    footer: `You received this receipt for an order placed with the GreenFarm account for ${escapeHtml(to)}.`,
+  });
+  return { to, subject, text, html };
+}
+
+interface OrderPlacedEmail extends Bought {
   to: string;
   /** The customer's first name, for the greeting. */
   name: string;
   /** The short reference customers see, e.g. D67DAC12. */
   number: string;
-  items: { name: string; unit: string; price: number; quantity: number }[];
-  subtotal: number; deliveryFee: number; tax: number; total: number;
   address: { fullName?: string | null; addressLine1?: string | null; addressLine2?: string | null; landmark?: string | null; city?: string | null; region?: string | null };
   /** The order's page on the storefront; null when the public address isn't usable (the email then has no button). */
   link: string | null;
@@ -130,9 +230,8 @@ interface OrderPlacedEmail {
 export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFee, tax, total, address, link, confirmWithinHours, seller, expected }: OrderPlacedEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const subject = `We received your GreenFarm ${expected ? 'pre-order' : 'order'} #${number}`;
-  const delivery = deliveryFee ? money(deliveryFee) : 'Free';
+  const amounts = itemsAndAmounts({ items, subtotal, deliveryFee, tax, total });
   const place = [address.addressLine1, address.addressLine2, address.landmark, address.city, address.region].map((part) => part?.trim()).filter(Boolean) as string[];
-  const itemLine = (item: OrderPlacedEmail['items'][number]) => `${item.quantity} x ${item.name} (${item.unit}): ${money(item.price * item.quantity)}`;
   const next = expected ? `It is expected ${expected}. That date is an estimate.` : `${seller ? 'They' : 'We'} will confirm it within ${confirmWithinHours} hours.`;
   const received = expected
     ? `We have received your pre-order #${number}${seller ? ` from ${seller}` : ''}. ${next} We will email you when it arrives or if the date changes, and you can cancel free of charge until it is packed.`
@@ -145,12 +244,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
     '',
     `Thank you for shopping with GreenFarm. ${received}`,
     '',
-    ...items.map(itemLine),
-    '',
-    `Subtotal: ${money(subtotal)}`,
-    `Delivery: ${delivery}`,
-    `Tax: ${money(tax)}`,
-    `Total: ${money(total)}`,
+    ...amounts.text,
     '',
     `Payment: pay on delivery. ${cash}`,
     '',
@@ -163,16 +257,6 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
     'Fresh groceries delivered across Ghana',
   ].join('\n');
 
-  const cell = 'padding:10px 0;border-bottom:1px solid #f0e8dc;font-size:15px;line-height:1.4;';
-  const itemRow = (item: OrderPlacedEmail['items'][number]) => `<tr>
-                <td style="${cell}">${escapeHtml(item.name)}<br><span style="font-size:13px;color:${MUTED};">${item.quantity} x ${escapeHtml(money(item.price))} / ${escapeHtml(item.unit)}</span></td>
-                <td align="right" style="${cell}white-space:nowrap;vertical-align:top;">${escapeHtml(money(item.price * item.quantity))}</td>
-              </tr>`;
-  const rows = items.map(itemRow).join('\n              ');
-  const sum = (label: string, value: string, strong = false) => `<tr>
-                <td style="padding:4px 0;font-size:${strong ? 17 : 14}px;${strong ? `font-weight:700;color:${GREEN};` : `color:${MUTED};`}">${label}</td>
-                <td align="right" style="padding:4px 0;font-size:${strong ? 17 : 14}px;white-space:nowrap;${strong ? `font-weight:700;color:${GREEN};` : `color:${MUTED};`}">${escapeHtml(value)}</td>
-              </tr>`;
   const button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
               <tr>
                 <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
@@ -186,15 +270,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Thank you for your ${expected ? 'pre-order' : 'order'}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">${escapeHtml(received).replace(`#${escapeHtml(number)}`, `<strong>#${escapeHtml(number)}</strong>`)}</p>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">
-              ${rows}
-            </table>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
-              ${sum('Subtotal', money(subtotal))}
-              ${sum('Delivery', delivery)}
-              ${sum('Tax', money(tax))}
-              ${sum('Total', money(total), true)}
-            </table>
+            ${amounts.html}
             <p style="margin:0 0 24px;padding:12px 16px;background:#fff7ed;border-radius:10px;font-size:14px;line-height:1.5;color:#7c2d12;"><strong>Pay on delivery.</strong> ${escapeHtml(cash)}</p>
             <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:${GREEN};">Delivering to</p>
             <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:${TEXT};">${[address.fullName?.trim(), ...place].filter(Boolean).map((line) => escapeHtml(line!)).join('<br>')}</p>
@@ -206,12 +282,12 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
 }
 
 /** The order changes customers are emailed about (services/orderEmails.ts). */
-export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-way' | 'delivered' | 'collected' | 'delivery-failed'
+export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-way' | 'delivered' | 'delivery-failed'
   | 'preorder-arrived' | 'preorder-new-date' | 'preorder-not-supplied' | 'cancelled-by-customer' | 'cancelled-by-vendor' | 'cancelled-by-greenfarm' | 'cancelled-automatically';
 
-/** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected),
+/** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected, on the receipt),
  * a pre-order's new expected date (preorder-new-date, with the seller's reason as the note) or why it wasn't supplied (note). */
-export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean; /** The delivered order was paid by mobile money. */ paidByMobileMoney?: boolean }
+export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean; }
 
 interface OrderUpdateEmail {
   to: string;
@@ -248,9 +324,8 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
       lines: [`A GreenFarm rider has picked up your order #${number} and is on the way to you.`,
         `Please have ${total} ready, as you pay ${payWords(details.mobileMoney)} when it arrives. Check your items first, then pay, and only then give the rider your delivery code, which you can find on your order page.`] };
     case 'delivered': return { subject: `Your GreenFarm order #${number} was delivered`, heading: 'Your order was delivered', button: 'View your order',
-      lines: [`Your order #${number} has been delivered, and your ${details.paidByMobileMoney ? 'mobile money' : 'cash'} payment of ${total} has been recorded.`, 'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
-    case 'collected': return { subject: `Your GreenFarm order #${number} was collected`, heading: 'Your order was collected', button: 'View your order',
-      lines: [`Your rider${details.collector ? `, ${details.collector},` : ''} collected your order #${number} from GreenFarm, and your cash payment of ${total} has been recorded.`,
+      // Cash sends the payment receipt instead, so this is mobile money the office hasn't found yet.
+      lines: [`Your order #${number} has been delivered. We are checking your mobile money payment of ${total}, and will email your receipt when it is confirmed.`,
         'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
     case 'delivery-failed': return { subject: `We couldn't deliver your GreenFarm order #${number}`, heading: "We couldn't deliver your order", button: 'Track your order',
       lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
@@ -273,7 +348,7 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
   }
 }
 
-/** A short email about a change to an order: confirmed, a rider assigned (or none free yet), on its way, delivered or collected, a failed delivery, or cancelled. */
+/** A short email about a change to an order: confirmed, a rider assigned (or none free yet), on its way, delivered, a failed delivery, or cancelled. */
 export function orderUpdateEmail({ to, name, number, update, total, link, confirmWithinHours, details, ownRider = true }: OrderUpdateEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const wording = updateWording(update, number, money(total), confirmWithinHours, details, ownRider);

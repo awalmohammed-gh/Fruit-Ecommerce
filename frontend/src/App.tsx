@@ -43,6 +43,7 @@ const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
+const OrderReceipt = lazyPage(() => import("./pages/OrderReceipt"));
 // Phase 11: one checkout with every seller's order in it.
 const CheckoutOrder = lazyPage(() => import("./pages/CheckoutOrder"));
 const Addresses = lazyPage(() => import("./pages/Addresses"));
@@ -188,6 +189,7 @@ const App = () => {
               <Route path="my-orders" element={<MyOrders />} />
               <Route path="my-orders/checkout/:id" element={<CheckoutOrder />} />
               <Route path="my-orders/:id" element={<OrderTracking />} />
+              <Route path="my-orders/:id/receipt" element={<OrderReceipt />} />
               <Route path="my-address" element={<Addresses />} />
             </Route>
           </Route>

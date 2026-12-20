@@ -7,6 +7,8 @@ test("says how an order was paid, and nothing invented for older orders", () => 
   assert.equal(paymentText({ isPaid: false }), "Pay on delivery");
   assert.equal(paymentText({ isPaid: true, payment: { method: "cash" } }), "Paid in cash");
   assert.equal(paymentText({ isPaid: true, payment: { method: "mobile-money" } }), "Paid by mobile money");
+  assert.equal(paymentText({ isPaid: true, payment: { method: "mobile-money", state: "checking" } }), "Mobile money, being checked");
+  assert.equal(paymentText({ isPaid: true, payment: { method: "mobile-money", state: "confirmed" } }), "Paid by mobile money");
   assert.equal(paymentText({ isPaid: true }), "Paid");
   assert.equal(paymentText({ isPaid: true, payment: null }), "Paid");
 });

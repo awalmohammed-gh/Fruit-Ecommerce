@@ -7,6 +7,8 @@ whether the office received it.
 
 1. The customer checks the items; the rider ticks "The customer checked the items".
 2. The customer pays; the rider taps **Cash received** or **Mobile money received** (with the transaction ID).
+   No cash? **Show where to pay** fills the rider's phone with the amount, GreenFarm's number, the account name and the
+   order number. The customer's own order page has the number too, with a button that copies it.
 3. The customer gives the 6-digit code **last**. Their order page says so: "Give this code only after you have checked
    your items and paid."
 4. The order becomes Delivered and Paid in one step. Nothing is saved if any part is missing or the code is wrong.
@@ -14,6 +16,21 @@ whether the office received it.
 Customer refuses or can't pay: no code is given, and the rider reports a failed delivery as before.
 Customer can't give the code: the office phones them and finishes the delivery from the order window ("Customer can't
 give the code"). The reason is kept in the audit log with the administrator's name.
+
+## The customer's receipt
+
+| Payment | Straight away | Later |
+| --- | --- | --- |
+| Cash | "Payment received", and the receipt by email | |
+| Mobile money | "Payment recorded": GreenFarm is checking it. No receipt yet | When the office taps "Money received": "Payment confirmed", and the receipt by email |
+
+The receipt is at `/my-orders/:id/receipt`, where it can be printed or saved as a PDF. It is worked out from the order
+(`backend/services/receipts.ts`) and never stored. Its number is the order number with "R-" in front. The receipt email is
+always sent, also to customers who turned order updates off. Orders collected at the counter, and older paid orders, have a
+receipt too. There are no text messages (SMS), because GreenFarm has no SMS provider.
+
+If the office can't find the money, the customer still reads "being checked"; staff should call them. If it turns out to be
+cash, or a confirmed payment is checked again, the customer is told.
 
 ## In the office (Admin > Rider Payments)
 
@@ -52,6 +69,10 @@ Looking needs the `delivery:read` permission, and changing anything `delivery:wr
 | `backend/models/Order.ts` (`payment`) | How one order was paid, and its three indexes |
 | `backend/models/RiderHandIn.ts`, `RiderPaymentSettings.ts` | Each count of cash; the number, limit and who changed them |
 | `frontend/src/components/Delivery/DeliverDialog.tsx` | The rider's three steps |
+| `frontend/src/components/Delivery/PayScreen.tsx` | The full-screen "where to pay" the rider shows |
+| `backend/services/receipts.ts` | When an order has a receipt, and what the customer is told about the money |
+| `backend/services/emailTemplates.ts` (`paymentReceiptEmail`), `orderEmails.ts` | The receipt email, and when it is sent |
+| `frontend/src/pages/OrderReceipt.tsx` | The receipt page, and printing it |
 | `frontend/src/components/OrderTracking/OrderOTP.tsx` | The customer's code, steps and the number to pay |
 | `frontend/src/pages/admin/AdminRiderCash.tsx` | The Rider Payments page |
 | `frontend/src/pages/admin/components/RiderCashDialogs.tsx` | Counting cash, and a payment that isn't right |

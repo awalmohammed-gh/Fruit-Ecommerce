@@ -11,9 +11,13 @@ export interface DoorPayment { method: PaymentWay; reference?: string }
 /** "cash" or "cash or mobile money", for sentences such as "Pay the rider in cash". */
 export const payIn = (mobileMoney: boolean) => (mobileMoney ? "in cash or by mobile money" : "in cash");
 
-/** How an order was paid, or that it is paid on delivery. Orders from before payments were recorded only say "Paid". */
-export function paymentText(order: { isPaid: boolean; payment?: { method: PaymentWay } | null }) {
+/**
+ * How an order was paid, or that it is paid on delivery. Orders from before payments were recorded only say "Paid". To
+ * the customer, mobile money GreenFarm is still checking isn't "Paid" yet (only they get payment.state).
+ */
+export function paymentText(order: { isPaid: boolean; payment?: { method: PaymentWay; state?: string } | null }) {
   if (!order.isPaid) return "Pay on delivery";
+  if (order.payment?.state === "checking") return "Mobile money, being checked";
   return order.payment ? (order.payment.method === "cash" ? "Paid in cash" : "Paid by mobile money") : "Paid";
 }
 

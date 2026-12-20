@@ -8,7 +8,7 @@ import { connectDatabase } from '../config/database.js';
 import Order from '../models/Order.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { becomePartner, header, paidCash } from './partners.js';
+import { becomePartner, header, paidCash, paidMomo } from './partners.js';
 import { cancelUnconfirmedOrders, transaction } from '../services/orders.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 
@@ -173,10 +173,48 @@ test('confirmed, rider assigned, on its way and delivered each send one email; t
 
   await rider.post(`/api/delivery/deliveries/${delivery.id}/deliver`).set(header).send({ ...paidCash, otp }).expect(200);
   const [, , , delivered] = await emails(4);
-  assert.equal(delivered!.subject, `Your GreenFarm order #${order.number} was delivered`);
-  assert.match(delivered!.text, new RegExp(`cash payment of GH₵${order.total.toFixed(2)} has been recorded`));
+  // Paid in cash: the delivered email is the payment receipt.
+  assert.equal(delivered!.subject, `Your receipt for GreenFarm order #${order.number}`);
+  assert.match(delivered!.text, new RegExp(`has been delivered, and we received your cash payment of GH₵${order.total.toFixed(2)}`));
+  assert.match(delivered!.text, new RegExp(`Receipt number: R-${order.number}\nDate paid: .+\nPaid by: Cash\n`));
+  assert.match(delivered!.text, new RegExp(`Total paid: GH₵${order.total.toFixed(2)}`));
+  assert.match(delivered!.text, new RegExp(`/my-orders/${order._id}/receipt`));
+  assert.match(delivered!.text, /\d x .+ \(.+\): GH₵/, 'the items are on it');
   await quiet();
   assert.equal(outbox.length, 4);
+});
+
+test('mobile money: no receipt until the office finds the money, then exactly one, even with order updates off', async () => {
+  await admin.put('/api/admin/delivery/payment-settings').set(header).send({ cashLimit: 1000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
+  const order = await placed();
+  await setStatus(order._id, 'Confirmed').expect(200);
+  const delivery = await assignToRider(order._id);
+  for (const step of ['Accepted', 'Picked Up', 'On The Way']) await delivery.step(step);
+  await emails(3);
+  outbox.length = 0;
+  const otp = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp as string;
+  await rider.post(`/api/delivery/deliveries/${delivery.id}/deliver`).set(header).send({ ...paidMomo('778899001122'), otp }).expect(200);
+  const [waiting] = await emails();
+  assert.equal(waiting!.subject, `Your GreenFarm order #${order.number} was delivered`);
+  assert.match(waiting!.text, /We are checking your mobile money payment of GH₵.+ when it is confirmed/);
+  assert.doesNotMatch(waiting!.text, /we received|Receipt number/i);
+
+  outbox.length = 0;
+  const me = (await ama.get('/api/auth/me').expect(200)).body.user._id;
+  const updates = (order: boolean) => ama.patch('/api/auth/preferences').set(header).set('X-Profile-Owner', me).send({ notifications: { order } }).expect(200);
+  await updates(false);
+  const check = (body: object) => admin.patch(`/api/admin/delivery/mobile-money/${order._id}`).set(header).send(body).expect(200);
+  await check({ result: 'problem', note: 'Not there yet' });
+  await check({ result: 'confirmed' });
+  await check({ result: 'confirmed' });
+  const [receipt] = await emails();
+  assert.equal(receipt!.subject, `Your receipt for GreenFarm order #${order.number}`);
+  assert.match(receipt!.text, /We received your mobile money payment/);
+  assert.match(receipt!.text, /Paid by: Mobile money\nTransaction ID: 778899001122/);
+  assert.doesNotMatch(receipt!.text, /Not there yet/, "the office's note stays private");
+  await quiet();
+  assert.equal(outbox.length, 1);
+  await updates(true);
 });
 
 test("no rider free yet, and an order collected by the customer's own rider, each send one email", async () => {
@@ -199,8 +237,9 @@ test("no rider free yet, and an order collected by the customer's own rider, eac
   const code = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp as string;
   await admin.post(`/api/admin/orders/${order._id}/handover`).set(header).send({ code }).expect(200);
   const [collected] = await emails();
-  assert.equal(collected!.subject, `Your GreenFarm order #${order.number} was collected`);
-  assert.match(collected!.text, new RegExp(`Your rider, Kwame Boateng, collected your order #${order.number} from GreenFarm, and your cash payment of GH₵${order.total.toFixed(2)} has been recorded`));
+  assert.equal(collected!.subject, `Your receipt for GreenFarm order #${order.number}`);
+  assert.match(collected!.text, /Paid by: Cash at the GreenFarm counter/);
+  assert.match(collected!.text, new RegExp(`Your rider, Kwame Boateng, collected your order #${order.number} from GreenFarm, and we received your cash payment of GH₵${order.total.toFixed(2)}`));
   assert.equal(collected!.text.includes(code) || collected!.html.includes(code), false, 'the code itself is never emailed');
   await quiet();
   assert.equal(outbox.length, 1);
