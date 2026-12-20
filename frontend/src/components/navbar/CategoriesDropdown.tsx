@@ -1,7 +1,8 @@
 /**
  * CategoriesDropdown: the header's "All Categories" menu on large screens. Module: components/navbar.
- * Two columns: the food categories on the left, and on the right what is inside the one being pointed at, each a link to
- * its products. The panel is as wide as the page's content; the page behind it is blurred and a press there closes it.
+ * Two columns: the main categories on the left, one under the other, and at their side the subcategories of the one being
+ * pointed at with the products in each, all links. The panel is as wide as the page's content; the page behind it is
+ * blurred and a press there closes it.
  *
  * No props. Data: useCategoryMenu (requested when the pointer or focus first reaches the button).
  * State: openedAt (the page the menu was opened on, so going to another page closes it) and shown (the category on the
@@ -19,6 +20,7 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent, type Keyboar
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { useClickOutside } from "../../hooks/useClickOutside";
+import type { MenuLink } from "../../utils/categoryMenu";
 import { sizedImage } from "../../utils/links";
 import { useActiveCategory, useCategoryMenu } from "./useMenuCategories";
 
@@ -52,9 +54,9 @@ const CategoriesDropdown = () => {
   const open = openedAt === page;
   const [shown, setShown] = useState<string | null>(null);
   const [needed, setNeeded] = useState(false);
-  const { menu, loading, error, reload, here, activeType } = useCategoryMenu(needed);
+  const { menu, loading, error, reload, here, activeSubcategory, activeType } = useCategoryMenu(needed);
   const activeSlug = useActiveCategory();
-  const active = menu.find((category) => category.code === shown) ?? here?.category ?? menu[0];
+  const active = menu.find((category) => category.slug === shown) ?? here ?? menu[0];
 
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -110,6 +112,14 @@ const CategoriesDropdown = () => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
   };
 
+  const links = (items: MenuLink[]) => (
+    <ul className="nav-mega-items">
+      {items.map((item) => (
+        <li key={item.code}><Link to={item.path} onClick={close} aria-current={item.code === activeType ? "page" : undefined}>{item.name}</Link></li>
+      ))}
+    </ul>
+  );
+
   return (<>
     <div ref={ref} className="nav-categories" onKeyDown={onKeyDown} onBlur={onBlur}
       onPointerEnter={(event) => {
@@ -130,19 +140,19 @@ const CategoriesDropdown = () => {
       <div id="nav-categories-panel" className={`nav-mega${open ? " is-open" : ""}`} inert={!open}>
         {active ? (
           <div className="nav-mega-columns">
-            <ul ref={left} className="nav-mega-list" aria-label="Food categories">
+            <ul ref={left} className="nav-mega-list" aria-label="Categories">
               {menu.map((category) => (
-                <li key={category.code}>
+                <li key={category.slug}>
                   {/* One stop for Tab; the arrow keys move between categories. */}
                   <Link to={category.path} tabIndex={category === active ? 0 : -1} className={`nav-mega-category${category === active ? " is-shown" : ""}`}
-                    aria-current={here?.exact && here.category === category && !activeType ? "page" : undefined}
+                    aria-current={here === category && !activeSubcategory ? "page" : undefined}
                     aria-expanded={category === active} aria-controls="nav-mega-inside"
-                    onFocus={() => setShown(category.code)}
-                    onPointerEnter={(event) => { if (isMouse(event)) changeIn(() => setShown(category.code), CHANGE_DELAY); }}
+                    onFocus={() => setShown(category.slug)}
+                    onPointerEnter={(event) => { if (isMouse(event)) changeIn(() => setShown(category.slug), CHANGE_DELAY); }}
                     onPointerLeave={cancelChange}
                     onPointerDown={(event) => { tapShows.current = !isMouse(event) && category !== active; }}
                     onClick={(event) => {
-                      if (tapShows.current) { event.preventDefault(); tapShows.current = false; setShown(category.code); } else close();
+                      if (tapShows.current) { event.preventDefault(); tapShows.current = false; setShown(category.slug); } else close();
                     }}>
                     <span>{category.name}</span><ChevronRightIcon aria-hidden="true" />
                   </Link>
@@ -155,19 +165,19 @@ const CategoriesDropdown = () => {
                 <span className="nav-mega-photo" aria-hidden="true">
                   {active.photo ? <img key={active.photo} src={sizedImage(active.photo, 120)} alt="" width={56} height={56} /> : <ShoppingBasketIcon />}
                 </span>
-                <div>
-                  <p className="nav-mega-name">{active.name}</p>
-                  {active.parent && <p className="nav-mega-parent">In <Link to={active.parent.path} onClick={close}>{active.parent.name}</Link></p>}
-                </div>
+                <p className="nav-mega-name">{active.name}</p>
                 <Link to={active.path} onClick={close} className="nav-mega-all" aria-label={`View all ${active.name}`}>View all <ArrowRightIcon aria-hidden="true" /></Link>
               </div>
-              {active.items.length > 0 ? (
-                <ul className="nav-mega-items">
-                  {active.items.map((item) => (
-                    <li key={item.code}><Link to={item.path} onClick={close} aria-current={item.code === activeType ? "page" : undefined}>{item.name}</Link></li>
+              {active.groups.length > 1 ? (
+                <div className="nav-mega-groups">
+                  {active.groups.map((group) => (
+                    <section key={group.code}>
+                      <Link to={group.path} onClick={close} className="nav-mega-group" aria-current={group.code === activeSubcategory && !activeType ? "page" : undefined}>{group.name}</Link>
+                      {links(group.items)}
+                    </section>
                   ))}
-                </ul>
-              ) : <p className="nav-mega-note">Choose "View all" to see everything in {active.name}.</p>}
+                </div>
+              ) : active.groups.length ? links(active.groups[0]!.items) : <p className="nav-mega-note">Choose "View all" to see everything in {active.name}.</p>}
             </div>
           </div>
         ) : (

@@ -1,56 +1,74 @@
 /**
- * CategoryAccordion: the categories on phones and tablets, where nothing can be hovered: each food category is a row that
- * opens to show its products, one at a time. Module: components/navbar. Used by MobileBottomNav (the phone's Categories
- * sheet) and MobileMenu (the tablet menu), which only render it once they open.
+ * CategoryAccordion: the categories on phones and tablets, where nothing can be hovered: each main category is a row that
+ * opens to show its subcategories, and a subcategory opens to show its products. One of each is open at a time.
+ * Module: components/navbar. Used by MobileBottomNav (the phone's Categories sheet) and MobileMenu (the tablet menu),
+ * which only render it once they open.
  * Props: onNavigate, called with the click when a link is followed (to close the menu).
- * State: which category is open; the current page's at first. Data: useCategoryMenu, the same list as the desktop menu.
+ * State: which category and which subcategory are open; the current page's at first. Data: useCategoryMenu, the same list
+ * as the desktop menu.
  */
 import { ArrowRightIcon, ChevronDownIcon, ShoppingBasketIcon } from "lucide-react";
-import { useId, useState, type MouseEvent } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { sizedImage } from "../../utils/links";
+import type { MenuLink } from "../../utils/categoryMenu";
 import { useCategoryMenu } from "./useMenuCategories";
 
-export default function CategoryAccordion({ onNavigate }: { onNavigate: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+/** A row that shows or hides what is under it. */
+function Section({ open, onToggle, label, className, children }: { open: boolean; onToggle: () => void; label: ReactNode; className: string; children: ReactNode }) {
   const id = useId();
-  const { menu, loading, error, reload, here, activeType } = useCategoryMenu(true);
+  return (
+    <li className={open ? "is-open" : undefined}>
+      <button type="button" className={className} aria-expanded={open} aria-controls={open ? id : undefined} onClick={onToggle}>
+        {label}<ChevronDownIcon aria-hidden="true" />
+      </button>
+      {open && <ul id={id} className="nav-acc-items">{children}</ul>}
+    </li>
+  );
+}
+
+export default function CategoryAccordion({ onNavigate }: { onNavigate: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+  const { menu, loading, error, reload, here, activeSubcategory, activeType } = useCategoryMenu(true);
   // undefined until a row is pressed; "" when the open one was closed.
   const [chosen, setChosen] = useState<string>();
-  const opened = chosen ?? here?.category.code;
+  const [chosenGroup, setChosenGroup] = useState<string>();
+  const opened = chosen ?? here?.slug;
+  const openedGroup = chosenGroup ?? activeSubcategory;
 
   if (!menu.length) return (
     <p className="nav-acc-note" role="status">
       {error ? <>Categories are unavailable. <button type="button" onClick={reload}>Try again</button></> : loading ? "Loading categories…" : "No categories are available."}
     </p>
   );
+  const viewAll = (name: string, path: string, current: boolean) => (
+    <li><Link to={path} onClick={onNavigate} aria-current={current ? "page" : undefined} className="nav-acc-all">View all {name} <ArrowRightIcon aria-hidden="true" /></Link></li>
+  );
+  const links = (items: MenuLink[]) => items.map((item) => (
+    <li key={item.code}><Link to={item.path} onClick={onNavigate} aria-current={item.code === activeType ? "page" : undefined}>{item.name}</Link></li>
+  ));
   return (
     <ul className="nav-acc">
       {menu.map((category) => {
-        const open = category.code === opened, panel = `${id}-${category.code}`;
-        const current = here?.exact && here.category === category && !activeType ? "page" : undefined;
+        const { slug, name, path, photo, groups } = category;
+        const current = here === category && !activeSubcategory;
         const label = <>
           <span className="nav-mega-photo" aria-hidden="true">
-            {category.photo ? <img src={sizedImage(category.photo, 96)} alt="" width={36} height={36} loading="lazy" /> : <ShoppingBasketIcon />}
+            {photo ? <img src={sizedImage(photo, 96)} alt="" width={36} height={36} loading="lazy" /> : <ShoppingBasketIcon />}
           </span>
-          <span className="nav-acc-name">{category.name}</span>
+          <span className="nav-acc-name">{name}</span>
         </>;
+        if (!groups.length) return <li key={slug}><Link to={path} onClick={onNavigate} aria-current={current ? "page" : undefined} className="nav-acc-row">{label}</Link></li>;
         return (
-          <li key={category.code} className={open ? "is-open" : undefined}>
-            {category.items.length === 0 ? <Link to={category.path} onClick={onNavigate} aria-current={current} className="nav-acc-row">{label}</Link> : <>
-              <button type="button" className="nav-acc-row" aria-expanded={open} aria-controls={open ? panel : undefined} onClick={() => setChosen(open ? "" : category.code)}>
-                {label}<ChevronDownIcon aria-hidden="true" />
-              </button>
-              {open && (
-                <ul id={panel} className="nav-acc-items">
-                  <li><Link to={category.path} onClick={onNavigate} aria-current={current} className="nav-acc-all">View all {category.name} <ArrowRightIcon aria-hidden="true" /></Link></li>
-                  {category.items.map((item) => (
-                    <li key={item.code}><Link to={item.path} onClick={onNavigate} aria-current={item.code === activeType ? "page" : undefined}>{item.name}</Link></li>
-                  ))}
-                  {category.parent && <li><Link to={category.parent.path} onClick={onNavigate} className="nav-acc-parent">More in {category.parent.name}</Link></li>}
-                </ul>
-              )}
-            </>}
-          </li>
+          <Section key={slug} className="nav-acc-row" label={label} open={slug === opened} onToggle={() => { setChosen(slug === opened ? "" : slug); setChosenGroup(""); }}>
+            {viewAll(name, path, current)}
+            {groups.length === 1 ? links(groups[0]!.items) : groups.map((group) => (
+              <Section key={group.code} className="nav-acc-group" label={<span className="nav-acc-name">{group.name}</span>}
+                open={group.code === openedGroup} onToggle={() => setChosenGroup(group.code === openedGroup ? "" : group.code)}>
+                {viewAll(group.name, group.path, group.code === activeSubcategory && !activeType)}
+                {links(group.items)}
+              </Section>
+            ))}
+          </Section>
         );
       })}
     </ul>

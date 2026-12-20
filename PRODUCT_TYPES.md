@@ -74,7 +74,7 @@ The sizes listed first are the type's examples, which administrators manage on t
 
 ## The All Categories menu
 
-Shoppers browse the same list. The menu has the active subcategories on the left and the product types of the one being pointed at on the right. A main category with several subcategories is shown as a link above them.
+Shoppers browse the same list. On computers the menu has the active main categories on the left, and the subcategories of the one being pointed at beside them, each with its product types. On phones and tablets a category opens to show its subcategories, and a subcategory opens to show its product types.
 
 | Address | Lists |
 | --- | --- |
@@ -82,7 +82,7 @@ Shoppers browse the same list. The menu has the active subcategories on the left
 | `/category/grains-cereals-legumes?subcategory=rice-grains` | One subcategory |
 | `/category/grains-cereals-legumes?type=rice` | One product type |
 
-- Where a main category has only one subcategory, the menu uses the main category's name and address.
+- Where a main category has only one subcategory, the menu shows its product types directly.
 - Products without a type are found by their names, using the type's words. They are not changed. One whose name isn't recognised only appears in its main category, until it is given a type.
 - "Something else" is for sellers and isn't in the menu.
 - If the product types can't be loaded, the menu still lists the main categories.
