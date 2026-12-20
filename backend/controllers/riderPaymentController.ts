@@ -1,0 +1,237 @@
+/**
+ * The office's side of payment at the door (/api/admin). Module: delivery administration.
+ * - cash, riderCash, handIn, handIns: what each rider still holds, counting what they bring in, and the history.
+ * - mobileMoney, checkMobileMoney: payments riders recorded, checked against GreenFarm's mobile money statement.
+ * - saveSettings: the cash limit and GreenFarm's mobile money account.
+ * - complete: finishing a delivery without the customer's code, after phoning them, with a reason.
+ * Routes: routes/adminRoutes.ts (delivery:read to look, delivery:write to change). Rules: services/riderPayments.ts.
+ * Riders have separate accounts and no route here, and staff who also ride can't count their own cash.
+ * Every change is written to the platform operations log (or the seller's log for a seller's order) with who made it.
+ */
+import mongoose, { Types } from 'mongoose';
+import type { Request, Response } from 'express';
+import DeliveryAssignment from '../models/DeliveryAssignment.js';
+import { HISTORY_KEPT } from '../models/DeliveryRate.js';
+import DeliveryPartner from '../models/DeliveryPartner.js';
+import Order, { MOMO_CHECKS, type MomoCheck } from '../models/Order.js';
+import { recordOperation } from '../models/PlatformOperation.js';
+import RiderHandIn from '../models/RiderHandIn.js';
+import RiderPaymentSettings, { MAX_CASH_LIMIT, MOMO_NETWORKS, type MomoNetwork } from '../models/RiderPaymentSettings.js';
+import { auditPlatformOrder } from '../models/VendorActivity.js';
+import { roundMoney } from '../config/pricing.js';
+import * as validate from '../middleware/validate.js';
+import { HttpError } from '../middleware/errors.js';
+import { record } from '../services/delivery.js';
+import { createNotification, notifyOrder } from '../services/notifications.js';
+import { setStatus, transaction } from '../services/orders.js';
+import { cashHeld, handIn, heldOrders, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments } from '../services/riderPayments.js';
+import { adminOrderView } from './adminOrderController.js';
+
+const PAGE = 20;
+/** The most orders one hand-in can cover; the rest stay held for the next count. */
+const MAX_ORDERS = 200;
+const RIDER = 'fullName phone region';
+const cedis = (value: number) => `GH₵${value.toFixed(2)}`;
+const pageOf = (req: Request) => Math.max(1, Number.parseInt(String(req.query.page ?? ''), 10) || 1);
+const pagination = (page: number, total: number) => ({ page, limit: PAGE, total, totalPages: Math.max(1, Math.ceil(total / PAGE)) });
+
+/** An amount in cedis with at most two decimals. @throws 400 */
+function amount(value: unknown, max: number, what: string) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max || roundMoney(value) !== value)
+    throw new HttpError(400, `Enter ${what} from 0 to ${max} cedis, with at most two decimals`);
+  return value;
+}
+async function riderOf(req: Request) {
+  const partner = await DeliveryPartner.findById(validate.id(req.params.partnerId, 'Delivery partner'));
+  if (!partner) throw new HttpError(404, 'Delivery partner not found');
+  return partner;
+}
+/** The settings as staff see them, with who last changed them and the recent history, newest first. */
+async function shownSettings() {
+  const [current, saved] = await Promise.all([riderPayments(), RiderPaymentSettings.findById('rider-payments').lean()]);
+  return {
+    cashLimit: current.cashLimit, momoNetwork: saved?.momoNetwork ?? '', momoNumber: saved?.momoNumber ?? '', momoName: saved?.momoName ?? '',
+    networks: Object.entries(MOMO_NETWORKS).map(([key, label]) => ({ key, label })),
+    updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse(),
+  };
+}
+
+export const riderPaymentController = {
+  /** GET: every rider holding cash (most first), the total, how many mobile money payments wait for a check, and the settings. */
+  cash: async (_req: Request, res: Response) => {
+    const [held, toCheck, problems, settings] = await Promise.all([
+      cashHeld(),
+      Order.countDocuments({ 'payment.method': 'mobile-money', 'payment.check.state': 'pending' }),
+      Order.countDocuments({ 'payment.method': 'mobile-money', 'payment.check.state': 'problem' }),
+      shownSettings(),
+    ]);
+    const partners = await DeliveryPartner.find({ _id: { $in: [...held.keys()] } }).select(`${RIDER} applicationStatus`).lean();
+    const riders = partners.map((partner) => ({ ...partner, ...held.get(String(partner._id))! })).sort((a, b) => b.amount - a.amount);
+    res.json({ riders, total: roundMoney(riders.reduce((sum, entry) => sum + entry.amount, 0)), momo: { toCheck, problems }, settings });
+  },
+  /** GET: the delivered cash orders one rider still has to hand in (the oldest MAX_ORDERS). */
+  riderCash: async (req: Request, res: Response) => {
+    const partner = await riderOf(req);
+    const [orders, held] = await Promise.all([heldOrders(partner._id, MAX_ORDERS), cashHeld([partner._id])]);
+    res.json({
+      rider: { _id: partner._id, fullName: partner.fullName, phone: partner.phone },
+      orders: orders.map((order) => ({ _id: order._id, number: order.number, amount: order.payment!.amount, at: order.payment!.at })),
+      held: held.get(String(partner._id)) ?? { amount: 0, orders: 0 },
+    });
+  },
+  /**
+   * POST: the office counted a rider's cash. Body: { orders: the order IDs on screen, counted, reason }.
+   * @returns 201 { message, handIn }. 400 a difference without a reason; 403 counting your own; 409 already handed in.
+   */
+  handIn: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const partner = await riderOf(req);
+    if (partner.email === req.admin.email.toLowerCase()) throw new HttpError(403, 'Someone else has to count your own cash');
+    const { orders } = req.body;
+    if (!Array.isArray(orders) || !orders.length || orders.length > MAX_ORDERS) throw new HttpError(400, 'Choose the orders this cash is for');
+    const ids = [...new Set(orders.map((id) => validate.id(id, 'Order ID')))];
+    const counted = amount(req.body.counted, 1_000_000, 'the cash you counted');
+    const reason = validate.text(req.body, 'reason', { max: 300 });
+    const saved = await transaction(async (session) => {
+      const saved = await handIn(partner._id, ids, counted, reason, req.admin.email, session);
+      await recordOperation(req.admin, 'rider-cash-hand-in', { kind: 'partner', id: String(partner._id), label: partner.fullName },
+        `${cedis(saved.counted)} of ${cedis(saved.expected)}`, session, saved.reason);
+      // The rider sees what was counted, so a wrong count is noticed while everyone still remembers it.
+      await createNotification({
+        audience: 'individual', recipient: String(partner._id), recipientAccount: 'partner', type: 'payment', title: 'Cash handed in',
+        message: `GreenFarm counted ${cedis(saved.counted)} from you for ${saved.orders.length} ${saved.orders.length === 1 ? 'order' : 'orders'}${saved.difference ? `, expected ${cedis(saved.expected)}` : ''}.`,
+        link: '/delivery-partner/dashboard',
+      }, session);
+      return saved;
+    });
+    res.status(201).json({ message: `${cedis(saved.counted)} received from ${partner.fullName}`, handIn: saved });
+  },
+  /** GET ?page: every hand-in, newest first. */
+  handIns: async (req: Request, res: Response) => {
+    const page = pageOf(req);
+    const [rows, total] = await Promise.all([
+      RiderHandIn.find().sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).populate('partner', RIDER).lean(),
+      RiderHandIn.estimatedDocumentCount(),
+    ]);
+    res.json({ handIns: rows, pagination: pagination(page, total) });
+  },
+  /** GET ?state&page: mobile money payments in one state (default: waiting for a check), oldest first while they wait. */
+  mobileMoney: async (req: Request, res: Response) => {
+    const state = (req.query.state ?? 'pending') as MomoCheck;
+    if (!MOMO_CHECKS.includes(state)) throw new HttpError(400, 'Choose a valid payment state');
+    const page = pageOf(req);
+    const filter = { 'payment.method': 'mobile-money', 'payment.check.state': state } as const;
+    const [rows, total] = await Promise.all([
+      Order.find(filter).sort({ 'payment.at': state === 'pending' ? 1 : -1 }).skip((page - 1) * PAGE).limit(PAGE)
+        .select('number customer.name payment').populate('payment.partner', RIDER).lean(),
+      Order.countDocuments(filter),
+    ]);
+    res.json({
+      payments: rows.map(({ _id, number, customer, payment }) => ({
+        _id, number, customer: customer?.name ?? '', amount: payment!.amount, reference: payment!.reference, at: payment!.at, rider: payment!.partner, check: payment!.check,
+      })),
+      pagination: pagination(page, total),
+    });
+  },
+  /**
+   * PATCH: what the office found for one mobile money payment. Body: { result, note }.
+   * confirmed: the money arrived. problem: it can't be found (note required). cash: the rider took cash instead, so the
+   * amount moves to the cash they hold (note required) and the transaction ID is free again.
+   */
+  checkMobileMoney: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const result = req.body.result as 'confirmed' | 'problem' | 'cash';
+    if (!['confirmed', 'problem', 'cash'].includes(result)) throw new HttpError(400, 'Choose what you found');
+    const note = validate.text(req.body, 'note', { required: result !== 'confirmed', max: 300 });
+    const id = validate.id(req.params.id, 'Order ID');
+    const number = await transaction(async (session) => {
+      const order = await Order.findById(id).session(session);
+      if (!order) throw new HttpError(404, 'Order not found');
+      const payment = order.payment;
+      if (payment?.method !== 'mobile-money') throw new HttpError(409, "This order isn't recorded as paid by mobile money");
+      // Pressed twice: nothing to change.
+      if (payment.check?.state === result && payment.check.note === note) return order.number;
+      const toCash = result === 'cash';
+      order.set('payment.check', { state: toCash ? 'problem' : result, note: toCash ? `${note} (was ${payment.reference})` : note, by: req.admin.email, at: new Date() });
+      if (toCash) {
+        order.set('payment.method', 'cash');
+        order.set('payment.reference', undefined);
+        await createNotification({
+          audience: 'individual', recipient: String(payment.partner), recipientAccount: 'partner', type: 'payment', title: 'Cash to hand in',
+          message: `Order #${order.number} (${cedis(payment.amount)}) is now recorded as cash you hold. Contact GreenFarm if that's wrong.`, link: '/delivery-partner/dashboard',
+        }, session);
+      }
+      await order.save({ session });
+      await recordOperation(req.admin, 'mobile-money-checked', { kind: 'order', id, label: `#${order.number}` },
+        { confirmed: 'money received', problem: 'money not found', cash: 'recorded as cash' }[result], session, note);
+      return order.number;
+    });
+    res.json({ message: { confirmed: `Payment for #${number} confirmed`, problem: `Payment for #${number} marked as not found`, cash: `#${number} is now cash the rider holds` }[result] });
+  },
+  /**
+   * PUT: the cash limit and GreenFarm's mobile money account. Body: { cashLimit, momoNetwork, momoNumber, momoName }.
+   * An empty number switches mobile money off; with a number, the network and the account name are required.
+   */
+  saveSettings: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const momoNumber = validate.phone(req.body, false, 'momoNumber');
+    const momoName = momoNumber ? validate.text(req.body, 'momoName', { max: 80 }) : '';
+    const momoNetwork = (momoNumber ? validate.text(req.body, 'momoNetwork', { max: 20 }) : '') as MomoNetwork | '';
+    if (momoNumber && !Object.hasOwn(MOMO_NETWORKS, momoNetwork)) throw new HttpError(400, 'Choose the mobile money network');
+    if (momoNumber && !momoName) throw new HttpError(400, 'Enter the name customers see when they pay this number');
+    const values = { cashLimit: amount(req.body.cashLimit, MAX_CASH_LIMIT, 'a cash limit'), momoNetwork, momoNumber, momoName };
+    const current = await shownSettings();
+    if ((Object.keys(values) as (keyof typeof values)[]).every((key) => current[key] === values[key])) return void res.json({ message: 'Nothing changed', settings: current });
+    const by = req.admin.email;
+    const settings = await RiderPaymentSettings.findById('rider-payments') ?? new RiderPaymentSettings({ _id: 'rider-payments', ...values, updatedBy: by });
+    settings.set({ ...values, updatedBy: by });
+    settings.history.push({ ...values, by, at: new Date() });
+    if (settings.history.length > HISTORY_KEPT) settings.history.splice(0, settings.history.length - HISTORY_KEPT);
+    // The version check (or the _id, the first time) refuses a save over someone else's, so no change is lost.
+    await settings.save().catch((error: unknown) => {
+      if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000)
+        throw new HttpError(409, 'Someone else changed these settings just now. Reload the page and try again.');
+      throw error;
+    });
+    await recordOperation(req.admin, 'rider-payment-settings-saved', { kind: 'rider-payments', id: 'rider-payments',
+      label: `Cash limit ${cedis(values.cashLimit)}, ${momoNumber ? `mobile money ${momoNumber} (${momoName})` : 'no mobile money'}` });
+    res.json({ message: 'Payment settings saved', settings: await shownSettings() });
+  },
+  /**
+   * POST /orders/:id/complete: staff finish a delivery the rider can't, because the customer can't give the code (lost
+   * phone, page won't open). Body: { reason, itemsChecked: true, payment: { method, reference } }. Staff phone the
+   * customer first. Only while a rider is out with the order. Cash counts as held by that rider. Sent again: returns the
+   * order unchanged.
+   */
+  complete: async (req: Request, res: Response) => {
+    const paid = await readDoorPayment(req.body);
+    const reason = validate.text(req.body, 'reason', { required: true, max: 300 });
+    const id = validate.id(req.params.id, 'Order ID');
+    const order = await transaction(async (session) => {
+      const order = await Order.findById(id).session(session);
+      if (!order) throw new HttpError(404, 'Order not found');
+      if (order.status === 'Delivered' && order.payment?.withoutCode) return order;
+      const assignment = order.status === 'Out for Delivery' && order.assignment
+        ? await DeliveryAssignment.findOne({ _id: order.assignment, order: order._id, active: true }).session(session) : null;
+      if (!assignment) throw new HttpError(409, 'Only an order a rider is out delivering can be completed here');
+      const partner = new Types.ObjectId(String(assignment.deliveryPartner));
+      if (await DeliveryPartner.exists({ _id: partner, email: req.admin.email.toLowerCase() }).session(session))
+        throw new HttpError(403, 'Someone else has to complete your own delivery');
+      await recordPayment(order, paid, partner, session, { reason, by: req.admin.email });
+      record(assignment, 'Delivered', 'management', 'Completed by GreenFarm after phoning the customer');
+      order.deliveryStatus = 'Delivered';
+      setStatus(order, 'Delivered', 'Delivered. GreenFarm confirmed it with the customer by phone.', 'admin');
+      await assignment.save({ session });
+      await order.save({ session });
+      await auditPlatformOrder(order, req.admin, 'platform-delivery-completed', session, 'Delivered', reason);
+      await notifyOrder(order, 'Delivered', session, true);
+      await notifyPayment(order, session);
+      await createNotification({
+        audience: 'individual', recipient: String(partner), recipientAccount: 'partner', type: 'order', title: 'Delivery completed',
+        message: `GreenFarm completed order #${order.number} for you (${cedis(order.total)}, ${paid.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
+      }, session);
+      return order;
+    }).catch(rethrowUsedReference);
+    res.json({ message: `Order #${order.number} marked as delivered and paid`, order: await adminOrderView(order) });
+  },
+};

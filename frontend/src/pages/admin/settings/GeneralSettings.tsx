@@ -1,6 +1,6 @@
 /**
  * GeneralSettings: Settings → General: the low-stock limit (saved to the operator's own preferences, so the dashboard
- * and stock pages use it) and a read-only summary of how the store is set up (currency, store service, records, cash on delivery).
+ * and stock pages use it) and a read-only summary of how the store is set up (currency, store service, records, payment on delivery).
  * Module: pages/admin/settings. Props: active (the section is open, so its data loads only then).
  */
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -65,7 +65,7 @@ export default function GeneralSettings({ active }: { active: boolean }) {
           {health.loading ? <span className={ui.hint}>Checking…</span> : health.data?.status === "ok" ? <Badge tone="success">Connected</Badge> : <Badge tone="danger">Unreachable</Badge>}
         </Row>
         <Row label="Store records" hint="Products, orders, deliveries, reviews and storefront content.">Saved on the server</Row>
-        <Row label="Payments" hint="Card payments need a payment provider, which isn't connected yet.">Cash on delivery</Row>
+        <Row label="Payments" hint="Card payments need a payment provider, which isn't connected yet. The mobile money number is on Rider Payments.">Pay on delivery</Row>
       </Panel>
     </div>
   );

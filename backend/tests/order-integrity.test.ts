@@ -103,7 +103,7 @@ test('the status table allows each actor only its own steps, and nothing leaves 
   assert.deepEqual(statusesAllowing('Cancelled', 'system'), ['Order Placed'], 'pre-orders are never cancelled automatically');
   assert.deepEqual(statusesAllowing('Cancelled', 'admin'), ['Pre-ordered', 'Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery']);
   assert.deepEqual(statusesAllowing('Delivered', 'rider'), ['Out for Delivery']);
-  assert.deepEqual(statusesAllowing('Delivered', 'admin'), ['Confirmed', 'Packed'], "staff hand over to the customer's own rider");
+  assert.deepEqual(statusesAllowing('Delivered', 'admin'), ['Confirmed', 'Packed', 'Out for Delivery'], "staff hand over to the customer's own rider, or complete a delivery without the code");
   for (const to of ['Assigned', 'Out for Delivery', 'Delivered'] as OrderStatus[]) {
     assert.deepEqual(statusesAllowing(to, 'seller'), [], `a seller never sets ${to}`);
     assert.deepEqual(statusesAllowing(to, 'customer'), [], `a customer never sets ${to}`);

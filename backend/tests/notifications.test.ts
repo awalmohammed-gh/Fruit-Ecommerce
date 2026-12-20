@@ -12,7 +12,7 @@ import Notification, { NOTIFICATION_RETENTION_MS } from '../models/Notification.
 import NotificationReceipt from '../models/NotificationReceipt.js';
 import { createNotification } from '../services/notifications.js';
 import { browser, cookie, cookieFrom } from './agent.js';
-import { application, becomePartner, header } from './partners.js';
+import { application, becomePartner, header, paidCash } from './partners.js';
 import type { AccountType } from '../models/Session.js';
 import Product from '../models/Product.js';
 
@@ -252,9 +252,9 @@ test('delivery progress and collected cash notify only the order customer and re
   const order = (await alice.get(`/api/orders/${orderId}`).expect(200)).body.order;
   const before = await Notification.countDocuments();
   const wrongCode = order.deliveryOtp === '123456' ? '654321' : '123456';
-  await partner.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: wrongCode }).expect(400);
+  await partner.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp: wrongCode }).expect(400);
   assert.equal(await Notification.countDocuments(), before, 'a failed delivery-code check creates no notification');
-  await partner.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: order.deliveryOtp }).expect(200);
+  await partner.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp: order.deliveryOtp }).expect(200);
   const customer = (await alice.get('/api/notifications').expect(200)).body.notifications;
   assert.equal(customer[0].type, 'payment');
   assert.equal(customer[0].title, 'Payment received');

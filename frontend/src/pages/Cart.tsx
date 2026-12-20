@@ -147,7 +147,7 @@ const Cart = () => {
               />
               <p>
                 {several
-                  ? "Each order is delivered separately and paid in cash to its rider. Delivery and tax are shown at each checkout."
+                  ? "Each order is delivered separately, and you pay its rider on delivery. Delivery and tax are shown at each checkout."
                   : "Your groceries, delivered to your door. Delivery and tax are shown at checkout."}
               </p>
             </div>

@@ -139,7 +139,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
     : seller
     ? `We have received your order #${number} from ${seller}. They will confirm it within ${confirmWithinHours} hours.`
     : `We have received your order #${number} and will confirm it within ${confirmWithinHours} hours.`;
-  const cash = expected ? `There is nothing to pay now. You pay ${money(total)} in cash when it is delivered.` : `Please have ${money(total)} ready when your groceries arrive.`;
+  const cash = expected ? `There is nothing to pay now. You pay ${money(total)} when it is delivered.` : `Please have ${money(total)} ready when your groceries arrive.`;
   const text = [
     greeting,
     '',
@@ -152,7 +152,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
     `Tax: ${money(tax)}`,
     `Total: ${money(total)}`,
     '',
-    `Payment: cash on delivery. ${cash}`,
+    `Payment: pay on delivery. ${cash}`,
     '',
     'Delivering to:',
     ...(address.fullName?.trim() ? [address.fullName.trim()] : []),
@@ -182,7 +182,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
             </table>` : '';
   const html = layout({
     subject,
-    preview: `Order #${number}: ${money(total)}${seller ? ` from ${seller}` : ''}, cash on delivery. ${next}`,
+    preview: `Order #${number}: ${money(total)}${seller ? ` from ${seller}` : ''}, pay on delivery. ${next}`,
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Thank you for your ${expected ? 'pre-order' : 'order'}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">${escapeHtml(received).replace(`#${escapeHtml(number)}`, `<strong>#${escapeHtml(number)}</strong>`)}</p>
@@ -195,7 +195,7 @@ export function orderPlacedEmail({ to, name, number, items, subtotal, deliveryFe
               ${sum('Tax', money(tax))}
               ${sum('Total', money(total), true)}
             </table>
-            <p style="margin:0 0 24px;padding:12px 16px;background:#fff7ed;border-radius:10px;font-size:14px;line-height:1.5;color:#7c2d12;"><strong>Cash on delivery.</strong> ${escapeHtml(cash)}</p>
+            <p style="margin:0 0 24px;padding:12px 16px;background:#fff7ed;border-radius:10px;font-size:14px;line-height:1.5;color:#7c2d12;"><strong>Pay on delivery.</strong> ${escapeHtml(cash)}</p>
             <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:${GREEN};">Delivering to</p>
             <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:${TEXT};">${[address.fullName?.trim(), ...place].filter(Boolean).map((line) => escapeHtml(line!)).join('<br>')}</p>
             ${button}
@@ -211,7 +211,7 @@ export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-
 
 /** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected),
  * a pre-order's new expected date (preorder-new-date, with the seller's reason as the note) or why it wasn't supplied (note). */
-export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string }
+export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean; /** The delivered order was paid by mobile money. */ paidByMobileMoney?: boolean }
 
 interface OrderUpdateEmail {
   to: string;
@@ -227,7 +227,9 @@ interface OrderUpdateEmail {
   ownRider?: boolean;
 }
 
-const NOT_CHARGED = 'You have not been charged anything: GreenFarm orders are paid in cash on delivery.';
+/** How customers pay the rider: "in cash", or "in cash or by mobile money". */
+const payWords = (mobileMoney = false) => (mobileMoney ? 'in cash or by mobile money' : 'in cash');
+const NOT_CHARGED = 'You have not been charged anything: GreenFarm orders are paid when they are delivered.';
 
 /** What each update says: the subject (after "Your GreenFarm order #N"), the heading, the paragraphs and the button. */
 function updateWording(update: OrderUpdate, number: string, total: string, hours: number, details: OrderUpdateDetails = {}, ownRider = true) {
@@ -244,9 +246,9 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
           : 'We will assign a rider as soon as one is free, and they will collect your order from the seller and bring it to you.'] };
     case 'on-the-way': return { subject: `Your GreenFarm order #${number} is on its way`, heading: 'Your order is on its way', button: 'See your delivery code',
       lines: [`A GreenFarm rider has picked up your order #${number} and is on the way to you.`,
-        `Please have ${total} ready, as you pay in cash when it arrives. The rider will ask for your delivery code, which you can find on your order page.`] };
+        `Please have ${total} ready, as you pay ${payWords(details.mobileMoney)} when it arrives. Check your items first, then pay, and only then give the rider your delivery code, which you can find on your order page.`] };
     case 'delivered': return { subject: `Your GreenFarm order #${number} was delivered`, heading: 'Your order was delivered', button: 'View your order',
-      lines: [`Your order #${number} has been delivered, and your cash payment of ${total} has been recorded.`, 'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
+      lines: [`Your order #${number} has been delivered, and your ${details.paidByMobileMoney ? 'mobile money' : 'cash'} payment of ${total} has been recorded.`, 'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
     case 'collected': return { subject: `Your GreenFarm order #${number} was collected`, heading: 'Your order was collected', button: 'View your order',
       lines: [`Your rider${details.collector ? `, ${details.collector},` : ''} collected your order #${number} from GreenFarm, and your cash payment of ${total} has been recorded.`,
         'Thank you for shopping with GreenFarm. We hope you enjoy your groceries.'] };
@@ -254,7 +256,7 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
       lines: [`Our rider wasn't able to complete the delivery of your order #${number}.`, 'GreenFarm will arrange another delivery attempt, and you can follow it on your order page.'] };
     case 'preorder-arrived': return { subject: `Your GreenFarm pre-order #${number} has arrived`, heading: 'Your pre-order has arrived', button: 'Track your order',
       lines: [`Good news: the goods for your order #${number} have arrived, and we are getting them ready for delivery.`,
-        `Please have ${total} ready, as you pay in cash when it is delivered. We will email you again when it's on its way.`] };
+        `Please have ${total} ready, as you pay ${payWords(details.mobileMoney)} when it is delivered. We will email you again when it's on its way.`] };
     case 'preorder-new-date': return { subject: `New expected date for your GreenFarm pre-order #${number}`, heading: 'Your pre-order has a new expected date', button: 'View your pre-order',
       lines: [`Your pre-order #${number} is now expected ${details.expected ?? 'on another date'}. That date is an estimate.`, ...(details.note ? [`The seller says: ${details.note}`] : []),
         "Your price stays the same. If you'd rather not wait, you can cancel it free of charge on your order page."] };

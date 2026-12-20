@@ -186,7 +186,8 @@ export const newDeliveryOtp = () => String(randomInt(0, 1_000_000)).padStart(6, 
 /**
  * Moves an order to `status` and records it in the status history. Refused (409) unless ORDER_TRANSITIONS lets
  * `actor` make that change from the order's current status, so no workflow can skip or reverse a step it shouldn't.
- * Delivered cash orders are marked paid.
+ * A delivered order is paid: a rider's delivery records how first (services/riderPayments.ts); an order collected at
+ * the store was paid in cash at the counter.
  */
 export function setStatus(order: OrderDocument, status: OrderStatus, note: string, actor: OrderActor) {
   if (!canTransition(order.status, status, actor))
@@ -194,7 +195,7 @@ export function setStatus(order: OrderDocument, status: OrderStatus, note: strin
   order.status = status;
   order.statusHistory.push({ status, note, timestamp: new Date() });
   if (status === "Delivered" && order.paymentMethod === "cash" && !order.isPaid) {
-    // Cash is collected at the door.
+    // Cash at the counter.
     order.isPaid = true;
     order.paidAt = new Date();
   }
@@ -229,12 +230,14 @@ type Audience = "customer" | "admin" | "partner";
  */
 // Accepts populated and unpopulated documents alike.
 export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment" | "isPaid">, audience: Audience) {
-  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, ...fields } = order.toObject();
+  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, payment, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
   // The seller's stock codes are for the seller and GreenFarm, not the customer or the rider.
   const items = fields.items.map(({ sku, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
-  return { ...fields, items, ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
+  // How it was paid. Who holds the cash and what the office found are for staff only.
+  const paid = payment && (audience === "admin" ? payment : { method: payment.method, amount: payment.amount, at: payment.at, ...(payment.reference && { reference: payment.reference }) });
+  return { ...fields, items, ...(paid && { payment: paid }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
 }
 
 /** Overall progress of a Phase 11 receipt, worked out from its seller orders. */

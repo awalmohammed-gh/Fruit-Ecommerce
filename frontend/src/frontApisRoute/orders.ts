@@ -8,6 +8,7 @@ import { apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 import type { Order, OrderStatus } from "../types";
 import type { SellerSummary } from "../utils/sellerGroups";
+import type { DoorPayment } from "../utils/doorPayment";
 
 /** feeEnabled false: every delivery is free. freeDeliveryEnabled false: no order size makes delivery free. */
 export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number; feeEnabled?: boolean; freeDeliveryEnabled?: boolean }
@@ -39,7 +40,7 @@ export interface MyOrdersPage { orders: Order[]; next: string | null; summary?: 
 
 // Customer orders.
 export const ordersApi = {
-  pricing: () => apiRequest<{ pricing: PricingConfig }>("/orders/pricing"),
+  pricing: () => apiRequest<{ pricing: PricingConfig; payments?: { mobileMoney: boolean } }>("/orders/pricing"),
   quote: (items: CartLine[]) => {
     const body = JSON.stringify({ items });
     return apiRequest<{ quote: Quote }>("/orders/quote", { method: "POST", body }, body);
@@ -90,6 +91,9 @@ export const adminOrdersApi = {
   // Hands the order to the customer's own rider, who gives the pickup code from the customer's order page.
   handOver: (id: string, code: string) =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/handover`, { method: "POST", body: JSON.stringify({ code }) }),
+  // Finishes a delivery when the customer can't give the rider their code; staff phone them first. Needs delivery:write.
+  complete: (id: string, body: { reason: string; itemsChecked: true; payment: DoorPayment }) =>
+    apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/complete`, { method: "POST", body: JSON.stringify(body) }),
   summary: () => apiRequest<{ summary: OrderSummary }>("/admin/orders/summary"),
   revenue: (granularity: Granularity) => apiRequest<{ buckets: RevenueBucketResponse[] }>(`/admin/orders/revenue${toQuery({ granularity })}`),
   productRevenue: () => apiRequest<{ products: ProductRevenue[] }>("/admin/orders/products"),

@@ -9,6 +9,7 @@ import { orderLimits } from '../config/orderLimits.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { inBackground } from './background.js';
 import { expectedText } from '../models/preorderOptions.js';
+import { riderPayments } from './riderPayments.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
 import { orderPlacedEmail, orderUpdateEmail, type OrderUpdate, type OrderUpdateDetails } from './emailTemplates.js';
 import type { AppConfig } from '../types.js';
@@ -84,6 +85,7 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
   const name = customer.name.trim().split(/\s+/)[0] ?? '';
   const link = storefrontLink(settings.siteUrl, settings.production, `/my-orders/${order._id}`);
   const number = String(order.number);
+  // The receipt reads nothing first, so it always leaves before any later email about the same order.
   if (RECEIPTS.includes(status)) {
     return sendEmail(email, orderPlacedEmail({
       to: customer.email, name, number,
@@ -94,11 +96,11 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
       ...(order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) && order.vendorSnapshot?.name && { seller: order.vendorSnapshot.name }),
     }));
   }
-  const user = await User.findById(order.user).select('isActive preferences.notifications.order').lean();
+  const [user, { mobileMoney }] = await Promise.all([User.findById(order.user).select('isActive preferences.notifications.order').lean(), riderPayments()]);
   if (!user || !user.isActive || user.preferences?.notifications?.order === false) return;
   return sendEmail(email, orderUpdateEmail({
     to: customer.email, name, number, update: UPDATES[status]!(order), total: order.total, link, confirmWithinHours: orderLimits.confirmWithinHours,
     ownRider: !order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID),
-    ...(status === 'Cancelled' && order.preorder ? { details: { ...details, note: order.cancelReason } } : details && { details }),
+    details: { ...details, mobileMoney: !!mobileMoney, paidByMobileMoney: order.payment?.method === 'mobile-money', ...(status === 'Cancelled' && order.preorder && { note: order.cancelReason }) },
   }));
 }

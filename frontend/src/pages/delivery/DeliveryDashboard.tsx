@@ -95,7 +95,7 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
         </div>}
         <div>
           <dt><Banknote aria-hidden="true" />Payment</dt>
-          <dd data-paid={order.isPaid}>{order.isPaid ? "Paid" : <>Collect <strong>{cedis(order.total)}</strong> cash</>}</dd>
+          <dd data-paid={order.isPaid}>{order.isPaid ? "Paid" : <>Collect <strong>{cedis(order.total)}</strong></>}</dd>
         </div>
         <div>
           <dt><ShoppingBag aria-hidden="true" />Items</dt>
@@ -209,16 +209,17 @@ export default function DeliveryDashboard() {
 
           <section className={styles.card} aria-labelledby="cash-heading">
             <div className={styles.cardHead}>
-              <h2 id="cash-heading">Cash today</h2>
+              <h2 id="cash-heading">Cash you hold</h2>
               <Banknote aria-hidden="true" className={styles.cardIcon} />
             </div>
-            <p className={styles.cashValue}>{cash ? cedis(cash.collected) : "…"}<span>collected</span></p>
-            {cash && <Progress value={percent(cash.collected, cash.expected)} label="Cash collected of expected" />}
+            <p className={styles.cashValue}>{cash ? cedis(cash.held) : "…"}<span>{cash?.held ? `from ${plural(cash.heldOrders, "order")}, to hand in` : "to hand in"}</span></p>
+            {cash && cash.held >= cash.limit && cash.held > 0 && <p className={styles.handIn}><TriangleAlert aria-hidden="true" />Hand this in at the GreenFarm office before your next delivery.</p>}
             <dl className={styles.cashRows}>
-              <div><dt>Still to collect</dt><dd>{cash ? cedis(Math.max(0, cash.expected - cash.collected)) : "…"}</dd></div>
-              <div><dt>Expected today</dt><dd>{cash ? cedis(cash.expected) : "…"}</dd></div>
+              <div><dt>Cash collected today</dt><dd>{cash ? cedis(cash.collected) : "…"}</dd></div>
+              <div><dt>Mobile money today</dt><dd>{cash ? cedis(cash.mobileMoney) : "…"}</dd></div>
+              <div><dt>Still to collect</dt><dd>{cash ? cedis(Math.max(0, cash.expected - cash.collected - cash.mobileMoney)) : "…"}</dd></div>
             </dl>
-            <p className={styles.muted}>Cash from orders delivered today, plus unpaid orders you're carrying.</p>
+            <p className={styles.muted}>The office counts the cash with you, and you get a message with the amount they counted.</p>
           </section>
         </aside>
       </div>

@@ -38,6 +38,7 @@ const ACTIVITY: Record<string, string> = {
   "platform-order-handover": "Order handed to a GreenFarm rider",
   "platform-delivery-assigned": "Delivery rider assigned",
   "platform-delivery-inspected": "GreenFarm checked a delivery",
+  "platform-delivery-completed": "GreenFarm completed a delivery with the customer",
 };
 
 /** One line of the activity feed: what happened, to which listing, and the outcome where there is one. */

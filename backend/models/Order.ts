@@ -21,6 +21,9 @@
  * - Pre-orders are orders too: they start as "Pre-ordered", which nothing but recorded goods (services/
  *   preorderFulfilment.ts, actor "system") can move to Confirmed. `preorder` has the dates the customer agreed to, what
  *   changed since, and which lines' goods have come. Such an order is no sale yet: figures use NOT_SALES.
+ * - payment says how a GreenFarm rider was paid at the door: cash (held by the rider until the office counts it) or
+ *   mobile money (checked by the office). Written with the Delivered status, never before (services/riderPayments.ts).
+ *   Orders delivered before this, and those collected at the store, have isPaid and paidAt only.
  * - cancelCode says who cancelled; cancelReason is the sentence people read.
  * - Items and amounts are fixed once the order is created (immutable), so prices stay as they were at checkout.
  * Module: orders. Used by every order controller and services/orders.ts, checkout.ts and delivery.ts.
@@ -61,6 +64,8 @@ export type OrderActor = 'customer' | 'seller' | 'admin' | 'rider' | 'system';
  * - Pre-ordered → Confirmed by the system only: every line's goods were recorded as arrived and set aside for it.
  * - Order Placed → Cancelled by the system: not confirmed in time (services/orders.ts cancelUnconfirmedOrders).
  * - Confirmed or Packed → Delivered by staff: handed to the customer's own rider after checking the pickup code.
+ * - Out for Delivery → Delivered by staff: only when the customer can't give the code, after phoning them
+ *   (controllers/riderPaymentController.ts complete, with a reason). The order status menu never offers it.
  * - Confirmed or Packed → Assigned, and Out for Delivery → Assigned: staff assign or reassign a rider.
  * - Assigned or Out for Delivery → Packed by a rider: the rider declined or the delivery failed; staff assign again.
  * - Seller cancels are further limited to orders without an active rider (controllers/vendorOrdersController.ts).
@@ -71,7 +76,7 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, 
   Confirmed: { Packed: ['seller', 'admin'], Assigned: ['admin'], Delivered: ['admin'], Cancelled: ['customer', 'seller', 'admin'] },
   Packed: { Assigned: ['admin'], Delivered: ['admin'], Cancelled: ['seller', 'admin'] },
   Assigned: { 'Out for Delivery': ['rider'], Packed: ['rider'], Cancelled: ['admin'] },
-  'Out for Delivery': { Delivered: ['rider'], Packed: ['rider'], Assigned: ['admin'], Cancelled: ['admin'] },
+  'Out for Delivery': { Delivered: ['rider', 'admin'], Packed: ['rider'], Assigned: ['admin'], Cancelled: ['admin'] },
   Delivered: {},
   Cancelled: {},
 };
@@ -84,7 +89,7 @@ export const canTransition = (from: string, to: OrderStatus, actor: OrderActor) 
 export const statusesAllowing = (to: OrderStatus, actor: OrderActor) =>
   ORDER_STATUSES.filter(from => canTransition(from, to, actor));
 
-/** unpaid, paid (cash collected), or void: cancelled before any money was taken. Worked out, never stored. */
+/** unpaid, paid (money collected), or void: cancelled before any money was taken. Worked out, never stored. */
 export type PaymentStatus = 'unpaid' | 'paid' | 'void';
 export const paymentStatus = (order: { isPaid?: boolean | null; status?: string | null }): PaymentStatus =>
   order.isPaid ? 'paid' : order.status === 'Cancelled' ? 'void' : 'unpaid';
@@ -150,6 +155,33 @@ const preorder = new mongoose.Schema({
   readyAt: { type: Date, default: null },
 }, { _id: false });
 
+/** How a customer can pay the rider. Not paymentMethod: that stays "cash", meaning pay on delivery. */
+export const PAYMENT_WAYS = ['cash', 'mobile-money'] as const;
+export type PaymentWay = typeof PAYMENT_WAYS[number];
+/** What the office found for a mobile money payment: not looked at yet, on GreenFarm's statement, or not found. */
+export const MOMO_CHECKS = ['pending', 'confirmed', 'problem'] as const;
+export type MomoCheck = typeof MOMO_CHECKS[number];
+const doorPayment = new mongoose.Schema({
+  method: { type: String, enum: PAYMENT_WAYS, required: true },
+  amount: { type: Number, required: true, min: 0 },
+  // The mobile money transaction ID. Left out for cash.
+  reference: { type: String, maxlength: 40 },
+  at: { type: Date, required: true },
+  // The rider who carried the order, and so holds the cash.
+  partner: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryPartner', required: true },
+  itemsChecked: { type: Boolean, required: true },
+  // Staff completed the delivery because the customer couldn't give the code.
+  withoutCode: { type: new mongoose.Schema({
+    reason: { type: String, required: true, maxlength: 300 }, by: { type: String, required: true, maxlength: 254 },
+  }, { _id: false }), default: undefined },
+  check: { type: new mongoose.Schema({
+    state: { type: String, enum: MOMO_CHECKS, required: true }, note: { type: String, maxlength: 360, default: '' },
+    by: { type: String, maxlength: 254 }, at: Date,
+  }, { _id: false }), default: undefined },
+  // The hand-in that counted this cash (models/RiderHandIn.ts). Null: the rider still holds it.
+  handIn: { type: mongoose.Schema.Types.ObjectId, ref: 'RiderHandIn', default: null },
+}, { _id: false });
+
 const schema = new mongoose.Schema({
   vendorId: vendorOwnerField(),
   // Only on orders placed as pre-orders, and kept after they are confirmed.
@@ -174,6 +206,7 @@ const schema = new mongoose.Schema({
   paymentMethod: { type: String, enum: ['cash'], required: true, immutable: true },
   isPaid: { type: Boolean, default: false },
   paidAt: { type: Date, default: null },
+  payment: { type: doorPayment, default: undefined },
   subtotal: money, deliveryFee: money, tax: money, total: money,
   // No single-field index: { status, createdAt, vendorId, total } starts with status (Phase 16).
   status: { type: String, enum: ORDER_STATUSES, default: 'Order Placed' },
@@ -267,6 +300,12 @@ schema.index({ user: 1, createdAt: -1, _id: -1 });
 schema.index({ vendorId: 1, status: 1, _id: -1 }); // a seller's orders at one stage (Seller Center filters)
 schema.index({ vendorId: 1, createdAt: -1 }); // a seller's orders in a date range (Seller Center analytics)
 schema.index({ parentOrderId: 1, vendorId: 1 }, { unique: true, partialFilterExpression: { parentOrderId: { $type: 'objectId' } } });
+
+// Payment at the door. Cash a rider still holds (Rider cash page, partner list, rider dashboard); mobile money to check;
+// and one transaction ID pays for one order. Each covers only the orders it is about.
+schema.index({ 'payment.handIn': 1, 'payment.partner': 1 }, { partialFilterExpression: { 'payment.method': 'cash' } });
+schema.index({ 'payment.check.state': 1, 'payment.at': 1 }, { partialFilterExpression: { 'payment.method': 'mobile-money' } });
+schema.index({ 'payment.reference': 1 }, { unique: true, partialFilterExpression: { 'payment.reference': { $type: 'string' } } });
 
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('Order', schema);

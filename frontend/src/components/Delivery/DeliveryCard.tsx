@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon, StoreIcon } from "lucide-react";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
 import { NEXT_ACTION, cedis, time } from "../../utils/delivery";
+import { paymentText } from "../../utils/doorPayment";
 import StatusBadge from "./StatusBadge";
 import type { useDeliveryActions } from "./useDeliveryActions";
 
@@ -95,7 +96,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
         )}
 
         <p className="text-ui-body text-zinc-600">
-          Cash on delivery · <span className={order.isPaid ? "font-semibold text-green-700" : "font-semibold text-app-orange-dark"}>{order.isPaid ? "Paid" : `Collect ${cedis(order.total)}`}</span>
+          Payment · <span className={order.isPaid ? "font-semibold text-green-700" : "font-semibold text-app-orange-dark"}>{order.isPaid ? paymentText(order) : `Collect ${cedis(order.total)}`}</span>
         </p>
       </div>
 

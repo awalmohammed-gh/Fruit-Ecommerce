@@ -5,7 +5,7 @@
  * links to the whole checkout (/my-orders/checkout/:id) when other sellers' orders came with it. Only GreenFarm's own
  * orders offer "send your own rider" (RiderChoice).
  * Vendor checkout: this page is also the order confirmation. Opened straight after placing (router state
- * { placed: true }), it starts with a thank-you naming the seller, the amount to pay in cash and what happens next.
+ * { placed: true }), it starts with a thank-you naming the seller, the amount to pay and what happens next.
  * Payment reads "Paid", "Pay on arrival" or, for a cancelled order, "No payment due". Dates use Ghana's format.
  * Pre-orders: while the goods haven't come, PreorderStatus shows when they are expected and every change of date, and the
  * customer can cancel. Once they have, it is an ordinary order.
@@ -17,6 +17,7 @@
  */
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { paymentText } from "../utils/doorPayment";
 import type { Order } from "../types";
 import toast, { errorMessage } from "../components/toast/toast";
 import { ordersApi } from "../frontApisRoute/orders";
@@ -123,7 +124,7 @@ const OrderTracking = () => {
           <CircleCheckIcon className="size-6 shrink-0 text-green-700" aria-hidden="true" />
           <div className="text-ui-body leading-relaxed">
             <p className="font-semibold">Thank you! Your {order.preorder ? "pre-order" : "order"} from {sellerName(order)} has been placed.</p>
-            <p>Order #{order.number}. {order.preorder && `Expected ${expectedText(order.preorder)}. Nothing to pay now. `}Pay {order.total.toLocaleString("en-GH", { style: "currency", currency: "GHS" })} in cash when it arrives. We'll let you know as soon as {order.preorder ? "your goods arrive" : `${sellerName(order)} confirms it`}, and you can follow it here.</p>
+            <p>Order #{order.number}. {order.preorder && `Expected ${expectedText(order.preorder)}. Nothing to pay now. `}Pay {order.total.toLocaleString("en-GH", { style: "currency", currency: "GHS" })} when it arrives. We'll let you know as soon as {order.preorder ? "your goods arrive" : `${sellerName(order)} confirms it`}, and you can follow it here.</p>
           </div>
         </div>}
 
@@ -255,11 +256,12 @@ const OrderTracking = () => {
             <div className="bg-white rounded-2xl p-5 shadow-sm border border-app-border/50">
               <h3 className="text-ui-card text-gray-700 mb-3 flex items-center gap-2">
                 <CreditCardIcon className="size-4 text-app-green" />
-                Payment Method
+                Payment
               </h3>
               <div className="flex items-center justify-between">
                 <span className="text-ui-body text-app-text-light">
-                  Cash on Delivery
+                  {order.payment ? paymentText(order) : "Pay on delivery"}
+                  {order.payment?.reference && <span className="block text-ui-caption">Transaction ID {order.payment.reference}</span>}
                 </span>
                 <span
                   className={`text-ui-caption font-semibold px-2 py-1 rounded-full ${

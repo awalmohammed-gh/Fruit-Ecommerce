@@ -66,7 +66,7 @@ const navGroups = [
 const highlights = [
   { Icon: ShieldCheck, text: "Trusted Vendors" },
   { Icon: Truck, text: "Reliable Delivery" },
-  { Icon: Banknote, text: "Cash on Delivery" },
+  { Icon: Banknote, text: "Pay on Delivery" },
 ];
 
 /** A phone number as WhatsApp's links need it: digits only, with Ghana's 233 in place of a leading 0. */

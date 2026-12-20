@@ -14,6 +14,7 @@ import StatusBadge from "../../components/Delivery/StatusBadge";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
+import { paymentText } from "../../utils/doorPayment";
 import { cedis, deliveryDirections, deliveryStatusLabel, shortDate, time } from "../../utils/delivery";
 
 
@@ -133,8 +134,8 @@ export default function DeliveryDetail() {
       <Section icon={WalletIcon} title="Payment">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-ui-body text-zinc-700">Cash on delivery</p>
-            <p className={`text-ui-body font-semibold ${order.isPaid ? "text-green-700" : "text-app-orange-dark"}`}>{order.isPaid ? "Paid" : "Not paid yet: collect on arrival"}</p>
+            <p className="text-ui-body text-zinc-700">{order.isPaid ? order.payment?.reference ? `Transaction ID ${order.payment.reference}` : "Payment" : order.mobileMoney ? "Cash or mobile money" : "Cash"}</p>
+            <p className={`text-ui-body font-semibold ${order.isPaid ? "text-green-700" : "text-app-orange-dark"}`}>{order.isPaid ? paymentText(order) : "Not paid yet: collect on arrival"}</p>
           </div>
           <p className="text-ui-card font-semibold text-zinc-900 tabular-nums">{cedis(order.total)}</p>
         </div>

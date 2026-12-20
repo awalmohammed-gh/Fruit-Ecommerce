@@ -39,7 +39,7 @@ const ACTIONS: Record<'sellers' | 'listings' | 'access', string[]> = {
   listings: ['product-moderated', 'promotion-included', 'promotion-removed'],
   access: ['platform-vendor-inspected', 'platform-document-viewed', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed',
     'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
-    'platform-delivery-assigned', 'platform-delivery-inspected'],
+    'platform-delivery-assigned', 'platform-delivery-inspected', 'platform-delivery-completed'],
 };
 const KIND_OF = Object.fromEntries(Object.entries(ACTIONS).flatMap(([kind, actions]) => actions.map((action) => [action, kind]))) as Record<string, AuditKind>;
 export const AUDIT_PAGE = 50;
@@ -126,7 +126,7 @@ async function administratorRows(range: Range, limit: number): Promise<Row[]> {
 /** Platform operations outside the seller area (Phase 17). Orders and products are joined like the other sources. */
 async function operationRows(range: Range, limit: number): Promise<Row[]> {
   const rows = await PlatformOperation.find({ createdAt: range }).sort({ createdAt: -1, _id: -1 }).limit(limit)
-    .lean<{ _id: Types.ObjectId; actorEmail: string; action: string; subject: { kind: string; id: string; label?: string }; status?: string; createdAt: Date }[]>();
+    .lean<{ _id: Types.ObjectId; actorEmail: string; action: string; subject: { kind: string; id: string; label?: string }; status?: string; reason?: string; createdAt: Date }[]>();
   const linked = (kind: string, row: typeof rows[number]) =>
     row.subject.kind === kind && mongoose.isObjectIdOrHexString(row.subject.id) ? new mongoose.Types.ObjectId(row.subject.id) : undefined;
   return rows.map((row) => {
@@ -135,7 +135,7 @@ async function operationRows(range: Range, limit: number): Promise<Row[]> {
     return {
       key: `operation:${row._id}`, at: row.createdAt, kind: 'operations' as const, action: row.action, actor: row.actorEmail,
       ...(orderId && { orderId }), ...(productId && { productId }),
-      extra: { subject: { kind: row.subject.kind, id: row.subject.id, label: row.subject.label ?? '' }, ...(row.status && { status: row.status }) },
+      extra: { subject: { kind: row.subject.kind, id: row.subject.id, label: row.subject.label ?? '' }, ...(row.status && { status: row.status }), ...(row.reason && { reason: row.reason }) },
     };
   });
 }

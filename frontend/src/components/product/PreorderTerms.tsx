@@ -21,7 +21,7 @@ export default function PreorderTerms({ preorder, seller }: { preorder: Preorder
           {preorder.state === "upcoming" && preorder.opensAt && <li>Opens on {longDay(preorder.opensAt)}.</li>}
           <li>You can pre-order until {longDay(preorder.closesAt)}{preorder.placesLeft !== undefined && !closed ? `. Only ${preorder.placesLeft} left` : ""}.</li>
           <li>The date is {seller}'s estimate. We'll tell you if it changes.</li>
-          <li>Nothing to pay now: you pay in cash when your order arrives, at the price shown today.</li>
+          <li>Nothing to pay now: you pay when your order arrives, at the price shown today.</li>
           <li>You can cancel free of charge until your order is packed.</li>
         </ul>
       )}

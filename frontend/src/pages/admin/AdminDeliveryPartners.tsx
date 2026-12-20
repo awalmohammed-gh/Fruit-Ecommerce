@@ -19,7 +19,7 @@ import { deliveryAdminApi, type PartnerRow } from "../../frontApisRoute/delivery
 import { useResource } from "../../hooks/useResource";
 import { useAdminStats } from "./lib/AdminStats";
 import { TRANSPORT_LABEL } from "../../utils/delivery";
-import { date, number } from "./lib/format";
+import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
@@ -56,6 +56,8 @@ export default function AdminDeliveryPartners() {
     { key: "transport", header: "Transport", render: (partner) => TRANSPORT_LABEL[partner.transportType] },
     { key: "active", header: "Active deliveries", align: "right", render: (partner) => <strong className={ui.num}>{number(partner.activeDeliveries)}</strong> },
     { key: "completed", header: "Completed", align: "right", render: (partner) => <span className={ui.num}>{number(partner.completedDeliveries)}</span> },
+    { key: "cash", header: "Cash held", align: "right", render: (partner) => partner.cashHeld > 0
+      ? <Link to="/admin/delivery/cash" className={styles.textLink}>{money(partner.cashHeld)}</Link> : <span className={ui.cellSecondary}>None</span> },
     { key: "status", header: "Status", render: (partner) => <ApplicationStatusBadge status={partner.applicationStatus} activated={partner.accountActivated} /> },
     {
       key: "actions", header: "", align: "right", render: (partner) => (

@@ -16,7 +16,7 @@ import Product from '../models/Product.js';
 import Order from '../models/Order.js';
 import { pricing as configured } from '../config/pricing.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
-import { becomePartner, header } from './partners.js';
+import { becomePartner, header, paidCash } from './partners.js';
 
 const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax', admin: adminLogin });
@@ -131,12 +131,12 @@ test('approved partners only see and update their own deliveries, one step at a 
   assert.equal((await ama.get(`/api/orders/${orderId}`).expect(200)).body.order.status, 'Assigned');
   await step('Picked Up').expect(200);
   assert.equal((await ama.get(`/api/orders/${orderId}`).expect(200)).body.order.status, 'Out for Delivery');
-  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp }).expect(409);
+  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp }).expect(409);
   await step('On The Way').expect(200);
   const { summary } = (await rider.get('/api/delivery/summary').expect(200)).body;
   assert.deepEqual(summary.activity, { total: 1, completed: 0, inProgress: 1 });
-  assert.deepEqual(summary.cash, { collected: 0, expected: portal.deliveries[0].order.total });
-  assert.deepEqual((await otherRider.get('/api/delivery/summary').expect(200)).body.summary.cash, { collected: 0, expected: 0 });
+  assert.deepEqual(summary.cash, { collected: 0, mobileMoney: 0, expected: portal.deliveries[0].order.total, held: 0, heldOrders: 0, limit: 1000 });
+  assert.deepEqual((await otherRider.get('/api/delivery/summary').expect(200)).body.summary.cash, { collected: 0, mobileMoney: 0, expected: 0, held: 0, heldOrders: 0, limit: 1000 });
   // Phase 12: sending the same step again (a double tap) returns the delivery unchanged.
   const historyBefore = (await DeliveryAssignment.findById(deliveryId))!.history.length;
   assert.equal((await step('On The Way').expect(200)).body.delivery.status, 'On The Way');
@@ -149,22 +149,22 @@ test('approved partners only see and update their own deliveries, one step at a 
 test('delivery needs the customer code, marks cash paid and unlocks reviews', async (context) => {
   await ama.post(`/api/products/${mango}/reviews`).set(header).send({ rating: 5 }).expect(403);
   const wrong = otp === '000000' ? '111111' : '000000';
-  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: wrong }).expect(400);
+  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp: wrong }).expect(400);
   // A wrong code is recorded in the security log, without the code itself.
   const logged = context.mock.method(console, 'warn', () => {});
-  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: wrong }).expect(400);
+  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp: wrong }).expect(400);
   const entry = logged.mock.calls.map((call) => String(call.arguments[0])).find((text) => text.includes('delivery-code-failed'));
   assert.ok(entry, 'wrong delivery code is logged');
   assert.equal(entry!.includes(wrong), false, 'the code itself is never logged');
   logged.mock.restore();
   // Non-ASCII input of the same length is just a wrong code, not a server error.
-  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp: 'ééé' }).expect(400);
-  const delivered = (await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ otp }).expect(200)).body.delivery;
+  await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp: 'ééé' }).expect(400);
+  const delivered = (await rider.post(`/api/delivery/deliveries/${deliveryId}/deliver`).set(header).send({ ...paidCash, otp }).expect(200)).body.delivery;
   assert.equal(delivered.status, 'Delivered');
   assert.equal(delivered.order.isPaid, true);
   const { summary } = (await rider.get('/api/delivery/summary').expect(200)).body;
   assert.deepEqual(summary.activity, { total: 1, completed: 1, inProgress: 0 });
-  assert.deepEqual(summary.cash, { collected: delivered.order.total, expected: delivered.order.total });
+  assert.deepEqual(summary.cash, { collected: delivered.order.total, mobileMoney: 0, expected: delivered.order.total, held: delivered.order.total, heldOrders: 1, limit: 1000 });
   const completedSearch = (agent: typeof rider, q: string) =>
     agent.get('/api/delivery/deliveries').query({ view: 'history', status: 'Delivered', q }).expect(200);
   const { deliveries, pagination } = (await completedSearch(rider, `#${delivered.order.number.toLowerCase()}`)).body;

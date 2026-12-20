@@ -3,6 +3,9 @@ import type { Agent } from 'supertest';
 // Shared by the order and delivery tests. Not a test file itself (the runner only picks up *.test.ts).
 export const header = { 'X-GreenFarm-Request': 'true' };
 export const partnerPassword = 'Rider-pass-123';
+/** How a rider says the customer paid, sent with the code to complete a delivery. */
+export const paidCash = { itemsChecked: true, payment: { method: 'cash' } };
+export const paidMomo = (reference: string) => ({ itemsChecked: true, payment: { method: 'mobile-money', reference } });
 let phoneSuffix = 1000;
 /** A complete application. Each call gets its own phone number, since phones can't be shared between partners. */
 export const application = (email: string, fullName = 'Yaw Rider') => ({

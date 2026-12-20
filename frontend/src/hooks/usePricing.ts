@@ -1,6 +1,6 @@
 /**
  * usePricing: the server's delivery and tax rules, for estimates before checkout (the cart drawer). Module: hooks.
- * The order itself is always priced by the server. Public data, fetched once per visit and only when needed.
+ * Also says whether riders take mobile money. The order itself is always priced by the server. Public data, fetched once per visit and only when needed.
  */
 import { useState } from "react";
 import { ordersApi } from "../frontApisRoute/orders";
@@ -33,5 +33,5 @@ export function usePricing(needed = true) {
     const tax = round(subtotal * pricing.taxRate);
     return { deliveryFee, tax, total: round(subtotal + deliveryFee + tax), toFreeDelivery: Math.max(0, round(pricing.freeDeliveryOver - subtotal)) };
   };
-  return { pricing, estimate };
+  return { pricing, estimate, mobileMoney: data?.payments?.mobileMoney ?? false };
 }
