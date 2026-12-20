@@ -369,10 +369,7 @@ export function product(body: unknown, partial = false) {
   if (has("name"))
     fields.name = text(body, "name", { required: true, max: 120 });
   if (has("description"))
-    fields.description = text(body, "description", {
-      required: true,
-      max: 1000,
-    });
+    fields.description = text(body, "description", { max: 1000 });
   if (priced && has("unit"))
     fields.unit = text(body, "unit", { required: true, max: 30 });
   if (has("category")) {

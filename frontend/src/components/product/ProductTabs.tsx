@@ -2,7 +2,7 @@
  * The product page's information tabs. Feature: storefront (product page redesign). Used by pages/ProductPage.tsx.
  * Props: product (as it reads with the chosen selling option), options (every option on sale), its category name, whether its seller takes online orders (checkoutAvailable) and whether its stock
  * count may be shown (exact). Replaces the earlier collapsible panels; the same information is kept:
- * - Description: "About this product" and, when the description lists several points, "Key benefits".
+ * - Description (only when the seller wrote one): "About this product" and, when the description lists several points, "Key benefits".
  * - Specifications: category, unit, organic, availability, seller, and the storage instructions when there are any.
  * - Delivery & Returns: the delivery fee and free-delivery threshold (loaded when the tab is first opened) and the
  *   store's phone and email from Admin → Settings for a problem with an order.
@@ -26,7 +26,7 @@ const benefitsOf = (description: string) => description.split(/,\s*/).map((part)
 const sentenceOf = (benefits: string[]) => `${benefits.map((part, index) => index ? part[0]!.toLowerCase() + part.slice(1) : part).join(", ")}.`;
 
 type TabKey = "description" | "specifications" | "delivery";
-const tabs: { key: TabKey; label: string }[] = [
+const allTabs: { key: TabKey; label: string }[] = [
   { key: "description", label: "Description" },
   { key: "specifications", label: "Specifications" },
   { key: "delivery", label: "Delivery & Returns" },
@@ -34,7 +34,9 @@ const tabs: { key: TabKey; label: string }[] = [
 
 /** Description, Specifications and Delivery & Returns, with a Reviews link that scrolls to the reviews section. */
 export default function ProductTabs({ product, options, categoryName, checkoutAvailable, exact }: { product: Product; options: ProductVariant[]; categoryName: string; checkoutAvailable: boolean; exact: boolean }) {
-  const [active, setActive] = useState<TabKey>("description");
+  const tabs = product.description.trim() ? allTabs : allTabs.filter((tab) => tab.key !== "description");
+  const [chosen, setActive] = useState<TabKey>("description");
+  const active = tabs.some((tab) => tab.key === chosen) ? chosen : tabs[0]!.key;
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const { pricing } = usePricing(deliveryOpened);
   const id = useId();

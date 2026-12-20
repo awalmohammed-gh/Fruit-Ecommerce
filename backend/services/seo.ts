@@ -101,7 +101,8 @@ async function productPage(key: string, siteUrl: string, siteName: string): Prom
   const categoryName = category?.name ?? labelFromSlug(product.category);
   const parent: [string, string] = category ? [category.name, `/category/${product.category}`] : ['Shop', '/products'];
   const path = `/products/${product.slug ?? product._id}`;
-  const description = product.seoDescription || summary(product.description);
+  // Without a description, search results and shared links still say what it is and where to buy it.
+  const description = product.seoDescription || summary(product.description || `Buy ${product.name} (${categoryName}) online at ${siteName}. Delivered across Ghana.`);
   const availability = product.stock > 0 ? 'InStock' : product.preorder?.state === 'open' ? 'PreOrder' : 'OutOfStock';
   return {
     title: product.seoTitle || `${product.name} | ${siteName}`,
@@ -116,7 +117,7 @@ async function productPage(key: string, siteUrl: string, siteName: string): Prom
         '@context': 'https://schema.org', '@type': 'Product',
         name: product.name,
         image: [product.image],
-        description: summary(product.description, 5000),
+        ...(product.description && { description: summary(product.description, 5000) }),
         sku: String(product._id),
         category: categoryName,
         url: `${siteUrl}${path}`,

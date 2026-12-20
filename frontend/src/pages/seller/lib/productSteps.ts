@@ -14,6 +14,13 @@ export const stepNames: Record<ProductStep, string> = { product: "Product", phot
  * What to do on each step, in the order it is done.
  * @param send what the last button says: "Publish for review", "Publish" or "Save changes".
  */
+/** What to do in Quick Entry, which fills in the steps from the seller's own words. */
+export const quickGuide: readonly string[] = [
+  "Write the name, the size, the price and how many you have.",
+  'Press "Fill in the form".',
+  "Check each step, add your photo, and send it.",
+];
+
 export const stepGuide = (step: ProductStep, send: string): readonly string[] => ({
   product: [
     "Write the name of your product. We try to recognise it for you.",
@@ -22,8 +29,8 @@ export const stepGuide = (step: ProductStep, send: string): readonly string[] =>
   ],
   photo: [
     "Add one clear photo of the real product, taken in daylight.",
-    "Write a few words about it: where it is from, how fresh it is, how to use it.",
-    "If you like, say how to store it and whether it is certified organic.",
+    "If you like, write a few words about it: where it is from, or how to use it.",
+    "You can also say how to store it and whether it is certified organic.",
   ],
   prices: [
     "Tap the package you sell, such as a bag or a bottle, and then its size.",

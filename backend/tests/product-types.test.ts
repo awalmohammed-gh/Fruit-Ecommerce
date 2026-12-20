@@ -168,6 +168,22 @@ test('the examples in the brief can be listed, each option with its own price an
   assert.deepEqual(optionsOf(rice).slice(0, 3).map(({ price, stock }) => [price, stock]), [[20, 100], [95, 30], [450, 5]]);
 });
 
+test('a product needs no description, but a long one is still refused', async () => {
+  const rice = (extra: object) => list(alice, farmA, 'Plain rice', 'grains-cereals-legumes', 'rice', [kg(5)], extra);
+  const bare = (await rice({ description: undefined }).expect(201)).body.product;
+  assert.equal(bare.description, '');
+  assert.equal((await rice({ description: '   ' }).expect(201)).body.product.description, '');
+  await rice({ description: 'x'.repeat(1001) }).expect(400);
+  await rice({ description: { $ne: '' } }).expect(400);
+  // Writing one later, and taking it away again.
+  const change = (description: string) => alice.patch(`${farmA}/${bare._id}`).set(header).send({ description }).expect(200);
+  assert.equal((await change('From Tamale')).body.product.description, 'From Tamale');
+  assert.equal((await change('')).body.product.description, '');
+  // The name, photo and options are asked for as before.
+  await list(alice, farmA, '', 'grains-cereals-legumes', 'rice', [kg(5)]).expect(400);
+  await rice({ image: '' }).expect(400);
+});
+
 test('a seller may use a unit that is not recommended, but not a size that makes no sense', async () => {
   assert.ok(!defaultProductTypes.find((type) => type.code === 'tomatoes')!.units.includes('bag'));
   const bag = (await list(alice, farmA, 'Tomatoes by the bag', 'vegetables-herbs', 'tomatoes', [sized('bag', { packageQuantity: 8, measurementUnit: 'kg', approximate: true })]).expect(201)).body.product as Shown;

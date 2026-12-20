@@ -60,6 +60,16 @@ test('products get readable, unique, stable slugs and open by slug or ID', async
   assert.deepEqual(bread.jsonLd[1].itemListElement.map((item: { item: string }) => item.item), [`${siteUrl}/`, `${siteUrl}/products`, `${siteUrl}/products/brown-bread-400g`]);
 });
 
+test('a product without a description still says what it is in search results', async () => {
+  const { description: _none, ...bare } = cheese;
+  const product = (await admin.post('/api/products').set(header).send({ ...bare, name: 'Plain butter' }).expect(201)).body.product;
+  const page = await meta(`/products/${product.slug}`);
+  assert.match(tag(page, 'description')!.content!, /^Buy Plain butter \(.+\) online at GreenFarm\./);
+  const data = page.jsonLd.find((item: { '@type': string }) => item['@type'] === 'Product');
+  assert.ok(!('description' in data), 'no made-up product description');
+  await admin.delete(`/api/products/${product._id}`).set(header).expect(200);
+});
+
 test('product pages: unique title, cleaned description, canonical slug URL, sharing tags and Product data', async () => {
   const page = await meta('/products/cheese-200g');
   assert.equal(page.status, 200);

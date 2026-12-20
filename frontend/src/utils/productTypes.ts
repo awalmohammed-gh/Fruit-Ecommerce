@@ -49,7 +49,10 @@ const forms = (word: string) => [word, `${word}s`, `${word}es`, ...(word.endsWit
  * "tomato"), then the one nearest the end, which is what the thing is ("milk chocolate" is chocolate).
  * It is a guess for the seller to confirm: "Rice cooker" looks like rice.
  */
-export function recognise(name: string, types: readonly ProductType[]): ProductType | null {
+export const recognise = (name: string, types: readonly ProductType[]): ProductType | null => bestMatch(name, types)?.type ?? null;
+
+/** The same, with how many words matched and where in the name they start, counted in words (utils/quickEntry.ts). */
+export function bestMatch(name: string, types: readonly ProductType[]): { type: ProductType; words: number; from: number } | null {
   const text = plain(name);
   if (!text.trim()) return null;
   let best: { type: ProductType; words: number; end: number } | null = null;
@@ -62,7 +65,7 @@ export function recognise(name: string, types: readonly ProductType[]): ProductT
       if (at >= 0 && (!best || words > best.words || at + form.length > best.end)) best = { type, words, end: at + form.length };
     }
   }
-  return best?.type ?? null;
+  return best && { type: best.type, words: best.words, from: text.slice(0, best.end + 1).trim().split(" ").length - best.words };
 }
 
 /**

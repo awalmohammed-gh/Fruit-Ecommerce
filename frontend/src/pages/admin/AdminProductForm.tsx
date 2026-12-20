@@ -6,6 +6,7 @@
  * SellingOptionsEditor; only changed options are sent, and their stock only when it was edited (utils/optionForm.ts),
  * so a sale made meanwhile is never overwritten. What the product is (ProductTypePicker, suggested from its name) decides
  * the units and sizes offered; a new product needs one, a product from before types existed can stay without.
+ * Quick Entry (new products only, components/admin/QuickEntry.tsx) fills in this same form from a written text.
  * Fields are checked in the browser for quick feedback, and the server checks
  * them again. Shows a loading state, an error with retry, and inline field errors.
  */
@@ -19,6 +20,8 @@ import SeoFields from "../../components/admin/SeoFields";
 import { OptionsStockBadge } from "../../components/admin/Badge";
 import ProductTypePicker, { TypeSuggestion } from "../../components/admin/ProductTypePicker";
 import Choices from "../../components/admin/Choices";
+import QuickEntry, { EntryChoice, QuickSummary, type EntryWay } from "../../components/admin/QuickEntry";
+import type { QuickResult } from "../../utils/quickEntry";
 import SellingOptionsEditor from "../../components/admin/SellingOptionsEditor";
 import { ConfirmDialog } from "../../components/admin/Modal";
 import { ErrorState, LoadingState, Notice } from "../../components/admin/States";
@@ -59,7 +62,6 @@ function fromProduct(product: AdminProduct): FormState {
 function validate(form: FormState, needsType: boolean) {
   const errors: Partial<Record<keyof FormState, string>> = {};
   if (!form.name.trim()) errors.name = "Enter a product name";
-  if (!form.description.trim()) errors.description = "Add a short description";
   if (!form.category) errors.category = "Choose a category";
   else if (needsType && !form.productType) errors.productType = 'Choose what kind of product this is. If it isn\'t listed, choose "Something else".';
   if (!/^https?:\/\/\S+$/i.test(form.image.trim())) errors.image = "Upload an image or paste an image URL";
@@ -101,6 +103,12 @@ function ProductForm({ units, catalogue, product }: { units: SellingUnit[]; cata
   const [drafts, setDrafts] = useState(() => (product ? optionsOf(product).map((option) => draftOf(option, units, type)) : [blankOption("new-1")]));
   const optionCheck = checkOptions(drafts, units, rules);
   const [submitted, setSubmitted] = useState(false);
+  // Quick Entry: the text, what it last filled in, and the form as it was when nothing was typed since.
+  const [way, setWay] = useState<EntryWay>("manual");
+  const [quickText, setQuickText] = useState("");
+  const [quick, setQuick] = useState<QuickResult | null>(null);
+  const filledPart = (from: FormState, options: typeof drafts) => JSON.stringify([from.name, from.category, from.productType, options]);
+  const [start, setStart] = useState(() => filledPart(form, drafts));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -114,7 +122,17 @@ function ProductForm({ units, catalogue, product }: { units: SellingUnit[]; cata
   const photoRule = useUploadRule("product-image");
 
   const errors = validate(form, needsType);
-  const shown = (key: keyof FormState) => (submitted ? errors[key] : undefined);
+  const shown = (key: keyof FormState) => (submitted || (quick && (key === "name" || key === "category" || key === "productType")) ? errors[key] : undefined);
+  const fillIn = (result: QuickResult) => {
+    const filled = { ...form, name: result.name, category: result.category, productType: result.productType };
+    setForm(filled);
+    setDrafts(result.drafts);
+    setStart(filledPart(filled, result.drafts));
+    setQuick(result);
+    setWay("manual");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const writing = !product && way === "quick";
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
   /** Another category can't keep the type, which belongs to one category. Nothing else that was typed changes. */
   const setCategory = (category: string, productType = type && categoryOf(catalogue, type) === category ? form.productType : "") => setForm((current) => ({ ...current, category, productType }));
@@ -219,7 +237,16 @@ function ProductForm({ units, catalogue, product }: { units: SellingUnit[]; cata
         actions={<Link to="/admin/products" className={`${ui.button} ${ui.secondary}`}><ArrowLeftIcon aria-hidden="true" /> Back to products</Link>}
       />
 
-      <form onSubmit={submit} noValidate className={styles.stack16}>
+      {!product && (
+        <div className={`${styles.stack16} ${styles.before}`}>
+          {(writing || !quick) && <EntryChoice way={way} onChange={setWay} />}
+          {writing && <QuickEntry text={quickText} onText={setQuickText} catalogue={catalogue} units={units} categories={categories.options.map((option) => option.value)}
+            filled={filledPart(form, drafts) !== start} onFill={fillIn} />}
+          {!writing && quick && <QuickSummary result={quick} name={form.name} kind={[type?.name, categories.options.find((option) => option.value === form.category)?.label].filter(Boolean).join(", in ")}
+            drafts={drafts} units={units} type={type} onChange={() => setWay("quick")} />}
+        </div>
+      )}
+      <form onSubmit={submit} noValidate className={styles.stack16} hidden={writing}>
         {serverError && <Notice tone="error">{serverError}</Notice>}
         <div className={styles.formLayout}>
           <div className={styles.stack16}>
@@ -232,7 +259,7 @@ function ProductForm({ units, catalogue, product }: { units: SellingUnit[]; cata
                   <TypeSuggestion catalogue={catalogue} name={form.name} value={form.productType} categories={categories.data?.categories ?? []} onUse={setCategory} />
                 </div>
                 <div className={`${ui.field} ${ui.span2}`}>
-                  <label className={ui.label} htmlFor="product-description">Description</label>
+                  <label className={ui.label} htmlFor="product-description">Description <span className={ui.optional}>(optional)</span></label>
                   <textarea id="product-description" className={ui.textarea} maxLength={1000} value={form.description} onChange={(event) => set("description", event.target.value)}
                     placeholder="Creamy and delicious, perfect for pizzas and sandwiches, rich in calcium" {...field("description")} />
                   {error("description") || <span className={ui.hint}>Separate key benefits with commas. {form.description.length}/1000</span>}

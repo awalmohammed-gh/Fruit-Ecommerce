@@ -44,7 +44,8 @@ const schema = new mongoose.Schema({
   // GreenFarm's reason for the last rejection or removal; cleared on approval or resubmission. Never public.
   moderationNote: { type: String, trim: true, default: undefined, maxlength: 500 },
   name: { type: String, required: true, trim: true, maxlength: 120 },
-  description: { type: String, required: true, trim: true, maxlength: 1000 },
+  // Optional: a tomato needs no explanation. The pages that use it have their own words when it is empty.
+  description: { type: String, default: '', trim: true, maxlength: 1000 },
   price: { type: Number, required: true, min: 0 },
   // Equal to price when the product isn't on sale, so clients can always compare the two.
   originalPrice: { type: Number, min: 0 },
