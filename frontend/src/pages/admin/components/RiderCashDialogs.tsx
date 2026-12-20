@@ -70,7 +70,7 @@ export function HandInDialog({ rider, onClose, onSaved }: DialogProps & { rider:
             <div className={ui.field}>
               <label className={ui.label} htmlFor="hand-in-reason">What happened?</label>
               <textarea id="hand-in-reason" className={ui.textarea} rows={2} maxLength={300} value={reason} disabled={saving} onChange={(event) => setReason(event.target.value)} placeholder="e.g. Gave too much change on one order" />
-              <span className={ui.hint}>Saved with this hand-in. All the orders above count as handed in.</span>
+              <span className={ui.hint}>All the orders above count as handed in.{difference < 0 && " What is missing is kept under Missing cash until the rider repays it."}</span>
             </div>
           </>}
           {error && <Notice tone="error">{error}</Notice>}

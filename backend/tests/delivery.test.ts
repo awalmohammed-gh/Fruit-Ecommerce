@@ -157,7 +157,7 @@ test('only management reviews applications; approval leads to activation and log
   assert.deepEqual((await applicant.get('/api/delivery/summary').expect(200)).body.summary, {
     assigned: 0, inProgress: 0, completed: 0, today: 0,
     activity: { total: 0, completed: 0, inProgress: 0 },
-    cash: { collected: 0, mobileMoney: 0, expected: 0, held: 0, heldOrders: 0, limit: 1000 },
+    cash: { collected: 0, mobileMoney: 0, expected: 0, held: 0, heldOrders: 0, limit: 1000, missing: 0 },
   });
   const history = (await admin.get(`/api/admin/delivery/applications/${applicationId}`).expect(200)).body.application.statusHistory;
   assert.deepEqual(history.map((entry: { status: string }) => entry.status), ['Pending', 'Approved', 'Approved']);

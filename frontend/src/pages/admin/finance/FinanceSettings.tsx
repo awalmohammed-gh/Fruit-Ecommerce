@@ -1,0 +1,125 @@
+/**
+ * Tax and money settings (/admin/finance/settings). Module: admin, finance.
+ * The rules behind every new order: tax on or off and its percentage, the rider's part of the delivery fee, the day
+ * GreenFarm starts keeping its percentage, and whether and when sellers are paid.
+ *
+ * Props: none. State: the form, kept as typed. Only the Super Admin may save (the server checks too); other finance
+ * staff see the same page read-only. Starting the percentage or opening payments tells every seller, so it asks first.
+ * Orders already placed never change: each one keeps the rules it was placed under.
+ */
+import { useState } from "react";
+import { LoaderCircleIcon, SaveIcon } from "lucide-react";
+import PageHeader from "../../../components/admin/PageHeader";
+import Panel from "../../../components/admin/Panel";
+import Badge from "../../../components/admin/Badge";
+import { ConfirmDialog } from "../../../components/admin/Modal";
+import { NumberField } from "../../../components/admin/FormDialog";
+import { ErrorState, LoadingState, Notice } from "../../../components/admin/States";
+import { useAdminAuth } from "../../../context/AdminAuthContext";
+import { financeApi, type FinanceRules, type FinanceSettings as Settings } from "../../../frontApisRoute/finance";
+import { useResource } from "../../../hooks/useResource";
+import { useSubmit } from "../../../hooks/useSubmit";
+import { percentText, readPercent } from "../../../utils/commission";
+import { addDays, today } from "../../../utils/preorders";
+import { date, money, plural } from "../lib/format";
+import ChangeHistory from "./ChangeHistory";
+import ui from "../../../components/admin/ui.module.css";
+import styles from "../pages.module.css";
+
+const describe = (rules: FinanceRules) => [
+  rules.taxEnabled ? `tax ${percentText(rules.taxRate)}` : "tax off", `rider gets ${percentText(rules.riderShare)} of delivery`,
+  rules.commissionStartsAt ? `percentages from ${date(rules.commissionStartsAt)}` : "percentages off", rules.payoutsOpen ? `paying sellers after ${plural(rules.holdDays, "day")}` : "paying sellers off",
+].join(", ");
+const dayOf = (value: string | null) => value?.slice(0, 10) ?? "";
+
+interface SwitchProps { title: string; text: string; checked: boolean; onChange: (checked: boolean) => void }
+const Switch = ({ title, text, checked, onChange }: SwitchProps) => (
+  <label className={ui.switchRow}>
+    <span className={ui.cellStack}><span className={ui.cellPrimary}>{title}</span><span className={ui.cellSecondary}>{text}</span></span>
+    <input type="checkbox" role="switch" className={ui.switch} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+  </label>
+);
+
+function SettingsForm({ settings, canWrite, onSaved }: { settings: Settings; canWrite: boolean; onSaved: () => void }) {
+  const [taxEnabled, setTaxEnabled] = useState(settings.taxEnabled);
+  const [tax, setTax] = useState(String(settings.taxRate));
+  const [rider, setRider] = useState(String(settings.riderShare));
+  const [percentages, setPercentages] = useState(!!settings.commissionStartsAt);
+  const [start, setStart] = useState(dayOf(settings.commissionStartsAt));
+  const [payoutsOpen, setPayoutsOpen] = useState(settings.payoutsOpen);
+  const [hold, setHold] = useState(String(settings.holdDays));
+  const [asking, setAsking] = useState(false);
+  const { busy, error, submit } = useSubmit("Unable to save these settings");
+
+  const taxRate = readPercent(tax, 50), riderShare = readPercent(rider, 100);
+  const holdDays = /^\d{1,2}$/.test(hold.trim()) && Number(hold) <= 60 ? Number(hold) : null;
+  const from = percentages ? start : "";
+  const newStart = from !== dayOf(settings.commissionStartsAt);
+  const earliest = addDays(today(), settings.noticeDays);
+  const startWrong = percentages && (!start || (newStart && start < earliest));
+  const changed = taxEnabled !== settings.taxEnabled || taxRate !== settings.taxRate || riderShare !== settings.riderShare || newStart || payoutsOpen !== settings.payoutsOpen || holdDays !== settings.holdDays;
+  const ready = changed && taxRate !== null && riderShare !== null && holdDays !== null && !startWrong;
+  // Both of these send a message to every seller.
+  const opening = payoutsOpen && !settings.payoutsOpen;
+  const save = () => {
+    if (taxRate === null || riderShare === null || holdDays === null) return;
+    void submit(() => financeApi.saveSettings({ taxEnabled, taxRate, riderShare, commissionStartsAt: from || null, payoutsOpen, holdDays }), onSaved).finally(() => setAsking(false));
+  };
+
+  return (
+    <form className={styles.stack16} noValidate onSubmit={(event) => { event.preventDefault(); if (!ready || busy) return; if (newStart || opening) setAsking(true); else save(); }}>
+      <fieldset disabled={!canWrite || busy} className={styles.stack16} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <Panel title="Tax" description="Added to the price of goods at checkout. It is never GreenFarm's income." actions={<Badge tone={settings.taxEnabled ? "success" : "neutral"}>{settings.taxEnabled ? `On: ${percentText(settings.taxRate)}` : "Off"}</Badge>}>
+          <div className={styles.stack16}>
+            <Switch title="Customers pay tax" text="Off: no tax on new orders, and shoppers don't see a tax line" checked={taxEnabled} onChange={setTaxEnabled} />
+            <NumberField label="Tax percentage" unit="%" value={tax} onChange={setTax} disabled={!taxEnabled} invalid={taxRate === null} hint={taxEnabled && taxRate !== null ? `From 0 to 50. On goods of ${money(100)} the customer pays ${money(taxRate)} tax.` : "From 0 to 50, with up to two decimals."} />
+          </div>
+        </Panel>
+        <Panel title="Delivery fee" description="How much of the delivery fee goes to the rider who delivers. The rest is GreenFarm's.">
+          <NumberField label="The rider's part" unit="%" value={rider} onChange={setRider} invalid={riderShare === null} hint={riderShare === null ? "From 0 to 100." : `Of a delivery fee of ${money(20)}, the rider gets ${money(riderShare * 0.2)} and GreenFarm ${money(20 - riderShare * 0.2)}. When delivery is free there is no fee to share.`} />
+        </Panel>
+        <Panel title="GreenFarm's percentage" description="When GreenFarm starts keeping a part of sellers' prices. Set how much on the Percentages page." actions={<Badge tone={settings.commissionOn ? "success" : settings.commissionStartsAt ? "info" : "neutral"}>{settings.commissionOn ? "On" : settings.commissionStartsAt ? `Starts ${date(settings.commissionStartsAt)}` : "Off"}</Badge>}>
+          <div className={styles.stack16}>
+            <Switch title="Keep a percentage of sellers' sales" text="Off: sellers receive their full price on new orders" checked={percentages} onChange={setPercentages} />
+            {percentages && <div className={ui.field}>
+              <label className={ui.label} htmlFor="commission-start">First day</label>
+              <input id="commission-start" type="date" className={ui.input} value={start} min={newStart ? earliest : undefined} onChange={(event) => setStart(event.target.value)} aria-invalid={startWrong || undefined} aria-describedby="commission-start-hint" />
+              <span id="commission-start-hint" className={ui.hint}>{newStart ? `Sellers get at least ${settings.noticeDays} days' notice, so ${date(`${earliest}T00:00:00.000Z`)} or later. Orders placed before it are never charged.` : "Orders placed before this day are never charged."}</span>
+            </div>}
+          </div>
+        </Panel>
+        <Panel title="Paying sellers" description="You decide when each seller gets their money. Nothing is sent by itself." actions={<Badge tone={settings.payoutsOpen ? "success" : "neutral"}>{settings.payoutsOpen ? "Open" : "Closed"}</Badge>}>
+          <div className={styles.stack16}>
+            <Switch title="Open payments to sellers" text="Off: the amounts are still worked out here, but nobody can be paid and sellers don't see a balance" checked={payoutsOpen} onChange={setPayoutsOpen} />
+            <NumberField label="Waiting days" unit="days" value={hold} onChange={setHold} invalid={holdDays === null} hint="From 0 to 60. How long after the customer paid before the seller's money can be sent, so there is time for complaints." />
+          </div>
+        </Panel>
+      </fieldset>
+      {error && <Notice tone="error">{error}</Notice>}
+      {canWrite && <div className={styles.inlineStatus}>
+        <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!ready || busy}>{busy ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <SaveIcon aria-hidden="true" />} {busy ? "Saving…" : "Save settings"}</button>
+        <span className={ui.hint}>For new orders straight away. Orders already placed don't change.</span>
+      </div>}
+      <ChangeHistory by={settings.updatedBy} at={settings.updatedAt} history={settings.history} describe={describe} />
+      <ConfirmDialog open={asking} tone="primary" busy={busy} onClose={() => setAsking(false)} onConfirm={save} title="Tell every seller?" confirmLabel="Save and tell sellers"
+        message={<div className={styles.stack16}>
+          {newStart && <p style={{ margin: 0 }}>{from ? <>From <strong>{date(`${from}T00:00:00.000Z`)}</strong> GreenFarm keeps its percentage on new orders. Check the Percentages page before this day.</> : "GreenFarm stops keeping a percentage on new orders."}</p>}
+          {opening && <p style={{ margin: 0 }}>Sellers will see what they are owed and can say where their money should go. You still pay each one yourself.</p>}
+          <p style={{ margin: 0 }}>Every seller gets a notification and an email about this now.</p>
+        </div>} />
+    </form>
+  );
+}
+
+export default function FinanceSettings() {
+  const { admin } = useAdminAuth();
+  const { data, error, reload } = useResource("admin-finance-settings", financeApi.settings);
+  const canWrite = admin?.platformRole === "super-admin";
+  return (
+    <>
+      <PageHeader title="Tax & money settings" description="Tax, the rider's part of delivery, GreenFarm's percentage, and when sellers are paid." />
+      {!canWrite && <Notice tone="info">You can look at these settings. Only the Super Admin can change them.</Notice>}
+      {data ? <SettingsForm key={data.settings.updatedAt ?? "start"} settings={data.settings} canWrite={canWrite} onSaved={reload} /> : error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading the settings" />}
+    </>
+  );
+}

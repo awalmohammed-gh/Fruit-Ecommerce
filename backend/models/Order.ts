@@ -24,6 +24,8 @@
  * - payment says how a GreenFarm rider was paid at the door: cash (held by the rider until the office counts it) or
  *   mobile money (checked by the office). Written with the Delivered status, never before (services/riderPayments.ts).
  *   Orders delivered before this, and those collected at the store, have isPaid and paidAt only.
+ * - commission, riderShare, payout and refunded are for GreenFarm's and the seller's money (services/commission.ts,
+ *   sellerEarnings.ts, refunds.ts). They never change what the customer was charged.
  * - cancelCode says who cancelled; cancelReason is the sentence people read.
  * - Items and amounts are fixed once the order is created (immutable), so prices stay as they were at checkout.
  * Module: orders. Used by every order controller and services/orders.ts, checkout.ts and delivery.ts.
@@ -120,6 +122,10 @@ const item = new mongoose.Schema({
   itemUnit: { type: String, immutable: true, maxlength: 40 },
   sizeName: { type: String, immutable: true, maxlength: 10 },
   sku: { type: String, immutable: true, maxlength: 40 },
+  // GreenFarm's percentage of this line and what it came to, decided at checkout (services/commission.ts). 0 is a real
+  // percentage; orders from before percentages existed have neither.
+  commissionRate: { type: Number, min: 0, immutable: true },
+  commission: { type: Number, min: 0, immutable: true },
 }, { _id: false });
 
 /** Who cancelled an order. Orders cancelled before this existed have only the cancelReason text. */
@@ -208,6 +214,17 @@ const schema = new mongoose.Schema({
   paidAt: { type: Date, default: null },
   payment: { type: doorPayment, default: undefined },
   subtotal: money, deliveryFee: money, tax: money, total: money,
+  // Finance, fixed at checkout like the amounts above and left out on older orders: the tax percentage charged,
+  // GreenFarm's part of the goods, and the part of the delivery fee that belongs to the rider. Never sent to customers
+  // or riders (services/orders.ts present).
+  taxRate: { type: Number, min: 0, immutable: true },
+  commission: { type: Number, min: 0, immutable: true },
+  riderShare: { type: Number, min: 0, immutable: true },
+  // The payment to the seller that covers this order (models/SellerPayout.ts). Null: not paid to them yet.
+  payout: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerPayout', default: null },
+  // What the customer got back so far, and whether that included the delivery fee (models/Refund.ts has the details).
+  refunded: { type: Number, min: 0 },
+  refundedDelivery: { type: Boolean },
   // No single-field index: { status, createdAt, vendorId, total } starts with status (Phase 16).
   status: { type: String, enum: ORDER_STATUSES, default: 'Order Placed' },
   statusHistory: [{ _id: false, status: { type: String, enum: ORDER_STATUSES, required: true }, note: { type: String, default: '' }, timestamp: { type: Date, default: Date.now } }],
@@ -306,6 +323,12 @@ schema.index({ parentOrderId: 1, vendorId: 1 }, { unique: true, partialFilterExp
 schema.index({ 'payment.handIn': 1, 'payment.partner': 1 }, { partialFilterExpression: { 'payment.method': 'cash' } });
 schema.index({ 'payment.check.state': 1, 'payment.at': 1 }, { partialFilterExpression: { 'payment.method': 'mobile-money' } });
 schema.index({ 'payment.reference': 1 }, { unique: true, partialFilterExpression: { 'payment.reference': { $type: 'string' } } });
+
+// Finance. Sellers' delivered orders not paid to them yet (Finance, Seller Center Earnings); delivered orders by when they
+// were paid for (Finance overview); and GreenFarm's percentage, added up from the index alone (dashboard).
+schema.index({ payout: 1, vendorId: 1, paidAt: 1 }, { partialFilterExpression: { status: 'Delivered' } });
+schema.index({ paidAt: 1 }, { partialFilterExpression: { status: 'Delivered' } });
+schema.index({ commission: 1, createdAt: 1, status: 1 }, { partialFilterExpression: { commission: { $gt: 0 } } });
 
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('Order', schema);

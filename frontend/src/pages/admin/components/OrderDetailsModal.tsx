@@ -49,7 +49,8 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [completing, setCompleting] = useState(false);
-  const canDeliver = adminCan(useAdminAuth().admin, "delivery:write");
+  const { admin } = useAdminAuth();
+  const canDeliver = adminCan(admin, "delivery:write");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [tellingNoRider, setTellingNoRider] = useState(false);
   const [noRiderNote, setNoRiderNote] = useState("");
@@ -196,9 +197,11 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           <dl className={styles.totals}>
             <div><dt>Subtotal</dt><dd>{money(order.subtotal)}</dd></div>
             <div><dt>Delivery</dt><dd>{order.deliveryFee ? money(order.deliveryFee) : "Free"}</dd></div>
-            <div><dt>Tax</dt><dd>{money(order.tax)}</dd></div>
+            {order.tax > 0 && <div><dt>Tax</dt><dd>{money(order.tax)}</dd></div>}
             <div className={styles.totalRow}><dt>Total</dt><dd>{money(order.total)}</dd></div>
+            {!!order.refunded && <div><dt>Refunded</dt><dd>{money(order.refunded)}</dd></div>}
           </dl>
+          {order.status === "Delivered" && order.isPaid && adminCan(admin, "finance:write") && <Link className={styles.panelFooterLink} to={`/admin/finance/refunds?order=${order.number}`}>Give the customer a refund</Link>}
         </div>
 
         <div className={styles.detailGrid}>

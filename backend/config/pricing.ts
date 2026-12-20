@@ -21,7 +21,9 @@ export const pricing = {
 export const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
 /** The delivery charges in force (models/DeliverySettings.ts): the fee and the free-delivery level, each on or off. */
-export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; freeDeliveryEnabled: boolean; freeDeliveryOver: number }
+export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; freeDeliveryEnabled: boolean; freeDeliveryOver: number;
+  /** The tax in force as a fraction (0.1 is 10%), 0 while administrators have it switched off (models/FinanceSettings.ts). */
+  taxRate: number }
 
 /**
  * One order's totals from its subtotal. `fee` is the order's delivery rate (services/deliveryFees.ts); left out, the
@@ -30,6 +32,6 @@ export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; fre
 export function orderTotals(subtotal: number, charges: DeliveryCharges, fee: number = charges.deliveryFee) {
   const free = !charges.feeEnabled || (charges.freeDeliveryEnabled && subtotal > charges.freeDeliveryOver);
   const deliveryFee = free ? 0 : fee;
-  const tax = roundMoney(subtotal * pricing.taxRate);
+  const tax = roundMoney(subtotal * charges.taxRate);
   return { subtotal: roundMoney(subtotal), deliveryFee, tax, total: roundMoney(subtotal + deliveryFee + tax) };
 }

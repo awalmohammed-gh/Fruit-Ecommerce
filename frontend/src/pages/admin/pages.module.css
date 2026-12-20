@@ -141,3 +141,10 @@
   .factList { grid-template-columns: minmax(0, 1fr); }
   .choice { align-items: flex-start; }
 }
+
+/* Refunds: an item with how many of it go back. */
+.summaryList .refundLine { padding-bottom: 10px; border-bottom: 1px solid var(--gf-border-soft); }
+.summaryList .refundLine:last-child { border-bottom: 0; padding-bottom: 0; }
+.refundLine .stepper { flex-shrink: 0; grid-template-columns: 44px 32px 44px; align-items: center; }
+.refundLine .stepper button { height: 44px; }
+.refundCount { text-align: center; font-weight: 600; color: var(--gf-ink); font-variant-numeric: tabular-nums; }

@@ -11,7 +11,7 @@
  */
 import type { Seller, SellerStatus } from "../../../frontApisRoute/vendors";
 
-export type SellerIcon = "overview" | "notifications" | "products" | "add" | "inventory" | "orders" | "preorders" | "analytics" | "promotions" | "profile" | "settings";
+export type SellerIcon = "overview" | "notifications" | "products" | "add" | "inventory" | "orders" | "preorders" | "analytics" | "earnings" | "promotions" | "profile" | "settings";
 
 export interface SellerNavItem {
   /** Path under /seller/:slug/; deeper addresses (products/123) belong to the longest matching item. */
@@ -23,7 +23,7 @@ export interface SellerNavItem {
    * (Settings shows the stock setting with settings:read and the team with members:invite).
    */
   permission?: string | string[];
-  /** The order history endpoint still serves a suspended business, so Orders stays open while suspended. */
+  /** The order history and earnings endpoints still serve a suspended business, so those pages stay open while suspended. */
   openWhileSuspended?: boolean;
 }
 
@@ -54,6 +54,8 @@ export const sellerNavigation: SellerNavSection[] = [
       // Goods still to come and the customers waiting for them.
       { path: "preorders", label: "Pre-orders", icon: "preorders", permission: "orders:read" },
       { path: "analytics", label: "Sales & analytics", icon: "analytics", permission: "analytics:read" },
+      // What each order brings in, payments from GreenFarm and where they go.
+      { path: "earnings", label: "Earnings", icon: "earnings", permission: "earnings:read", openWhileSuspended: true },
     ],
   },
   {

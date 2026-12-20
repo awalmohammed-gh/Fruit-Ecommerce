@@ -30,6 +30,7 @@ import {
 } from "react-router-dom";
 import {
   ArrowUpRightIcon,
+  BanknoteIcon,
   BarChart3Icon,
   BellIcon,
   CalendarClockIcon,
@@ -85,6 +86,7 @@ const icons: Record<SellerIcon, LucideIcon> = {
   orders: ShoppingBagIcon,
   preorders: CalendarClockIcon,
   analytics: BarChart3Icon,
+  earnings: BanknoteIcon,
   promotions: TagIcon,
   profile: BusinessIcon,
   settings: SettingsIcon,

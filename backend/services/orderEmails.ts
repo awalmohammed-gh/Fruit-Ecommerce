@@ -77,6 +77,7 @@ const UPDATES: Record<string, (order: OrderDocument) => OrderUpdate> = {
   // Only while mobile money is being checked; otherwise the payment receipt goes out instead.
   Delivered: () => 'delivered',
   'Failed Delivery': () => 'delivery-failed',
+  Refunded: () => 'refunded',
   // cancelCode says who cancelled; orders cancelled before it existed have only the sentence.
   Cancelled: (order) => order.cancelCode === 'customer' || order.cancelReason === 'Cancelled by customer' ? 'cancelled-by-customer'
     : order.cancelCode === 'seller' || order.cancelReason === 'Cancelled by vendor' ? (order.preorder ? 'preorder-not-supplied' : 'cancelled-by-vendor')

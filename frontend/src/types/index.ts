@@ -226,6 +226,8 @@ export interface Order {
     deliveryFee: number;
     tax: number;
     total: number;
+    /** Money given back so far (customer and staff). The total stays what was paid. */
+    refunded?: number;
     status: OrderStatus;
     statusHistory: { status: OrderStatus; timestamp: string; note: string }[];
     cancelReason: string;

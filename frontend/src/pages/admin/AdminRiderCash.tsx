@@ -1,7 +1,7 @@
 /**
  * Rider cash and mobile money (/admin/delivery/cash). Module: admin, delivery management.
- * Four parts behind tabs: the cash each rider still holds and handing it in; mobile money to check against GreenFarm's
- * statement; past hand-ins; and the settings (GreenFarm's number and the cash limit).
+ * Five parts behind tabs: the cash each rider still holds and handing it in; mobile money to check against GreenFarm's
+ * statement; past hand-ins; cash missing from them (components/MissingCash.tsx); and the settings (GreenFarm's number and the cash limit).
  *
  * Props: none. State: the tab (kept in the address, so a link or a reload opens the same one), pages and dialogs.
  * Hooks: useResource, useAdminAuth (whether this person may change things; the server checks delivery:write again).
@@ -24,11 +24,12 @@ import { adminCan } from "../../frontApisRoute/auth";
 import { riderPaymentsApi, type HandIn, type MomoPayment, type MomoState, type RiderCash } from "../../frontApisRoute/riderPayments";
 import { useResource } from "../../hooks/useResource";
 import { CheckPaymentDialog, HandInDialog } from "./components/RiderCashDialogs";
+import MissingCash from "./components/MissingCash";
 import RiderPaymentSettingsPanel from "./components/RiderPaymentSettingsPanel";
 import { date, money, number, plural } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 
-const TABS = ["riders", "mobile-money", "hand-ins", "settings"] as const;
+const TABS = ["riders", "mobile-money", "hand-ins", "missing", "settings"] as const;
 type Tab = typeof TABS[number];
 const small = `${ui.button} ${ui.small}`;
 const Stack = ({ top, bottom }: { top: string; bottom: string }) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{top}</span><span className={ui.cellSecondary}>{bottom}</span></div>;
@@ -70,6 +71,7 @@ export default function AdminRiderCash() {
           { value: "riders", label: "Cash with riders", ...(data && { count: data.riders.length }) },
           { value: "mobile-money", label: "Mobile money", ...(data && { count: data.momo.toCheck + data.momo.problems }) },
           { value: "hand-ins", label: "Hand-ins" },
+          { value: "missing", label: "Missing cash", ...(data && { count: data.shortages.riders }) },
           { value: "settings", label: "Settings" },
         ]} />
         {tab === "riders" && <DataTable label="Cash with riders" columns={columns} rows={data?.riders ?? null} rowKey={(rider) => rider._id}
@@ -77,6 +79,7 @@ export default function AdminRiderCash() {
           empty={{ icon: BanknoteIcon, title: "No rider is holding cash", text: "Cash appears here when a rider delivers an order paid in cash." }} />}
         {tab === "mobile-money" && <MobileMoney canWrite={canWrite} onChanged={cash.reload} />}
         {tab === "hand-ins" && <HandIns />}
+        {tab === "missing" && <MissingCash canWrite={canWrite} canLetGo={adminCan(admin, "finance:write")} onChanged={cash.reload} />}
       </Panel>
       {tab === "settings" && data && <RiderPaymentSettingsPanel key={data.settings.updatedAt ?? "default"} settings={data.settings} canWrite={canWrite} onSaved={cash.reload} />}
       {counting && <HandInDialog rider={counting} onClose={() => { setCounting(null); cash.reload(); }} onSaved={() => { setCounting(null); cash.reload(); }} />}

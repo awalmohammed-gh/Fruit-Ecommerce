@@ -34,7 +34,8 @@ function cedis(value: unknown, max: number, what: string) {
 }
 /** The charges as staff see them: the values in force, who last changed them and the recent history, newest first. */
 async function shownSettings() {
-  const [charges, saved] = await Promise.all([deliveryCharges(), DeliverySettings.findById('delivery').lean()]);
+  // Tax has its own page (Finance), so it is left out here.
+  const [{ taxRate: _tax, ...charges }, saved] = await Promise.all([deliveryCharges(), DeliverySettings.findById('delivery').lean()]);
   return { ...charges, updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse() };
 }
 

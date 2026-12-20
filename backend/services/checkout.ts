@@ -36,6 +36,8 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { marketplaceCheckout } from '../config/marketplaceCheckout.js';
 import { orderLimits } from '../config/orderLimits.js';
 import { orderTotals, pricing, roundMoney } from '../config/pricing.js';
+import { chargeCommission } from './commission.js';
+import { commissionOn, financeSettings, taxPercent } from './finance.js';
 import { HttpError } from '../middleware/errors.js';
 import Address from '../models/Address.js';
 import Cart from '../models/Cart.js';
@@ -338,16 +340,20 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
   } else await reserveStock(seller._id, input.lines, session);
   const preorder = preorderItems && preorderTerms(preorderItems);
   const status = preorder ? 'Pre-ordered' : 'Order Placed';
+  // GreenFarm's percentage and the rider's part are decided here, once, from the prices just checked.
+  const finance = await financeSettings(session);
+  const charged = await chargeCommission(seller._id, quote.items.map(({ stock: _stock, originalPrice: _originalPrice, ...item }) => item), commissionOn(finance), session);
   const order = new Order({
     vendorId: seller._id,
     user: input.user._id,
     customer: { name: input.user.fullName, email: input.user.email, phone: input.user.phone ?? '' },
     // Everything about the option is copied, so later edits to the listing never change a placed order.
-    items: quote.items.map(({ stock: _stock, originalPrice: _originalPrice, ...item }) => item),
+    items: charged.items,
     shippingAddress: input.shippingAddress,
     paymentMethod: 'cash',
     deliveryInstructions: input.deliveryInstructions,
     subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, tax: quote.tax, total: quote.total,
+    taxRate: taxPercent(finance), commission: charged.commission, riderShare: roundMoney(quote.deliveryFee * finance.riderShare / 100),
     deliveryOtp: newDeliveryOtp(),
     status,
     ...(preorder && { preorder }),

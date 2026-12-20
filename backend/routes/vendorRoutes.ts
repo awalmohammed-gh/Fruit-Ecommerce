@@ -27,6 +27,7 @@ import { vendorOrders } from '../controllers/vendorOrdersController.js';
 import { vendorOverview } from '../controllers/vendorOverviewController.js';
 import { vendorNotifications } from '../controllers/vendorNotificationsController.js';
 import { sellerPreorders } from '../controllers/preorderController.js';
+import { sellerEarnings } from '../controllers/sellerEarningsController.js';
 import type { AppConfig } from '../types.js';
 
 export function vendorRoutes(config: AppConfig) {
@@ -97,6 +98,11 @@ export function vendorRoutes(config: AppConfig) {
   workspace.post('/preorders/:productId/:variantId/arrivals', changePreorders, sellerPreorders.arrival);
   workspace.patch('/preorders/:productId/:variantId/date', changePreorders, sellerPreorders.date);
   workspace.get('/analytics', can('analytics:read'), reports, vendorOrders.analytics);
+  // Money: what the business earned, the percentages that count for it, and (the owner only) where it is paid. Earnings
+  // stay readable while a business is suspended: it is still owed for delivered orders.
+  workspace.get('/commission', can('catalog:read'), sellerEarnings.commission);
+  workspace.get('/earnings', can('earnings:read', 'history'), reports, sellerEarnings.earnings);
+  workspace.put('/payout-details', can('payouts:write', 'history'), perAccount('vendor-payout-details', { max: 10, windowMs: 15 * 60_000 }), sellerEarnings.payoutDetails);
   workspace.get('/members', can('members:invite'), vendorStaff.members);
   workspace.post('/members/invitations', can('members:invite'), perAccount('vendor-invitations', { max: 20, windowMs: 60 * 60_000 }), vendorStaff.invite);
   workspace.patch('/members/:memberId', can('members:invite'), teamChanges, vendorStaff.change);

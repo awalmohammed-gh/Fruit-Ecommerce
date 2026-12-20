@@ -69,6 +69,7 @@ const SellerPreorders = lazyPage(() => import("./pages/seller/SellerPreorders"))
 const SellerOrders = lazyPage(() => import("./pages/seller/SellerOrders"));
 const SellerOrderDetail = lazyPage(() => import("./pages/seller/SellerOrderDetail"));
 const SellerAnalytics = lazyPage(() => import("./pages/seller/SellerAnalytics"));
+const SellerEarnings = lazyPage(() => import("./pages/seller/SellerEarnings"));
 const SellerBusinessProfile = lazyPage(() => import("./pages/seller/SellerBusinessProfile"));
 const SellerPromotions = lazyPage(() => import("./pages/seller/SellerPromotions"));
 const SellerSettings = lazyPage(() => import("./pages/seller/SellerSettings"));
@@ -82,6 +83,12 @@ const AdminProductForm = lazyPage(() => import("./pages/admin/AdminProductForm")
 const AdminOrders = lazyPage(() => import("./pages/admin/AdminOrders"));
 const AdminDeliveryPartners = lazyPage(() => import("./pages/admin/AdminDeliveryPartners"));
 const AdminRiderCash = lazyPage(() => import("./pages/admin/AdminRiderCash"));
+const FinanceOverview = lazyPage(() => import("./pages/admin/finance/FinanceOverview"));
+const FinancePercentages = lazyPage(() => import("./pages/admin/finance/FinancePercentages"));
+const FinanceSellers = lazyPage(() => import("./pages/admin/finance/FinanceSellers"));
+const FinanceSeller = lazyPage(() => import("./pages/admin/finance/FinanceSeller"));
+const FinanceRefunds = lazyPage(() => import("./pages/admin/finance/FinanceRefunds"));
+const FinanceSettings = lazyPage(() => import("./pages/admin/finance/FinanceSettings"));
 const AdminDeliveryRates = lazyPage(() => import("./pages/admin/AdminDeliveryRates"));
 const AdminDeliveryApplications = lazyPage(() => import("./pages/admin/AdminDeliveryApplications"));
 const AdminDeliveryAssignments = lazyPage(() => import("./pages/admin/AdminDeliveryAssignments"));
@@ -235,6 +242,7 @@ const App = () => {
             <Route path="orders/:orderId" element={<SellerOrderDetail />} />
             <Route path="preorders" element={<SellerPreorders />} />
             <Route path="analytics" element={<SellerAnalytics />} />
+            <Route path="earnings" element={<SellerEarnings />} />
             <Route path="notifications" element={<SellerNotifications />} />
             <Route path="promotions" element={<SellerPromotions />} />
             <Route path="profile" element={<SellerBusinessProfile />} />
@@ -272,6 +280,12 @@ const App = () => {
             <Route path="delivery/partners" element={<AdminDeliveryPartners />} />
             <Route path="delivery/rates" element={<AdminDeliveryRates />} />
             <Route path="delivery/cash" element={<AdminRiderCash />} />
+            <Route path="finance" element={<FinanceOverview />} />
+            <Route path="finance/percentages" element={<FinancePercentages />} />
+            <Route path="finance/sellers" element={<FinanceSellers />} />
+            <Route path="finance/sellers/:vendorId" element={<FinanceSeller />} />
+            <Route path="finance/refunds" element={<FinanceRefunds />} />
+            <Route path="finance/settings" element={<FinanceSettings />} />
             <Route path="delivery/assignments" element={<AdminDeliveryAssignments />} />
             <Route path="delivery-partners" element={<Navigate to="/admin/delivery/partners" replace />} />
             <Route path="inventory" element={<AdminInventory />} />

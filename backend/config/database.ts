@@ -18,6 +18,13 @@ import DeliveryRate from "../models/DeliveryRate.js";
 import DeliverySettings from "../models/DeliverySettings.js";
 import RiderHandIn from "../models/RiderHandIn.js";
 import RiderPaymentSettings from "../models/RiderPaymentSettings.js";
+import RiderShortage from "../models/RiderShortage.js";
+import FinanceSettings from "../models/FinanceSettings.js";
+import CommissionRate from "../models/CommissionRate.js";
+import SellerPayout from "../models/SellerPayout.js";
+import SellerPayoutDetails from "../models/SellerPayoutDetails.js";
+import SellerAdjustment from "../models/SellerAdjustment.js";
+import Refund from "../models/Refund.js";
 import SellingUnit from "../models/SellingUnit.js";
 import ProductType from "../models/ProductType.js";
 import DeliveryPartner from "../models/DeliveryPartner.js";
@@ -32,14 +39,22 @@ import StockArrival from "../models/StockArrival.js";
 import ListingReport from "../models/ListingReport.js";
 import SellerApplicationDraft from "../models/SellerApplicationDraft.js";
 import PromotionCampaign from "../models/PromotionCampaign.js";
+import Banner from "../models/Banner.js";
+import Cart from "../models/Cart.js";
+import PendingSignup from "../models/PendingSignup.js";
+import SellerApplication from "../models/SellerApplication.js";
+import SiteContent from "../models/SiteContent.js";
 // dbName overrides the database in the URI; without either, MongoDB silently uses "test".
 // The full startup: connect, then make sure indexes and one-off data fixes are in place. The long-running
 // server (server.ts) and the tests wait for all of it before serving.
+// autoIndex false: otherwise every model checks its indexes the moment the connection opens, over a hundred requests
+// at once for the pool's 10 connections. On a slow network the last ones waited longer than waitQueueTimeoutMS and the
+// server stopped with MongoWaitQueueTimeoutError. prepareDatabase does the same checks, a few models at a time.
 export async function connectDatabase(
   uri: string | undefined,
   dbName?: string,
 ) {
-  await openDatabase(uri, dbName);
+  await openDatabase(uri, dbName, { autoIndex: false });
   await prepareDatabase();
 }
 
@@ -115,15 +130,28 @@ export async function openDatabase(
 }
 
 /**
+ * Runs `work` for every item, at most five at once: half of the default pool, so no check waits in the queue for a
+ * connection and requests served meanwhile (serverless.ts) still find one.
+ */
+async function fewAtATime<T>(items: T[], work: (item: T) => Promise<void>) {
+  const waiting = [...items];
+  await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      for (let item = waiting.shift(); item; item = waiting.shift())
+        await work(item);
+    }),
+  );
+}
+
+/**
  * Indexes and one-off data fixes. Every step is idempotent and, on an existing database, finds nothing to do,
  * yet it costs dozens of round trips and several connections; serverless.ts therefore runs it once per instance,
  * after the first response has been sent.
  */
 export async function prepareDatabase() {
-  // Independent collections: their index checks run side by side instead of one after another. With autoIndex off
-  // (serverless.ts) init() would skip the indexes, so they are built explicitly.
+  // With autoIndex off init() skips the indexes, so they are built explicitly.
   const autoIndex = mongoose.connection.get("autoIndex") !== false;
-  await Promise.all(
+  await fewAtATime<mongoose.Model<any>>(
     [
       VendorActivity,
       PlatformAccessEvent,
@@ -141,6 +169,13 @@ export async function prepareDatabase() {
       DeliverySettings,
       RiderHandIn,
       RiderPaymentSettings,
+      RiderShortage,
+      FinanceSettings,
+      CommissionRate,
+      SellerPayout,
+      SellerPayoutDetails,
+      SellerAdjustment,
+      Refund,
       SellingUnit,
       ProductType,
       Review,
@@ -153,10 +188,16 @@ export async function prepareDatabase() {
       ListingReport,
       StockArrival,
       PromotionCampaign,
-    ].map(async (model) => {
-      await (model as mongoose.Model<unknown>).init();
-      if (!autoIndex) await (model as mongoose.Model<unknown>).createIndexes();
-    }),
+      Banner,
+      Cart,
+      PendingSignup,
+      SellerApplication,
+      SiteContent,
+    ],
+    async (model) => {
+      await model.init();
+      if (!autoIndex) await model.createIndexes();
+    },
   );
   // syncIndexes, not init: earlier versions had indexes that must go (a link to User, and a plain unique email
   // that is now unique among live applications only). Older records count as live until replaced.

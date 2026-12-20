@@ -4,7 +4,7 @@
  * Shows the business's state (under review, rejected, suspended, paused or profile incomplete) and, for an approved
  * business, its listing figures (total, live, awaiting review, drafts, low and out of stock), order figures (total,
  * needing action, in progress, completed, cancelled), gross sales, the latest orders and recent activity.
- * "Gross sales" is labelled as the product value before fees and not a payout: GreenFarm has no seller payouts yet.
+ * "Gross sales" is labelled as the product value before fees: what the seller receives is on SellerEarnings.
  * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
  * Phase D: a pending one links to the application status page (/sell/status).
  * A business that can sell starts with the tasks sellers come for (QuickTasks.tsx), then its figures.
@@ -238,7 +238,7 @@ export default function SellerOverview() {
                 value={
                   data?.sales ? money(data.sales.grossSales) : loadingValue
                 }
-                note="Before fees, not a payout"
+                note="Before GreenFarm's part"
               />
             )}
           </section>

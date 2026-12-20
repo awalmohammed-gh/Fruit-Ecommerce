@@ -18,6 +18,7 @@ import { maxQuantity } from "../../utils/orderLimits";
 import { sizedImage } from "../../utils/links";
 import { lineKey } from "../../utils/sellingOptions";
 import { shortExpected } from "../../utils/preorders";
+import { taxLabel } from "../../utils/commission";
 import { groupCheckoutLabel, groupCheckoutPath, groupKey } from "../cart/cartShared";
 import {
   ArrowRightIcon,
@@ -247,9 +248,9 @@ const CartModal = () => {
                 </span>
               </div>
 
-              {totals && (
+              {totals && totals.tax > 0 && (
                 <div className="flex justify-between text-ui-body">
-                  <span className="text-app-text-light">Tax ({Math.round((pricing?.taxRate ?? 0) * 100)}%)</span>
+                  <span className="text-app-text-light">{taxLabel(pricing?.taxRate)}</span>
                   <span className="font-semibold text-gray-800">
                     {totals.tax.toLocaleString("en-GH", { style: "currency", currency: "GHS" })}
                   </span>

@@ -1,0 +1,164 @@
+/**
+ * What GreenFarm owes each seller, and paying it. Module: finance.
+ * Used by controllers/financeController.ts (staff) and sellerEarningsController.ts (the seller's own page).
+ *
+ * A seller earns the price of their goods less GreenFarm's percentage, as saved on the order. Delivery and tax are never
+ * theirs. Nothing is kept as a running balance: it is worked out from the orders each time, so it can't drift.
+ *
+ * A delivered order's money goes through these states:
+ * - waiting: GreenFarm doesn't have it yet (the rider holds the cash, or mobile money isn't confirmed);
+ * - holding: GreenFarm has it, and the waiting days after payment aren't over (FinanceSettings.holdDays);
+ * - ready: it can be paid to the seller;
+ * - then it belongs to a payout (Order.payout).
+ * Corrections (refunds and mistakes put right, models/SellerAdjustment.ts) are added to what is ready. When they are
+ * more than that, nothing is paid until new orders cover them.
+ *
+ * Counted: an independent seller's delivered, paid orders that have a percentage saved (0 included) or a recorded
+ * payment. Orders from before both existed were settled outside this system.
+ */
+import type { ClientSession, PipelineStage, Types } from 'mongoose';
+import Order from '../models/Order.js';
+import SellerAdjustment from '../models/SellerAdjustment.js';
+import SellerPayout, { type SellerPayoutDocument } from '../models/SellerPayout.js';
+import SellerPayoutDetails from '../models/SellerPayoutDetails.js';
+import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
+import { roundMoney } from '../config/pricing.js';
+import { HttpError } from '../middleware/errors.js';
+import { financeSettings } from './finance.js';
+
+const DAY = 86_400_000;
+/** The most one payout covers; the rest is ready for the next one. */
+export const MAX_PAYOUT_ORDERS = 300;
+const MAX_PAYOUT_CORRECTIONS = 200;
+export const MONEY_STATES = ['waiting', 'holding', 'ready'] as const;
+export type MoneyState = typeof MONEY_STATES[number];
+
+/** Delivered orders that earn a seller something; for one seller, or for all of them. */
+export const earningOrders = (vendorId?: Types.ObjectId) => ({
+  status: 'Delivered' as const, isPaid: true, vendorId: vendorId ?? { $nin: [GREENFARM_VENDOR_ID, null] },
+  $or: [{ commission: { $type: 'number' as const } }, { payment: { $exists: true } }],
+});
+
+/** Adds `state`, `net` and `part` (GreenFarm's) to orders not paid to their seller yet. The one place that decides them. */
+const withState = (cutoff: Date): PipelineStage.AddFields => ({ $addFields: {
+  part: { $ifNull: ['$commission', 0] },
+  net: { $round: [{ $subtract: ['$subtotal', { $ifNull: ['$commission', 0] }] }, 2] },
+  state: { $switch: { branches: [
+    // No payment record: collected at the GreenFarm counter, so the money is already there.
+    { case: { $and: [{ $eq: ['$payment.method', 'cash'] }, { $eq: [{ $ifNull: ['$payment.handIn', null] }, null] }] }, then: 'waiting' },
+    { case: { $and: [{ $eq: ['$payment.method', 'mobile-money'] }, { $ne: ['$payment.check.state', 'confirmed'] }] }, then: 'waiting' },
+    { case: { $gt: ['$paidAt', cutoff] }, then: 'holding' },
+  ], default: 'ready' } },
+} });
+const cutoffFor = (holdDays: number, now: Date) => new Date(now.getTime() - holdDays * DAY);
+
+interface Part { orders: number; amount: number }
+export interface SellerBalance { waiting: Part; holding: Part; ready: Part; corrections: number; available: number }
+const emptyBalance = (): SellerBalance => ({ waiting: { orders: 0, amount: 0 }, holding: { orders: 0, amount: 0 }, ready: { orders: 0, amount: 0 }, corrections: 0, available: 0 });
+
+/** What each seller is owed now, by seller ID: one seller, or everyone with something to settle. */
+export async function sellerBalances(vendorId?: Types.ObjectId, now = new Date()) {
+  const { holdDays } = await financeSettings();
+  const [orders, corrections] = await Promise.all([
+    Order.aggregate<{ _id: { vendor: Types.ObjectId; state: MoneyState }; orders: number; amount: number }>([
+      { $match: { ...earningOrders(vendorId), payout: null } }, withState(cutoffFor(holdDays, now)),
+      { $group: { _id: { vendor: '$vendorId', state: '$state' }, orders: { $sum: 1 }, amount: { $sum: '$net' } } },
+    ]),
+    SellerAdjustment.aggregate<{ _id: Types.ObjectId; amount: number }>([
+      { $match: { payout: null, ...(vendorId && { vendorId }) } }, { $group: { _id: '$vendorId', amount: { $sum: '$amount' } } },
+    ]),
+  ]);
+  const balances = new Map<string, SellerBalance>();
+  const of = (id: Types.ObjectId) => {
+    const key = String(id);
+    if (!balances.has(key)) balances.set(key, emptyBalance());
+    return balances.get(key)!;
+  };
+  for (const row of orders) of(row._id.vendor)[row._id.state] = { orders: row.orders, amount: roundMoney(row.amount) };
+  for (const row of corrections) of(row._id).corrections = roundMoney(row.amount);
+  for (const balance of balances.values()) balance.available = roundMoney(balance.ready.amount + balance.corrections);
+  return balances;
+}
+export const sellerBalance = async (vendorId: Types.ObjectId) => (await sellerBalances(vendorId)).get(String(vendorId)) ?? emptyBalance();
+
+export interface EarnedOrder { _id: Types.ObjectId; number: string; paidAt: Date; subtotal: number; part: number; net: number; state: MoneyState }
+/** One seller's orders not paid to them yet, oldest payment first; `state` narrows them. */
+export async function unpaidOrders(vendorId: Types.ObjectId, { state, limit, session = null }: { state?: MoneyState; limit: number; session?: ClientSession | null }) {
+  const { holdDays } = await financeSettings(session);
+  return Order.aggregate<EarnedOrder>([
+    { $match: { ...earningOrders(vendorId), payout: null } }, withState(cutoffFor(holdDays, new Date())),
+    ...(state ? [{ $match: { state } }] : []), { $sort: { paidAt: 1, _id: 1 } }, { $limit: limit },
+    { $project: { number: 1, paidAt: 1, subtotal: 1, part: 1, net: 1, state: 1 } },
+  ]).session(session);
+}
+
+/** Exactly what a payout started now would cover. The page shows this, and starting one works it out again. */
+export async function nextPayout(vendorId: Types.ObjectId, session: ClientSession | null = null) {
+  const found = await unpaidOrders(vendorId, { state: 'ready', limit: MAX_PAYOUT_ORDERS + 1, session });
+  const orders = found.slice(0, MAX_PAYOUT_ORDERS);
+  const corrections = await SellerAdjustment.find({ payout: null, vendorId }).sort({ createdAt: 1 }).limit(MAX_PAYOUT_CORRECTIONS).session(session).lean();
+  const amount = roundMoney(orders.reduce((sum, order) => sum + order.net, 0) + corrections.reduce((sum, entry) => sum + entry.amount, 0));
+  return { orders, corrections, amount, more: found.length > orders.length };
+}
+
+const alreadyOpen = () => new HttpError(409, 'A payment to this seller is already being sent. Finish or cancel it first.');
+
+/**
+ * Starts paying a seller, in the caller's transaction: locks exactly what was on screen to a new "sending" payout.
+ * `expected` and `detailsAt` are what the staff member saw; either having changed refuses the payout (409).
+ */
+export async function startPayout(vendorId: Types.ObjectId, expected: number, detailsAt: string, by: string, session: ClientSession) {
+  if (!(await financeSettings(session)).payoutsOpen) throw new HttpError(409, "Paying sellers isn't open yet. The Super Admin opens it in the finance settings.");
+  const to = await SellerPayoutDetails.findById(vendorId).session(session).lean();
+  if (!to) throw new HttpError(409, "This seller hasn't said where to send their money yet");
+  if (to.changedAt.toISOString() !== detailsAt) throw new HttpError(409, 'The seller changed where to send their money. Reload the page and check it.');
+  if (await SellerPayout.exists({ vendorId, open: true }).session(session)) throw alreadyOpen();
+  const { orders, corrections, amount } = await nextPayout(vendorId, session);
+  if (amount <= 0) throw new HttpError(409, 'There is nothing to pay this seller yet');
+  if (amount !== expected) throw new HttpError(409, 'The amount changed while you were looking. Reload the page and check it.');
+  const { method, provider, number, name, branch } = to;
+  const [payout] = await SellerPayout.create([{
+    vendorId, amount, to: { method, provider, number, name, branch }, status: 'sending', open: true, startedBy: by,
+    orders: orders.map((order) => ({ order: order._id, number: order.number, sales: order.subtotal, commission: order.part, amount: order.net })),
+    corrections: corrections.map((entry) => ({ adjustment: entry._id, note: entry.note, amount: entry.amount })),
+  }], { session });
+  const locked = await Order.updateMany({ vendorId, status: 'Delivered', _id: { $in: orders.map((order) => order._id) }, payout: null }, { $set: { payout: payout!._id } }, { session });
+  const settled = await SellerAdjustment.updateMany({ _id: { $in: corrections.map((entry) => entry._id) }, payout: null }, { $set: { payout: payout!._id } }, { session });
+  if (locked.modifiedCount !== orders.length || settled.modifiedCount !== corrections.length) throw new HttpError(409, "This seller's orders changed just now. Reload the page and try again.");
+  return payout!;
+}
+
+/** Turns the unique indexes' refusal (two staff at the same moment, or a reference used before) into plain words. */
+export function rethrowPayoutClash(error: unknown): never {
+  const { code, keyPattern } = error as { code?: number; keyPattern?: Record<string, unknown> };
+  if (code === 11000) throw keyPattern && 'reference' in keyPattern ? new HttpError(409, 'This reference is already on another payment. Check it and type it again.') : alreadyOpen();
+  throw error;
+}
+
+async function findPayout(id: string, session: ClientSession): Promise<SellerPayoutDocument> {
+  const payout = await SellerPayout.findById(id).session(session);
+  if (!payout) throw new HttpError(404, 'Payment not found');
+  return payout;
+}
+
+/** The money was sent. `changed` is false when it was already marked paid with the same reference (a second tap). */
+export async function markPaid(id: string, reference: string, by: string, session: ClientSession) {
+  const payout = await findPayout(id, session);
+  if (payout.status === 'paid' && payout.reference === reference) return { payout, changed: false };
+  if (payout.status !== 'sending') throw new HttpError(409, payout.status === 'paid' ? 'This payment is already marked as paid' : 'This payment was cancelled');
+  payout.set({ status: 'paid', open: undefined, reference, finishedBy: by, finishedAt: new Date() });
+  await payout.save({ session });
+  return { payout, changed: true };
+}
+
+/** The money wasn't sent: its orders and corrections are ready to be paid again. */
+export async function cancelPayout(id: string, reason: string, by: string, session: ClientSession) {
+  const payout = await findPayout(id, session);
+  if (payout.status === 'cancelled') return { payout, changed: false };
+  if (payout.status === 'paid') throw new HttpError(409, "This payment is already marked as paid, so it can't be cancelled. Add a correction instead.");
+  payout.set({ status: 'cancelled', open: undefined, cancelReason: reason, finishedBy: by, finishedAt: new Date() });
+  await payout.save({ session });
+  await Order.updateMany({ payout: payout._id }, { $set: { payout: null } }, { session });
+  await SellerAdjustment.updateMany({ payout: payout._id }, { $set: { payout: null } }, { session });
+  return { payout, changed: true };
+}

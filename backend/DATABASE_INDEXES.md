@@ -252,6 +252,10 @@ Two indexes, both on the new `stockarrivals` collection: `{ vendorId: 1, request
 
 Three partial indexes on `orders`, covering only orders that have a recorded payment: `{ payment.handIn: 1, payment.partner: 1 }` (cash riders hold), `{ payment.check.state: 1, payment.at: 1 }` (mobile money to check) and `{ payment.reference: 1 }` (unique: one transaction ID pays for one order). On the new `riderhandins` collection: `{ createdAt: -1, _id: -1 }` and `{ partner: 1, createdAt: -1 }`. They have not been measured on a large collection.
 
+## Finance
+
+Three partial indexes on `orders`, covering only delivered orders or orders with a percentage: `{ payout: 1, vendorId: 1, paidAt: 1 }` (what each seller is owed), `{ paidAt: 1 }` (the overview of a period) and `{ commission: 1, createdAt: 1, status: 1 }` (the percentages kept, on the dashboard). The new collections have a unique index each for what must never happen twice: one open payment per seller, and one transaction ID per payment and per refund. They have not been measured on a large collection.
+
 ## Checklist for a new query
 
 1. **Start from the request.** What does it filter on, what order does it want, how many rows does it return?

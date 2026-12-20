@@ -19,7 +19,7 @@ import type { Types } from 'mongoose';
 import User from '../models/User.js';
 import { inBackground } from './background.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
-import { sellerDecisionEmail, type SellerDecision } from './emailTemplates.js';
+import { sellerDecisionEmail, sellerMoneyEmail, type SellerDecision } from './emailTemplates.js';
 import type { AppConfig } from '../types.js';
 
 interface Settings { email: EmailSettings | null; siteUrl: string; production: boolean }
@@ -62,6 +62,19 @@ export function sendSellerDecision(vendor: DecidedVendor, decision: SellerDecisi
       link: storefrontLink(settings.siteUrl, settings.production, path),
     }));
   });
+}
+
+/** Emails a seller's owner about money (services/sellerNotices.ts). Call it in the background; a failure is thrown to it. */
+export async function sendSellerMoneyEmail(vendor: DecidedVendor, notice: { title: string; message: string; more?: string[] | undefined }) {
+  const email = settings.email;
+  if (!email) return;
+  const owner = vendor.ownerId ? await User.findById(vendor.ownerId).select('email fullName isActive').lean() : null;
+  const to = owner?.email ?? vendor.registrationEmail;
+  if (!to || owner?.isActive === false) return;
+  await sendEmail(email, sellerMoneyEmail({
+    to, name: owner?.fullName?.trim().split(/\s+/)[0] ?? '', business: vendor.name, heading: notice.title, lines: [notice.message, ...(notice.more ?? [])],
+    link: storefrontLink(settings.siteUrl, settings.production, `/seller/${encodeURIComponent(vendor.slug)}/earnings`),
+  }));
 }
 
 interface ApplicationForEmail {

@@ -1,0 +1,47 @@
+/**
+ * The percentage GreenFarm keeps from a seller's price. Module: finance.
+ * One document for each place a percentage is set: the normal one (_id "normal"), a main category ("category:<slug>")
+ * or one product ("product:<id>"), where each size can also have its own. Which one counts for an order line is decided
+ * in services/commission.ts. Only the Super Admin writes these (controllers/financeController.ts).
+ *
+ * 0 is a real percentage: GreenFarm takes nothing. "Not set" is null (or no document), and then the next one counts.
+ * Changes are kept in `history`; placed orders keep the percentage they were placed with (Order.items.commissionRate).
+ */
+import mongoose, { type InferSchemaType } from 'mongoose';
+import { HISTORY_KEPT } from './DeliveryRate.js';
+import { MAX_COMMISSION, percent } from './FinanceSettings.js';
+import { MAX_OPTIONS } from './productOptions.js';
+
+export const COMMISSION_SCOPES = ['normal', 'category', 'product'] as const;
+const size = new mongoose.Schema({
+  // The selling option's ID; a product without saved options uses the product's own ID, as orders do.
+  variant: { type: mongoose.Schema.Types.ObjectId, required: true },
+  rate: { ...percent(MAX_COMMISSION), required: true },
+}, { _id: false });
+const values = {
+  rate: { ...percent(MAX_COMMISSION), default: null },
+  sizes: { type: [size], default: [], validate: (sizes: unknown[]) => sizes.length <= MAX_OPTIONS },
+} as const;
+
+const schema = new mongoose.Schema({
+  _id: { type: String, required: true, maxlength: 80 },
+  scope: { type: String, enum: COMMISSION_SCOPES, required: true, immutable: true },
+  category: { type: String, maxlength: 60, immutable: true },
+  product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', immutable: true },
+  vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', immutable: true },
+  ...values,
+  updatedBy: { type: String, required: true, maxlength: 254 },
+  history: { type: [new mongoose.Schema({ ...values, by: { type: String, required: true, maxlength: 254 }, at: { type: Date, default: Date.now } }, { _id: false })],
+    default: [], validate: (entries: unknown[]) => entries.length <= HISTORY_KEPT },
+}, { timestamps: true, optimisticConcurrency: true });
+
+// The Percentages page: products with their own percentage, last changed first.
+schema.index({ scope: 1, updatedAt: -1 });
+
+export const rateKey = {
+  normal: 'normal',
+  category: (slug: string) => `category:${slug}`,
+  product: (id: unknown) => `product:${String(id)}`,
+};
+export type CommissionRateFields = InferSchemaType<typeof schema>;
+export default mongoose.model('CommissionRate', schema);

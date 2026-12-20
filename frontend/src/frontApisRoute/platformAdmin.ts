@@ -95,6 +95,8 @@ export const PLATFORM_PERMISSIONS: { key: string; label: string; description: st
   { key: "orders:write", label: "Manage orders", description: "Change order status and cancel orders." },
   { key: "delivery:read", label: "View delivery", description: "Delivery partners, applications, assignments and rates." },
   { key: "delivery:write", label: "Manage delivery", description: "Approve partners, assign riders and set delivery rates." },
+  { key: "finance:read", label: "View finance", description: "What GreenFarm earns, percentages, sellers' money and refunds." },
+  { key: "finance:write", label: "Pay sellers and refund", description: "Record payments to sellers, refunds and corrections, and write off missing cash." },
   { key: "reports:read", label: "View reports", description: "Sales, revenue and reports." },
   { key: "marketplace:manage", label: "Manage marketplace", description: "Store settings, homepage, featured items and promotions." },
   { key: "notifications:broadcast", label: "Send notifications", description: "Send notices to all customers or everyone." },

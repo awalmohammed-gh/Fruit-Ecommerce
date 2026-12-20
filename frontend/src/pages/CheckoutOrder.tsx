@@ -144,7 +144,7 @@ export default function CheckoutOrder() {
           <dl className="space-y-2 text-ui-body">
             <div className="flex justify-between gap-3"><dt className="text-app-text-light">Subtotal</dt><dd>{money(checkout.subtotal)}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-app-text-light">Delivery</dt><dd>{checkout.deliveryFee === 0 ? "Free" : money(checkout.deliveryFee)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-app-text-light">Tax</dt><dd>{money(checkout.tax)}</dd></div>
+            {checkout.tax > 0 && <div className="flex justify-between gap-3"><dt className="text-app-text-light">Tax</dt><dd>{money(checkout.tax)}</dd></div>}
             <div className="flex justify-between gap-3 pt-3 border-t border-app-border/50 font-semibold"><dt>Total when placed</dt><dd className="text-app-orange">{money(checkout.total)}</dd></div>
             {Math.round(due * 100) !== Math.round(checkout.total * 100) && <div className="flex justify-between gap-3"><dt className="text-app-text-light">Still to pay</dt><dd className="font-semibold">{money(due)}</dd></div>}
           </dl>

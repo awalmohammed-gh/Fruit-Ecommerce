@@ -15,8 +15,8 @@
  *   analytics:read, activity:read). A missing permission returns null for that section, never a 403
  *   for the whole page, so a fulfilment-only member still gets a working overview.
  * - Orders are projected to number, status, subtotal, item count and date. No customer data leaves here.
- * - "grossSales" is the product value of orders that were not cancelled. It is not a settled amount or a
- *   payout: GreenFarm has no seller payout feature yet, and the client labels it that way.
+ * - "grossSales" is the product value of orders that were not cancelled. It is not what the
+ *   seller receives: that is on their Earnings page (sellerEarningsController.ts).
  */
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';

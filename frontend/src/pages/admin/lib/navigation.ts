@@ -12,6 +12,7 @@
  * Selling units (the units of products' selling options) and product types (what a product is, and so which units suit it)
  * are managed under Catalogue, with the categories permission.
  * Pre-orders (every seller's, and GreenFarm's own) are under Orders & Delivery, with the orders permission.
+ * Finance (what GreenFarm earns, percentages, paying sellers, refunds and the money settings) needs finance:read.
  * Every earlier address still works. New pages: /admin/notifications (notifications:broadcast), /admin/audit-log
  * (activity:read), /admin/administrators (the super admin only) and a seller's page /admin/vendors/:id.
  */
@@ -23,6 +24,11 @@ import {
   BoxesIcon,
   CalendarClockIcon,
   BanknoteIcon,
+  CoinsIcon,
+  HandCoinsIcon,
+  PercentIcon,
+  SlidersHorizontalIcon,
+  Undo2Icon,
   ClipboardCheckIcon,
   FileTextIcon,
   FolderTreeIcon,
@@ -84,6 +90,16 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/delivery/rates", label: "Delivery Fee & Rates", icon: MapPinnedIcon },
     ],
   },
+  {
+    title: "Finance",
+    items: [
+      { to: "/admin/finance", label: "Money Overview", icon: CoinsIcon, end: true },
+      { to: "/admin/finance/percentages", label: "Percentages", icon: PercentIcon },
+      { to: "/admin/finance/sellers", label: "Pay Sellers", icon: HandCoinsIcon },
+      { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },
+      { to: "/admin/finance/settings", label: "Tax & Money Settings", icon: SlidersHorizontalIcon },
+    ],
+  },
   { title: "Customers", items: [{ to: "/admin/customers", label: "Customers", icon: UsersIcon }] },
   {
     title: "Marketing",
@@ -131,6 +147,11 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/delivery/assignments": ["delivery:read", "delivery:write"],
   "/admin/delivery/cash": ["delivery:read", "delivery:write"],
   "/admin/delivery/rates": ["delivery:read", "delivery:write"],
+  "/admin/finance": ["finance:read", "finance:write"],
+  "/admin/finance/percentages": ["finance:read", "finance:write"],
+  "/admin/finance/sellers": ["finance:read", "finance:write"],
+  "/admin/finance/refunds": ["finance:read", "finance:write"],
+  "/admin/finance/settings": ["finance:read", "finance:write"],
   "/admin/inventory": ["catalog:read", "catalog:write"],
   "/admin/inventory/low-stock": ["catalog:read", "catalog:write"],
   "/admin/deals": ["catalog:read", "catalog:write"],
@@ -164,6 +185,7 @@ export function breadcrumbFor(pathname: string): Crumb[] {
   if (/^\/admin\/products\/[^/]+\/edit$/.test(path)) return [{ label: "Products", to: "/admin/products" }, { label: "Edit product" }];
   if (/^\/admin\/seller-applications\/[^/]+$/.test(path)) return [{ label: "Vendor Applications", to: "/admin/seller-applications" }, { label: "Application" }];
   if (/^\/admin\/vendors\/[^/]+$/.test(path)) return [{ label: "Vendors", to: "/admin/vendors" }, { label: "Vendor" }];
+  if (/^\/admin\/finance\/sellers\/[^/]+$/.test(path)) return [{ label: "Pay Sellers", to: "/admin/finance/sellers" }, { label: "Seller" }];
   for (const section of adminNavigation) {
     const item = [...section.items].sort((a, b) => b.to.length - a.to.length)
       .find((entry) => path === entry.to || (!entry.end && path.startsWith(`${entry.to}/`)));

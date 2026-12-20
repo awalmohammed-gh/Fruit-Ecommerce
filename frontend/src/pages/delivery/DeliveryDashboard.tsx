@@ -31,7 +31,7 @@ const percent = (part: number, whole: number) => (whole > 0 ? Math.min(100, Math
 function dayLine(summary: DeliverySummary | null, open: number, loaded: boolean) {
   if (!summary || !loaded) return "Loading your deliveries for today.";
   const moving = summary.inProgress;
-  if (!open) return summary.activity?.completed ? `All done for now: ${plural(summary.activity.completed, "delivery")} completed today.` : "No deliveries assigned to you right now.";
+  if (!open) return summary.activity?.completed ? `All done for now: ${plural(summary.activity.completed, "delivery", "deliveries")} completed today.` : "No deliveries assigned to you right now.";
   const toGo = `${plural(open, "delivery", "deliveries")} to go`;
   return moving ? `${toGo}, ${moving} on the move.` : `${toGo}. Accept the next one to get started.`;
 }
@@ -214,6 +214,7 @@ export default function DeliveryDashboard() {
             </div>
             <p className={styles.cashValue}>{cash ? cedis(cash.held) : "…"}<span>{cash?.held ? `from ${plural(cash.heldOrders, "order")}, to hand in` : "to hand in"}</span></p>
             {cash && cash.held >= cash.limit && cash.held > 0 && <p className={styles.handIn}><TriangleAlert aria-hidden="true" />Hand this in at the GreenFarm office before your next delivery.</p>}
+            {!!cash?.missing && <p className={styles.handIn}><TriangleAlert aria-hidden="true" />{cedis(cash.missing)} was missing from your hand-ins. Speak to the GreenFarm office about it.</p>}
             <dl className={styles.cashRows}>
               <div><dt>Cash collected today</dt><dd>{cash ? cedis(cash.collected) : "…"}</dd></div>
               <div><dt>Mobile money today</dt><dd>{cash ? cedis(cash.mobileMoney) : "…"}</dd></div>

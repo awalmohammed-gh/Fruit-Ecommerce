@@ -54,6 +54,7 @@ export function accessSummary(member: Pick<SellerMember, "role" | "permissions">
   if (granted.has("catalog:write")) parts.push("Products"); else if (granted.has("catalog:read")) parts.push("Products (view)");
   if (granted.has("orders:write")) parts.push("Orders"); else if (granted.has("orders:read")) parts.push("Orders (view)");
   if (granted.has("analytics:read")) parts.push("Sales");
+  if (granted.has("earnings:read")) parts.push("Earnings (view)");
   if (granted.has("settings:write")) parts.push("Profile & settings"); else if (granted.has("settings:read")) parts.push("Settings (view)");
   return parts;
 }

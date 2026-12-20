@@ -358,7 +358,7 @@ const OrderTracking = () => {
                     )}
                   </span>
                 </div>
-                <div className="flex justify-between">
+                {order.tax > 0 && <div className="flex justify-between">
                   <span className="text-app-text-light">Tax</span>
                   <span className="font-medium text-gray-700">
                     {order.tax.toLocaleString("en-GH", {
@@ -366,7 +366,7 @@ const OrderTracking = () => {
                       currency: "GHS",
                     })}
                   </span>
-                </div>
+                </div>}
                 
                 <div className="flex items-center justify-between pt-2 border-t-2 border-app-border/50">
                   <span className="font-semibold text-gray-800">Total</span>
@@ -377,6 +377,10 @@ const OrderTracking = () => {
                     })}
                   </span>
                 </div>
+                {!!order.refunded && <div className="flex justify-between">
+                  <span className="text-app-text-light">Given back to you</span>
+                  <span className="font-medium text-gray-700">{order.refunded.toLocaleString("en-GH", { style: "currency", currency: "GHS" })}</span>
+                </div>}
               </div>
             </div>
           </div>

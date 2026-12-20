@@ -1,7 +1,7 @@
 /**
  * Platform operations log (Phase 17). Module: platform administration.
  * What a GreenFarm administrator did, or opened, outside the seller area: customer accounts, GreenFarm's own catalogue
- * and orders, categories, selling units, product types, storefront content, delivery partners, delivery charges, rider cash and broadcasts. Decisions about
+ * and orders, categories, selling units, product types, storefront content, delivery partners, delivery charges, rider cash, finance (percentages, tax, payments to sellers) and broadcasts. Decisions about
  * independent sellers keep their record in VendorActivity and administrator accounts in PlatformAccessEvent; together
  * the three give every privileged action a record of who did it. Read through the audit log (services/auditLog.ts,
  * kind "operations"). Written only by recordOperation below, never from a request body.
@@ -23,10 +23,12 @@ export const OPERATION_ACTIONS = [
   'partner-application-reviewed', 'partner-activation-code-issued',
   'order-inspected', 'order-status-changed', 'order-rider-notice', 'order-handover', 'delivery-assigned', 'delivery-inspected',
   'delivery-completed-without-code', 'rider-cash-hand-in', 'mobile-money-checked', 'rider-payment-settings-saved',
+  'rider-shortage-settled', 'order-refunded', 'finance-settings-saved', 'commission-rate-saved',
+  'seller-payout-started', 'seller-payout-paid', 'seller-payout-cancelled', 'seller-correction-added',
   'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'subcategory-saved', 'product-type-saved', 'broadcast-sent',
 ] as const;
 export type OperationAction = typeof OPERATION_ACTIONS[number];
-export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'rider-payments', 'selling-unit', 'subcategory', 'product-type', 'broadcast'] as const;
+export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'rider-payments', 'selling-unit', 'subcategory', 'product-type', 'broadcast', 'finance', 'seller'] as const;
 export type OperationSubject = { kind: typeof OPERATION_SUBJECTS[number]; id: string; label?: string | undefined };
 
 const schema = new mongoose.Schema({

@@ -25,7 +25,7 @@ import { HttpError } from "../middleware/errors.js";
 import { transaction } from "../services/orders.js";
 import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints, record, syncOrder } from "../services/delivery.js";
-import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments } from "../services/riderPayments.js";
+import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, shortagesLeft } from "../services/riderPayments.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
@@ -205,9 +205,10 @@ export function deliveryController(config: AppConfig) {
       const start = dayStart(new Date());
       const end = new Date(start.getTime() + 86_400_000);
       const todayRange = { $gte: start, $lt: end };
-      const [completed, held, { cashLimit }, dashboardRows] = await Promise.all([
+      const [completed, held, missing, { cashLimit }, dashboardRows] = await Promise.all([
         DeliveryAssignment.countDocuments({ ...mine, status: "Delivered" }),
         cashHeld([req.deliveryPartner._id]),
+        shortagesLeft([req.deliveryPartner._id]),
         riderPayments(),
         // The partner is named in every branch so each one is read from a partner index (Phase 16): delivered today
         // through { deliveryPartner, status, completedAt }, not every partner's deliveries through the status index.
@@ -242,7 +243,7 @@ export function deliveryController(config: AppConfig) {
         completed: deliveredToday.length,
         inProgress,
       };
-      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit } } });
+      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit, missing: missing.get(String(req.deliveryPartner._id)) ?? 0 } } });
     },
     // view=active: everything the partner currently holds. view=history: finished deliveries, filterable and paged.
     deliveries: async (req: Request, res: Response) => {

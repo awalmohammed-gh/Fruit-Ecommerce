@@ -23,6 +23,7 @@ import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
 import { sellerApi, type SellerOrderItem } from "../../frontApisRoute/vendors";
 import { expectedText } from "../../utils/preorders";
+import { percentText } from "../../utils/commission";
 import pages from "../admin/pages.module.css";
 import { date, money, number } from "../admin/lib/format";
 import SellerOrderActions from "./SellerOrderActions";
@@ -37,6 +38,12 @@ const itemColumns = (ready?: string[]): Column<SellerOrderItem>[] => [
   { key: "price", header: "Price", align: "right", render: item => <span className={ui.num}>{money(item.price)}</span> },
   { key: "total", header: "Total", align: "right", render: item => <strong className={ui.num}>{money(item.price * item.quantity)}</strong> },
 ];
+
+/** " (8%)" when every item has the same percentage; nothing when they differ, because one figure would be wrong. */
+const oneRate = (items: SellerOrderItem[]) => {
+  const rates = new Set(items.map(item => item.commissionRate ?? 0));
+  return rates.size === 1 ? ` (${percentText([...rates][0]!)})` : "";
+};
 
 export default function SellerOrderDetail() {
   const { seller, path } = useSellerWorkspace();
@@ -83,6 +90,11 @@ export default function SellerOrderDetail() {
             empty={{ title: "No items" }} />
           <dl className={pages.summaryList} style={{ padding: "12px 20px" }}>
             <div><dt>Products total</dt><dd><strong>{money(order.subtotal)}</strong></dd></div>
+            {order.earnings && (order.earnings.commission > 0 || order.earnings.refunds !== 0) && <>
+              {order.earnings.commission > 0 && <div><dt>GreenFarm's part{oneRate(order.items)}</dt><dd>−{money(order.earnings.commission)}</dd></div>}
+              {order.earnings.refunds !== 0 && <div><dt>Given back to the customer</dt><dd>−{money(-order.earnings.refunds)}</dd></div>}
+              <div><dt>You receive</dt><dd><strong>{money(order.earnings.receive)}</strong></dd></div>
+            </>}
             <div><dt>Payment</dt><dd>{order.isPaid ? <Badge tone="success">Paid</Badge> : <Badge tone="neutral">Pays on delivery</Badge>}</dd></div>
           </dl>
         </Panel>

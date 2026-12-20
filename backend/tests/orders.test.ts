@@ -135,8 +135,8 @@ test('approved partners only see and update their own deliveries, one step at a 
   await step('On The Way').expect(200);
   const { summary } = (await rider.get('/api/delivery/summary').expect(200)).body;
   assert.deepEqual(summary.activity, { total: 1, completed: 0, inProgress: 1 });
-  assert.deepEqual(summary.cash, { collected: 0, mobileMoney: 0, expected: portal.deliveries[0].order.total, held: 0, heldOrders: 0, limit: 1000 });
-  assert.deepEqual((await otherRider.get('/api/delivery/summary').expect(200)).body.summary.cash, { collected: 0, mobileMoney: 0, expected: 0, held: 0, heldOrders: 0, limit: 1000 });
+  assert.deepEqual(summary.cash, { collected: 0, mobileMoney: 0, expected: portal.deliveries[0].order.total, held: 0, heldOrders: 0, limit: 1000, missing: 0 });
+  assert.deepEqual((await otherRider.get('/api/delivery/summary').expect(200)).body.summary.cash, { collected: 0, mobileMoney: 0, expected: 0, held: 0, heldOrders: 0, limit: 1000, missing: 0 });
   // Phase 12: sending the same step again (a double tap) returns the delivery unchanged.
   const historyBefore = (await DeliveryAssignment.findById(deliveryId))!.history.length;
   assert.equal((await step('On The Way').expect(200)).body.delivery.status, 'On The Way');
@@ -164,7 +164,7 @@ test('delivery needs the customer code, marks cash paid and unlocks reviews', as
   assert.equal(delivered.order.isPaid, true);
   const { summary } = (await rider.get('/api/delivery/summary').expect(200)).body;
   assert.deepEqual(summary.activity, { total: 1, completed: 1, inProgress: 0 });
-  assert.deepEqual(summary.cash, { collected: delivered.order.total, mobileMoney: 0, expected: delivered.order.total, held: delivered.order.total, heldOrders: 1, limit: 1000 });
+  assert.deepEqual(summary.cash, { collected: delivered.order.total, mobileMoney: 0, expected: delivered.order.total, held: delivered.order.total, heldOrders: 1, limit: 1000, missing: 0 });
   const completedSearch = (agent: typeof rider, q: string) =>
     agent.get('/api/delivery/deliveries').query({ view: 'history', status: 'Delivered', q }).expect(200);
   const { deliveries, pagination } = (await completedSearch(rider, `#${delivered.order.number.toLowerCase()}`)).body;
