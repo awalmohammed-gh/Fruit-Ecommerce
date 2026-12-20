@@ -177,11 +177,14 @@ export const MOMO_CHECKS = ['pending', 'confirmed', 'problem'] as const;
 export type MomoCheck = typeof MOMO_CHECKS[number];
 const doorPayment = new mongoose.Schema({
   method: { type: String, enum: PAYMENT_WAYS, required: true },
+  // "paystack": the customer paid mobile money on their order page and Paystack confirmed it (services/paystack.ts).
+  // Left out when the rider recorded the payment.
+  provider: { type: String, enum: ['paystack'] },
   amount: { type: Number, required: true, min: 0 },
   // The mobile money transaction ID. Left out for cash.
   reference: { type: String, maxlength: 40 },
   at: { type: Date, required: true },
-  // The rider who carried the order, and so holds the cash.
+  // The rider who carried the order, and so holds the cash (for Paystack: the rider who had it when it was paid).
   partner: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryPartner', required: true },
   itemsChecked: { type: Boolean, required: true },
   // Staff completed the delivery because the customer couldn't give the code.
@@ -258,6 +261,9 @@ const schema = new mongoose.Schema({
     type: new mongoose.Schema({ note: { type: String, trim: true, maxlength: 300, default: '' }, at: { type: Date, default: Date.now } }, { _id: false }),
     default: null,
   },
+  // When the current rider said they are at the customer's address. The customer can then pay by mobile money on their
+  // order page (services/paystack.ts). Cleared when the order goes to another rider or back to GreenFarm.
+  riderArrivedAt: { type: Date, default: null },
   // Never sent to admins or partners; the partner (or the customer's own rider) must get it from the customer.
   deliveryOtp: { type: String, required: true, select: false },
   liveLocation: { lat: Number, lng: Number, updatedAt: Date },

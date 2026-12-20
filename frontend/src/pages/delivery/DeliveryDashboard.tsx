@@ -10,7 +10,7 @@ import {
   ArrowRight, Banknote, ChevronRight, CircleCheck, Clock, Hourglass, Landmark, MapPin, MessageSquareText,
   Navigation, Package, Phone, ShoppingBag, Store, Sun, TriangleAlert, Trophy, Truck,
 } from "lucide-react";
-import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
+import { MomoStatus, PrimaryAction } from "../../components/Delivery/DeliveryCard";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { useLocationShare } from "../../components/Delivery/LocationShare";
 import { ErrorCard } from "../../components/Delivery/States";
@@ -95,7 +95,7 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
         </div>}
         <div>
           <dt><Banknote aria-hidden="true" />Payment</dt>
-          <dd data-paid={order.isPaid}>{order.isPaid ? "Paid" : <>Collect <strong>{cedis(order.total)}</strong></>}</dd>
+          <dd data-paid={order.isPaid}>{order.isPaid ? (order.payment?.provider === "paystack" ? "Paid by mobile money: no cash" : "Paid") : <>Collect <strong>{cedis(order.total)}</strong></>}</dd>
         </div>
         <div>
           <dt><ShoppingBag aria-hidden="true" />Items</dt>
@@ -111,6 +111,7 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
         </div>
       </div>}
 
+      <MomoStatus delivery={delivery} actions={actions} />
       <PrimaryAction delivery={delivery} actions={actions} className={styles.primary} />
       <footer className={styles.activeFooter}>
         {status === "Assigned"

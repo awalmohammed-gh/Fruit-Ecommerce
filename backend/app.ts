@@ -31,6 +31,8 @@ import { useSecurityLogKey } from './services/securityLog.js';
 import { useOrderEmails } from './services/orderEmails.js';
 import { useMarketplaceCheckout } from './config/marketplaceCheckout.js';
 import { useSellerEmails } from './services/sellerEmails.js';
+import { paystackFromEnv, usePaystack } from './services/paystack.js';
+import { paystackWebhook } from './controllers/momoController.js';
 import { publicUploadPolicies } from './config/uploadPolicies.js';
 import type { AccountType } from './models/Session.js';
 import type { AppConfig } from './types.js';
@@ -83,6 +85,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     email: 'email' in overrides ? null : emailFromEnv(),
     verifySignUps: false,
     marketplaceCheckout: /^(on|true|1)$/i.test(process.env.MARKETPLACE_CHECKOUT?.trim() ?? ''),
+    paystack: 'paystack' in overrides ? null : paystackFromEnv(),
     ...overrides };
   if (!('verifySignUps' in overrides)) config.verifySignUps = config.secureCookies || config.email !== null;
   if (config.verifySignUps && !config.email) console.warn("New customers can't sign up: each sign-up needs an emailed code, and email isn't set up (SMTP_HOST, SMTP_USER, SMTP_PASS, EMAIL_FROM).");
@@ -102,6 +105,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useMarketplaceCheckout(config.marketplaceCheckout);
   // Seller decision emails (Seller Center Phase C) are sent after the admin's status change commits.
   useSellerEmails(config);
+  // Mobile money through Paystack on the customer's order page; off without a secret key.
+  usePaystack(config.paystack);
   const app = express(); app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   // A correlation ID for every request, made here (never taken from the request), so a security event, an upload
@@ -124,6 +129,9 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     });
   }));
   app.use(cookieParser());
+  // Paystack's payment notices. Before the JSON parser and the CSRF check: the signature is worked out from the body
+  // exactly as sent, and Paystack's server sends no browser header. The signature is the protection here.
+  app.post('/api/payments/paystack/webhook', express.raw({ type: '*/*', limit: '64kb' }), paystackWebhook);
   app.use(express.json({ limit: '32kb' }));
   // CSRF: the sign-in cookies are SameSite, and every change must also carry this header. Another site can't
   // add a custom header without a CORS preflight, which the origin check above refuses, so a forged form or

@@ -210,6 +210,8 @@ export interface Order {
      */
     payment?: {
         method: "cash" | "mobile-money"; amount: number; at: string; reference?: string;
+        /** Staff only. "paystack": the customer paid on their order page and Paystack confirmed it. */
+        provider?: "paystack";
         /** Customer only. checking: mobile money GreenFarm hasn't found yet, so there is no receipt. */
         state?: "received" | "checking" | "confirmed";
         check?: { state: "pending" | "confirmed" | "problem"; note: string }; handIn?: string | null; withoutCode?: { reason: string; by: string };
@@ -218,6 +220,13 @@ export interface Order {
     receipt?: { number: string; paidBy: string };
     /** While a rider has the order (customer, and the admin's order window): GreenFarm's mobile money account to pay to. */
     payTo?: { network: string; number: string; name: string };
+    /** When the rider said they are at the door; null before that and after a change of rider. */
+    riderArrivedAt?: string | null;
+    /**
+     * Customer only, while a rider has the unpaid order: paying by mobile money on this page through Paystack.
+     * online: GreenFarm takes it; canPay: the rider has arrived, so the Pay button works; pending: a payment is open.
+     */
+    momo?: { online: boolean; canPay: boolean; pending: boolean };
     /** Phase 12, from the server: unpaid, paid (cash collected) or void (cancelled before any payment). */
     paymentStatus?: "unpaid" | "paid" | "void";
     /** Admin order detail only (Phase 12): the current status and the steps staff may choose next, from the server. */

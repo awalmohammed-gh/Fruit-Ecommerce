@@ -9,6 +9,9 @@
  * Payment at the door: a delivery is completed with the customer's code together with how they paid (cash or mobile
  * money, services/riderPayments.ts), so an order is never Delivered without a recorded payment. The summary says how
  * much cash the rider still has to hand in.
+ * Mobile money on the order page (services/paystack.ts): the rider says they have arrived (arrived), the customer can
+ * then pay through Paystack. While that payment is open the rider can't record cash; once it is paid the rider only
+ * confirms the items were checked and enters the code.
  * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
  * Phase 16: the dashboard summary and the history page are read through the partner's own indexes
  * (backend/DATABASE_INDEXES.md).
@@ -25,7 +28,9 @@ import { HttpError } from "../middleware/errors.js";
 import { transaction } from "../services/orders.js";
 import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints, record, syncOrder } from "../services/delivery.js";
-import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, shortagesLeft } from "../services/riderPayments.js";
+import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, shortagesLeft, type DoorPayment } from "../services/riderPayments.js";
+import { createNotification } from "../services/notifications.js";
+import { momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
@@ -38,7 +43,7 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
@@ -77,11 +82,18 @@ async function changeDelivery(req: Request, work: (assignment: AssignmentDocumen
     await assignment.save({ session });
     await order.save({ session });
     await notifyOrder(order, assignment.status, session, ["Delivered", "Failed Delivery", "Declined"].includes(assignment.status));
-    if (assignment.status === "Delivered") await notifyPayment(order, session);
+    // Paid on the order page: the customer already has the receipt.
+    if (assignment.status === "Delivered" && order.payment?.provider !== "paystack") await notifyPayment(order, session);
     return { assignment, order };
   });
-  const [points, { mobileMoney }] = await Promise.all([pickupPoints([order]), riderPayments()]);
-  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney);
+  return forPartner(assignment, order);
+}
+
+/** The delivery as the partner's pages show it, with whether a mobile money payment is open. */
+async function forPartner(assignment: AssignmentDocument, order: OrderDocument | null) {
+  const [points, { mobileMoney }, pending] = await Promise.all([pickupPoints(order ? [order] : []), riderPayments(),
+    order && assignment.active && !order.isPaid ? momoPending(order._id) : false]);
+  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, pending);
 }
 
 function requireStatus(assignment: AssignmentDocument, allowed: DeliveryStatus[], message: string) {
@@ -287,11 +299,12 @@ export function deliveryController(config: AppConfig) {
       ]);
       const orders = await Order.find({ _id: { $in: assignments.map((assignment) => assignment.order) } }).select(ORDER_FIELDS);
       const byId = new Map(orders.map((order) => [String(order._id), order]));
-      const [points, { mobileMoney }] = await Promise.all([pickupPoints(history ? [] : orders), riderPayments()]);
+      const [points, { mobileMoney }, pending] = await Promise.all([pickupPoints(history ? [] : orders), riderPayments(),
+        history ? new Set<string>() : momoPendingFor(orders.filter((order) => !order.isPaid && order.riderArrivedAt).map((order) => order._id))]);
       res.json({
         deliveries: assignments.map((assignment) => {
           const order = byId.get(String(assignment.order)) ?? null;
-          return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney);
+          return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, pending.has(String(order?._id)));
         }),
         pagination: { page, limit: history ? HISTORY_PAGE : 100, total, totalPages: Math.max(1, Math.ceil(total / (history ? HISTORY_PAGE : 100))) },
       });
@@ -299,8 +312,32 @@ export function deliveryController(config: AppConfig) {
     // One of the partner's own deliveries, for the delivery details page.
     delivery: async (req: Request, res: Response) => {
       const assignment = await ownAssignment(req);
-      const [order, { mobileMoney }] = await Promise.all([Order.findById(assignment.order).select(ORDER_FIELDS), riderPayments()]);
-      res.json({ delivery: deliveryForPartner(assignment, order, pickupFor(await pickupPoints([order]), order), mobileMoney) });
+      res.json({ delivery: await forPartner(assignment, await Order.findById(assignment.order).select(ORDER_FIELDS)) });
+    },
+    /**
+     * POST: the rider is at the customer's address. The customer is told, and their order page now offers mobile money
+     * (services/paystack.ts) as well as cash. Only while On The Way; tapping again changes nothing.
+     */
+    arrived: async (req: Request, res: Response) => {
+      const { assignment, order } = await transaction(async (session) => {
+        const assignment = await ownAssignment(req, session);
+        requireStatus(assignment, ["On The Way"], "Start the delivery before saying you have arrived");
+        const order = await Order.findById(assignment.order).select(`${ORDER_FIELDS} user`).session(session);
+        if (!order || !order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner))
+          throw new HttpError(409, "This delivery assignment changed");
+        if (order.riderArrivedAt) return { assignment, order };
+        order.riderArrivedAt = new Date();
+        await order.save({ session });
+        await createNotification({
+          audience: "individual", recipient: String(order.user), recipientAccount: "customer", type: "order",
+          title: "Your rider has arrived",
+          message: order.isPaid ? `Your rider is outside with order #${order.number}. Check your items, then give them your delivery code.`
+            : `Your rider is outside with order #${order.number}. Check your items, then pay in cash or by mobile money on your order page.`,
+          link: `/my-orders/${order._id}`,
+        }, session);
+        return { assignment, order };
+      });
+      res.json({ message: "The customer knows you have arrived", delivery: await forPartner(assignment, order) });
     },
     // Assigned → Accepted → Picked Up → On The Way, one step at a time.
     advance: async (req: Request, res: Response) => {
@@ -348,7 +385,9 @@ export function deliveryController(config: AppConfig) {
      * take or pay for goes to fail instead.
      */
     deliver: async (req: Request, res: Response) => {
-      const paid = await readDoorPayment(req.body);
+      // Paid on the order page already: the rider sends only the checked items and the code (no payment).
+      validate.bodyObject(req.body);
+      const paid: DoorPayment | null = req.body.payment === undefined && req.body.itemsChecked === true ? null : await readDoorPayment(req.body);
       const otp = Buffer.from(typeof req.body?.otp === "string" ? req.body.otp.trim() : "");
       const key = String(req.params.id);
       await wrongCodes.check(res, key);
@@ -358,7 +397,12 @@ export function deliveryController(config: AppConfig) {
         requireStatus(assignment, ["On The Way"], "Start the delivery before marking it delivered");
         const expected = Buffer.from(order.deliveryOtp);
         if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
-        await recordPayment(order, paid, req.deliveryPartner._id, session);
+        // Paystack has the money: nothing is collected, whatever an old page sent. Otherwise the rider records it,
+        // unless the customer is in the middle of paying by mobile money.
+        if (order.payment?.provider === "paystack") order.set("payment.itemsChecked", true);
+        else if (!paid) throw new HttpError(400, "This order isn't paid on the order page yet. Record how the customer paid.");
+        else if (await momoPending(order._id, session)) throw momoPendingError();
+        else await recordPayment(order, paid, req.deliveryPartner._id, session);
         record(assignment, "Delivered", "partner");
         return `Delivered by ${req.deliveryPartner.fullName}`;
       }).catch(async (error: unknown) => {
@@ -369,7 +413,7 @@ export function deliveryController(config: AppConfig) {
         rethrowUsedReference(error);
       });
       await wrongCodes.clear(key);
-      res.json({ message: "Delivery completed", delivery });
+      res.json({ message: delivery?.order?.payment?.provider === "paystack" ? "Delivery completed. The customer paid by mobile money: no cash to collect." : "Delivery completed", delivery });
     },
     // Shown on the customer's tracking map while the partner carries the order.
     location: async (req: Request, res: Response) => {

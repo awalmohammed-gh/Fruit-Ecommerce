@@ -31,6 +31,7 @@ import { setStatus, transaction } from '../services/orders.js';
 import { cashHeld, handIn, heldOrders, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, settleShortage, shortagesLeft } from '../services/riderPayments.js';
 import { adminOrderView } from './adminOrderController.js';
 import { forStaff } from '../services/staffOrders.js';
+import { momoPending, momoPendingError } from '../services/paystack.js';
 
 const PAGE = 20;
 /** The most orders one hand-in can cover; the rest stay held for the next count. */
@@ -192,6 +193,8 @@ export const riderPaymentController = {
       if (!order) throw new HttpError(404, 'Order not found');
       const payment = order.payment;
       if (payment?.method !== 'mobile-money') throw new HttpError(409, "This order isn't recorded as paid by mobile money");
+      // Paystack confirmed it and holds the money: there is nothing to find on the statement, and it never becomes cash.
+      if (payment.provider === 'paystack') throw new HttpError(409, 'Paystack confirmed this payment, so it is not checked here');
       // Pressed twice: nothing to change.
       if (payment.check?.state === result && payment.check.note === note) return order.number;
       const toCash = result === 'cash';
@@ -265,7 +268,10 @@ export const riderPaymentController = {
       const partner = new Types.ObjectId(String(assignment.deliveryPartner));
       if (await DeliveryPartner.exists({ _id: partner, email: req.admin.email.toLowerCase() }).session(session))
         throw new HttpError(403, 'Someone else has to complete your own delivery');
-      await recordPayment(order, paid, partner, session, { reason, by: req.admin.email });
+      // Paid on the order page (services/paystack.ts): nothing to record but who completed it and why.
+      if (order.payment?.provider === 'paystack') order.set({ 'payment.itemsChecked': true, 'payment.withoutCode': { reason, by: req.admin.email } });
+      else if (await momoPending(order._id, session)) throw momoPendingError();
+      else await recordPayment(order, paid, partner, session, { reason, by: req.admin.email });
       record(assignment, 'Delivered', 'management', 'Completed by GreenFarm after phoning the customer');
       order.deliveryStatus = 'Delivered';
       setStatus(order, 'Delivered', 'Delivered. GreenFarm confirmed it with the customer by phone.', 'admin');
@@ -273,10 +279,11 @@ export const riderPaymentController = {
       await order.save({ session });
       await auditPlatformOrder(order, req.admin, 'platform-delivery-completed', session, 'Delivered', reason);
       await notifyOrder(order, 'Delivered', session, true);
-      await notifyPayment(order, session);
+      const online = order.payment?.provider === 'paystack';
+      if (!online) await notifyPayment(order, session);
       await createNotification({
         audience: 'individual', recipient: String(partner), recipientAccount: 'partner', type: 'order', title: 'Delivery completed',
-        message: `GreenFarm completed order #${order.number} for you (${cedis(order.total)}, ${paid.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
+        message: `GreenFarm completed order #${order.number} for you (${cedis(order.total)}, ${online ? 'paid by mobile money on the order page' : paid.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
       }, session);
       return order;
     }).catch(rethrowUsedReference);

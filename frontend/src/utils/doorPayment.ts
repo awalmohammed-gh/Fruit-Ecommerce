@@ -21,6 +21,17 @@ export function paymentText(order: { isPaid: boolean; payment?: { method: Paymen
   return order.payment ? (order.payment.method === "cash" ? "Paid in cash" : "Paid by mobile money") : "Paid";
 }
 
+/** Paid on the customer's order page and confirmed by Paystack: the rider takes no cash. */
+export const paidOnline = (order: { isPaid: boolean; payment?: { provider?: string } | null } | null | undefined) =>
+  !!order?.isPaid && order.payment?.provider === "paystack";
+/** The rider is at the door and the money isn't in yet: the rider's pages then refresh every few seconds. */
+export const awaitingPayment = (delivery: { status: string; order: { isPaid: boolean; arrivedAt?: string | null } | null }) =>
+  delivery.status === "On The Way" && !!delivery.order?.arrivedAt && !delivery.order.isPaid;
+/** Only Paystack's own secure page is opened for a payment. */
+export const isPaymentPage = (url: string) => {
+  try { return new URL(url).protocol === "https:"; } catch { return false; }
+};
+
 /** The transaction ID the way the server stores it: capitals, no spaces. */
 export const cleanReference = (text: string) => text.replace(/\s+/g, "").toUpperCase();
 /** Whether a transaction ID looks like one: 6 to 40 letters, digits, dots or dashes, with a digit. */

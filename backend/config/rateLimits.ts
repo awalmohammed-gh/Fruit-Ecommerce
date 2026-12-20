@@ -45,6 +45,8 @@ export const requestLimits = {
   notificationChange: { max: 300, windowMs: 15 * MINUTE },
   // A delivery partner's own profile and each step of a delivery (accept, picked up, on the way, decline, fail).
   deliveryChange: { max: 120, windowMs: 15 * MINUTE },
+  // Paying by mobile money on the order page, and checking it (customer or rider): each asks Paystack once.
+  momo: { max: 30, windowMs: 15 * MINUTE },
   // Phase 18: per seller business, whoever on its team makes the request, so one seller can't take more than its
   // share of the shared database, image processing and upload scanning by adding staff accounts. Each team member
   // keeps their own budget as well (vendor-write, 120 a minute; vendorUpload above). Sized for about ten people

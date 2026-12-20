@@ -12,6 +12,8 @@
  * customer can cancel. Once they have, it is an ordinary order.
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
+ * Mobile money on this page (MomoPay, backend/services/paystack.ts): once the rider has arrived the customer can pay
+ * through Paystack; the page refreshes every 5 seconds while that payment is open.
  * Phase 15: Cancel asks first in a ConfirmDialog, and the order data is scoped to the order in the address, so going
  * back or forward to another order never shows (or cancels) the previous one.
  * Not reusable: one page.
@@ -38,6 +40,7 @@ import {
   ReceiptTextIcon,
 } from "lucide-react";
 import { OrderOTP } from "../components/OrderTracking/OrderOTP";
+import { MomoPay } from "../components/OrderTracking/MomoPay";
 import LiveMap from "../components/OrderTracking/LiveMap";
 import { OrderTimeLine } from "../components/OrderTracking/OrderTimeLine";
 import { PreorderStatus } from "../components/OrderTracking/PreorderStatus";
@@ -66,7 +69,7 @@ const OrderTracking = () => {
   const checking = order?.payment?.state === "checking";
   const { reload, update } = result;
   // Status, rider and live location change while the order is on its way.
-  useVisiblePolling(reload, active ? 15_000 : 60_000, active || checking);
+  useVisiblePolling(reload, order?.momo?.pending ? 5_000 : active ? 15_000 : 60_000, active || checking);
 
   if (!order && !result.error) {
     return <Loading />;
@@ -181,7 +184,8 @@ const OrderTracking = () => {
             {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
             <RiderChoice key={`${order.fulfilment}:${order.pickup?.riderName ?? ""}`} order={order} onChange={(next) => update(() => ({ order: next }))} />
 
-            {/* OTP Section */}
+            {/* Paying by mobile money once the rider is at the door, then the code */}
+            <MomoPay order={order} onChanged={reload} />
             <OrderOTP order={order} />
 
             {/* Live Tracking Map: only while a GreenFarm rider brings the order */}

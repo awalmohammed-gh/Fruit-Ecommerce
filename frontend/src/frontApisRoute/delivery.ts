@@ -69,8 +69,13 @@ export interface PartnerDelivery {
     total: number;
     paymentMethod: "cash";
     isPaid: boolean;
-    /** How the customer paid, once delivered. Null before that, and on older deliveries. */
-    payment?: { method: PaymentWay; reference: string } | null;
+    /** How the customer paid, once paid. Null before that, and on older deliveries. provider "paystack": paid on their order page. */
+    payment?: { method: PaymentWay; reference: string; provider?: "paystack" } | null;
+    /** Customers can pay by mobile money on their order page, so the partner taps "I've arrived" at the door. */
+    momoOnline?: boolean;
+    /** When the partner said they arrived (current delivery only), and whether the customer is paying by mobile money right now. */
+    arrivedAt?: string | null;
+    momoPending?: boolean;
     /** GreenFarm's mobile money account, for the current delivery. Null: take cash only. */
     mobileMoney?: MobileMoney | null;
     items: { name: string; unit: string; quantity: number }[];
@@ -129,8 +134,12 @@ export const deliveryApi = {
   advance: (id: string, status: "Accepted" | "Picked Up" | "On The Way") => partnerRequest<DeliveryResult>(delivery(id, "status"), json("PATCH", { status })),
   decline: (id: string, reason: string) => partnerRequest<DeliveryResult>(delivery(id, "decline"), json("POST", { reason })),
   fail: (id: string, reason: FailureReason, note: string) => partnerRequest<DeliveryResult>(delivery(id, "fail"), json("POST", { reason, note })),
-  // The customer checked the items and paid, then gave the code: all sent together.
-  deliver: (id: string, otp: string, payment: DoorPayment) => partnerRequest<DeliveryResult>(delivery(id, "deliver"), json("POST", { otp, itemsChecked: true, payment })),
+  // The customer checked the items and paid, then gave the code: all sent together. No payment: they paid on their order page.
+  deliver: (id: string, otp: string, payment: DoorPayment | null) =>
+    partnerRequest<DeliveryResult>(delivery(id, "deliver"), json("POST", { otp, itemsChecked: true, ...(payment && { payment }) })),
+  // At the customer's door: they can now pay by mobile money on their order page. Then: did that money arrive?
+  arrived: (id: string) => partnerRequest<DeliveryResult>(delivery(id, "arrived"), json("POST")),
+  momoCheck: (id: string) => partnerRequest<{ state: string; message: string }>(delivery(id, "momo/check"), json("POST")),
   location: (id: string, lat: number, lng: number) => partnerRequest<{ message: string }>(delivery(id, "location"), json("PATCH", { lat, lng })),
 };
 

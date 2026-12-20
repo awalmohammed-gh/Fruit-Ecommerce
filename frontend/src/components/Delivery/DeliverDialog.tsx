@@ -6,21 +6,23 @@
  * offered only when GreenFarm has a number (order.mobileMoney, from the server), and shows that number so the customer
  * never pays the rider's own; "Show the customer where to pay" opens it full screen (PayScreen) before anything is
  * chosen. The server checks it all again and writes Delivered and Paid together.
- * Props: delivery, busy, onConfirm(code, payment), onRefused (the customer won't take or pay for it), onClose.
+ * Paid on the customer's order page (Paystack): step 2 says so and there is nothing to choose; the payment sent is null.
+ * A payment still open there: cash can't be chosen until "Check payment" says it failed or the customer cancels it.
+ * Props: delivery, busy, onConfirm(code, payment), onCheckPayment, onRefused (the customer won't take or pay for it), onClose.
  * State: the tick, the payment, the transaction ID, the code and whether the pay screen is open; kept when the server refuses, so nothing is retyped.
  */
 import { useState, type ReactNode } from "react";
-import { BanknoteIcon, ScanEyeIcon, SmartphoneIcon } from "lucide-react";
+import { BanknoteIcon, CheckCircle2Icon, RefreshCwIcon, ScanEyeIcon, SmartphoneIcon } from "lucide-react";
 import PayScreen from "./PayScreen";
 import PortalDialog from "./PortalDialog";
 import { inputClass } from "./ApplicationForm";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
 import { cedis } from "../../utils/delivery";
-import { cleanReference, isReference, type DoorPayment, type PaymentWay } from "../../utils/doorPayment";
+import { cleanReference, isReference, paidOnline, type DoorPayment, type PaymentWay } from "../../utils/doorPayment";
 
 interface Props {
   delivery: PartnerDelivery; busy: boolean;
-  onConfirm: (code: string, payment: DoorPayment) => void; onRefused: () => void; onClose: () => void;
+  onConfirm: (code: string, payment: DoorPayment | null) => void; onCheckPayment: () => void; onRefused: () => void; onClose: () => void;
 }
 
 /** One numbered step; the number turns green once it is done. */
@@ -36,7 +38,7 @@ const Step = ({ number, title, done, children }: { number: number; title: string
 const choiceClass = (chosen: boolean) =>
   `flex items-center gap-3 min-h-12 px-3 rounded-xl border text-ui-label cursor-pointer ${chosen ? "border-app-green bg-green-50 text-app-green" : "border-app-border text-zinc-700"}`;
 
-export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, onClose }: Props) {
+export default function DeliverDialog({ delivery, busy, onConfirm, onCheckPayment, onRefused, onClose }: Props) {
   const [checked, setChecked] = useState(false);
   const [method, setMethod] = useState<PaymentWay | "">("");
   const [reference, setReference] = useState("");
@@ -44,7 +46,9 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
   const [showing, setShowing] = useState(false);
   const order = delivery.order;
   const account = order?.mobileMoney ?? null;
-  const paid = method === "cash" || (method === "mobile-money" && isReference(reference));
+  const online = paidOnline(order);
+  const paying = !online && !!order?.momoPending;
+  const paid = online || (!paying && (method === "cash" || (method === "mobile-money" && isReference(reference))));
   const ways = [
     { value: "cash" as const, label: "Cash received", Icon: BanknoteIcon },
     ...(account ? [{ value: "mobile-money" as const, label: "Mobile money received", Icon: SmartphoneIcon }] : []),
@@ -52,8 +56,11 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
 
   // The pay screen is beside the dialog, not inside it: React would pass its Escape and clicks on to the dialog.
   return (<>
-    <PortalDialog title={`Deliver order #${order?.number ?? ""}`} confirmLabel="Delivered and paid" busy={busy} disabled={!checked || !paid || code.length !== 6}
-      onClose={onClose} onConfirm={() => { if (method) onConfirm(code, method === "cash" ? { method } : { method, reference: cleanReference(reference) }); }}>
+    <PortalDialog title={`Deliver order #${order?.number ?? ""}`} confirmLabel={online ? "Delivered" : "Delivered and paid"} busy={busy} disabled={!checked || !paid || code.length !== 6}
+      onClose={onClose} onConfirm={() => {
+        if (online) onConfirm(code, null);
+        else if (method) onConfirm(code, method === "cash" ? { method } : { method, reference: cleanReference(reference) });
+      }}>
       <div className="space-y-5 mt-4">
         <Step number={1} title="Let the customer check the items" done={checked}>
           {order && <ul className="text-ui-body text-zinc-600 mb-2">{order.items.map((item, index) => <li key={index}>{item.quantity} × {item.name} ({item.unit})</li>)}</ul>}
@@ -63,7 +70,20 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
           </label>
         </Step>
 
-        <Step number={2} title={`Take the payment: ${cedis(order?.total ?? 0)}`} done={paid}>
+        {online ? <Step number={2} title="Payment" done>
+          <p className="flex items-start gap-2 rounded-xl bg-green-50 border border-green-200 px-3 py-2 text-ui-body text-green-800">
+            <CheckCircle2Icon className="size-5 shrink-0" aria-hidden="true" />
+            <span><strong>Paid by mobile money ({cedis(order?.total ?? 0)}).</strong> Do not take cash.</span>
+          </p>
+        </Step> : paying ? <Step number={2} title={`Payment: ${cedis(order?.total ?? 0)}`} done={false}>
+          <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-ui-body text-amber-900">
+            <strong>The customer is paying by mobile money on their phone.</strong> Wait for it, then check. To take cash instead, the customer cancels the payment on their order page first.
+          </p>
+          <button type="button" disabled={busy} onClick={onCheckPayment}
+            className="mt-2 w-full min-h-12 px-3 rounded-xl border-2 border-amber-400 text-amber-900 text-ui-button font-semibold flex-center gap-2 hover:bg-amber-50">
+            <RefreshCwIcon className="size-5 shrink-0" aria-hidden="true" />Check payment
+          </button>
+        </Step> : <Step number={2} title={`Take the payment: ${cedis(order?.total ?? 0)}`} done={paid}>
           <div role="radiogroup" aria-labelledby="door-step-2" className="space-y-2">
             {ways.map(({ value, label, Icon }) => (
               <label key={value} className={choiceClass(method === value)}>
@@ -85,7 +105,7 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onRefused, on
               <p id="door-reference-hint" className="text-ui-caption text-app-text-light mt-1.5">The office checks this ID, then the customer gets their receipt. Not sure the money arrived? Call GreenFarm before you finish.</p>
             </div>
           )}
-        </Step>
+        </Step>}
 
         <Step number={3} title="Last, ask for the delivery code" done={code.length === 6}>
           <label htmlFor="delivery-otp" className="block text-ui-caption text-app-text-light mb-1.5">6 digits on the customer's order page</label>
