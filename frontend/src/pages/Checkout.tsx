@@ -91,7 +91,7 @@ function SellerCheckout({slug,mode}:{slug:string;mode:SaleMode}) {
   const items=group?.items ?? [];
   const otherItems=basket.length-items.length;
   const cartTotal=items.reduce((sum,item)=>sum+item.product.price*item.quantity,0);
-  const {pricing}=usePricing(items.length > 0);
+  const {pricing,mobileMoney}=usePricing(items.length > 0);
   const {addresses,loading:addressesLoading,saving:addressSaving,error:addressesError}=useAddresses(items.length > 0);
   const [step,setStep]=useState("address");
   const [loading,setLoading]=useState(false);
@@ -169,8 +169,8 @@ function SellerCheckout({slug,mode}:{slug:string;mode:SaleMode}) {
         {quoteResult.error && <div className="checkout-alert is-error" role="alert"><p>We couldn't check current prices: {quoteResult.error}</p><button type="button" onClick={quoteResult.reload}>Try again</button></div>}
         {orderError && <div className="checkout-alert is-error" role="alert">{orderError}</div>}
         {currentStep==="address" && <CheckoutAddress address={address} setAddress={setAddress} setStep={setStep} instructions={instructions} setInstructions={setInstructions} />}
-        {currentStep==="payment" && <CheckoutPayment paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} setStep={setStep} disabled={!ready} />}
-        {currentStep==="review" && address && <CheckoutReview address={address} seller={sellerName} items={reviewItems} handlePlaceOrder={placeOrder} loading={loading} disabled={!ready} total={total} instructions={instructions} setStep={setStep}
+        {currentStep==="payment" && <CheckoutPayment mobileMoney={mobileMoney} paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} setStep={setStep} disabled={!ready} />}
+        {currentStep==="review" && address && <CheckoutReview mobileMoney={mobileMoney} address={address} seller={sellerName} items={reviewItems} handlePlaceOrder={placeOrder} loading={loading} disabled={!ready} total={total} instructions={instructions} setStep={setStep}
           preorder={quote?.preorder && {expected:expectedText(quote.preorder),notes:[...new Set(quote.items.flatMap(line=>line.preorder?.note ? [`${line.name}: ${line.preorder.note}`] : []))],accepted,onAccept:checked=>setAcceptedTerms(checked && terms ? terms : "")}} />}
       </div>
       <aside className="checkout-panel checkout-summary" aria-labelledby="checkout-basket-heading" aria-busy={quoteResult.loading || cartSaving}>
@@ -182,7 +182,7 @@ function SellerCheckout({slug,mode}:{slug:string;mode:SaleMode}) {
         <dl className="checkout-totals"><div><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div><div><dt>Delivery fee <span title={`GreenFarm's fee to deliver ${sellerName}'s order to your address.${freeOver ? ` Free on orders over ${money(freeOver)}.` : ""}`}><Info size={16} aria-label="Delivery fee information" /></span></dt><dd>{noAddress ? "Choose an address" : calculating ? "Calculating..." : undeliverable ? "Not available" : quote.deliveryFee===0 ? "Free" : money(quote.deliveryFee)}</dd></div><div><dt>Tax {pricing ? `(${Math.round(pricing.taxRate*100)}%)` : ""}</dt><dd>{calculating ? "Calculating..." : money(quote.tax)}</dd></div></dl>
         {pricing && freeOver>0 && !undeliverable && <div className="checkout-delivery-progress"><p><Truck aria-hidden="true" /><strong>{quote && !quoteResult.loading && quote.deliveryFee===0 ? "You've unlocked free delivery!" : `Add ${money(progress.remaining)} more from ${sellerName} for free delivery!`}</strong></p><div className="checkout-delivery-track" role="progressbar" aria-label="Progress towards free delivery" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.percent)}><span style={{width:`${progress.percent}%`}} /></div><div className="checkout-delivery-scale"><span>{money(subtotal)}</span><span>{money(freeOver)}</span></div></div>}
         <div className="checkout-total"><strong>Total to pay</strong><b>{calculating ? "Calculating..." : noAddress ? <>{money(quote.subtotal+quote.tax)}<small className="checkout-total-note"> + delivery</small></> : money(total)}</b></div>
-        <div className="checkout-summary-security"><span><ShieldCheck aria-hidden="true" />Safe and secure checkout</span><span className="checkout-payment-label">Cash on delivery</span></div>
+        <div className="checkout-summary-security"><span><ShieldCheck aria-hidden="true" />Safe and secure checkout</span><span className="checkout-payment-label">Pay on delivery</span></div>
       </aside>
     </div>
   </div>;

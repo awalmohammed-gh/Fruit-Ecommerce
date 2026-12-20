@@ -16,6 +16,7 @@ import Order, { FINAL_STATUSES, READY_FOR_DELIVERY, type OrderDocument, type Ord
 import { HttpError } from "../middleware/errors.js";
 import { setStatus } from "./orders.js";
 import { createNotification, notifyOrder } from "./notifications.js";
+import type { MobileMoney } from "./riderPayments.js";
 
 type Actor = "management" | "partner";
 
@@ -151,12 +152,13 @@ export async function pickupPoints(orders: ({ vendorId?: Types.ObjectId | null }
 export const pickupFor = (points: Map<string, PickupPoint>, order: { vendorId?: Types.ObjectId | null } | null | undefined) =>
   (order?.vendorId && points.get(String(order.vendorId))) || null;
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId">;
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId">;
 /**
  * Only what the partner needs to complete the delivery: no email, account or pricing breakdown. `pickup` (Phase 11)
  * is where to collect an independent seller's order, sent only while the delivery is the partner's current work.
+ * `mobileMoney` is GreenFarm's account the customer may pay to; null when only cash is taken.
  */
-export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null) {
+export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null, mobileMoney: MobileMoney | null = null) {
   const current = assignment.active && order?.assignment?.equals(assignment._id) && order.deliveryPartner?.equals(assignment.deliveryPartner);
   const address = current ? order?.shippingAddress : undefined;
   return {
@@ -164,6 +166,8 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
     notes: assignment.notes, failureReason: assignment.failureReason, history: assignment.history, updatedAt: assignment.updatedAt,
     order: order ? {
       _id: order._id, number: order.number, total: order.total, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
+      payment: order.payment ? { method: order.payment.method, reference: order.payment.reference ?? "" } : null,
+      mobileMoney: current ? mobileMoney : null,
       items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
       deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
       recipient: { name: address?.fullName ?? "", phone: address?.phone ?? "" },

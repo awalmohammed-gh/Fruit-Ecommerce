@@ -23,7 +23,7 @@
 import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import { Types, type ClientSession } from "mongoose";
-import Order, { BEFORE_RIDER, NOT_SALES, statusesAllowing, type OrderStatus } from "../models/Order.js";
+import Order, { BEFORE_RIDER, NOT_SALES, OTP_VISIBLE_STATUSES, statusesAllowing, type OrderStatus } from "../models/Order.js";
 import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import CustomerOrder from "../models/CustomerOrder.js";
 import * as validate from "../middleware/validate.js";
@@ -33,6 +33,7 @@ import { orderLimits } from "../config/orderLimits.js";
 import { deliveryCharges } from "../services/deliveryFees.js";
 import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
+import { riderPayments } from "../services/riderPayments.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
@@ -94,9 +95,11 @@ function placedAnswer(placed: NonNullable<Awaited<ReturnType<typeof placedWith>>
 export const orderController = {
   pricing: async (_req: Request, res: Response) => {
     // Estimates only (the server prices every order), so a minute-old copy after an administrator's change is fine.
-    const charges = await deliveryCharges();
+    const [charges, { mobileMoney }] = await Promise.all([deliveryCharges(), riderPayments()]);
     sharedCache(res, 60);
-    res.json({ pricing: { ...pricing, ...charges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct } });
+    res.json({ pricing: { ...pricing, ...charges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct },
+      // Whether riders take mobile money too. The number itself is only on the customer's own order.
+      payments: { mobileMoney: !!mobileMoney } });
   },
   /**
    * Current prices and stock for a cart, before the customer commits: the flat totals the storefront always read,
@@ -228,7 +231,9 @@ export const orderController = {
     const id = validate.id(req.params.id, "Order ID");
     const order = await withPartner(Order.findOne({ _id: id, user: req.user._id }).select("+deliveryOtp"));
     if (!order) throw new HttpError(404, "Order not found");
-    res.json({ order: present(order, "customer") });
+    // GreenFarm's mobile money number, while a rider has the order: customers pay this number, never the rider's own.
+    const payTo = order.fulfilment !== "pickup" && !order.isPaid && OTP_VISIBLE_STATUSES.includes(order.status as OrderStatus) ? (await riderPayments()).mobileMoney : null;
+    res.json({ order: { ...present(order, "customer"), ...(payTo && { payTo }) } });
   },
   /**
    * POST /api/orders/:id/cancel: the customer cancels their own order while it is Order Placed or Confirmed. In one

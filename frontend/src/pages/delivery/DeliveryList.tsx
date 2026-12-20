@@ -1,14 +1,14 @@
 /**
  * DeliveryList (/delivery-partner/deliveries): the partner's assigned deliveries (feature: delivery partner portal):
  * new ones waiting to be accepted and accepted ones being carried out, with search, the selected delivery's details,
- * the customer code check before delivering, and live location sharing. Module: pages/delivery.
+ * the next step for it, and live location sharing. Module: pages/delivery.
  * Hooks: useActiveDeliveries, useDeliveryActions, useLocationShare, useResource.
  */
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Banknote, ChevronLeft, ChevronRight, CircleCheck, Clock, Flag, LoaderCircle,
-  MapPin, Navigation, Package, Phone, Search, ShieldCheck, UserRound,
+  Banknote, ChevronLeft, ChevronRight, Clock, Flag,
+  MapPin, Navigation, Package, Phone, Search, UserRound,
 } from "lucide-react";
 import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
@@ -18,6 +18,7 @@ import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions
 import { deliveryApi, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
 import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
+import { paymentText } from "../../utils/doorPayment";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import styles from "./DeliveryList.module.css";
 
@@ -62,38 +63,6 @@ function QueueRow({ delivery, selected, onSelect }: {
   );
 }
 
-function DeliveryVerification({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
-  const [code, setCode] = useState("");
-  const busy = actions.working !== null;
-
-  return (
-    <form className={styles.verification} onSubmit={async (event) => {
-      event.preventDefault();
-      if (!busy && code.length === 6 && await actions.verify(delivery, code)) setCode("");
-    }}>
-      <div className={styles.verificationPanel}>
-        <span className={styles.iconTile}><ShieldCheck aria-hidden="true" /></span>
-        <div>
-          <label htmlFor="queue-delivery-code">Delivery verification</label>
-          <p id="queue-delivery-hint">Ask the customer for the 6-digit verification code on their order page.</p>
-        </div>
-        <div className={styles.codeField}>
-          <input id="queue-delivery-code" type="text" autoComplete="one-time-code" inputMode="numeric"
-            aria-describedby="queue-delivery-hint" value={code} spellCheck={false} disabled={busy}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
-          <div className={styles.codeCells} aria-hidden="true">
-            {Array.from({ length: 6 }, (_, index) => <span key={index} data-next={index === Math.min(code.length, 5)}>{code[index] ?? "–"}</span>)}
-          </div>
-        </div>
-      </div>
-      <button type="submit" className={styles.primary} disabled={busy || code.length !== 6} aria-busy={busy}>
-        {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-        Verify &amp; Mark as Delivered
-      </button>
-    </form>
-  );
-}
-
 function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
   const { order, status } = delivery;
   const detailsPath = "/delivery-partner/deliveries/" + encodeURIComponent(delivery._id);
@@ -122,16 +91,14 @@ function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; ac
           </div>
           <div className={styles.cash} data-paid={order.isPaid}>
             <span className={styles.iconTile}><Banknote aria-hidden="true" /></span>
-            <div><h3>Cash on delivery</h3><p>{order.isPaid ? "Paid" : complete ? "Unpaid" : "Amount to collect"}</p></div>
+            <div><h3>{paymentText(order)}</h3><p>{order.isPaid ? order.payment?.reference ? `Transaction ID ${order.payment.reference}` : "Paid" : complete ? "Unpaid" : "Amount to collect"}</p></div>
             <strong>{cedis(order.total)}</strong>
           </div>
           {(order.deliveryInstructions || delivery.notes) && <div className={styles.instructions}>
             {order.deliveryInstructions && <p><strong>Customer instructions</strong> {order.deliveryInstructions}</p>}
             {delivery.notes && <p><strong>Delivery notes</strong> {delivery.notes}</p>}
           </div>}
-          {!complete && (status === "On The Way"
-            ? <DeliveryVerification key={delivery._id} delivery={delivery} actions={actions} />
-            : <PrimaryAction delivery={delivery} actions={actions} className={styles.primary} />)}
+          {!complete && <PrimaryAction delivery={delivery} actions={actions} className={styles.primary} />}
         </> : <p className={styles.muted}>The order information is unavailable.</p>}
         <footer className={styles.detailActions}>
           {!complete && <button type="button" className={styles.report} disabled={actions.working !== null} onClick={() => {

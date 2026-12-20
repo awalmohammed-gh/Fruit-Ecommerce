@@ -11,6 +11,7 @@ import { ArrowLeft, Check, MapPin, MessageSquare, PencilLine, Store } from "luci
 import type { SavedAddress } from "../../frontApisRoute/addresses";
 import { sizedImage } from "../../utils/links";
 import { lineKey } from "../../utils/sellingOptions";
+import { payIn } from "../../utils/doorPayment";
 import { useConnection } from "../../pwa/connection";
 
 type ReviewLine = {product:{_id:string;name:string;unit:string;image:string;price:number};variant?:string;quantity:number};
@@ -23,11 +24,13 @@ interface Props {
   disabled: boolean;
   total: number;
   instructions: string;
+  /** Whether GreenFarm's riders take mobile money too. */
+  mobileMoney: boolean;
   setStep: (value:string) => void;
   preorder?: {expected:string;notes:string[];accepted:boolean;onAccept:(checked:boolean)=>void}|undefined;
 }
 const money=(value:number)=>value.toLocaleString("en-GH",{style:"currency",currency:"GHS"});
-export default function CheckoutReview({address,seller,items,handlePlaceOrder,loading,disabled,total,instructions,setStep,preorder}:Props) {
+export default function CheckoutReview({address,seller,items,handlePlaceOrder,loading,disabled,total,instructions,mobileMoney,setStep,preorder}:Props) {
   const line=(item:ReviewLine)=><div key={lineKey(item)}><img src={sizedImage(item.product.image,120)} alt="" width="64" height="54" /><p><strong>{item.product.name}</strong><span>{item.product.unit} · Qty: {item.quantity}</span></p><b>{money(item.product.price*item.quantity)}</b></div>;
   // An order is only placed by the server; offline, the button waits instead of failing after a tap.
   const offline = useConnection() !== "online";
@@ -40,8 +43,8 @@ export default function CheckoutReview({address,seller,items,handlePlaceOrder,lo
       <h3><Store size={16} aria-hidden="true" />From {seller}</h3>
       <div className="checkout-review-items">{items.map(line)}</div>
     </section>
-    <div className="checkout-review-payment"><span>Payment</span><strong>Cash on delivery</strong></div>
-    <p className="checkout-panel-description">{preorder ? "Nothing to pay now. " : ""}Pay the rider {money(total)} in cash when your order arrives.</p>
+    <div className="checkout-review-payment"><span>Payment</span><strong>Pay on delivery</strong></div>
+    <p className="checkout-panel-description">{preorder ? "Nothing to pay now. " : ""}Pay {money(total)} {payIn(mobileMoney)} when your order arrives. Check your items first.</p>
     {preorder && <div className="checkout-preorder">
       <h3>Expected {preorder.expected}</h3>
       {preorder.notes.map(note=><p key={note}>{note}</p>)}

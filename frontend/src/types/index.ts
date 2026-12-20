@@ -204,6 +204,16 @@ export interface Order {
     paymentMethod: "cash";
     isPaid: boolean;
     paidAt: string | null;
+    /**
+     * How a GreenFarm rider was paid at the door. The customer gets the method, amount and transaction ID; only staff
+     * get the office's check, the hand-in and why there was no code. Missing on orders from before this was recorded.
+     */
+    payment?: {
+        method: "cash" | "mobile-money"; amount: number; at: string; reference?: string;
+        check?: { state: "pending" | "confirmed" | "problem"; note: string }; handIn?: string | null; withoutCode?: { reason: string; by: string };
+    };
+    /** Customer only, while a rider has the order: GreenFarm's mobile money account to pay to. */
+    payTo?: { network: string; number: string; name: string };
     /** Phase 12, from the server: unpaid, paid (cash collected) or void (cancelled before any payment). */
     paymentStatus?: "unpaid" | "paid" | "void";
     /** Admin order detail only (Phase 12): the current status and the steps staff may choose next, from the server. */

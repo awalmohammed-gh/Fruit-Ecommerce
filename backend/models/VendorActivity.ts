@@ -20,7 +20,7 @@ import { recordOperation, type OperationAction } from './PlatformOperation.js';
 
 const platformOrderActions = [
   'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
-  'platform-delivery-assigned', 'platform-delivery-inspected',
+  'platform-delivery-assigned', 'platform-delivery-inspected', 'platform-delivery-completed',
 ] as const;
 
 const schema = new mongoose.Schema({
@@ -60,6 +60,7 @@ const GREENFARM_ORDER_ACTION: Record<typeof platformOrderActions[number], Operat
   'platform-order-inspected': 'order-inspected', 'platform-order-status': 'order-status-changed',
   'platform-order-rider-notice': 'order-rider-notice', 'platform-order-handover': 'order-handover',
   'platform-delivery-assigned': 'delivery-assigned', 'platform-delivery-inspected': 'delivery-inspected',
+  'platform-delivery-completed': 'delivery-completed-without-code',
 };
 
 /**
@@ -73,13 +74,14 @@ export async function auditPlatformOrder(
   action: typeof platformOrderActions[number],
   session?: ClientSession,
   status?: string,
+  reason?: string,
 ) {
   if (!order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID)) {
     const label = order.number ? `#${String(order.number)}` : '';
-    return recordOperation(actor, GREENFARM_ORDER_ACTION[action], { kind: 'order', id: String(order._id), label }, status, session);
+    return recordOperation(actor, GREENFARM_ORDER_ACTION[action], { kind: 'order', id: String(order._id), label }, status, session, reason);
   }
   await VendorActivity.create([vendorData(order.vendorId).insert({
-    actor: actor.email, platformActorId: actor._id, action, targetOrderId: order._id,
+    actor: actor.email, platformActorId: actor._id, action, targetOrderId: order._id, ...(reason && { reason }),
   })], { session: session ?? null });
 }
 

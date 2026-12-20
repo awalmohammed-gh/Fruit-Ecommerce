@@ -34,6 +34,7 @@ import { adminSellerApplicationController as applications } from '../controllers
 import { requirePlatformPermission as can, requireSuperAdmin } from '../middleware/platformAuth.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
+import { riderPaymentController as riderPayments } from '../controllers/riderPaymentController.js';
 import { sellingUnitController as sellingUnits } from '../controllers/sellingUnitController.js';
 import { productTypeController as productTypes } from '../controllers/productTypeController.js';
 import { platformDashboardController as platform } from '../controllers/platformDashboardController.js';
@@ -117,6 +118,13 @@ export function adminRoutes(config: AppConfig) {
   router.put('/delivery/rates', writeDelivery, perAccount('admin-delivery-rate', { max: 120, windowMs: 60_000 }), deliveryRates.save);
   // The delivery fee for every route: on or off, the default fee and the free-delivery level.
   router.put('/delivery/settings', writeDelivery, perAccount('admin-delivery-settings', { max: 30, windowMs: 60_000 }), deliveryRates.saveSettings);
+  // Payment at the door: rider cash, hand-ins, mobile money checks, and completing a delivery without the code.
+  const paymentChanges = [writeDelivery, perAccount('admin-rider-payment', { max: 120, windowMs: 60_000 })];
+  router.get('/delivery/cash', readDelivery, riderPayments.cash); router.get('/delivery/cash/:partnerId', readDelivery, riderPayments.riderCash);
+  router.post('/delivery/cash/:partnerId/hand-in', paymentChanges, riderPayments.handIn); router.get('/delivery/hand-ins', readDelivery, riderPayments.handIns);
+  router.get('/delivery/mobile-money', readDelivery, riderPayments.mobileMoney); router.patch('/delivery/mobile-money/:id', paymentChanges, riderPayments.checkMobileMoney);
+  router.put('/delivery/payment-settings', paymentChanges, riderPayments.saveSettings);
+  router.post('/orders/:id/complete', paymentChanges, riderPayments.complete);
   router.get('/delivery/applications', readDelivery, delivery.applications); router.get('/delivery/applications/:id', readDelivery, delivery.application);
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);

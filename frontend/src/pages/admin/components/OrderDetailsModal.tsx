@@ -5,13 +5,15 @@
  * Phase 12: the status menu lists only what the server says staff may choose next (order.statusOptions: forward one
  * step, or cancel; never backwards). Until the full order has loaded the menu shows the current status and is
  * disabled. The server checks every change again.
+ * Payment at the door: says how the order was paid, and while a rider is out with it staff can complete it without the
+ * customer's code (CompleteDeliveryDialog).
  * Phase 15: choosing Cancelled asks first in the admin ConfirmDialog (instead of the browser's confirm box), and the
  * order's details are scoped to this order.
  */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import toast, { errorMessage } from "../../../components/toast/toast";
-import { BellRingIcon, PackageCheckIcon, RepeatIcon, TruckIcon } from "lucide-react";
+import { BellRingIcon, PackageCheckIcon, PhoneIcon, RepeatIcon, TruckIcon } from "lucide-react";
 import Modal, { ConfirmDialog } from "../../../components/admin/Modal";
 import Thumb from "../../../components/admin/Thumb";
 import { DeliveryStatusBadge, OrderStatusBadge, PaymentBadge } from "../../../components/admin/Badge";
@@ -24,6 +26,10 @@ import { TRANSPORT_LABEL, orderStatusLabel } from "../../../utils/delivery";
 import { expectedText } from "../../../utils/preorders";
 import { date, money } from "../lib/format";
 import AssignPartnerModal from "./AssignPartnerModal";
+import CompleteDeliveryDialog from "./CompleteDeliveryDialog";
+import { useAdminAuth } from "../../../context/AdminAuthContext";
+import { adminCan } from "../../../frontApisRoute/auth";
+import { paymentText } from "../../../utils/doorPayment";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "../pages.module.css";
 
@@ -42,6 +48,8 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
   const order = detail.data?.order ?? initial;
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const canDeliver = adminCan(useAdminAuth().admin, "delivery:write");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [tellingNoRider, setTellingNoRider] = useState(false);
   const [noRiderNote, setNoRiderNote] = useState("");
@@ -117,6 +125,10 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
     return <AssignPartnerModal order={order} currentPartnerId={partner?._id} onClose={() => setAssigning(false)} onAssigned={(next) => { setAssigning(false); updated(next); }} />;
   }
 
+  if (completing) {
+    return <CompleteDeliveryDialog order={order} onClose={() => setCompleting(false)} onDone={(next, message) => { setCompleting(false); updated(next); toast.success(message); }} />;
+  }
+
   return (
     <>
     <Modal open wide onClose={onClose} busy={busy} title={`Order #${order.number}`} description={`Placed ${date(order.createdAt, true)}`}
@@ -126,8 +138,14 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
           <OrderStatusBadge status={orderStatusLabel(order)} />
           <PaymentBadge paid={order.isPaid} />
           {order.deliveryStatus && <DeliveryStatusBadge status={order.deliveryStatus} />}
-          <span className={ui.hint}>Cash on delivery{order.paidAt ? ` · paid ${date(order.paidAt, true)}` : ""}</span>
+          <span className={ui.hint}>{paymentText(order)}{order.paidAt ? ` · paid ${date(order.paidAt, true)}` : ""}</span>
         </div>
+        {order.payment && <p className={ui.hint}>
+          {order.payment.method === "cash" ? order.payment.handIn ? "The rider handed in this cash." : "The rider still has to hand in this cash."
+            : `Transaction ID ${order.payment.reference}: ${{ pending: "not checked yet", confirmed: "money received", problem: "money not found" }[order.payment.check?.state ?? "pending"]}.`}
+          {" "}<Link to={`/admin/delivery/cash${order.payment.method === "cash" ? "" : "?tab=mobile-money"}`} className={styles.textLink}>Rider payments</Link>
+        </p>}
+        {order.payment?.withoutCode && <Notice tone="info">Completed without the customer's code by {order.payment.withoutCode.by}: {order.payment.withoutCode.reason}</Notice>}
         {order.cancelReason && <p className={ui.hint}>Cancellation reason: {order.cancelReason}</p>}
         {waiting && <Notice tone="info">
           A pre-order, expected {expectedText(order.preorder!)}.{order.preorder!.changes?.length ? ` First agreed: ${expectedText({ expectedFrom: order.preorder!.agreedFrom, expectedTo: order.preorder!.agreedTo })}.` : ""} It is confirmed once its goods are recorded on the Pre-orders page.
@@ -206,7 +224,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                 <label className={ui.label} htmlFor="pickup-code">Pickup code from the rider</label>
                 <input id="pickup-code" className={`${ui.input} ${ui.mono}`} inputMode="numeric" autoComplete="off" maxLength={9} required value={pickupCode} disabled={busy}
                   onChange={(event) => setPickupCode(event.target.value)} placeholder="6 digits" />
-                <span className={ui.hint}>The rider gives order #{order.number} and the code from the customer's order page. Collect {money(order.total)} in cash.</span>
+                <span className={ui.hint}>The rider gives order #{order.number} and the code from the customer's order page. Collect {money(order.total)} in cash at the counter.</span>
                 <div>
                   <button type="submit" className={`${ui.button} ${ui.primary} ${ui.small}`} disabled={busy || !pickupCode.trim()}>
                     <PackageCheckIcon aria-hidden="true" /> Hand over order
@@ -234,6 +252,14 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                 <button type="button" className={`${ui.button} ${partner ? ui.secondary : ui.primary} ${ui.small}`} onClick={() => setAssigning(true)} disabled={busy}>
                   {partner ? <><RepeatIcon aria-hidden="true" /> Reassign delivery</> : <><TruckIcon aria-hidden="true" /> Assign Delivery Partner</>}
                 </button>
+              </div>
+            )}
+            {order.status === "Out for Delivery" && partner && canDeliver && (
+              <div className={ui.field}>
+                <div><button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setCompleting(true)} disabled={busy}>
+                  <PhoneIcon aria-hidden="true" /> Customer can't give the code
+                </button></div>
+                <span className={ui.hint}>Phone the customer, then complete the delivery here.</span>
               </div>
             )}
             {order.riderNotice && !partner && !locked && (

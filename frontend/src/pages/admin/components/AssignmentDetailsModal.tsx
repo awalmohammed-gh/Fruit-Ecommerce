@@ -14,6 +14,7 @@ import { useResource } from "../../../hooks/useResource";
 import { TRANSPORT_LABEL } from "../../../utils/delivery";
 import { date, money, time } from "../lib/format";
 import AssignPartnerModal from "./AssignPartnerModal";
+import { paymentText } from "../../../utils/doorPayment";
 import ui from "../../../components/admin/ui.module.css";
 import styles from "../pages.module.css";
 
@@ -75,7 +76,7 @@ export default function AssignmentDetailsModal({ id, onClose, onChanged }: Props
                 {order ? (
                   <>
                     <p className={ui.cellPrimary}>#{order.number} · {money(order.total)}</p>
-                    <p className={ui.cellSecondary}>{order.customer.name} · Cash on delivery</p>
+                    <p className={ui.cellSecondary}>{order.customer.name} · {paymentText(order)}</p>
                     {order.items && <p className={ui.cellSecondary}>{order.items.map((item) => `${item.name} (${item.unit}) ×${item.quantity}`).join(", ")}</p>}
                   </>
                 ) : <p className={ui.cellSecondary}>The order no longer exists.</p>}

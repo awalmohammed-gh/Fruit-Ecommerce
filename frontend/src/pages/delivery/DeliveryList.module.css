@@ -50,7 +50,7 @@
   color: var(--queue-green);
 }
 .iconTile svg { width: 1.5rem; height: 1.5rem; }
-.location .iconTile, .verificationPanel .iconTile { background: #ebf4e5; color: #185520; }
+.location .iconTile { background: #ebf4e5; color: #185520; }
 .switch { width: 3.75rem; height: 2.1rem; border-radius: 1.25rem; position: relative; background: #666f68; }
 /* A 44px tall tap area around the switch, without changing how it looks. */
 .switch::after { content: ""; position: absolute; inset: -0.45rem -0.25rem; }
@@ -190,7 +190,7 @@
 .detailBody { padding: 0.95rem 1.25rem 1rem; }
 /* The tracker is the shared DeliverySteps component; only its spacing here. */
 .progress { padding-block: 0.15rem 0.85rem; border-bottom: 1px solid #ededed; }
-.infoRow, .cash, .verificationPanel {
+.infoRow, .cash {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -224,26 +224,6 @@
 .cash[data-paid="true"] > strong { color: var(--queue-green); }
 .instructions { padding: 0.55rem 0.65rem; margin-bottom: 0.65rem; border-radius: 0.5rem; background: #f7f8f6; color: var(--queue-muted); }
 
-.verificationPanel { padding: 0.7rem 0.9rem; border: 1px solid #6e9c65; border-radius: 0.85rem; background: var(--queue-soft); }
-.verificationPanel label { display: inline-block; font-weight: var(--gf-weight-nav); }
-.verificationPanel p { color: var(--queue-muted); }
-.codeField { position: relative; }
-.codeField input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; font-size: var(--gf-type-field); cursor: text; }
-.codeCells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.45rem; }
-.codeCells span {
-  display: grid;
-  place-items: center;
-  width: clamp(1.75rem, 3vw, 3.1rem);
-  min-height: 3.05rem;
-  border: 1px solid #8dab87;
-  border-radius: 0.5rem;
-  background: white;
-  color: var(--queue-green);
-  font-size: var(--gf-type-field);
-  font-weight: var(--gf-weight-section);
-}
-.codeField:focus-within .codeCells { outline: 2px solid var(--queue-green-light); outline-offset: 0.2rem; border-radius: 0.5rem; }
-.codeField:focus-within [data-next="true"] { border-color: var(--queue-green-light); background: #eaf3e7; }
 .primary {
   display: flex;
   align-items: center;
@@ -269,11 +249,6 @@
 .detailActions > *:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 0.2em; }
 .detailActions svg { width: 1.1rem; height: 1.1rem; flex: none; }
 
-@media (max-width: 91rem) {
-  .verificationPanel { grid-template-columns: auto minmax(0, 1fr); }
-  .codeField { grid-column: 2; justify-self: start; }
-}
-
 @media (max-width: 53rem), (min-width: 64rem) and (max-width: 71rem) {
   .columns { grid-template-columns: minmax(0, 1fr); }
   .panel { min-height: 0; }
@@ -292,6 +267,4 @@
   .outlineButton { grid-column: 2; justify-self: start; }
   .cash { padding-inline: 0.55rem; gap: 0.55rem; }
   .cash > strong { grid-column: 2; }
-  .codeField { grid-column: 1 / -1; min-width: 0; width: 100%; }
-  .codeCells span { width: 100%; }
 }

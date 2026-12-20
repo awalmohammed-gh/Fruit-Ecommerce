@@ -8,6 +8,7 @@
  */
 import { ApiError, apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
+import type { DoorPayment, MobileMoney, PaymentWay } from "../utils/doorPayment";
 import type { DeliveryHistoryEntry, DeliveryStatus, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";
 
 export type IdType = "ghana-card" | "passport" | "voter-id" | "drivers-license";
@@ -68,6 +69,10 @@ export interface PartnerDelivery {
     total: number;
     paymentMethod: "cash";
     isPaid: boolean;
+    /** How the customer paid, once delivered. Null before that, and on older deliveries. */
+    payment?: { method: PaymentWay; reference: string } | null;
+    /** GreenFarm's mobile money account, for the current delivery. Null: take cash only. */
+    mobileMoney?: MobileMoney | null;
     items: { name: string; unit: string; quantity: number }[];
     deliveryInstructions?: string;
     recipient: { name: string; phone: string };
@@ -82,7 +87,8 @@ export interface DeliverySummary {
   completed: number;
   today: number;
   activity?: { total: number; completed: number; inProgress: number };
-  cash?: { collected: number; expected: number };
+  /** Today's payments; held is every cash order still to hand in, and limit what the office wants a rider to stay under. */
+  cash?: { collected: number; mobileMoney: number; expected: number; held: number; heldOrders: number; limit: number };
 }
 export interface HistoryQuery { status?: DeliveryStatus | ""; from?: string; to?: string; page?: number; q?: string }
 
@@ -123,7 +129,8 @@ export const deliveryApi = {
   advance: (id: string, status: "Accepted" | "Picked Up" | "On The Way") => partnerRequest<DeliveryResult>(delivery(id, "status"), json("PATCH", { status })),
   decline: (id: string, reason: string) => partnerRequest<DeliveryResult>(delivery(id, "decline"), json("POST", { reason })),
   fail: (id: string, reason: FailureReason, note: string) => partnerRequest<DeliveryResult>(delivery(id, "fail"), json("POST", { reason, note })),
-  deliver: (id: string, otp: string) => partnerRequest<DeliveryResult>(delivery(id, "deliver"), json("POST", { otp })),
+  // The customer checked the items and paid, then gave the code: all sent together.
+  deliver: (id: string, otp: string, payment: DoorPayment) => partnerRequest<DeliveryResult>(delivery(id, "deliver"), json("POST", { otp, itemsChecked: true, payment })),
   location: (id: string, lat: number, lng: number) => partnerRequest<{ message: string }>(delivery(id, "location"), json("PATCH", { lat, lng })),
 };
 
@@ -140,7 +147,8 @@ export interface ApplicationDetail extends PartnerApplication {
   activeDeliveries: number;
   completedDeliveries: number;
 }
-export type PartnerRow = ApplicationRow & { activeDeliveries: number; completedDeliveries: number };
+/** cashHeld: delivered cash orders the rider hasn't handed in yet. */
+export type PartnerRow = ApplicationRow & { activeDeliveries: number; completedDeliveries: number; cashHeld: number };
 export type TrackingGroup = "assigned" | "picked-up" | "on-the-way" | "delivered" | "failed" | "closed";
 
 /** A delivery assignment with its partner and order, for management tracking. */
@@ -158,7 +166,7 @@ export interface Assignment {
   updatedAt: string;
   deliveryPartner: { _id: string; fullName: string; phone: string; email?: string; region?: string; transportType?: TransportType; vehicleType?: string } | null;
   order: {
-    _id: string; number: string; customer: { name: string }; shippingAddress: OrderAddress; status: OrderStatus; total: number; isPaid: boolean; paymentMethod: "cash";
+    _id: string; number: string; customer: { name: string }; shippingAddress: OrderAddress; status: OrderStatus; total: number; isPaid: boolean; paymentMethod: "cash"; payment?: { method: PaymentWay; reference?: string };
     items?: { name: string; unit: string; quantity: number; price: number }[]; createdAt?: string;
   } | null;
 }
@@ -171,7 +179,7 @@ export const deliveryAdminApi = {
     apiRequest<{ application: ApplicationRow; openDeliveries: number; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/status`, json("PATCH", { status, reason })),
   // For an approved applicant who lost their reference code; the admin passes the new code on by phone.
   activationCode: (id: string) => apiRequest<{ reference: string; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/activation-code`, json("POST")),
-  partners: (available = false) => apiRequest<{ partners: PartnerRow[] }>(`/admin/delivery/partners${available ? "?available=true" : ""}`),
+  partners: (available = false) => apiRequest<{ partners: PartnerRow[]; cashLimit: number }>(`/admin/delivery/partners${available ? "?available=true" : ""}`),
   assignments: (query: { status?: TrackingGroup | ""; q?: string; page?: number; limit?: number } = {}) =>
     apiRequest<{ assignments: Assignment[]; counts: Record<TrackingGroup | "all", number>; pagination: Pagination }>(`/admin/delivery/assignments${toQuery(query)}`),
   assignment: (id: string) => apiRequest<{ assignment: Assignment; attempts: Assignment[] }>(`/admin/delivery/assignments/${encodeURIComponent(id)}`),

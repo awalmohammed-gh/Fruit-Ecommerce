@@ -8,7 +8,7 @@ import { connectDatabase } from '../config/database.js';
 import Order from '../models/Order.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { becomePartner, header } from './partners.js';
+import { becomePartner, header, paidCash } from './partners.js';
 import { cancelUnconfirmedOrders, transaction } from '../services/orders.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 
@@ -80,7 +80,7 @@ test('placing an order emails the customer a receipt with the items, totals, pay
   assert.match(message!.text, /Subtotal: GH₵62\.50/);
   assert.match(message!.text, /Delivery: GH₵23\.00/);
   assert.match(message!.text, new RegExp(`Total: GH₵${order.total.toFixed(2)}`));
-  assert.match(message!.text, /cash on delivery/);
+  assert.match(message!.text, /pay on delivery/);
   assert.match(message!.text, /4 Oxford Street\nNear the blue gate\nOsu\nGreater Accra/);
   assert.ok(message!.text.includes(`https://shop.greenfarm.test/my-orders/${order._id}`), 'links to the order on the configured storefront');
   assert.match(message!.html, /Track your order<\/a>/);
@@ -171,7 +171,7 @@ test('confirmed, rider assigned, on its way and delivered each send one email; t
   await quiet();
   assert.equal(outbox.length, 3, '"On The Way" after "Picked Up" sends nothing more');
 
-  await rider.post(`/api/delivery/deliveries/${delivery.id}/deliver`).set(header).send({ otp }).expect(200);
+  await rider.post(`/api/delivery/deliveries/${delivery.id}/deliver`).set(header).send({ ...paidCash, otp }).expect(200);
   const [, , , delivered] = await emails(4);
   assert.equal(delivered!.subject, `Your GreenFarm order #${order.number} was delivered`);
   assert.match(delivered!.text, new RegExp(`cash payment of GH₵${order.total.toFixed(2)} has been recorded`));

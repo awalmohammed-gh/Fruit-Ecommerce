@@ -2,17 +2,18 @@
  * useDeliveryActions: everything a delivery partner can do to a delivery, shared by the dashboard, the deliveries list
  * and the delivery details page. Module: components/Delivery.
  *
- * next() runs the one step that fits the current status; delivering (with the customer's code), declining and a failed
- * attempt ask first in a PortalDialog. Render `dialogs` once on the page.
+ * next() runs the one step that fits the current status; delivering (DeliverDialog: items, payment, then the code),
+ * declining and a failed attempt ask first in a PortalDialog. Render `dialogs` once on the page.
  * API: deliveryApi.advance, deliver, decline and fail. The server checks that the delivery is the partner's own and
  * that the step is allowed.
  */
 import { useState } from "react";
 import toast, { errorMessage } from "../toast/toast";
+import DeliverDialog from "./DeliverDialog";
 import PortalDialog from "./PortalDialog";
 import { inputClass } from "./ApplicationForm";
 import { deliveryApi, FAILURE_REASONS, type FailureReason, type PartnerDelivery } from "../../frontApisRoute/delivery";
-import { NEXT_ACTION, cedis } from "../../utils/delivery";
+import { NEXT_ACTION } from "../../utils/delivery";
 
 type Dialog = { kind: "deliver" | "decline" | "fail"; delivery: PartnerDelivery } | null;
 const STEP_DONE = { Accepted: "Delivery accepted", "Picked Up": "Marked as picked up", "On The Way": "Delivery started" } as const;
@@ -25,11 +26,10 @@ const STEP_DONE = { Accepted: "Delivery accepted", "Picked Up": "Marked as picke
 export function useDeliveryActions(onChanged: () => void) {
   const [working, setWorking] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [otp, setOtp] = useState("");
   const [reason, setReason] = useState<FailureReason | "">("");
   const [note, setNote] = useState("");
 
-  const close = () => { setDialog(null); setOtp(""); setReason(""); setNote(""); };
+  const close = () => { setDialog(null); setReason(""); setNote(""); };
   const run = async (delivery: PartnerDelivery, work: () => Promise<unknown>, done: string) => {
     setWorking(delivery._id);
     try {
@@ -53,10 +53,6 @@ export function useDeliveryActions(onChanged: () => void) {
     void run(delivery, () => deliveryApi.advance(delivery._id, action.next as "Accepted" | "Picked Up" | "On The Way"), STEP_DONE[action.next]);
   };
   const decline = (delivery: PartnerDelivery) => setDialog({ kind: "decline", delivery });
-  const verify = (delivery: PartnerDelivery, code: string) => {
-    if (working || delivery.status !== "On The Way" || !/^\d{6}$/.test(code)) return Promise.resolve(false);
-    return run(delivery, () => deliveryApi.deliver(delivery._id, code), "Delivery completed");
-  };
   // "Customer unreachable" opens the same form with that reason already chosen.
   const fail = (delivery: PartnerDelivery, preset: FailureReason | "" = "") => { setReason(preset); setDialog({ kind: "fail", delivery }); };
 
@@ -64,7 +60,6 @@ export function useDeliveryActions(onChanged: () => void) {
   const confirm = () => {
     if (!dialog) return;
     const { delivery } = dialog;
-    if (dialog.kind === "deliver") void run(delivery, () => deliveryApi.deliver(delivery._id, otp), "Delivery completed");
     if (dialog.kind === "decline") void run(delivery, () => deliveryApi.decline(delivery._id, note.trim()), "Delivery declined");
     if (dialog.kind === "fail" && reason) void run(delivery, () => deliveryApi.fail(delivery._id, reason, note.trim()), "Failed delivery reported");
   };
@@ -72,13 +67,8 @@ export function useDeliveryActions(onChanged: () => void) {
   const dialogs = (
     <>
       {dialog?.kind === "deliver" && (
-        <PortalDialog title="Confirm delivery" confirmLabel="Confirm delivered" busy={busy} disabled={otp.length !== 6} onConfirm={confirm} onClose={close}
-          description={<>Ask the customer for the 6-digit code on their order page.{dialog.delivery.order && !dialog.delivery.order.isPaid && <> Collect <strong>{cedis(dialog.delivery.order.total)}</strong> in cash.</>}</>}>
-          <label htmlFor="delivery-otp" className="sr-only">Delivery code</label>
-          <input id="delivery-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} autoFocus
-            onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} placeholder="000000"
-            className="w-full h-14 px-4 text-center text-ui-field font-mono tracking-[0.5em] rounded-xl border border-app-border focus:border-app-green focus:ring-2 focus:ring-app-green/20 outline-none" />
-        </PortalDialog>
+        <DeliverDialog delivery={dialog.delivery} busy={busy} onClose={close} onRefused={() => fail(dialog.delivery, "Customer refused delivery")}
+          onConfirm={(code, payment) => { void run(dialog.delivery, () => deliveryApi.deliver(dialog.delivery._id, code, payment), "Delivered and paid"); }} />
       )}
       {dialog?.kind === "decline" && (
         <PortalDialog title="Decline this delivery?" tone="danger" confirmLabel="Decline" busy={busy} onConfirm={confirm} onClose={close}
@@ -106,5 +96,5 @@ export function useDeliveryActions(onChanged: () => void) {
     </>
   );
 
-  return { working, next, decline, fail, verify, dialogs };
+  return { working, next, decline, fail, dialogs };
 }

@@ -248,6 +248,10 @@ Options are stored inside their product, and no index was added for them. The me
 
 Two indexes, both on the new `stockarrivals` collection: `{ vendorId: 1, requestKey: 1 }` (unique: the same delivery is never counted twice) and `{ vendorId: 1, createdAt: -1 }` (a seller's history). A seller's waiting orders are narrowed by the existing seller index on `orders`. The administrator's list and the 15-minute check look for `variants.availability: "pre-order"`, which no index serves, so they read through the products. They have not been measured on a large catalogue.
 
+## Rider payments
+
+Three partial indexes on `orders`, covering only orders that have a recorded payment: `{ payment.handIn: 1, payment.partner: 1 }` (cash riders hold), `{ payment.check.state: 1, payment.at: 1 }` (mobile money to check) and `{ payment.reference: 1 }` (unique: one transaction ID pays for one order). On the new `riderhandins` collection: `{ createdAt: -1, _id: -1 }` and `{ partner: 1, createdAt: -1 }`. They have not been measured on a large collection.
+
 ## Checklist for a new query
 
 1. **Start from the request.** What does it filter on, what order does it want, how many rows does it return?

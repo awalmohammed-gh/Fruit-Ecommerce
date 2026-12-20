@@ -1,0 +1,127 @@
+/**
+ * Payment at the door and the cash riders carry. Module: delivery.
+ * Used by controllers/deliveryController.ts (a rider completing a delivery), controllers/riderPaymentController.ts (the
+ * office: cash, hand-ins, mobile money, completing without the code), orderController.ts and orderEmails.ts.
+ * Dependencies: models/Order.ts (`payment`), models/RiderHandIn.ts, models/RiderPaymentSettings.ts.
+ *
+ * Rules:
+ * - The customer pays cash, or mobile money to GreenFarm's own number, after checking the items and before giving the
+ *   code. Mobile money is only offered once an administrator has saved that number.
+ * - GreenFarm has no payment provider, so a mobile money payment is what the rider typed until the office finds it on
+ *   GreenFarm's statement (`check`). One transaction ID can pay for one order only (unique index and a check here).
+ * - Cash is held by the rider until the office counts it (handIn). What a rider holds is always worked out from the
+ *   orders, never kept as a running total, so it can't drift. Orders delivered before this existed have no `payment`
+ *   and count for nobody.
+ */
+import type { ClientSession, Types } from 'mongoose';
+import Order, { PAYMENT_WAYS, type OrderDocument, type PaymentWay } from '../models/Order.js';
+import RiderHandIn from '../models/RiderHandIn.js';
+import RiderPaymentSettings, { DEFAULT_CASH_LIMIT, MOMO_NETWORKS, type MomoNetwork } from '../models/RiderPaymentSettings.js';
+import { roundMoney } from '../config/pricing.js';
+import * as validate from '../middleware/validate.js';
+import { HttpError } from '../middleware/errors.js';
+import { createNotification } from './notifications.js';
+
+/** GreenFarm's mobile money account as riders and customers see it. */
+export interface MobileMoney { network: string; number: string; name: string }
+export interface DoorPayment { method: PaymentWay; reference?: string }
+
+/** The cash limit and GreenFarm's mobile money account; null when mobile money isn't offered. */
+export async function riderPayments(): Promise<{ cashLimit: number; mobileMoney: MobileMoney | null }> {
+  const saved = await RiderPaymentSettings.findById('rider-payments').select('cashLimit momoNetwork momoNumber momoName').lean();
+  return {
+    cashLimit: saved?.cashLimit ?? DEFAULT_CASH_LIMIT,
+    mobileMoney: saved?.momoNumber && saved.momoNetwork
+      ? { network: MOMO_NETWORKS[saved.momoNetwork as MomoNetwork], number: saved.momoNumber, name: saved.momoName } : null,
+  };
+}
+
+/**
+ * Reads how the customer paid from a request body: { itemsChecked: true, payment: { method, reference } }.
+ * @throws 400 when the items weren't checked, no payment was chosen, or the transaction ID is missing or malformed.
+ */
+export async function readDoorPayment(body: unknown): Promise<DoorPayment> {
+  validate.bodyObject(body);
+  // A page opened before payments were recorded sends neither.
+  if (body.payment === undefined) throw new HttpError(400, 'Refresh this page, then record how the customer paid');
+  if (body.itemsChecked !== true) throw new HttpError(400, 'Let the customer check the items first, then tick the box');
+  validate.bodyObject(body.payment);
+  const method = body.payment.method as PaymentWay;
+  if (!PAYMENT_WAYS.includes(method)) throw new HttpError(400, 'Choose how the customer paid: cash or mobile money');
+  if (method === 'cash') return { method };
+  if (!(await riderPayments()).mobileMoney) throw new HttpError(400, 'GreenFarm has no mobile money number yet, so only cash can be taken');
+  const reference = validate.text(body.payment, 'reference', { max: 60 }).replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z0-9.-]{6,40}$/.test(reference) || !/\d/.test(reference)) throw new HttpError(400, 'Enter the transaction ID from the mobile money message');
+  return { method, reference };
+}
+
+const usedReference = () => new HttpError(409, 'This transaction ID was already used for another order. Check the message and type it again.');
+/** Turns the unique index's refusal (two orders saved at the same moment) into the same message as the check. */
+export function rethrowUsedReference(error: unknown): never {
+  const { code, keyPattern } = error as { code?: number; keyPattern?: object };
+  throw code === 11000 && keyPattern && 'payment.reference' in keyPattern ? usedReference() : error;
+}
+
+/**
+ * Writes the payment on the order being delivered and marks it paid. Call inside the transaction, before the order
+ * becomes Delivered; `partner` is the rider who carried it, also when staff complete the delivery.
+ */
+export async function recordPayment(order: OrderDocument, paid: DoorPayment, partner: Types.ObjectId, session: ClientSession,
+  withoutCode?: { reason: string; by: string }) {
+  if (paid.reference && await Order.exists({ 'payment.reference': paid.reference, _id: { $ne: order._id } }).session(session)) throw usedReference();
+  const at = new Date();
+  order.set('payment', {
+    method: paid.method, amount: roundMoney(order.total), at, partner, itemsChecked: true,
+    ...(paid.reference && { reference: paid.reference, check: { state: 'pending' } }), ...(withoutCode && { withoutCode }),
+  });
+  order.isPaid = true;
+  order.paidAt = at;
+}
+
+/** Tells the customer which payment was recorded, so a wrong one doesn't go unnoticed. */
+export async function notifyPayment(order: OrderDocument, session: ClientSession) {
+  await createNotification({
+    audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'payment',
+    title: 'Payment received', message: `${order.payment?.method === 'mobile-money' ? 'Mobile money' : 'Cash'} payment for order #${order.number} has been recorded.`,
+    link: `/my-orders/${order._id}`,
+  }, session);
+}
+
+/** Delivered cash orders whose money the office hasn't counted yet. Named this way so the partial index serves it. */
+const HELD = { 'payment.method': 'cash', 'payment.handIn': null } as const;
+export interface HeldCash { amount: number; orders: number; since: Date }
+
+/** The cash each rider still holds, by rider ID. No IDs: every rider holding some. */
+export async function cashHeld(partnerIds?: unknown[]) {
+  const rows = await Order.aggregate<{ _id: Types.ObjectId; amount: number; orders: number; since: Date }>([
+    { $match: { ...HELD, ...(partnerIds && { 'payment.partner': { $in: partnerIds } }) } },
+    { $group: { _id: '$payment.partner', amount: { $sum: '$payment.amount' }, orders: { $sum: 1 }, since: { $min: '$payment.at' } } },
+  ]);
+  return new Map(rows.map(({ _id, amount, orders, since }): [string, HeldCash] => [String(_id), { amount: roundMoney(amount), orders, since }]));
+}
+
+/** One rider's delivered cash orders still to hand in, oldest first. */
+export const heldOrders = (partner: Types.ObjectId, limit: number) =>
+  Order.find({ ...HELD, 'payment.partner': partner }).sort({ 'payment.at': 1 }).limit(limit).select('number payment.amount payment.at').lean();
+
+/**
+ * Records cash the office has counted for exactly the orders that were on screen, in the caller's transaction. An order
+ * the rider delivered meanwhile stays held, and cash already handed in can't be handed in again.
+ * @throws 400 a difference without a reason; 409 when one of the orders is no longer held by this rider.
+ */
+export async function handIn(partner: Types.ObjectId, orderIds: string[], counted: number, reason: string, by: string, session: ClientSession) {
+  const mine = { ...HELD, _id: { $in: orderIds }, 'payment.partner': partner };
+  const changed = () => new HttpError(409, "This rider's cash changed while you were counting. Reload the page and check the total.");
+  const orders = await Order.find(mine).select('number payment.amount').session(session).lean();
+  if (orders.length !== orderIds.length) throw changed();
+  const expected = roundMoney(orders.reduce((sum, order) => sum + order.payment!.amount, 0));
+  const difference = roundMoney(counted - expected);
+  if (difference && !reason) throw new HttpError(400, `Say why the cash is ${difference < 0 ? 'short' : 'over'}`);
+  const [record] = await RiderHandIn.create([{
+    partner, orders: orders.map((order) => ({ order: order._id, number: order.number, amount: order.payment!.amount })),
+    expected, counted, difference, reason: difference ? reason : '', by,
+  }], { session });
+  const done = await Order.updateMany(mine, { $set: { 'payment.handIn': record!._id } }, { session });
+  if (done.modifiedCount !== orders.length) throw changed();
+  return record!;
+}

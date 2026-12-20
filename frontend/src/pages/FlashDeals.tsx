@@ -45,11 +45,11 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "meat-poultry": Beef, "fish-seafood": Fish, "dairy-eggs": Milk, "cooking-ingredients": CookingPot,
   "packaged-foods-provisions": Package, beverages: CupSoda, "bakery-snacks": Croissant,
 };
-// Payment is cash on delivery, so the checkout promise says so rather than promising card payments.
+// Payment is on delivery, so the checkout promise says so rather than promising card payments.
 const promises = [
   { Icon: Tag, title: "Great savings", text: "Deals every week" },
   { Icon: Leaf, title: "Farm-fresh quality", text: "Freshness, guaranteed" },
-  { Icon: ShieldCheck, title: "Secure checkout", text: "Pay in cash on delivery" },
+  { Icon: ShieldCheck, title: "Secure checkout", text: "Pay when your order arrives" },
   { Icon: Truck, title: "Reliable delivery", text: "Doorstep delivery across Ghana" },
 ];
 

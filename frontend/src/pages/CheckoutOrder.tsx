@@ -107,7 +107,7 @@ export default function CheckoutOrder() {
 
       {checkout.orders.length > 1 && <p className="flex gap-2 items-start rounded-xl bg-white border border-app-border/50 p-4 mb-6 text-ui-body text-app-text-light">
         <TruckIcon className="size-5 shrink-0 text-app-green" aria-hidden="true" />
-        Each seller packs and sends its own order, so this order arrives in {checkout.orders.length} deliveries. Pay each rider the amount shown for their delivery in cash.
+        Each seller packs and sends its own order, so this order arrives in {checkout.orders.length} deliveries. Pay each rider the amount shown for their delivery.
       </p>}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -148,7 +148,7 @@ export default function CheckoutOrder() {
             <div className="flex justify-between gap-3 pt-3 border-t border-app-border/50 font-semibold"><dt>Total when placed</dt><dd className="text-app-orange">{money(checkout.total)}</dd></div>
             {Math.round(due * 100) !== Math.round(checkout.total * 100) && <div className="flex justify-between gap-3"><dt className="text-app-text-light">Still to pay</dt><dd className="font-semibold">{money(due)}</dd></div>}
           </dl>
-          <p className="text-ui-caption text-app-text-light mt-4">Cash on delivery. Cancelled orders aren't charged.</p>
+          <p className="text-ui-caption text-app-text-light mt-4">You pay on delivery. Cancelled orders aren't charged.</p>
         </aside>
       </div>
       <ConfirmDialog open={confirmingCancel} title={cancelQuestion} message={cancelEffect}

@@ -621,7 +621,7 @@ export function newOrder(body: unknown) {
   if (input.paymentMethod !== "cash")
     throw new HttpError(
       400,
-      "Cash on delivery is the only payment method available right now",
+      "Payment on delivery is the only payment method available right now",
     );
   return {
     items,

@@ -34,6 +34,7 @@ import { adminOrderView } from "./adminOrderController.js";
 import { hashReference, newReference } from "./deliveryController.js";
 import { endAllSessions } from "../middleware/auth.js";
 import type { AppConfig } from "../types.js";
+import { cashHeld, riderPayments } from "../services/riderPayments.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 
 const PAGE_SIZE = 15;
@@ -84,7 +85,7 @@ export const TRACKING_GROUPS: Record<string, DeliveryStatus[]> = {
 
 const PARTNER_FIELDS = "fullName phone email region transportType vehicleType";
 const ORDER_FIELDS =
-  "number customer.name shippingAddress deliveryInstructions status total isPaid paymentMethod";
+  "number customer.name shippingAddress deliveryInstructions status total isPaid paymentMethod payment.method payment.reference";
 
 // Management of delivery partner applications, partners and assignments.
 export function deliveryAdminController(_config: AppConfig) {
@@ -252,11 +253,12 @@ export function deliveryAdminController(_config: AppConfig) {
             }
           : { applicationStatus: { $in: ["Approved", "Suspended"] } },
       ).sort({ fullName: 1 });
-      const workload = await workloadFor(
-        partners.map((partner) => partner._id),
-      );
+      const ids = partners.map((partner) => partner._id);
+      // The cash each still holds, so staff see it before giving a rider more orders.
+      const [workload, held, { cashLimit }] = await Promise.all([workloadFor(ids), cashHeld(ids), riderPayments()]);
       const rows = partners.map((partner) => ({
         ...applicationRow(partner),
+        cashHeld: held.get(String(partner._id))?.amount ?? 0,
         ...(workload.get(String(partner._id)) ?? {
           activeDeliveries: 0,
           completedDeliveries: 0,
@@ -264,7 +266,7 @@ export function deliveryAdminController(_config: AppConfig) {
       }));
       if (available)
         rows.sort((a, b) => a.activeDeliveries - b.activeDeliveries);
-      res.json({ partners: rows });
+      res.json({ partners: rows, cashLimit });
     },
 
     assign: async (req: Request, res: Response) => {

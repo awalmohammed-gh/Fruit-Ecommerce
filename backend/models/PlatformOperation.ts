@@ -1,13 +1,14 @@
 /**
  * Platform operations log (Phase 17). Module: platform administration.
  * What a GreenFarm administrator did, or opened, outside the seller area: customer accounts, GreenFarm's own catalogue
- * and orders, categories, selling units, product types, storefront content, delivery partners, delivery charges and broadcasts. Decisions about
+ * and orders, categories, selling units, product types, storefront content, delivery partners, delivery charges, rider cash and broadcasts. Decisions about
  * independent sellers keep their record in VendorActivity and administrator accounts in PlatformAccessEvent; together
  * the three give every privileged action a record of who did it. Read through the audit log (services/auditLog.ts,
  * kind "operations"). Written only by recordOperation below, never from a request body.
  *
  * A record names the operator (email and account ID), the action, what it was about (subject: kind, ID and a short
- * label such as a product or category name or an order number) and, for status changes, the new status. Never a
+ * label such as a product or category name or an order number), the new status for status changes, and the reason where
+ * one is required. Never a
  * customer's name or contact details, credentials, codes or message text: a customer is recorded by account ID only.
  * Records are kept (no expiry), like the seller activity log.
  */
@@ -21,10 +22,11 @@ export const OPERATION_ACTIONS = [
   'content-saved', 'banner-created', 'banner-updated', 'banner-status-changed', 'banner-deleted',
   'partner-application-reviewed', 'partner-activation-code-issued',
   'order-inspected', 'order-status-changed', 'order-rider-notice', 'order-handover', 'delivery-assigned', 'delivery-inspected',
+  'delivery-completed-without-code', 'rider-cash-hand-in', 'mobile-money-checked', 'rider-payment-settings-saved',
   'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'subcategory-saved', 'product-type-saved', 'broadcast-sent',
 ] as const;
 export type OperationAction = typeof OPERATION_ACTIONS[number];
-export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'selling-unit', 'subcategory', 'product-type', 'broadcast'] as const;
+export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'rider-payments', 'selling-unit', 'subcategory', 'product-type', 'broadcast'] as const;
 export type OperationSubject = { kind: typeof OPERATION_SUBJECTS[number]; id: string; label?: string | undefined };
 
 const schema = new mongoose.Schema({
@@ -39,6 +41,8 @@ const schema = new mongoose.Schema({
   },
   // The new state for a status change (a customer's "active"/"inactive", a partner's "Approved", a banner's "shown").
   status: { type: String, trim: true, maxlength: 40 },
+  // Why, for a cash difference, a mobile money payment that wasn't found, or a delivery completed without the code.
+  reason: { type: String, trim: true, maxlength: 300 },
 }, { timestamps: { updatedAt: false }, versionKey: false });
 
 // The audit log reads newest first, across every operator.
@@ -52,10 +56,10 @@ export default PlatformOperation;
  * @param admin the signed-in operator (req.admin).
  */
 export async function recordOperation(admin: { _id: string; email: string }, action: OperationAction, subject: OperationSubject,
-  status?: string | undefined, session?: ClientSession | undefined) {
+  status?: string | undefined, session?: ClientSession | undefined, reason?: string | undefined) {
   await PlatformOperation.create([{
     actorEmail: admin.email, actorId: String(admin._id), action,
     subject: { kind: subject.kind, id: String(subject.id), label: (subject.label ?? '').slice(0, 120) },
-    ...(status && { status: status.slice(0, 40) }),
+    ...(status && { status: status.slice(0, 40) }), ...(reason && { reason }),
   }], { session: session ?? null });
 }

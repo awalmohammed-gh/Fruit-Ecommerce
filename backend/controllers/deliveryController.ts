@@ -6,6 +6,9 @@
  * Phase 12: each delivery change runs in one transaction with its order (changeDelivery), and the order's status
  * follows ORDER_TRANSITIONS for the 'rider' actor (services/delivery.ts syncOrder). Sending the same step again (a
  * double tap, a retry after a lost response) returns the delivery unchanged instead of an error.
+ * Payment at the door: a delivery is completed with the customer's code together with how they paid (cash or mobile
+ * money, services/riderPayments.ts), so an order is never Delivered without a recorded payment. The summary says how
+ * much cash the rider still has to hand in.
  * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
  * Phase 16: the dashboard summary and the history page are read through the partner's own indexes
  * (backend/DATABASE_INDEXES.md).
@@ -20,20 +23,22 @@ import Order, { type OrderDocument } from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { transaction } from "../services/orders.js";
-import { createNotification, notifyAdmin, notifyOrder } from "../services/notifications.js";
+import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints, record, syncOrder } from "../services/delivery.js";
+import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments } from "../services/riderPayments.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
 import { securityLog } from "../services/securityLog.js";
 import { fieldName } from "../middleware/fieldName.js";
+import { roundMoney } from "../config/pricing.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid items status assignment deliveryPartner vendorId";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
@@ -59,27 +64,24 @@ async function ownAssignment(req: Request, session: ClientSession | null = null)
  * Applies a partner's change to the assignment and its order in one transaction. `work` returns the order note, or
  * null when the delivery is already in the requested state: then nothing is written or sent.
  */
-async function changeDelivery(req: Request, work: (assignment: AssignmentDocument, order: OrderDocument) => string | null) {
+async function changeDelivery(req: Request, work: (assignment: AssignmentDocument, order: OrderDocument, session: ClientSession) => string | null | Promise<string | null>) {
   const { assignment, order } = await transaction(async (session) => {
     const assignment = await ownAssignment(req, session);
     const order = await Order.findById(assignment.order).select("+deliveryOtp").session(session);
     if (!order) throw new HttpError(404, "Order not found");
     if (assignment.active && (!order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner)))
       throw new HttpError(409, "This delivery assignment changed");
-    const note = work(assignment, order);
+    const note = await work(assignment, order, session);
     if (note === null) return { assignment, order };
     syncOrder(order, assignment, note);
     await assignment.save({ session });
     await order.save({ session });
     await notifyOrder(order, assignment.status, session, ["Delivered", "Failed Delivery", "Declined"].includes(assignment.status));
-    if (assignment.status === "Delivered") await createNotification({
-      audience: "individual", recipient: String(order.user), recipientAccount: "customer", type: "payment",
-      title: "Payment received", message: `Cash payment for order #${order.number} has been recorded.`,
-      link: `/my-orders/${order._id}`,
-    }, session);
+    if (assignment.status === "Delivered") await notifyPayment(order, session);
     return { assignment, order };
   });
-  return deliveryForPartner(assignment, order, pickupFor(await pickupPoints([order]), order));
+  const [points, { mobileMoney }] = await Promise.all([pickupPoints([order]), riderPayments()]);
+  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney);
 }
 
 function requireStatus(assignment: AssignmentDocument, allowed: DeliveryStatus[], message: string) {
@@ -203,8 +205,10 @@ export function deliveryController(config: AppConfig) {
       const start = dayStart(new Date());
       const end = new Date(start.getTime() + 86_400_000);
       const todayRange = { $gte: start, $lt: end };
-      const [completed, dashboardRows] = await Promise.all([
+      const [completed, held, { cashLimit }, dashboardRows] = await Promise.all([
         DeliveryAssignment.countDocuments({ ...mine, status: "Delivered" }),
+        cashHeld([req.deliveryPartner._id]),
+        riderPayments(),
         // The partner is named in every branch so each one is read from a partner index (Phase 16): delivered today
         // through { deliveryPartner, status, completedAt }, not every partner's deliveries through the status index.
         DeliveryAssignment.find({ $or: [
@@ -225,17 +229,20 @@ export function deliveryController(config: AppConfig) {
           { _id: { $in: deliveredToday.map((row) => row.order) }, isPaid: true, paidAt: todayRange },
           { _id: { $in: open.map((row) => row.order) }, isPaid: false },
         ],
-      }).select("total isPaid").lean();
+      }).select("total isPaid payment.method").lean();
       const cash = cashOrders.reduce((totals, order) => ({
-        collected: totals.collected + (order.isPaid ? order.total : 0),
-        expected: totals.expected + order.total,
-      }), { collected: 0, expected: 0 });
+        collected: roundMoney(totals.collected + (order.isPaid && order.payment?.method !== "mobile-money" ? order.total : 0)),
+        mobileMoney: roundMoney(totals.mobileMoney + (order.payment?.method === "mobile-money" ? order.total : 0)),
+        expected: roundMoney(totals.expected + order.total),
+      }), { collected: 0, mobileMoney: 0, expected: 0 });
+      // Every cash order still to hand in, not only today's.
+      const toHandIn = held.get(String(req.deliveryPartner._id));
       const activity = {
         total: new Set([...assignedToday, ...deliveredToday, ...open].map((row) => String(row._id))).size,
         completed: deliveredToday.length,
         inProgress,
       };
-      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, cash } });
+      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit } } });
     },
     // view=active: everything the partner currently holds. view=history: finished deliveries, filterable and paged.
     deliveries: async (req: Request, res: Response) => {
@@ -279,11 +286,11 @@ export function deliveryController(config: AppConfig) {
       ]);
       const orders = await Order.find({ _id: { $in: assignments.map((assignment) => assignment.order) } }).select(ORDER_FIELDS);
       const byId = new Map(orders.map((order) => [String(order._id), order]));
-      const points = await pickupPoints(history ? [] : orders);
+      const [points, { mobileMoney }] = await Promise.all([pickupPoints(history ? [] : orders), riderPayments()]);
       res.json({
         deliveries: assignments.map((assignment) => {
           const order = byId.get(String(assignment.order)) ?? null;
-          return deliveryForPartner(assignment, order, pickupFor(points, order));
+          return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney);
         }),
         pagination: { page, limit: history ? HISTORY_PAGE : 100, total, totalPages: Math.max(1, Math.ceil(total / (history ? HISTORY_PAGE : 100))) },
       });
@@ -291,8 +298,8 @@ export function deliveryController(config: AppConfig) {
     // One of the partner's own deliveries, for the delivery details page.
     delivery: async (req: Request, res: Response) => {
       const assignment = await ownAssignment(req);
-      const order = await Order.findById(assignment.order).select(ORDER_FIELDS);
-      res.json({ delivery: deliveryForPartner(assignment, order, pickupFor(await pickupPoints([order]), order)) });
+      const [order, { mobileMoney }] = await Promise.all([Order.findById(assignment.order).select(ORDER_FIELDS), riderPayments()]);
+      res.json({ delivery: deliveryForPartner(assignment, order, pickupFor(await pickupPoints([order]), order), mobileMoney) });
     },
     // Assigned → Accepted → Picked Up → On The Way, one step at a time.
     advance: async (req: Request, res: Response) => {
@@ -333,17 +340,24 @@ export function deliveryController(config: AppConfig) {
       });
       res.json({ message: "Failed delivery reported", delivery });
     },
-    // The customer reads the code from their order page; matching it confirms the hand-over.
+    /**
+     * Completes a delivery. Body: { otp, itemsChecked: true, payment: { method: "cash" | "mobile-money", reference } }.
+     * The customer checks the items, pays, and only then reads the code from their order page, so a matching code says
+     * all three happened. Delivered, paid and who holds the cash are written together. A delivery the customer won't
+     * take or pay for goes to fail instead.
+     */
     deliver: async (req: Request, res: Response) => {
+      const paid = await readDoorPayment(req.body);
       const otp = Buffer.from(typeof req.body?.otp === "string" ? req.body.otp.trim() : "");
       const key = String(req.params.id);
       await wrongCodes.check(res, key);
       const mismatch = new HttpError(400, "That code doesn't match. Ask the customer to check their order page.");
-      const delivery = await changeDelivery(req, (assignment, order) => {
+      const delivery = await changeDelivery(req, async (assignment, order, session) => {
         if (assignment.status === "Delivered") return null;
         requireStatus(assignment, ["On The Way"], "Start the delivery before marking it delivered");
         const expected = Buffer.from(order.deliveryOtp);
         if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
+        await recordPayment(order, paid, req.deliveryPartner._id, session);
         record(assignment, "Delivered", "partner");
         return `Delivered by ${req.deliveryPartner.fullName}`;
       }).catch(async (error: unknown) => {
@@ -351,7 +365,7 @@ export function deliveryController(config: AppConfig) {
           securityLog(req, "delivery-code-failed", { account: "partner" });
           await wrongCodes.fail(key);
         }
-        throw error;
+        rethrowUsedReference(error);
       });
       await wrongCodes.clear(key);
       res.json({ message: "Delivery completed", delivery });

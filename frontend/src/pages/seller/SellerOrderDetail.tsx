@@ -83,7 +83,7 @@ export default function SellerOrderDetail() {
             empty={{ title: "No items" }} />
           <dl className={pages.summaryList} style={{ padding: "12px 20px" }}>
             <div><dt>Products total</dt><dd><strong>{money(order.subtotal)}</strong></dd></div>
-            <div><dt>Payment</dt><dd>{order.isPaid ? <Badge tone="success">Paid</Badge> : <Badge tone="neutral">Cash on delivery</Badge>}</dd></div>
+            <div><dt>Payment</dt><dd>{order.isPaid ? <Badge tone="success">Paid</Badge> : <Badge tone="neutral">Pays on delivery</Badge>}</dd></div>
           </dl>
         </Panel>
         <div className={pages.stack16}>
