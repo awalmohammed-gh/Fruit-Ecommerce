@@ -408,12 +408,12 @@ test('the shop lists one subcategory or product type, finding older listings by 
   assert.deepEqual(await shown('type=.*'), []);
   assert.equal((await Product.findById(made[1]!._id).lean())!.productType, undefined, 'looking never changes a listing');
   // The menu's counts are what a shopper then finds, whether or not the listings have a type.
-  const counted = async () => (await visitor.get('/api/product-types/summary').expect(200)).body.subcategories as Record<string, { count: number; cover: string }>;
+  const counted = async () => (await visitor.get('/api/product-types/summary').expect(200)).body.subcategories as Record<string, { count: number }>;
   const summary = await counted();
   assert.deepEqual(Object.keys(summary).sort(), (await visitor.get('/api/product-types').expect(200)).body.subcategories.map((entry: { code: string }) => entry.code).sort());
   for (const [code, { count }] of Object.entries(summary))
     assert.equal(count, (await visitor.get(`/api/products?subcategory=${code}&limit=1`).expect(200)).body.pagination.total, code);
-  assert.deepEqual([summary['rice-grains']!.cover, summary['frozen-foods']], [live.image, { count: 0, cover: '' }]);
+  assert.deepEqual(summary['frozen-foods'], { count: 0 });
   await Product.updateOne({ _id: made[3]!._id }, { $set: { publicationStatus: 'draft' } });
   assert.equal((await counted())['beans-legumes']!.count, summary['beans-legumes']!.count - 1, 'a draft is not counted');
   // An administrator's own subcategory and type, with words that mean something in a pattern.

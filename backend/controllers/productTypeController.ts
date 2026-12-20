@@ -129,7 +129,7 @@ export const productTypeController = {
     const types = (await allProductTypes(null, subcategories)).filter((type) => type.isActive && usable.has(type.subcategory));
     res.json({ subcategories: subcategories.map(({ code, name, category }) => ({ code, name, category })), types: types.map(shownType) });
   },
-  /** What the category menu shows beside each subcategory: how many products shoppers find in it, and a picture. */
+  /** What the category menu shows beside each subcategory: how many products shoppers find in it. */
   summary: async (_req: Request, res: Response) => { res.json({ subcategories: await subcategorySummary() }); },
   /** Every subcategory and type, with how many listings use each type and how many have none. */
   list: async (_req: Request, res: Response) => {

@@ -1,9 +1,10 @@
 /**
- * ProductSteps: the numbered bar above the seller's product form. ProductSummary: the last step, what will be saved.
+ * ProductSteps: the numbered bar above the seller's product form. StepLayout: a step with its directions, beside it on a
+ * wide page and above it on a narrow one. ProductSummary: the last step, what will be saved.
  * Module: pages/seller. Parent: SellerProductForm.tsx, which keeps the form and the current step (lib/productSteps.ts).
  *
  * ProductSteps props: current, problems (the steps with something missing), saved (an existing product opens at any
- * step), onGo(step). ProductSummary props: what was typed, already as shoppers will read it, and onGo.
+ * step), onGo(step). StepLayout props: guide (lib/productSteps.ts stepGuide), children. ProductSummary props: what was typed, already as shoppers will read it, and onGo.
  * No state and no requests: the server checks everything again when it is saved.
  */
 import type { ReactNode } from "react";
@@ -40,6 +41,16 @@ export default function ProductSteps({ current, problems, saved, onGo }: StepsPr
   );
 }
 
+export const StepLayout = ({ guide, children }: { guide: readonly string[]; children: ReactNode }) => (
+  <div className={styles.layout}>
+    <aside className={styles.guide} aria-label="What to do">
+      <h2>What to do</h2>
+      <ol>{guide.map((line) => <li key={line}>{line}</li>)}</ol>
+    </aside>
+    <div className={styles.main}>{children}</div>
+  </div>
+);
+
 export interface SummaryOption { key: string; label: string; price: number; stock: number; availability: Availability; isActive: boolean }
 interface SummaryProps {
   name: string; kind: string; image: string; description: string; storage: string; isOrganic: boolean;
@@ -62,19 +73,21 @@ export function ProductSummary({ name, kind, image, description, storage, isOrga
   return (
     <div className={styles.summary}>
       {part("Product", "product", "the product", (
-        <div className={ui.productCell}>
-          <Thumb src={image} />
-          <div className={ui.cellStack}>
-            <span className={styles.name}>{name || "No name yet"}</span>
-            {kind && <span className={ui.hint}>{kind}</span>}
+        <div className={ui.cellStack}>
+          <span className={styles.name}>{name || "No name yet"}</span>
+          {kind && <span className={ui.hint}>{kind}</span>}
+        </div>
+      ))}
+      {part("Photo and description", "photo", "the photo and description", (
+        <div className={styles.about}>
+          <Thumb src={image} alt={name} size={140} />
+          <div>
+            <p className={styles.text}>{description || "No description yet."}</p>
+            {storage && <p className={styles.text}><strong>Storage:</strong> {storage}</p>}
+            {isOrganic && <Badge tone="success" dot={false}>Certified organic</Badge>}
           </div>
         </div>
       ))}
-      {part("Photo and description", "photo", "the photo and description", <>
-        <p className={styles.text}>{description || "No description yet."}</p>
-        {storage && <p className={styles.text}><strong>Storage:</strong> {storage}</p>}
-        {isOrganic && <Badge tone="success" dot={false}>Certified organic</Badge>}
-      </>)}
       {part("Sizes and prices", "prices", "the sizes and prices", (
         <ul className={styles.options}>
           {options.map((option) => (

@@ -41,6 +41,8 @@ interface ImageFieldProps {
   optional?: boolean;
   error?: string | undefined;
   uploadedHint?: string;
+  /** Shows the box for an image address at once, instead of behind "Use an image address instead". */
+  addressShown?: boolean;
   onBusy?: (busy: boolean) => void;
   /** Which upload this is: its formats and size limit. Defaults to the folder's. */
   category?: UploadCategory;
@@ -72,6 +74,7 @@ export default function ImageField({
   error,
   onBusy,
   uploadedHint = "Save to publish it on the store.",
+  addressShown = false,
   category,
   folder = "content",
   upload: uploadFile,
@@ -133,6 +136,32 @@ export default function ImageField({
     setUrl("");
   };
 
+  const address = (
+    <div className={s.urlRow}>
+      <input
+        className={`${ui.input} ${s.urlInput}`}
+        type="url"
+        inputMode="url"
+        placeholder="https://…"
+        value={url}
+        aria-label={`${label} address`}
+        onChange={(event) => setUrl(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            applyUrl();
+          }
+        }}
+      />
+      <button
+        type="button"
+        className={`${ui.button} ${ui.secondary}`}
+        onClick={applyUrl}
+      >
+        Use
+      </button>
+    </div>
+  );
   const showImage = value && broken !== value;
   return (
     <div className={ui.field} role="group" aria-labelledby={`${id}-label`}>
@@ -140,7 +169,7 @@ export default function ImageField({
         {label}
         {optional && <span className={ui.optional}> (optional)</span>}
       </span>
-      <div className={s.image}>
+      <div className={addressShown ? s.imageWrap : s.image}>
         <div
           className={s.imageFrame}
           style={{
@@ -207,33 +236,17 @@ export default function ImageField({
               </button>
             )}
           </div>
-          <details className={s.details}>
-            <summary>Use an image address instead</summary>
-            <div className={s.urlRow}>
-              <input
-                className={`${ui.input} ${s.urlInput}`}
-                type="url"
-                inputMode="url"
-                placeholder="https://…"
-                value={url}
-                aria-label={`${label} address`}
-                onChange={(event) => setUrl(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    applyUrl();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className={`${ui.button} ${ui.secondary}`}
-                onClick={applyUrl}
-              >
-                Use
-              </button>
+          {addressShown ? (
+            <div className={s.address}>
+              <span className={ui.hint}>Is the picture already on a website? Paste its address here instead.</span>
+              {address}
             </div>
-          </details>
+          ) : (
+            <details className={s.details}>
+              <summary>Use an image address instead</summary>
+              {address}
+            </details>
+          )}
           {error && (
             <span className={s.error} role="alert">
               {error}

@@ -2,7 +2,7 @@
  * Product types (Rice, Eggs, Liquid milk...) and the subcategories they belong to: what the product forms read, and
  * their management by GreenFarm staff.
  * Module: catalogue API. list: GET /api/product-types, everything a form needs in one answer (public, active ones only).
- * summary: GET /api/product-types/summary, how many products each subcategory has and a picture, for the category menu.
+ * summary: GET /api/product-types/summary, how many products each subcategory has, for the category menu.
  * manage and the rest: /api/admin/product-types, which the server allows with the categories permission and records.
  * Nothing is deleted: a type or subcategory is switched off, and products that have it keep it.
  * Used by hooks/useProductTypes.ts and pages/admin/AdminProductTypes.tsx.
@@ -16,8 +16,8 @@ export type ManagedSubcategory = Subcategory & Managed;
 export type ManagedType = ProductType & Managed & { productCount: number };
 export interface TypeFields { name: string; subcategory: string; units: string[]; sizes: SizeKind[]; item: string; words: string[]; presets: OptionPreset[]; isActive: boolean }
 
-/** By subcategory code. cover is "" when it has no products. */
-export type SubcategorySummary = Record<string, { count: number; cover: string }>;
+/** By subcategory code. */
+export type SubcategorySummary = Record<string, { count: number }>;
 
 const json = (method: string, body: object) => ({ method, body: JSON.stringify(body) });
 const at = (code: string) => encodeURIComponent(code);

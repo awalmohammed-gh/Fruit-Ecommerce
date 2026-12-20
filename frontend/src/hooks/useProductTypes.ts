@@ -1,6 +1,6 @@
 /**
  * useProductTypes: the active subcategories and product types, for the product forms, the category menus and the catalogue
- * page. useSubcategorySummary: how many products each subcategory has and a picture, for the category menus.
+ * page. useSubcategorySummary: how many products each subcategory has, for the category menus.
  * Both take false until they are needed. Module: hooks. Public data from GET /api/product-types and /summary, each
  * fetched once per page load and shared, so moving through a menu makes no requests.
  * invalidateProductTypes: fetch again after an administrator changed the list.

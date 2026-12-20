@@ -1,7 +1,7 @@
 /**
  * CategoriesDropdown: the header's "All Categories" menu on large screens. Module: components/navbar.
- * Two columns: every food category as a block on the left, one under the other, and beside them what is inside the
- * selected one, each a link to its products. The panel is as wide as the page's content; the page behind it is blurred.
+ * Two columns: the main categories as blocks on the left, one under the other, and beside them the subcategories of the
+ * selected one with their products, each a link. The panel is as wide as the page's content; the page behind it is blurred.
  *
  * No props. Data: useCategoryMenu, requested when the pointer or focus first reaches the button and kept afterwards, so
  * selecting a category makes no request.
@@ -10,9 +10,9 @@
  *
  * Selecting a category only changes the right side; the links there, "View all products" included, go to a page.
  * Click or tap: the button opens and closes the menu, a block selects its category.
- * Mouse: resting on the button or a block does the same, as a shortcut. Once a block was clicked, only clicks select, so
- * the choice stays while the pointer crosses others. A menu opened by hovering closes shortly after the pointer leaves;
- * one opened by a click stays until a press outside, Escape or another click on the button.
+ * Mouse: resting on the button or a block does the same. Passing over a block on the way to the right side doesn't select
+ * it. A menu opened by hovering closes shortly after the pointer leaves; one opened by a click, or in which a block was
+ * clicked, stays until a press outside, Escape or another click on the button.
  * Keyboard (the pattern for vertical tabs): Enter or the down arrow opens it. Up, down, Home and End move through a
  * column, and on the left select; right and left change column; Escape returns to the button; Tab past the end closes it.
  */
@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent, type Keyboar
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { useClickOutside } from "../../hooks/useClickOutside";
-import { productCount } from "../../utils/categoryMenu";
+import { productCount, type MenuLink } from "../../utils/categoryMenu";
 import { sizedImage } from "../../utils/links";
 import { useActiveCategory, useCategoryMenu } from "./useMenuCategories";
 
@@ -58,9 +58,9 @@ const CategoriesDropdown = () => {
   // The closed panel is only hidden, so its photos would otherwise download with the page. They stay once loaded.
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
-  const { menu, loading, error, reload, here, activeType } = useCategoryMenu(needed);
+  const { menu, loading, error, reload, here, activeSubcategory, activeType } = useCategoryMenu(needed);
   const activeSlug = useActiveCategory();
-  const active = menu.find((category) => category.code === selected) ?? here?.category ?? menu[0];
+  const active = menu.find((category) => category.slug === selected) ?? here ?? menu[0];
 
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -68,13 +68,11 @@ const CategoriesDropdown = () => {
   const right = useRef<HTMLDivElement>(null);
   // Opened by a click or key rather than by hovering: then it doesn't close when the pointer leaves.
   const pinned = useRef(false);
-  // A category was clicked: then hovering over another doesn't select it.
-  const clicked = useRef(false);
   const focusFirst = useRef(false);
   const [openOrCloseIn, cancelOpenOrClose] = useTimer();
   const [selectIn, cancelSelect] = useTimer();
 
-  const show = useCallback(() => { clicked.current = false; setNeeded(true); setSelected(null); setOpenedAt(page); }, [page]);
+  const show = useCallback(() => { setNeeded(true); setSelected(null); setOpenedAt(page); }, [page]);
   const close = useCallback(() => {
     pinned.current = false; focusFirst.current = false;
     cancelOpenOrClose(); cancelSelect(); setOpenedAt(null);
@@ -98,7 +96,7 @@ const CategoriesDropdown = () => {
     if (!open) show();
     pinned.current = true;
   };
-  const onBlockClick = (code: string) => { cancelSelect(); pinned.current = true; clicked.current = true; setSelected(code); };
+  const onBlockClick = (slug: string) => { cancelSelect(); pinned.current = true; setSelected(slug); };
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     let handled = true;
@@ -117,6 +115,14 @@ const CategoriesDropdown = () => {
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
   };
+
+  const links = (items: MenuLink[]) => (
+    <ul className="nav-mega-items">
+      {items.map((item) => (
+        <li key={item.code}><Link to={item.path} onClick={close} aria-current={item.code === activeType ? "page" : undefined}>{item.name}</Link></li>
+      ))}
+    </ul>
+  );
 
   return (<>
     <div ref={ref} className="nav-categories" onKeyDown={onKeyDown} onBlur={onBlur}
@@ -138,21 +144,21 @@ const CategoriesDropdown = () => {
       <div id="nav-categories-panel" className={`nav-mega${open ? " is-open" : ""}`} inert={!open}>
         {active ? (
           <div className="nav-mega-columns">
-            <div ref={left} className="nav-mega-list" role="tablist" aria-orientation="vertical" aria-label="Food categories">
+            <div ref={left} className="nav-mega-list" role="tablist" aria-orientation="vertical" aria-label="Main categories">
               {menu.map((category) => {
-                const { code, name, photo, count } = category;
+                const { slug, name, photo, count } = category;
                 return (
                   // One stop for Tab; the arrow keys move between blocks, and focusing one selects it.
-                  <button key={code} type="button" role="tab" id={`nav-category-${code}`} aria-selected={category === active} aria-controls="nav-category-panel" tabIndex={category === active ? 0 : -1}
-                    className="nav-mega-category" onFocus={() => setSelected(code)} onClick={() => onBlockClick(code)}
-                    onPointerEnter={(event) => { if (isMouse(event) && !clicked.current) selectIn(() => setSelected(code), SELECT_DELAY); }}
+                  <button key={slug} type="button" role="tab" id={`nav-category-${slug}`} aria-selected={category === active} aria-controls="nav-category-panel" tabIndex={category === active ? 0 : -1}
+                    className="nav-mega-category" onFocus={() => setSelected(slug)} onClick={() => onBlockClick(slug)}
+                    onPointerEnter={(event) => { if (isMouse(event)) selectIn(() => setSelected(slug), SELECT_DELAY); }}
                     onPointerLeave={cancelSelect}>
                     <span className="nav-mega-photo" aria-hidden="true">
-                      {photo ? opened && <img src={sizedImage(photo, 96)} alt="" width={40} height={40} loading="lazy" /> : <ShoppingBasketIcon />}
+                      {photo ? opened && <img src={sizedImage(photo, 96)} alt="" width={36} height={36} loading="lazy" /> : <ShoppingBasketIcon />}
                     </span>
                     <span className="nav-mega-label">
                       <span>{name}</span>
-                      {count !== null && <span className="nav-mega-count">{productCount(count)}</span>}
+                      <span className="nav-mega-count">{productCount(count)}</span>
                     </span>
                     <ChevronRightIcon aria-hidden="true" />
                   </button>
@@ -160,21 +166,24 @@ const CategoriesDropdown = () => {
               })}
             </div>
 
-            <div ref={right} id="nav-category-panel" className="nav-mega-inside" role="tabpanel" aria-labelledby={`nav-category-${active.code}`}>
+            <div ref={right} id="nav-category-panel" className="nav-mega-inside" role="tabpanel" aria-labelledby={`nav-category-${active.slug}`}>
               <div className="nav-mega-head">
-                <div>
-                  <p className="nav-mega-name">{active.name}</p>
-                  {active.parent && <p className="nav-mega-parent">Part of <Link to={active.parent.path} onClick={close}>{active.parent.name}</Link></p>}
-                </div>
+                <p className="nav-mega-name">{active.name}</p>
                 <Link to={active.path} onClick={close} className="nav-mega-all" aria-label={`View all products in ${active.name}`}>View all products <ArrowRightIcon aria-hidden="true" /></Link>
               </div>
-              {active.items.length > 0 ? (
-                <ul className="nav-mega-items">
-                  {active.items.map((item) => (
-                    <li key={item.code}><Link to={item.path} onClick={close} aria-current={item.code === activeType ? "page" : undefined}>{item.name}</Link></li>
+              {/* A main category with a single subcategory (Fresh Fruits) is that subcategory, so its products show directly. */}
+              {active.groups.length > 1 ? (
+                <div className="nav-mega-groups">
+                  {active.groups.map((group) => (
+                    <section key={group.code}>
+                      <Link to={group.path} onClick={close} className="nav-mega-group" aria-current={group.code === activeSubcategory && !activeType ? "page" : undefined}>
+                        {group.name}{group.count !== null && <span className="nav-mega-count">{productCount(group.count)}</span>}
+                      </Link>
+                      {links(group.items)}
+                    </section>
                   ))}
-                </ul>
-              ) : <p className="nav-mega-note">{active.name} isn't divided further. <Link to={active.path} onClick={close}>See all of its products</Link></p>}
+                </div>
+              ) : active.groups[0]?.items.length ? links(active.groups[0].items) : <p className="nav-mega-note">{active.name} isn't divided further. <Link to={active.path} onClick={close}>See all of its products</Link></p>}
             </div>
           </div>
         ) : (

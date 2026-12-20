@@ -5,16 +5,24 @@
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .title { margin: 0; font-size: var(--gf-type-card); font-weight: 600; color: var(--gf-ink); overflow-wrap: anywhere; }
 .status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; align-items: start; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; align-items: start; }
 .preorder { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--gf-border-soft); }
 .subtitle { margin: 0; font-size: var(--gf-type-body); font-weight: 600; color: var(--gf-ink); }
 .switches { display: grid; gap: 10px; margin-top: 14px; }
 .error { font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-danger); }
+/* The numbered parts of a card, and the questions in them. */
+.part { display: flex; align-items: center; gap: 10px; margin: 22px 0 14px; padding-top: 18px; border-top: 1px solid var(--gf-border-soft); font-size: var(--gf-type-body); font-weight: 600; color: var(--gf-ink); }
+.part > span:first-child { display: grid; flex-shrink: 0; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--gf-accent-soft); color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 700; }
+.questions { display: flex; flex-direction: column; gap: 20px; }
+.grid + .questions { margin-top: 20px; }
+.saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 500; }
+/* Sizes to tap, then a box for another one. */
+.sizes { display: flex; flex-direction: column; gap: 10px; }
+.other { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--gf-type-body); color: var(--gf-text-2); }
+.other input { width: 120px; }
 /* The product type's usual sizes, as buttons that fill in an option. */
-.usual { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* "Change size" and "More choices", which unfold the rest of a card. */
-.folds { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-.folds + div { margin-top: 14px; }
+.usual { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--gf-accent-soft); }
+.usualList { display: flex; gap: 8px; flex-wrap: wrap; }
 /* An option that doesn't suit the product type. */
 .problem { margin-bottom: 14px; }
 .problem p { margin: 0 0 8px; }

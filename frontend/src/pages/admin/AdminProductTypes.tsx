@@ -224,7 +224,7 @@ function Example({ draft, type, units, position, onSet, onRemove }: ExampleProps
         <strong>{label}</strong>
         <button type="button" className={ui.iconButton} onClick={onRemove} aria-label={`Remove ${label}`} title="Remove"><Trash2Icon aria-hidden="true" /></button>
       </div>
-      <div className={own.exampleFields}><PackageFields draft={draft} onSet={onSet} units={units} type={type} field={fieldsFor(id, {})} /></div>
+      <div className={own.exampleFields}><PackageFields draft={draft} onSet={onSet} units={units} type={type} field={fieldsFor(id, {})} lists /></div>
       {problem && <span className={own.error} role="alert">{problem}</span>}
     </div>
   );

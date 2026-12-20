@@ -5,6 +5,9 @@
  * prices, and a check before sending. A new product's steps open one after the other; a saved product opens at any step
  * and can be saved from all of them. Every step stays in the page while hidden, so going back loses nothing.
  *
+ * The page is as wide as the workspace. Every question shows all of its answers as buttons (Choices), and each step says
+ * what to do (StepLayout); nothing has to be opened first.
+ *
  * Fields: name, description, storage, category (the store's active categories), product type (ProductTypePicker, suggested
  * from the name; a new listing needs one, a listing from before types existed can stay without), the selling options (SellingOptionsEditor:
  * each with its unit, size, price, optional original price, stock and SKU), organic label, main photo (upload or URL) and publication (draft or published;
@@ -12,7 +15,7 @@
  * back to GreenFarm for review. Layout and controls follow the admin product form (Panel, ImageField, admin classes).
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: catalog:read; the Add product entry needs catalog:write).
- * State: the step (in the address, ?step=), choosing (the category and type fields, instead of the chosen type), form (strings while typing), drafts (the selling options), errors, serverError, saving, uploading, confirmArchive, archiving.
+ * State: the step (in the address, ?step=), form (strings while typing), drafts (the selling options), errors, serverError, saving, uploading, confirmArchive, archiving.
  * Hooks: useSellerWorkspace, useResource (the listing when editing), useSellingUnits, useProductTypes, useStoreCategories, useParams,
  * useNavigate. Only changed options are sent, and their stock only when it was edited (utils/optionForm.ts): if an
  * order changed it meanwhile, the save is refused and the form shows the new figure.
@@ -37,8 +40,11 @@ import { useResource } from "../../hooks/useResource";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { useSellingUnits } from "../../hooks/useSellingUnits";
 import { useProductTypes } from "../../hooks/useProductTypes";
+import Choices from "../../components/admin/Choices";
+import { optional } from "../../components/admin/optionField";
 import ProductTypePicker, { TypeSuggestion } from "../../components/admin/ProductTypePicker";
-import { categoryOf, hasTypes, type ProductCatalogue } from "../../utils/productTypes";
+import { activeCategories } from "../../utils/categoryPhotos";
+import { categoryOf, hasTypes, suggestedType, type ProductCatalogue } from "../../utils/productTypes";
 import SellingOptionsEditor from "../../components/admin/SellingOptionsEditor";
 import { ApiError } from "../../frontApisRoute/client";
 import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type SellingUnit } from "../../utils/optionForm";
@@ -49,8 +55,8 @@ import pages from "../admin/pages.module.css";
 import { date } from "../admin/lib/format";
 import { listingState } from "./lib/listings";
 import { sellerReady } from "./lib/navigation";
-import { firstProblem, PRODUCT_STEPS, stepFromParam, stepNames, type ProductStep } from "./lib/productSteps";
-import ProductSteps, { ProductSummary } from "./ProductSteps";
+import { firstProblem, PRODUCT_STEPS, stepFromParam, stepGuide, stepNames, type ProductStep } from "./lib/productSteps";
+import ProductSteps, { ProductSummary, StepLayout } from "./ProductSteps";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 import steps from "./ProductSteps.module.css";
@@ -79,8 +85,8 @@ function validate(form: FormState, needsType: boolean) {
   const errors: Partial<Record<Field, string>> = {};
   if (!form.name.trim()) errors.name = "Enter the product name.";
   if (!form.description.trim()) errors.description = "Describe the product.";
-  if (!form.category) errors.category = "Choose a category.";
-  else if (needsType && !form.productType) errors.productType = 'Choose what kind of product this is. If it isn\'t listed, choose "Something else".';
+  if (!form.category) errors.category = "Tap a category.";
+  else if (needsType && !form.productType) errors.productType = 'Tap what kind of product this is. If it isn\'t here, tap "Something else".';
   if (!form.image.trim()) errors.image = "Add a photo.";
   return errors;
 }
@@ -132,7 +138,6 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   const state = product ? listingState(product, trusted) : null;
   // Phase 10: a listing GreenFarm removed is read-only; only GreenFarm can reinstate it.
   const locked = state?.state === "archived" || state?.state === "removed";
-  const [choosing, setChoosing] = useState(!product?.productType);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const formRef = useRef<HTMLFormElement>(null);
@@ -160,8 +165,13 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   // After a check that found something, go to the first field it marked.
   const [checks, setChecks] = useState(0);
   useEffect(() => {
-    if (checks) formRef.current?.querySelector<HTMLElement>('[data-step]:not([hidden]) [aria-invalid="true"]')?.focus();
+    const field = checks ? formRef.current?.querySelector<HTMLElement>('[data-step]:not([hidden]) [aria-invalid="true"]') : null;
+    // A question with buttons can't be focused itself, so its first answer is.
+    (field?.querySelector("input") ?? field)?.focus();
   }, [checks, step]);
+  const kinds = activeCategories(categories.data?.categories).map(({ slug, name, photo }) => ({ value: slug, label: name, photo }));
+  const sounds = suggestedType(form.name, form.productType, catalogue.types);
+  const guide = (name: ProductStep) => stepGuide(name, product ? "Save changes" : trusted ? "Publish" : "Publish for review");
   const categoryMissing = !!form.category && !categories.categories.some(category => category.slug === form.category);
 
   const set = <K extends Field>(key: K, value: FormState[K]) => {
@@ -286,77 +296,65 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
         <ProductSteps current={step} problems={problems} saved={!!product} onGo={goTo} />
         {serverError && <Notice tone="error">{serverError}</Notice>}
         <fieldset disabled={!canWrite || locked} className={steps.fields}>
-          <section className={steps.section} data-step="product" tabIndex={-1} aria-label={stepLabel("product")} hidden={step !== "product"}>
+          <section className={steps.section} data-step="product" tabIndex={-1} aria-label={stepLabel("product")} hidden={step !== "product"}><StepLayout guide={guide("product")}>
             <Panel title="What are you selling?">
-              <div className={ui.formGrid}>
-                <div className={`${ui.field} ${ui.span2}`}>
+              <div className={steps.questions}>
+                <div className={ui.field}>
                   <label className={ui.label} htmlFor="listing-name">Product name</label>
+                  <span className={ui.hint}>Use the name shoppers look for.</span>
                   <input id="listing-name" className={ui.input} maxLength={120} value={form.name} onChange={event => set("name", event.target.value)} placeholder="e.g. Local rice, Kontomire, Eggs" {...fieldProps("name")} />
                   {fieldError("name")}
-                  <TypeSuggestion catalogue={catalogue} name={form.name} value={form.productType} categories={categories.categories} onUse={(category, code) => { setCategory(category, code); setChoosing(false); }} />
+                  <TypeSuggestion catalogue={catalogue} name={form.name} value={form.productType} categories={categories.categories} onUse={setCategory} />
                 </div>
-                {type && !choosing && !errors.category && !errors.productType ? (
-                  <div className={`${ui.field} ${ui.span2}`}>
-                    <span className={ui.label}>What it is</span>
-                    <div className={steps.chosen}>
-                      <span><strong>{type.name}</strong><span className={ui.hint}>{categories.nameOf(form.category)}</span></span>
-                      <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setChoosing(true)} aria-label="Change what it is">Change</button>
-                    </div>
-                  </div>
-                ) : <>
                   <div className={ui.field}>
-                    <label className={ui.label} htmlFor="listing-category">Category</label>
-                    <select id="listing-category" className={ui.select} value={form.category} onChange={event => setCategory(event.target.value)} {...fieldProps("category")}>
-                      <option value="">{categories.loading && !categories.data ? "Loading categories…" : "Select a category"}</option>
-                      {categoryMissing && <option value={form.category}>{categories.nameOf(form.category)}</option>}
-                      {categories.categories.map(category => <option key={category.slug} value={category.slug}>{category.name}</option>)}
-                    </select>
-                    {fieldError("category") || (categories.error ? <span className={ui.hint}>Categories couldn't load. <button type="button" className={pages.textLink} onClick={categories.reload}>Try again</button></span> : null)}
+                    <span className={ui.label} id="listing-category-label">Category</span>
+                    {fieldError("category") || <span className={ui.hint}>Tap the group it belongs to.</span>}
+                    <Choices control={{ id: "listing-category", ...fieldProps("category") }} value={form.category} cards
+                      empty={categories.error ? "Categories couldn't load." : "Loading categories…"} onChange={category => setCategory(category)}
+                      groups={[{ choices: [...(categoryMissing ? [{ value: form.category, label: categories.nameOf(form.category), photo: "" }] : []), ...kinds] }]} />
+                    {categories.error && <span><button type="button" className={pages.textLink} onClick={categories.reload}>Try again</button></span>}
                   </div>
                   <ProductTypePicker catalogue={catalogue} category={form.category} value={form.productType} onChange={code => set("productType", code)} required={needsType} error={errors.productType} />
-                </>}
               </div>
             </Panel>
-          </section>
+          </StepLayout></section>
 
-          <section className={steps.section} data-step="photo" tabIndex={-1} aria-label={stepLabel("photo")} hidden={step !== "photo"}>
+          <section className={steps.section} data-step="photo" tabIndex={-1} aria-label={stepLabel("photo")} hidden={step !== "photo"}><StepLayout guide={guide("photo")}>
+            <div className={steps.pair}>
             <Panel title="Photo" description="A clear, bright photo sells best. GreenFarm checks every photo and removes hidden details such as location.">
               <ImageField label="Main photo" value={form.image} onChange={url => set("image", url)} recommended={{ width: 800, height: 800 }}
-                error={errors.image} onBusy={setUploading} uploadedHint="Save the listing to use it."
+                error={errors.image} onBusy={setUploading} uploadedHint="Save the listing to use it." addressShown
                 category="product-image" upload={(file, onProgress) => sellerApi.uploadImage(seller.slug, "product", file, onProgress)} />
             </Panel>
-            <Panel title="Description">
-              <div className={ui.formGrid}>
-                <div className={`${ui.field} ${ui.span2}`}>
+            <Panel title="Description" description="What shoppers read before they buy.">
+              <div className={steps.questions}>
+                <div className={ui.field}>
                   <label className={ui.label} htmlFor="listing-description">Tell shoppers about it</label>
                   <textarea id="listing-description" className={ui.textarea} maxLength={1000} value={form.description} onChange={event => set("description", event.target.value)} placeholder="e.g. Fresh from our farm in Techiman, cleaned and ready to cook." {...fieldProps("description")} />
                   {fieldError("description") || <span className={ui.hint}>{form.description.length}/1000</span>}
                 </div>
-                <details className={`${steps.more} ${ui.span2}`} open={!!product && (!!product.storage || !!product.isOrganic)}>
-                  <summary>More details: storage and organic (optional)</summary>
-                  <div className={steps.moreFields}>
                     <div className={ui.field}>
-                      <label className={ui.label} htmlFor="listing-storage">How to store it</label>
+                      <label className={ui.label} htmlFor="listing-storage">How to store it {optional}</label>
                       <textarea id="listing-storage" className={ui.textarea} maxLength={600} value={form.storage} onChange={event => set("storage", event.target.value)} placeholder="e.g. Keep in a cool, dry place." />
                     </div>
                     <label className={ui.switchRow}>
-                      <span className={ui.cellStack}><span className={ui.cellPrimary}>Certified organic</span><span className={ui.cellSecondary}>Shows the organic label and filter</span></span>
+                      <span className={ui.cellStack}><span className={ui.cellPrimary}>Certified organic</span><span className={ui.cellSecondary}>Turn this on only if you have a certificate. Shoppers see an organic label.</span></span>
                       <input type="checkbox" role="switch" className={ui.switch} checked={form.isOrganic} onChange={event => set("isOrganic", event.target.checked)} />
                     </label>
-                  </div>
-                </details>
               </div>
             </Panel>
-          </section>
+            </div>
+          </StepLayout></section>
 
-          <section className={steps.section} data-step="prices" tabIndex={-1} aria-label={stepLabel("prices")} hidden={step !== "prices"}>
-            <Panel title="Sizes and prices" description="Choose how you sell it, then its price and stock. Add each size you sell.">
+          <section className={steps.section} data-step="prices" tabIndex={-1} aria-label={stepLabel("prices")} hidden={step !== "prices"}><StepLayout guide={guide("prices")}>
+            <Panel title="Sizes and prices" description="Fill in one box for each size you sell.">
               <SellingOptionsEditor drafts={drafts} units={units} rules={rules} errors={tried ? optionCheck.errors : {}} general={tried ? optionCheck.general : undefined}
                 threshold={figures?.stats.lowStockBelow ?? 10} onChange={change => { setDrafts(change); setServerError(""); }} />
             </Panel>
-          </section>
+          </StepLayout></section>
 
-          <section className={steps.section} data-step="finish" tabIndex={-1} aria-label={stepLabel("finish")} hidden={step !== "finish"}>
+          <section className={steps.section} data-step="finish" tabIndex={-1} aria-label={stepLabel("finish")} hidden={step !== "finish"}><StepLayout guide={guide("finish")}>
+            {sounds && type && <Notice tone="warning">The name sounds like <strong>{sounds.name}</strong>, but the product type is <strong>{type.name}</strong>. If that's wrong, press "Change" beside Product.</Notice>}
             <Panel title={product ? "Check and save" : trusted ? "Check and publish" : "Check and send"} description="This is what will be saved. Change anything that isn't right.">
               <ProductSummary name={form.name.trim()} kind={[type?.name, form.category && categories.nameOf(form.category)].filter(Boolean).join(", in ")} image={form.image.trim()}
                 description={form.description.trim()} storage={form.storage.trim()} isOrganic={form.isOrganic} onGo={goTo}
@@ -368,11 +366,9 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
                 {state && <p className={ui.hint} style={{ margin: 0 }}>{state.explanation}</p>}
                 {product && !locked && (
                   <div className={ui.field}>
-                    <label className={ui.label} htmlFor="listing-visibility">After saving</label>
-                    <select id="listing-visibility" className={ui.select} value={form.publicationStatus} onChange={event => set("publicationStatus", event.target.value as FormState["publicationStatus"])}>
-                      <option value="published">Published</option>
-                      <option value="draft">Draft (hidden)</option>
-                    </select>
+                    <span className={ui.label} id="listing-visibility-label">After saving</span>
+                    <Choices control={{ id: "listing-visibility" }} value={form.publicationStatus} cards empty="Choose one" onChange={value => set("publicationStatus", value as FormState["publicationStatus"])}
+                      groups={[{ choices: [{ value: "published", label: "Published", hint: "Shoppers can see it once it is approved." }, { value: "draft", label: "Draft", hint: "Hidden from shoppers." }] }]} />
                   </div>
                 )}
                 {product && !locked && <span className={ui.hint}>{trusted
@@ -383,7 +379,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
                   : "Publish to send it to GreenFarm for review, or save a draft to finish later."}</span>}
               </div>
             </Panel>
-          </section>
+          </StepLayout></section>
         </fieldset>
 
         {canWrite && (

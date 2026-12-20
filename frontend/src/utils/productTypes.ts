@@ -65,6 +65,16 @@ export function recognise(name: string, types: readonly ProductType[]): ProductT
   return best?.type ?? null;
 }
 
+/**
+ * The type to suggest for a name, or null: the one it describes when none is chosen, or when the name says nothing of the
+ * chosen one ("Fresh tomatoes" listed as Rice). "Something else" was chosen on purpose, so it is left alone.
+ */
+export function suggestedType(name: string, chosen: string, types: readonly ProductType[]): ProductType | null {
+  const found = recognise(name, types), current = types.find((type) => type.code === chosen);
+  if (!found || found === current || (chosen && !current)) return null;
+  return current && (current.code === `${current.subcategory}-other` || recognise(name, [current])) ? null : found;
+}
+
 /** An option's unit and size, as the rules look at them. */
 export interface Sized {
   sellingUnit: string; packageQuantity?: number | null; measurementUnit?: MeasurementUnit | null;

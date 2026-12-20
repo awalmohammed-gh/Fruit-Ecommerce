@@ -10,6 +10,33 @@ export type ProductStep = (typeof PRODUCT_STEPS)[number];
 /** Short names for the step bar. */
 export const stepNames: Record<ProductStep, string> = { product: "Product", photo: "Photo", prices: "Prices", finish: "Check" };
 
+/**
+ * What to do on each step, in the order it is done.
+ * @param send what the last button says: "Publish for review", "Publish" or "Save changes".
+ */
+export const stepGuide = (step: ProductStep, send: string): readonly string[] => ({
+  product: [
+    "Write the name of your product. We try to recognise it for you.",
+    "Tap the category it belongs to.",
+    "Tap what it is. This brings up the right packages and sizes later.",
+  ],
+  photo: [
+    "Add one clear photo of the real product, taken in daylight.",
+    "Write a few words about it: where it is from, how fresh it is, how to use it.",
+    "If you like, say how to store it and whether it is certified organic.",
+  ],
+  prices: [
+    "Tap the package you sell, such as a bag or a bottle, and then its size.",
+    "Write the price of one, and how many you have.",
+    'Do you sell more than one size? Press "Add another size" at the bottom.',
+  ],
+  finish: [
+    "Read through it the way a shopper would.",
+    'Press "Change" beside anything that is wrong.',
+    `Press "${send}" when it is right.`,
+  ],
+})[step];
+
 /** The first step with something missing or wrong, or the last one. */
 export const firstProblem = (problems: ReadonlySet<ProductStep>): ProductStep => PRODUCT_STEPS.find((step) => problems.has(step)) ?? "finish";
 

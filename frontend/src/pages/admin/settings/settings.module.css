@@ -76,6 +76,12 @@
 .imageSide { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .imageButtons { display: flex; flex-wrap: wrap; gap: 8px; }
 .urlRow { display: flex; gap: 8px; }
+/* Where the field may be narrow on a wide screen (the seller's product form): the picture and its buttons share a line
+   only when both fit. */
+.imageWrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.imageWrap .imageFrame { flex: 0 1 240px; }
+.imageWrap .imageSide { flex: 1 1 240px; }
+.address { display: flex; flex-direction: column; gap: 6px; }
 .urlRow .urlInput { flex: 1; min-width: 0; }
 .details summary { width: fit-content; font-size: var(--gf-type-caption); font-weight: var(--gf-weight-section); color: var(--gf-accent); cursor: pointer; }
 .details[open] summary { margin-bottom: 8px; }

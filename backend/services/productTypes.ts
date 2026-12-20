@@ -86,17 +86,16 @@ export async function typeFilter(subcategory: string, type: string): Promise<Que
 }
 
 /**
- * How many products shoppers find in each active subcategory, and the newest one's picture, for the category menu.
+ * How many products shoppers find in each active subcategory, for the category menu.
  * Counts the same listings as typeFilter. Reads every public listing once, grouped by type (and by name where there is
  * none), instead of asking once per subcategory.
  */
-export async function subcategorySummary(): Promise<Record<string, { count: number; cover: string }>> {
-  type Row = { _id: { category: string; type: string | null; name: string | null }; count: number; cover: string; newest: Date };
+export async function subcategorySummary(): Promise<Record<string, { count: number }>> {
+  type Row = { _id: { category: string; type: string | null; name: string | null }; count: number };
   const [subcategories, rows] = await Promise.all([allSubcategories(), publicListingSummary<Row>({}, [
-    { $sort: { createdAt: -1, _id: -1 } },
     { $group: {
       _id: { category: '$category', type: { $ifNull: ['$productType', null] }, name: { $cond: [{ $ifNull: ['$productType', false] }, null, '$name'] } },
-      count: { $sum: 1 }, cover: { $first: '$image' }, newest: { $first: '$createdAt' },
+      count: { $sum: 1 },
     } },
   ])]);
   const types = await allProductTypes(null, subcategories);
@@ -105,8 +104,7 @@ export async function subcategorySummary(): Promise<Record<string, { count: numb
     const rules = nameRules(chosen, types, subcategories, category);
     const found = rows.filter(({ _id: { type, name, ...row } }) => row.category === category
       && (type ? codes.has(type) : !!rules && rules.find.test(name ?? '') && !rules.not?.test(name ?? '')));
-    const newest = found.reduce<Row | null>((latest, row) => (latest && latest.newest >= row.newest ? latest : row), null);
-    return [code, { count: found.reduce((sum, row) => sum + row.count, 0), cover: newest?.cover ?? '' }];
+    return [code, { count: found.reduce((sum, row) => sum + row.count, 0) }];
   }));
 }
 

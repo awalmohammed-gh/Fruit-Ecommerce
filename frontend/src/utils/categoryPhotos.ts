@@ -51,6 +51,13 @@ export const retiredCategory = (slug: string): string | undefined =>
 /** A category as the storefront's menus and home page show it. photo is "" when there's none. */
 export interface StorefrontCategory { slug: string; name: string; description: string; photo: string; productCount: number }
 
+/** The store's active categories in storefront order, each with a photo where there is one. For menus and product forms. */
+export function activeCategories(records: Parameters<typeof storefrontCategories>[0] = []): StorefrontCategory[] {
+  // storefrontCategories also fills in main categories the store doesn't list.
+  const active = new Set(records.map((record) => record.slug));
+  return storefrontCategories(records).filter((category) => active.has(category.slug));
+}
+
 /**
  * The categories shoppers browse by: always GreenFarm's main categories, in order (with the store's own name, photo
  * and count where it has the category), then any other active category an admin added. Retired categories never
