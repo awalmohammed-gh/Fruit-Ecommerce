@@ -6,10 +6,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ProductVariant } from "../src/types/index.ts";
-import { activeOptions, hasChoices, lineKey, listPricePrefix, optionIdentity, optionRows, optionsOf, pricePrefix, startingOption, suggestedLabel, unitText, withOption } from "../src/utils/sellingOptions.ts";
+import { activeOptions, cartLines, hasChoices, lineKey, listPricePrefix, optionIdentity, optionRows, optionsOf, pricePrefix, startingOption, suggestedLabel, unitText, withOption } from "../src/utils/sellingOptions.ts";
 import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFreshStock, type OptionDraft } from "../src/utils/optionForm.ts";
 import { groupCartItems } from "../src/utils/sellerGroups.ts";
 import { maxQuantity } from "../src/utils/orderLimits.ts";
+
+test("basket lines keep only their option's ID, so changing or removing a line names the right option", () => {
+  const product = { _id: "p1" };
+  const lines = cartLines([
+    { product, variant: { _id: "small", label: "70g" }, quantity: 1 },
+    { product, variant: { _id: "big", label: "500g" }, quantity: 2 },
+    { product: { _id: "p2" }, variant: "only", quantity: 1 },
+    { product: { _id: "p3" }, quantity: 1 },
+  ]);
+  assert.deepEqual(lines.map((line) => line.variant), ["small", "big", "only", undefined]);
+  // Two sizes of one product are two lines with different keys.
+  assert.deepEqual(lines.map(lineKey), ["p1:small", "p1:big", "p2:only", "p3:p3"]);
+});
 
 const units = [
   { code: "bag", name: "Bag", abbreviation: "", category: "packaging" }, { code: "gram", name: "Gram", abbreviation: "g", category: "weight" },
