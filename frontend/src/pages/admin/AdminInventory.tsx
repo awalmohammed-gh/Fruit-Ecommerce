@@ -27,6 +27,9 @@ import { useAdminStats } from "./lib/AdminStats";
 import { useCategories } from "./lib/useCategories";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
+import { adminLive, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { optionRows, soldFromStock, type OptionRow } from "../../utils/sellingOptions";
 import { optionStatus, stockFilter } from "./lib/stock";
 import { downloadCsv } from "./lib/csv";
@@ -85,6 +88,10 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
   const page = Math.max(1, Number(params.get("page")) || 1);
   const query = { q, stock, sort, page, limit: pageSize, lowStockBelow: threshold };
   const products = useResource(`inventory:${JSON.stringify(query)}`, () => productsApi.listManaged(query));
+  // Stock changed by someone else (or by a checkout) shows within seconds. A stock box being typed in waits until it is
+  // left, and each box shows the new stock once it changes (InlineStock's key includes it).
+  const { admin } = useAdminAuth();
+  useLiveChanges(adminCan(admin, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null, "products", products.reload);
   const counts = stats.products;
 
   const setFilter = (key: string, value: string) => {

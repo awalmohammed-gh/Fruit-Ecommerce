@@ -31,6 +31,7 @@ import { Notice } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import toast, { errorMessage } from "../../components/toast/toast";
 import { useResource } from "../../hooks/useResource";
+import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { sellerApi, type SellerProduct, type SellerProductQuery } from "../../frontApisRoute/vendors";
 import { listPricePrefix, unitText } from "../../utils/sellingOptions";
@@ -82,6 +83,9 @@ export default function SellerProducts() {
   const query: SellerProductQuery = { ...filters, stock: filters.stock || undefined, page, limit: PAGE_SIZE };
   const products = useResource(`seller-products:${seller.slug}:${JSON.stringify(query)}`, () => sellerApi.products(seller.slug, query));
   const stats = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
+  // GreenFarm's review decisions, a teammate's edits and stock sold by checkouts show within seconds.
+  const { reload: reloadProducts } = products, { reload: reloadStats } = stats;
+  useLiveChanges(sellerLive(seller.slug), "products", () => { reloadProducts(); reloadStats(); });
   const threshold = stats.data?.stats.lowStockBelow ?? 10;
   const hasFilters = Boolean(filters.q || filters.category || filters.stock);
 

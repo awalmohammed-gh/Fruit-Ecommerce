@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChangeWatcher, movedAreas, type ChangeMarks, type WatchClock } from '../src/utils/liveChanges.ts';
+import { ChangeWatcher, isEditing, movedAreas, type ChangeMarks, type WatchClock } from '../src/utils/liveChanges.ts';
 
 /** A clock the test drives: `tick()` runs the timer, `show()` / `hide()` change the tab's visibility. */
 function fakeClock() {
@@ -122,4 +122,36 @@ test('after everyone leaves, the next screen starts from a fresh mark', async ()
   server.set({ orders: '3' });
   time.tick(); await settle();
   assert.equal(reloads, 1);
+});
+
+test('a screen following orders and products reloads once when both move; each area only its own listeners', async () => {
+  const time = fakeClock(), { server, load } = fakeServer({ orders: '1', products: '1' });
+  const watcher = new ChangeWatcher(load, time.clock);
+  let both = 0, stockOnly = 0, ordersOnly = 0;
+  const dashboard = () => { both += 1; };
+  watcher.subscribe('orders', dashboard);
+  watcher.subscribe('products', dashboard);
+  watcher.subscribe('products', () => { stockOnly += 1; });
+  watcher.subscribe('orders', () => { ordersOnly += 1; });
+  await settle();
+  server.set({ orders: '2', products: '2' });
+  time.tick(); await settle();
+  assert.deepEqual([both, stockOnly, ordersOnly], [1, 1, 1], 'a checkout moves both: the dashboard reloads once');
+  server.set({ orders: '2', products: '3' });
+  time.tick(); await settle();
+  assert.deepEqual([both, stockOnly, ordersOnly], [2, 2, 1], 'a stock change: the orders screens stay as they are');
+});
+
+test('typing in a field holds the reload back; buttons, ticks and read-only fields do not', () => {
+  for (const type of ['text', 'number', 'search', 'email', 'tel', undefined]) assert.equal(isEditing({ tagName: 'INPUT', type }), true, String(type));
+  assert.equal(isEditing({ tagName: 'TEXTAREA' }), true);
+  assert.equal(isEditing({ tagName: 'SELECT' }), true);
+  assert.equal(isEditing({ tagName: 'DIV', isContentEditable: true }), true);
+  for (const type of ['checkbox', 'radio', 'submit', 'button', 'file']) assert.equal(isEditing({ tagName: 'INPUT', type }), false, type);
+  assert.equal(isEditing({ tagName: 'BUTTON' }), false);
+  assert.equal(isEditing({ tagName: 'A' }), false);
+  assert.equal(isEditing({ tagName: 'BODY' }), false);
+  assert.equal(isEditing({ tagName: 'INPUT', type: 'text', readOnly: true }), false);
+  assert.equal(isEditing({ tagName: 'INPUT', type: 'text', disabled: true }), false);
+  assert.equal(isEditing(null), false);
 });

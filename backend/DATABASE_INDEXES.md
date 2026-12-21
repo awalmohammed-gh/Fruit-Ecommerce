@@ -174,6 +174,8 @@ Delivery queries start with the partner: `{ deliveryPartner, active, assignedAt 
 | deliveryassignments | `{ deliveryPartner: 1, status: 1, completedAt: -1 }` | new | rider summary (delivered count, delivered today) |
 | orders | `{ updatedAt: -1 }` | new (live updates, 2026-12-21) | admins' live change mark: the newest order change, read from the index alone |
 | orders | `{ vendorId: 1, updatedAt: -1 }` | new (live updates, 2026-12-21) | a seller's live change mark: their newest order change, read from the index alone |
+| products | `{ updatedAt: -1 }` | new (live updates phase 2) | admins' live change mark for listings and stock, read from the index alone |
+| products | `{ vendorId: 1, updatedAt: -1 }` | new (live updates phase 2) | a seller's live change mark for their listings and stock, read from the index alone |
 
 ### Before and after
 

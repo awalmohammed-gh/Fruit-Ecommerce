@@ -1,7 +1,7 @@
 /**
  * Live changes: open screens load their data again by themselves when someone else changes it, without a refresh and
  * without a live connection (the site runs on Vercel, which can't hold one open). Module: utils; used through
- * hooks/useLiveChanges.ts by the admin and seller order screens.
+ * hooks/useLiveChanges.ts by the admin and seller order, product and stock screens.
  *
  * How it works:
  * - The server answers GET /api/admin/overview/changes or GET /api/vendors/:slug/changes with one "change mark" per area
@@ -10,15 +10,17 @@
  * - One ChangeWatcher per signed-in person (per admin account, per seller business) asks every 10 seconds while the tab
  *   is visible, and once more as soon as the tab comes back. However many screens listen, it is one request.
  * - When an area's mark moves, every screen listening to that area runs its reload, which loads its own data through its
- *   normal, permission-checked request. The first answer only sets the starting point: nothing reloads for it.
+ *   normal, permission-checked request. A screen that follows several areas reloads once, however many moved. The first
+ *   answer only sets the starting point: nothing reloads for it.
+ * - While someone is typing in a field, the screen waits until they leave it (hooks/useLiveChanges.ts, isEditing).
  * - Nothing is asked while nobody listens or the tab is hidden; a failed check (offline, signed out) is skipped quietly.
  *
  * Load: one tiny request per person every 10 s while a screen that uses it is open and visible. The server answers it
  * from a database index alone.
  */
 
-/** The areas a screen can listen to. Phase 1: orders. */
-export type LiveArea = "orders";
+/** The areas a screen can listen to. Phase 1: orders; phase 2: products (listings, prices, stock, moderation). */
+export type LiveArea = "orders" | "products";
 /** One mark per area the person may see; an area they may not see is missing. */
 export type ChangeMarks = Partial<Record<LiveArea, string>>;
 
@@ -34,6 +36,23 @@ const RECHECK_AFTER = 2_000;
 export function movedAreas(before: ChangeMarks | null, next: ChangeMarks): LiveArea[] {
   if (!before) return [];
   return (Object.keys(next) as LiveArea[]).filter((area) => before[area] !== undefined && next[area] !== before[area]);
+}
+
+/** The parts of a focused element that tell whether someone is typing in it. */
+export interface FocusedElement { tagName?: string; type?: string; isContentEditable?: boolean; readOnly?: boolean; disabled?: boolean }
+/** Input types that are pressed or picked, not typed in: a reload never interrupts them. */
+const NOT_TYPED = new Set(["button", "submit", "reset", "checkbox", "radio", "range", "color", "file", "image"]);
+
+/**
+ * Whether someone is typing in the focused element: a text box, number box, text area, select or editable text.
+ * A screen waits until they leave it before loading new data, so nothing they type is lost or jumps.
+ */
+export function isEditing(element: FocusedElement | null | undefined): boolean {
+  if (!element || element.disabled || element.readOnly) return false;
+  if (element.isContentEditable) return true;
+  const tag = element.tagName?.toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  return tag === "INPUT" && !NOT_TYPED.has((element.type ?? "text").toLowerCase());
 }
 
 /** What the watcher needs from the browser; tests pass their own. */
@@ -104,7 +123,10 @@ export class ChangeWatcher {
         if (round !== this.round) return;
         const moved = movedAreas(this.marks, next);
         this.marks = next;
-        for (const area of moved) for (const listener of [...(this.listeners.get(area) ?? [])]) listener();
+        // A listener on several areas runs once, however many of them moved.
+        const due = new Set<() => void>();
+        for (const area of moved) for (const listener of this.listeners.get(area) ?? []) due.add(listener);
+        for (const listener of due) listener();
       },
       () => undefined, // offline or signed out: try again at the next check
     ).finally(() => { if (this.running?.done === done) this.running = null; });

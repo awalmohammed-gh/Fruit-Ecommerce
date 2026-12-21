@@ -46,6 +46,7 @@ import { listingReportsApi, reportReasonLabel } from "../../frontApisRoute/listi
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useResource } from "../../hooks/useResource";
+import { adminLive, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useAdminStats } from "./lib/AdminStats";
 import { listingState } from "./lib/listingState";
 import { date, money, number, relativeDate } from "./lib/format";
@@ -343,6 +344,11 @@ export default function AdminMarketplaceProducts() {
   const query = { state, ...filters, page, limit: pageSize };
   const listings = useResource(`marketplace-listings:${JSON.stringify(query)}`, () => marketplaceListingsApi.list(query));
   const summary = useResource(`marketplace-listing-counts:${filters.vendor}`, () => marketplaceListingsApi.summary(filters.vendor || undefined));
+  // New and changed seller listings, and decisions made by other staff, show within seconds. A listing open for review
+  // stays as it is.
+  const { admin } = useAdminAuth();
+  const { reload: reloadListings } = listings, { reload: reloadSummary } = summary;
+  useLiveChanges(adminCan(admin, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null, "products", () => { reloadListings(); reloadSummary(); });
   const categories = useResource("public-categories", () => categoriesApi.list());
   const categoryName = (slug: string) => categories.data?.categories.find(category => category.slug === slug)?.name ?? slug;
   const hasFilters = Boolean(filters.vendor || filters.category || filters.q);

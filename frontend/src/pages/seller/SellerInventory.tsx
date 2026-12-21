@@ -28,6 +28,7 @@ import { SearchInput, Segmented, Toolbar } from "../../components/admin/Filters"
 import { ErrorState } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
+import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { sellerApi, type SellerProduct, type SellerProductQuery } from "../../frontApisRoute/vendors";
 import { useSellingUnits } from "../../hooks/useSellingUnits";
 import { optionRows, soldFromStock, type OptionRow } from "../../utils/sellingOptions";
@@ -59,6 +60,9 @@ export default function SellerInventory() {
   const query: SellerProductQuery = { stock: view === "all" ? undefined : view, q, sort: "stock_asc", page, limit: PAGE_SIZE };
   const stats = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
   const products = useResource(`seller-inventory:${seller.slug}:${JSON.stringify(query)}`, () => sellerApi.products(seller.slug, query));
+  // Stock sold by checkouts and changes made by a teammate show within seconds.
+  const { reload: reloadProducts } = products, { reload: reloadStats } = stats;
+  useLiveChanges(sellerLive(seller.slug), "products", () => { reloadProducts(); reloadStats(); });
   const figures = stats.data?.stats;
   const threshold = figures?.lowStockBelow ?? 10;
   const loadingValue = <span className={ui.skeletonCell} style={{ width: 70, height: 26 }} aria-label="Loading" />;
