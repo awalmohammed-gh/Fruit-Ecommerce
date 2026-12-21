@@ -20,7 +20,7 @@
  */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeftIcon, CalendarIcon, ChevronRightIcon, Store, TruckIcon } from "lucide-react";
+import { ArrowLeftIcon, CalendarIcon, ChevronRightIcon, SmartphoneIcon, Store, TruckIcon } from "lucide-react";
 import toast, { errorMessage } from "../components/toast/toast";
 import ConfirmDialog from "../components/common/ConfirmDialog";
 import Loading from "../components/card/Loading";
@@ -29,6 +29,7 @@ import { useResource } from "../hooks/useResource";
 import { useVisiblePolling } from "../hooks/useVisiblePolling";
 import { statusColors } from "../assets/assets";
 import { orderStatusLabel } from "../utils/delivery";
+import { riderAtDoor } from "../utils/doorPayment";
 import { sizedImage, vendorPath } from "../utils/links";
 import { receiptSummary, sellerName } from "../utils/sellerGroups";
 
@@ -123,6 +124,9 @@ export default function CheckoutOrder() {
                 </div>
                 <span className={`px-3 py-1 text-ui-caption font-semibold rounded-full ${statusColors[order.status] || "bg-gray-100 text-gray-700"}`}>{orderStatusLabel(order)}</span>
               </div>
+              {riderAtDoor(order) && <Link to={`/my-orders/${order._id}`} className="mb-4 flex items-center gap-2 rounded-xl bg-green-50 border border-app-green px-3 py-2 text-ui-body font-semibold text-green-900 hover:bg-green-100">
+                <SmartphoneIcon className="size-4 shrink-0 text-app-green" aria-hidden="true" />Your rider is at your door. Tap here to pay.
+              </Link>}
               <div className="flex items-center gap-2 mb-4">
                 {order.items.slice(0, 5).map((item) => <img key={`${item.product}:${item.variant ?? ""}`} src={sizedImage(item.image, 128)} alt={item.name} width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-xl object-cover border border-app-border/50" />)}
                 {order.items.length > 5 && <span className="size-14 rounded-xl bg-app-cream border border-app-border/50 flex-center text-ui-caption font-semibold text-app-text-light">+{order.items.length - 5}</span>}

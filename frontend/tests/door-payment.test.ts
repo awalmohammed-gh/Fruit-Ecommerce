@@ -1,7 +1,7 @@
 /** Payment at the door: the words customers, riders and staff see, the transaction ID and the cash count checks. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { awaitingPayment, cleanReference, handInProblem, isPaymentPage, isReference, paidOnline, payIn, paymentText } from "../src/utils/doorPayment.ts";
+import { awaitingPayment, cleanReference, handInProblem, isPaymentPage, isReference, paidOnline, payIn, paymentText, riderAtDoor } from "../src/utils/doorPayment.ts";
 
 test("says how an order was paid, and nothing invented for older orders", () => {
   assert.equal(paymentText({ isPaid: false }), "Pay on delivery");
@@ -26,6 +26,16 @@ test("knows when the customer paid on their order page, and when the rider is wa
   assert.equal(awaitingPayment({ status: "On The Way", order: null }), false);
   assert.equal(isPaymentPage("https://checkout.paystack.com/abc"), true);
   for (const bad of ["http://checkout.paystack.com/abc", "javascript:alert(1)", "not a url", ""]) assert.equal(isPaymentPage(bad), false, bad);
+});
+
+test("tells the customer to pay only while the rider is at the door with an unpaid delivery", () => {
+  const atDoor = { isPaid: false, status: "Out for Delivery", fulfilment: "delivery", riderArrivedAt: "2026-12-21T10:00:00Z" };
+  assert.equal(riderAtDoor(atDoor), true);
+  assert.equal(riderAtDoor({ ...atDoor, riderArrivedAt: null }), false, "the rider hasn't arrived");
+  assert.equal(riderAtDoor({ ...atDoor, riderArrivedAt: undefined }), false, "an order from before this existed");
+  assert.equal(riderAtDoor({ ...atDoor, isPaid: true }), false, "already paid");
+  assert.equal(riderAtDoor({ ...atDoor, status: "Delivered" }), false);
+  assert.equal(riderAtDoor({ ...atDoor, fulfilment: "pickup" }), false, "the customer's own rider pays at the counter");
 });
 
 test("offers mobile money only when GreenFarm takes it", () => {

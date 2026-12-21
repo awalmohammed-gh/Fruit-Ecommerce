@@ -7,6 +7,8 @@
  * failed (Paystack said it failed, or it was left unfinished), cancelled (the customer chose cash instead),
  * paid-twice (the money arrived for an order already paid or cancelled: GreenFarm refunds it), problem (Paystack says
  * paid, but not the amount or currency asked for: GreenFarm checks it).
+ * Who paid and for what: the customer's name and the items (name, size, quantity, price) are copied from the order when
+ * the try starts, so every try, paid or not, says it without opening the order. Paystack's dashboard shows them too.
  * Indexes: the reference is unique; at most one pending try per order (so two taps can't open two payments).
  */
 import mongoose, { type InferSchemaType, type HydratedDocument } from 'mongoose';
@@ -26,6 +28,11 @@ const schema = new mongoose.Schema({
   state: { type: String, enum: MOMO_PAYMENT_STATES, default: 'pending' },
   // Paystack's page for this payment, so a second tap opens the same one.
   authorizationUrl: { type: String, maxlength: 500, default: '' },
+  // The customer's name and the items bought, copied from the order when the try starts.
+  customerName: { type: String, maxlength: 120, default: '', immutable: true },
+  items: { type: [new mongoose.Schema({
+    name: { type: String, maxlength: 200 }, unit: { type: String, maxlength: 60, default: '' }, quantity: { type: Number, min: 0 }, price: { type: Number, min: 0 },
+  }, { _id: false })], default: [], immutable: true },
   // The rider who had the order when the try started.
   partner: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryPartner', default: null },
   // What Paystack last said: its status, its transaction ID and when the money was taken.

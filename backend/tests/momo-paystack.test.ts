@@ -28,7 +28,10 @@ const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass
 // ---------- A fake Paystack: initialize and verify, with the money moved by the test ----------
 interface FakeTransaction { status: string; amount: number; currency: string; id: number }
 const transactions = new Map<string, FakeTransaction>();
-const started: { email: string; amount: number; currency: string; reference: string; channels: string[]; callback_url: string }[] = [];
+type Field = { display_name: string; variable_name: string; value: string };
+type Bought = { name: string; unit: string; quantity: number; price: number };
+const started: { email: string; amount: number; currency: string; reference: string; channels: string[]; callback_url: string;
+  metadata: { orderNumber: string; customerName: string; items: Bought[]; custom_fields: Field[] } }[] = [];
 let paystackDown = false;
 let wrongKeys = 0;
 const fake: Server = createServer((req, res) => {
@@ -91,7 +94,7 @@ async function onTheWay(rider: Agent, riderId: string) {
   const assigned = (await admin.patch(`/api/admin/orders/${order._id}/partner`).set(header).send({ partnerId: riderId }).expect(200)).body.order;
   for (const status of ['Accepted', 'Picked Up', 'On The Way']) await rider.patch(`/api/delivery/deliveries/${assigned.assignment}/status`).set(header).send({ status }).expect(200);
   const otp = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp as string;
-  return { id: order._id as string, number: order.number as string, total: order.total as number, delivery: assigned.assignment as string, otp };
+  return { id: order._id as string, number: order.number as string, total: order.total as number, delivery: assigned.assignment as string, otp, items: order.items as Bought[] };
 }
 type Placed = Awaited<ReturnType<typeof onTheWay>>;
 const arrived = (rider: Agent, order: Placed) => rider.post(`/api/delivery/deliveries/${order.delivery}/arrived`).set(header).send({});
@@ -131,6 +134,13 @@ test('the customer pays by mobile money once the rider has arrived; Paystack con
   const sent = started.at(-1)!;
   assert.deepEqual([sent.email, sent.amount, sent.currency, sent.channels, sent.callback_url],
     ['ama@example.com', Math.round(order.total * 100), 'GHS', ['mobile_money'], `https://shop.greenfarm.test/my-orders/${order.id}?momo=${opened.reference}`]);
+  // The customer's name and the items go to Paystack's dashboard and stay on the payment record.
+  const bought = order.items.map(({ name, unit, quantity, price }) => ({ name, unit: unit ?? '', quantity, price }));
+  assert.deepEqual([sent.metadata.orderNumber, sent.metadata.customerName, sent.metadata.items], [String(order.number), 'Ama Owusu', bought]);
+  assert.deepEqual(sent.metadata.custom_fields.map((field) => [field.display_name, field.value]),
+    [['Customer', 'Ama Owusu'], ['Order', `#${order.number}`], ['Items', bought.map((item) => `${item.quantity} × ${item.name}${item.unit ? ` (${item.unit})` : ''}`).join(', ')]]);
+  const record = (await MomoPayment.findOne({ reference: opened.reference }).lean())!;
+  assert.deepEqual([record.customerName, record.items], ['Ama Owusu', bought]);
   assert.equal((await pay(order).expect(200)).body.authorizationUrl, opened.authorizationUrl, 'a second tap opens the same payment');
   assert.equal(started.filter((row) => row.reference.startsWith(`GF-${order.number}-`)).length, 1, 'Paystack was asked once');
   assert.equal((await seen(order)).momo.pending, true);
