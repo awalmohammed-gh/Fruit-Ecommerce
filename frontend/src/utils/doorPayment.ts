@@ -27,6 +27,17 @@ export const paidOnline = (order: { isPaid: boolean; payment?: { provider?: stri
 /** The rider is at the door and the money isn't in yet: the rider's pages then refresh every few seconds. */
 export const awaitingPayment = (delivery: { status: string; order: { isPaid: boolean; arrivedAt?: string | null } | null }) =>
   delivery.status === "On The Way" && !!delivery.order?.arrivedAt && !delivery.order.isPaid;
+/** The customer's view: the rider has said they are at the door and the order isn't paid, so it can be paid now. */
+export const riderAtDoor = (order: { isPaid: boolean; status: string; fulfilment?: string; riderArrivedAt?: string | null }) =>
+  !order.isPaid && order.status === "Out for Delivery" && order.fulfilment !== "pickup" && !!order.riderArrivedAt;
+/** Brings the order page's pay card into view and onto its first button (from the Payment box, or when the rider arrives). */
+export function showPayCard() {
+  const card = document.getElementById("momo-pay");
+  if (!card) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  card.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus({ preventScroll: true });
+}
 /** Only Paystack's own secure page is opened for a payment. */
 export const isPaymentPage = (url: string) => {
   try { return new URL(url).protocol === "https:"; } catch { return false; }

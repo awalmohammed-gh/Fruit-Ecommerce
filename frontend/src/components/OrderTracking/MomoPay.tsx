@@ -1,6 +1,7 @@
 /**
  * MomoPay: paying by mobile money on the order page, through Paystack (backend/services/paystack.ts). Module:
- * components/OrderTracking; shown on OrderTracking above the delivery code.
+ * components/OrderTracking; on OrderTracking: above the delivery code, and at the very top of the page, in green with a
+ * thick border, once the customer can pay (the rider is at the door) or a payment is open, so it can't be missed.
  *
  * Before the rider asks for mobile money it only says how. Once they have (they chose Mobile money at the door): "Pay with mobile money" opens Paystack's
  * own secure page (mobile money only), or the customer pays the rider in cash. While a payment is open it says to
@@ -90,14 +91,18 @@ export function MomoPay({ order, onChanged }: { order: Order; onChanged: () => v
   };
 
   const busy = working !== null;
+  // Payable now, or a payment is open: the card stands out (it is also moved to the top of the page).
+  const now = momo.canPay || momo.pending;
   const spin = (work: Work) => working === work ? <LoaderCircleIcon className="size-5 animate-spin" aria-hidden="true" /> : null;
   const primary = "w-full min-h-12 px-4 rounded-xl bg-app-green text-white text-ui-button font-semibold flex-center gap-2 hover:bg-app-green-light disabled:opacity-60";
   const secondary = "w-full min-h-11 px-4 rounded-xl border border-app-green text-app-green text-ui-button font-semibold flex-center gap-2 hover:bg-green-50 disabled:opacity-60";
 
   return (
-    <section aria-labelledby="momo-pay-title" className="bg-white rounded-2xl p-5 shadow-sm border border-app-border/50">
-      <h3 id="momo-pay-title" className="text-ui-card text-gray-700 mb-2 flex items-center gap-2">
-        <SmartphoneIcon className="size-4 text-app-green" aria-hidden="true" />Pay {money(order.total)}
+    <section id="momo-pay" aria-labelledby="momo-pay-title"
+      className={`scroll-mt-24 rounded-2xl p-5 shadow-sm ${now ? "bg-green-50 border-2 border-app-green ring-4 ring-green-100" : "bg-white border border-app-border/50"}`}>
+      <h3 id="momo-pay-title" className={`mb-2 flex items-center gap-2 ${now ? "text-ui-section font-semibold text-gray-900" : "text-ui-card text-gray-700"}`}>
+        <SmartphoneIcon className={`${now ? "size-5" : "size-4"} text-app-green`} aria-hidden="true" />
+        {momo.canPay && !momo.pending ? <>Your rider is at your door: pay {money(order.total)}</> : <>Pay {money(order.total)}</>}
       </h3>
 
       {momo.pending ? <>
@@ -116,7 +121,7 @@ export function MomoPay({ order, onChanged }: { order: Order; onChanged: () => v
           </button>
         </div>
       </> : momo.canPay ? <>
-        <p className="text-ui-body text-app-text-light mb-3">Your rider is at your door. Check your items, then pay.</p>
+        <p className="text-ui-body text-app-text-light mb-3">Check your items first, then pay.</p>
         <div className="space-y-2">
           <button type="button" onClick={() => { void pay(); }} disabled={busy} className={primary}>
             {spin("pay") ?? <SmartphoneIcon className="size-5" aria-hidden="true" />}Pay with mobile money

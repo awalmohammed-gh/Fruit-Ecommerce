@@ -28,6 +28,7 @@ import {
   TruckIcon,
   StarIcon,
   XCircleIcon,
+  SmartphoneIcon,
 } from "lucide-react";
 import { statusColors } from "../assets/assets";
 import { ordersApi, type MyOrdersPage, type MyOrdersTab } from "../frontApisRoute/orders";
@@ -35,6 +36,7 @@ import { errorMessage } from "../components/toast/toast";
 import { useResource } from "../hooks/useResource";
 import { sizedImage } from "../utils/links";
 import { orderStatusLabel } from "../utils/delivery";
+import { riderAtDoor } from "../utils/doorPayment";
 import { shortExpected } from "../utils/preorders";
 import { checkoutNumber, groupOrders, isGreenFarmOrder, sellerName } from "../utils/sellerGroups";
 
@@ -143,6 +145,11 @@ const MyOrders = () => {
           <ChevronRightIcon className="size-4 text-app-text-light group-hover:text-app-green group-hover:translate-x-1 transition-all duration-300" />
         </div>
       </div>
+
+      {/* The rider is at the door: this card opens the order page, where the Pay button is at the top. */}
+      {riderAtDoor(order) && <p className="mb-4 flex items-center gap-2 rounded-xl bg-green-50 border border-app-green px-3 py-2 text-ui-body font-semibold text-green-900">
+        <SmartphoneIcon className="size-4 shrink-0 text-app-green" aria-hidden="true" />Your rider is at your door. Open the order to pay.
+      </p>}
 
       {/* Product Images */}
       <div className="flex items-center gap-2 mb-3">

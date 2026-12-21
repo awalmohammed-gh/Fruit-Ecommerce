@@ -234,6 +234,17 @@ export async function startPayment(order: OrderDocument, siteUrl: string) {
   }
   const amount = roundMoney(order.total);
   const number = String(order.number);
+  // Who pays and for what: kept on the try, and shown on Paystack's dashboard next to the payment.
+  const customerName = (order.customer?.name ?? order.shippingAddress?.fullName ?? "").slice(0, 120);
+  const items = order.items.map((item) => ({
+    name: item.name.slice(0, 200),
+    unit: (item.unit ?? "").slice(0, 60),
+    quantity: item.quantity,
+    price: item.price,
+  }));
+  const bought = items
+    .map((item) => `${item.quantity} × ${item.name}${item.unit ? ` (${item.unit})` : ""}`)
+    .join(", ");
   let attempt: MomoPaymentDocument;
   try {
     attempt = await MomoPayment.create({
@@ -244,6 +255,8 @@ export async function startPayment(order: OrderDocument, siteUrl: string) {
       pesewas: Math.round(amount * 100),
       reference: `GF-${number}-${randomBytes(5).toString("hex").toUpperCase()}`,
       partner: order.deliveryPartner ?? null,
+      customerName,
+      items,
     });
   } catch (error) {
     // Two taps at the same moment: the second waits for the first one's payment page.
@@ -264,6 +277,14 @@ export async function startPayment(order: OrderDocument, siteUrl: string) {
       metadata: {
         orderId: String(order._id),
         orderNumber: number,
+        customerName,
+        items,
+        // What Paystack's dashboard shows with the payment.
+        custom_fields: [
+          { display_name: "Customer", variable_name: "customer_name", value: customerName },
+          { display_name: "Order", variable_name: "order_number", value: `#${number}` },
+          { display_name: "Items", variable_name: "items", value: bought.length > 500 ? `${bought.slice(0, 499)}…` : bought },
+        ],
         cancel_action: `${siteUrl}/my-orders/${order._id}`,
       },
     },
