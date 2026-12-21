@@ -190,6 +190,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/overview', platform.overview);
   // The sidebar badges: like the overview, any operator, with only their own duties' counts.
   router.get('/overview/badges', platform.badges);
+  // "Needs Your Attention" on the dashboard: the same rule, only the operator's own duties' work.
+  router.get('/overview/attention', platform.attention);
   router.get('/audit-log', can('activity:read'), platform.auditLog);
   router.get('/notifications/broadcasts', can('notifications:broadcast'), platform.broadcasts);
   return router;

@@ -28,6 +28,8 @@ import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { roundMoney } from '../config/pricing.js';
 import { someOptionLow, someOptionOut } from '../services/variants.js';
 import { sellerBadges } from '../services/navBadges.js';
+import { listQuery, sellerActions } from '../services/actionCenter.js';
+import { unreadForMember } from './vendorNotificationsController.js';
 
 /** Statuses of an order that is still moving: neither delivered nor cancelled. A pre-order isn't moving until its goods come. */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery'];
@@ -174,5 +176,18 @@ export const vendorOverview = {
     const { data, permissions, lowStockThreshold } = authorizedVendor(req);
     res.set('Cache-Control', 'private, no-store');
     res.json({ badges: await sellerBadges(data, permissions, lowStockThreshold) });
+  },
+  /**
+   * GET /api/vendors/:vendorSlug/attention?status=pending|in-progress|resolved&limit=1-50. Any active member of an
+   * approved vendor.
+   * @returns the Home page's "Needs Your Attention" list (services/actionCenter.ts) for this business, only what the
+   *   member's permissions cover, with the member's unread notices counted apart. No customer details.
+   * Errors: 400 for an unknown status or limit; as overview (401, 404 from vendorAuth). Reads only.
+   */
+  attention: async (req: Request, res: Response) => {
+    const { status, limit } = listQuery(req.query);
+    const { data, permissions, lowStockThreshold } = authorizedVendor(req);
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await sellerActions(data, permissions, lowStockThreshold, status, limit, unreadForMember(req)));
   },
 };

@@ -38,6 +38,10 @@ function scope(req: Request) {
 }
 
 /** Unread notices for this member: visible to them and without a read receipt of theirs. */
+/** The member's unread notices for this business (the sidebar's Notifications count). Also used by "Needs Your Attention". */
+export async function unreadForMember(req: Request) {
+  return unread(req);
+}
 async function unread(req: Request) {
   const { filter, owner } = scope(req);
   const [result] = await Notification.aggregate<{ count: number }>([

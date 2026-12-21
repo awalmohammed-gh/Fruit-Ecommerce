@@ -4,6 +4,9 @@
  * new deliveries, and live location sharing. Module: pages/delivery.
  * Hooks: useActiveDeliveries (refreshed every 30 seconds), useDeliveryActions, useLocationShare, usePartner. The server
  * only sends customer details for the partner's own current deliveries.
+ * Below the day's numbers, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): the rider's own deliveries to
+ * accept and on the road, ones finished in the last days, and missing hand-in cash (GET /api/delivery/attention). It asks
+ * again whenever the deliveries above change (accepting one moves it at once).
  */
 import { Link } from "react-router-dom";
 import {
@@ -15,11 +18,12 @@ import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { useLocationShare } from "../../components/Delivery/LocationShare";
 import { ErrorCard } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
-import type { DeliverySummary, PartnerDelivery } from "../../frontApisRoute/delivery";
+import { deliveryApi, type DeliverySummary, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import { usePartner } from "./DeliveryLayout";
 import styles from "./DeliveryDashboard.module.css";
+import ActionCenter from "../../components/dashboard/ActionCenter";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Accra", weekday: "long", day: "numeric", month: "long" });
 const hourFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Accra", hour: "numeric", hourCycle: "h23" });
@@ -167,6 +171,9 @@ export default function DeliveryDashboard() {
           </div>
         ))}
       </section>
+
+      <ActionCenter cacheKey={`rider-attention:${partner._id}:${deliveries.map((delivery) => `${delivery._id}.${delivery.status}`).join(",")}`}
+        load={deliveryApi.attention} scope={partner._id} description="Your deliveries and cash, newest first, with anything urgent on top." />
 
       <div className={styles.columns}>
         <section aria-labelledby="current-heading" className={styles.mainColumn}>

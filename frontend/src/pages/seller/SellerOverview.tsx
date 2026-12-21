@@ -9,6 +9,8 @@
  * Phase D: a pending one links to the application status page (/sell/status).
  * A business that can sell starts with the tasks sellers come for (QuickTasks.tsx), then its figures.
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
+ * Below the figures, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): orders to confirm, being packed and
+ * recently packed, late pre-orders and stock to restock, by the member's permissions (GET /api/vendors/:slug/attention).
  *
  * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
  * admin components PageHeader, StatCard, MiniStat, Panel, DataTable, OrderStatusBadge, Notice and States.
@@ -53,6 +55,7 @@ import { sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import GettingStarted from "./GettingStarted";
 import QuickTasks from "./QuickTasks";
+import ActionCenter from "../../components/dashboard/ActionCenter";
 import styles from "./SellerLayout.module.css";
 
 type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
@@ -242,6 +245,10 @@ export default function SellerOverview() {
               />
             )}
           </section>
+
+          <ActionCenter cacheKey={`seller-attention:${seller.slug}`} load={(status, limit) => sellerApi.attention(seller.slug, status, limit)}
+            scope={seller.slug} base={`/seller/${encodeURIComponent(seller.slug)}`} unreadTo={path("notifications")}
+            description={`What ${seller.name} needs to do, newest first, with anything late or sold out on top.`} />
 
           <div className={pages.overviewGrid}>
             {(!data || data.products) && (

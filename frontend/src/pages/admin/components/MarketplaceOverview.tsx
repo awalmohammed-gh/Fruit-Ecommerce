@@ -13,6 +13,7 @@
  * Props: result (the overview, loaded by AdminDashboard, which shows its order counts too). Hooks: useAdminAuth, so figures
  * link only to pages the operator may open. Loading and error states; a block with no data is simply not shown.
  */
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon, BanknoteIcon, HistoryIcon, LandmarkIcon, ShoppingBagIcon, UsersIcon } from "lucide-react";
 import Panel from "../../../components/admin/Panel";
@@ -29,15 +30,16 @@ import logStyles from "../AdminModerationLog.module.css";
 
 const percent = (value: number | null) => (value === null ? "–" : `${value}%`);
 
-interface Props { result: { data: { overview: PlatformOverview } | null; error: string | null; reload: () => void } }
+/** attention: "Needs Your Attention", placed right below the key figures (it shows even when nothing else here does). */
+interface Props { result: { data: { overview: PlatformOverview } | null; error: string | null; reload: () => void }; attention?: ReactNode }
 
-export default function MarketplaceOverview({ result }: Props) {
+export default function MarketplaceOverview({ result, attention }: Props) {
   const { admin } = useAdminAuth();
   const canSales = adminCan(admin, "reports:read"), canCustomers = adminCan(admin, "customers:read", "customers:write");
-  if (result.error && !result.data) return <ErrorState message={result.error} onRetry={result.reload} />;
+  if (result.error && !result.data) return <><ErrorState message={result.error} onRetry={result.reload} />{attention}</>;
   const overview = result.data?.overview;
   const loading = <span className={ui.skeletonCell} style={{ width: 90, height: 26 }} aria-label="Loading" />;
-  if (overview && !overview.sales && !overview.sellers && !overview.catalogue && !overview.customers && !overview.delivery && !overview.recent) return null;
+  if (overview && !overview.sales && !overview.sellers && !overview.catalogue && !overview.customers && !overview.delivery && !overview.recent) return <>{attention}</>;
   const { sales, sellers, catalogue, customers, delivery, recent } = overview ?? {};
 
   return (
@@ -56,6 +58,8 @@ export default function MarketplaceOverview({ result }: Props) {
           value={customers ? number(customers.total) : loading}
           note={customers ? `${number(customers.newThisMonth)} joined this month` : undefined} />}
       </section>}
+
+      {attention}
 
       {overview && (sellers || catalogue) && <div className={sellers && catalogue ? styles.overviewGrid : undefined}>
         {sellers && <Panel flush title="Sellers" description={`${number(sellers.registered)} independent ${sellers.registered === 1 ? "business" : "businesses"} registered · ${number(sellers.paused)} paused by the seller`}

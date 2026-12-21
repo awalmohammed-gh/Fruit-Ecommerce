@@ -4,6 +4,7 @@
  * and send data:
  * - overview: GET /api/admin/overview, the dashboard figures (blocks the operator's permissions don't cover are absent);
  * - badges: GET /api/admin/overview/badges, the sidebar's waiting-work counts (only the operator's own duties);
+ * - attention: GET /api/admin/overview/attention, "Needs Your Attention" on the dashboard (only the operator's own duties);
  * - vendorPerformance: GET /api/admin/vendors/:id/performance (vendors:read; recorded in the seller's activity);
  * - vendorActivity: GET /api/admin/vendors/:id/activity (activity:read);
  * - auditLog: GET /api/admin/audit-log (activity:read; administrator changes only for the super admin);
@@ -14,6 +15,7 @@
 import { apiRequest } from "./client";
 import { toQuery } from "./products";
 import type { AdminBadgeCounts } from "../utils/navBadges";
+import type { ActionList, TaskStatus } from "../utils/actionCenter";
 
 export interface SalesPeriod { grossSales: number; orders: number; greenFarmSales: number; sellerSales: number; commission: number; platformRevenue: number }
 export interface PlatformOverview {
@@ -70,6 +72,7 @@ const json = (method: "POST" | "PATCH", input: unknown) => ({ method, body: JSON
 export const platformAdminApi = {
   overview: () => apiRequest<{ overview: PlatformOverview }>("/admin/overview"),
   badges: () => apiRequest<{ badges: AdminBadgeCounts }>("/admin/overview/badges"),
+  attention: (status: TaskStatus, limit: number) => apiRequest<ActionList>(`/admin/overview/attention?status=${status}&limit=${limit}`),
   vendorPerformance: (id: string) => apiRequest<{ performance: VendorPerformance }>(`/admin/vendors/${encodeURIComponent(id)}/performance`),
   vendorActivity: (id: string) => apiRequest<{ activity: VendorActivityEvent[] }>(`/admin/vendors/${encodeURIComponent(id)}/activity`),
   auditLog: (query: { kind?: AuditKind | ""; before?: string }) =>

@@ -18,7 +18,7 @@ export function deliveryRoutes(config: AppConfig) {
   // Phase 17: each partner's own changes (profile and delivery steps) have a budget.
   const changes = perAccount('delivery-change', config.requestLimits.deliveryChange);
   router.get('/profile', partner, controller.profile); router.patch('/profile', partner, changes, controller.updateProfile);
-  router.get('/summary', partner, controller.summary); router.get('/badges', partner, controller.badges); router.get('/deliveries', partner, controller.deliveries);
+  router.get('/summary', partner, controller.summary); router.get('/badges', partner, controller.badges); router.get('/attention', partner, controller.attention); router.get('/deliveries', partner, controller.deliveries);
   router.get('/deliveries/:id', partner, controller.delivery);
   router.patch('/deliveries/:id/status', partner, changes, controller.advance);
   // At the customer's address: the customer can now pay by mobile money on their order page.
