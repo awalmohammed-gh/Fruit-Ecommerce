@@ -41,6 +41,7 @@ import { securityLog } from "../services/securityLog.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { roundMoney } from "../config/pricing.js";
 import { riderBadges } from "../services/navBadges.js";
+import { listQuery, riderActions } from "../services/actionCenter.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
@@ -224,6 +225,16 @@ export function deliveryController(config: AppConfig) {
     badges: async (req: Request, res: Response) => {
       res.set("Cache-Control", "private, no-store");
       res.json({ badges: await riderBadges(req.deliveryPartner._id) });
+    },
+    /**
+     * GET /attention?status=pending|in-progress|resolved&limit=1-50: the rider's own "Needs Your Attention" list
+     * (services/actionCenter.ts): deliveries to accept and on the road, finished ones, and their own missing hand-in
+     * cash. Errors: 400 for an unknown status or limit. Reads only.
+     */
+    attention: async (req: Request, res: Response) => {
+      const { status, limit } = listQuery(req.query);
+      res.set("Cache-Control", "private, no-store");
+      res.json(await riderActions(req.deliveryPartner._id, status, limit));
     },
     summary: async (req: Request, res: Response) => {
       const mine = { deliveryPartner: req.deliveryPartner._id };

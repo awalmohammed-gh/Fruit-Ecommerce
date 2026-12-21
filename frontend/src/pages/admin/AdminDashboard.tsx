@@ -13,6 +13,8 @@
  * and recent administrative activity, each block only for operators whose permissions cover it. It replaces the four
  * key-figure cards, whose "Total revenue" counted every seller's orders as GreenFarm's revenue. The sales chart is
  * labelled as marketplace sales for the same reason.
+ * "Needs Your Attention" (components/dashboard/ActionCenter.tsx) sits right below the key figures: the operator's own
+ * duties' work, pending, in progress and recently attended to (GET /api/admin/overview/attention).
  */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -37,6 +39,7 @@ import OrderDetailsModal from "./components/OrderDetailsModal";
 import MarketplaceOverview from "./components/MarketplaceOverview";
 import FinanceSummary from "./components/FinanceSummary";
 import StaffPages from "./components/StaffPages";
+import ActionCenter from "../../components/dashboard/ActionCenter";
 import { useAdminStats } from "./lib/AdminStats";
 import { jobsOf, jobTitle } from "./lib/staffJobs";
 import { useLowStockThreshold } from "./lib/settings";
@@ -112,7 +115,10 @@ export default function AdminDashboard() {
       {admin && !superAdmin && <StaffPages admin={admin} />}
       {/* The Super Admin has Money Overview in the menu and the whole marketplace below. */}
       {!superAdmin && adminCan(admin, "finance:read", "finance:write") && <FinanceSummary />}
-      <MarketplaceOverview result={overview} />
+      <MarketplaceOverview result={overview} attention={admin && (
+        <ActionCenter cacheKey={`admin-attention:${admin._id}`} load={platformAdminApi.attention} scope={operator}
+          description={superAdmin ? "Work waiting across GreenFarm, newest first, with anything urgent on top." : "Work waiting in your duties, newest first, with anything urgent on top."} />
+      )} />
 
       {(canOrders || canReadCatalog) && <div className={canOrders && canReadCatalog ? styles.overviewGrid : undefined}>
         {canOrders && <Panel flush title="Orders" description="By fulfilment stage"

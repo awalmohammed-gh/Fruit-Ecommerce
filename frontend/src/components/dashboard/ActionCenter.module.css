@@ -1,0 +1,77 @@
+/*
+ * "Needs Your Attention" (ActionCenter.tsx). Uses the admin/seller theme colours where they exist (light and dark), and
+ * GreenFarm's forest green, cream and white everywhere else (the rider portal has no admin theme).
+ */
+.center {
+  --ac-surface: var(--gf-surface, #fffdf9);
+  --ac-soft: var(--gf-surface-2, #f7f3ed);
+  --ac-border: var(--gf-border, #e6dfd5);
+  --ac-ink: var(--gf-ink, #0c3a24);
+  --ac-text: var(--gf-text-2, #505a61);
+  --ac-muted: var(--gf-muted, #6b7378);
+  --ac-accent: var(--gf-accent, #267744);
+  --ac-accent-soft: var(--gf-accent-soft, #edf4e9);
+  --ac-warning: var(--gf-warning, #8a5300);
+  --ac-warning-bg: var(--gf-warning-bg, #fff4e2);
+  --ac-focus: var(--gf-focus, #078342);
+  border: 1px solid var(--ac-border);
+  border-radius: 14px;
+  background: var(--ac-surface);
+  color: var(--ac-ink);
+  overflow: hidden;
+}
+.center :is(a, button):focus-visible { outline: 2px solid var(--ac-focus); outline-offset: 2px; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 18px 20px 0; }
+.head h2 { margin: 0; color: var(--ac-ink); font-size: var(--gf-type-section); font-weight: var(--gf-weight-section, 650); line-height: 1.25; }
+.head p { margin: 2px 0 0; color: var(--ac-text); font-size: var(--gf-type-body); }
+.unread { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ac-border); border-radius: 999px; color: var(--ac-ink); font-size: var(--gf-type-button); font-weight: 600; text-decoration: none; white-space: nowrap; }
+a.unread:hover { background: var(--ac-soft); }
+.unread svg { width: 16px; height: 16px; color: var(--ac-accent); }
+
+.tabs { display: flex; gap: 4px; margin-top: 14px; padding: 0 16px; border-bottom: 1px solid var(--ac-border); overflow-x: auto; scrollbar-width: none; }
+.tab { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 8px; border: 0; background: none; color: var(--ac-text); font: inherit; font-size: var(--gf-type-button); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--ac-ink); font-weight: 650; }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--ac-accent); }
+.count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ac-soft); color: var(--ac-text); font-size: var(--gf-type-caption); font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--ac-accent-soft); color: var(--ac-accent); }
+
+.list { margin: 0; padding: 0; list-style: none; }
+.item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; padding: 14px 20px; border-bottom: 1px solid var(--ac-border); }
+.item:last-child { border-bottom: 0; }
+.icon { display: grid; flex-shrink: 0; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--ac-accent-soft); color: var(--ac-accent); }
+.icon svg { width: 18px; height: 18px; }
+.urgent .icon { background: var(--ac-warning-bg); color: var(--ac-warning); }
+.body { flex: 1 1 260px; min-width: 0; }
+.titleRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.title { margin: 0; color: var(--ac-ink); font-size: var(--gf-type-card); font-weight: 650; line-height: 1.3; }
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: var(--gf-type-caption); font-weight: 650; white-space: nowrap; }
+.pill[data-status="pending"] { background: var(--ac-soft); color: var(--ac-text); }
+.pill[data-status="in-progress"] { background: var(--ac-accent-soft); color: var(--ac-accent); }
+.pill[data-status="resolved"] { background: var(--ac-accent-soft); color: var(--ac-accent); }
+.pillUrgent { background: var(--ac-warning-bg); color: var(--ac-warning); }
+.description { margin: 3px 0 0; color: var(--ac-text); font-size: var(--gf-type-body); line-height: 1.45; overflow-wrap: anywhere; }
+.note { margin: 4px 0 0; padding-left: 8px; border-left: 2px solid var(--ac-border); color: var(--ac-text); font-size: var(--gf-type-body); font-style: italic; overflow-wrap: anywhere; }
+.meta { margin: 4px 0 0; color: var(--ac-muted); font-size: var(--gf-type-caption); overflow-wrap: anywhere; }
+.action { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; align-self: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--ac-border); border-radius: 10px; background: var(--ac-surface); color: var(--ac-ink); font-size: var(--gf-type-button); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.action:hover { background: var(--ac-soft); }
+.action svg { width: 15px; height: 15px; }
+/* Narrow cards: the button goes under the text, lined up with it. */
+@media (max-width: 560px) {
+  .item { padding: 14px 16px; }
+  .action { margin-left: 52px; }
+}
+
+.empty, .problem { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; color: var(--ac-text); font-size: var(--gf-type-body); text-align: center; }
+.empty svg { width: 26px; height: 26px; color: var(--ac-accent); }
+.retry, .more { min-height: 36px; padding: 0 14px; border: 1px solid var(--ac-border); border-radius: 10px; background: var(--ac-surface); color: var(--ac-ink); font: inherit; font-size: var(--gf-type-button); font-weight: 600; cursor: pointer; }
+.retry:hover, .more:hover { background: var(--ac-soft); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--ac-border); color: var(--ac-muted); font-size: var(--gf-type-caption); }
+.skeleton { height: 66px; margin: 10px 20px; border-radius: 10px; background: linear-gradient(90deg, var(--ac-soft), var(--ac-surface), var(--ac-soft)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+/* Phones: the three tabs fit side by side without scrolling. */
+@media (max-width: 420px) {
+  .head { padding: 16px 16px 0; }
+  .tabs { gap: 0; padding: 0 8px; }
+  .tab { gap: 4px; padding: 0 6px; }
+}

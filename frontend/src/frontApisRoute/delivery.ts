@@ -10,6 +10,7 @@ import { ApiError, apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 import type { DoorPayment, MobileMoney, PaymentWay } from "../utils/doorPayment";
 import type { RiderBadgeCounts } from "../utils/navBadges";
+import type { ActionList, TaskStatus } from "../utils/actionCenter";
 import type { DeliveryHistoryEntry, DeliveryStatus, Order, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";
 
 export type IdType = "ghana-card" | "passport" | "voter-id" | "drivers-license";
@@ -133,6 +134,8 @@ export const deliveryApi = {
   summary: () => partnerRequest<{ summary: DeliverySummary }>("/delivery/summary"),
   /** The sidebar badge: the rider's own deliveries waiting to be accepted. */
   badges: () => partnerRequest<{ badges: RiderBadgeCounts }>("/delivery/badges"),
+  /** "Needs Your Attention" on the dashboard: the rider's own deliveries and missing hand-in cash. */
+  attention: (status: TaskStatus, limit: number) => partnerRequest<ActionList>(`/delivery/attention?status=${status}&limit=${limit}`),
   active: () => partnerRequest<{ deliveries: PartnerDelivery[] }>("/delivery/deliveries"),
   get: (id: string) => partnerRequest<{ delivery: PartnerDelivery }>(`/delivery/deliveries/${encodeURIComponent(id)}`),
   history: (query: HistoryQuery) => partnerRequest<{ deliveries: PartnerDelivery[]; pagination: Pagination }>(`/delivery/deliveries${toQuery({ view: "history", ...query })}`),
