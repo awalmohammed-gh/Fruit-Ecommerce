@@ -84,6 +84,7 @@ import pages from "../admin/pages.module.css";
 import shell from "../admin/AdminLayout.module.css";
 import NavBadge from "../admin/components/NavBadge";
 import { useLiveBadges } from "../../hooks/useLiveBadges";
+import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { sellerBadgeViews, type BadgeView, type SellerBadgeKey } from "../../utils/navBadges";
 import bar from "../admin/AdminNavbar.module.css";
 import styles from "./SellerLayout.module.css";
@@ -165,6 +166,8 @@ export default function SellerLayout() {
   const counting = !!seller && seller.status === "approved";
   const work = useLiveBadges(counting ? `seller-badges:${slug}` : null, () => sellerApi.badges(slug), counting ? slug : null);
   const { reload: reloadWork } = work;
+  // A new or changed order counts again within seconds (hooks/useLiveChanges.ts).
+  useLiveChanges(counting && seller.permissions.includes("orders:read") ? sellerLive(slug) : null, "orders", reloadWork);
   // More unread notices usually means new orders or other work: count again at once.
   const lastUnread = useRef(unreadCount);
   useEffect(() => {

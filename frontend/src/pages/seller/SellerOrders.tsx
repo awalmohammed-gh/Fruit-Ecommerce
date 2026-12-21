@@ -22,6 +22,7 @@ import { Tabs } from "../../components/admin/Filters";
 import { Notice } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
+import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { sellerApi, type SellerOrder } from "../../frontApisRoute/vendors";
 import { date, money, plural } from "../admin/lib/format";
 import SellerOrderActions from "./SellerOrderActions";
@@ -38,6 +39,8 @@ export default function SellerOrders() {
   const [pages, setPages] = useState<string[]>([]);
   const before = pages.at(-1);
   const orders = useResource(`seller-orders:${seller.slug}:${stage}:${before ?? ""}`, () => sellerApi.history(seller.slug, before, stage));
+  // New orders, and changes made by GreenFarm or a rider, show within seconds.
+  useLiveChanges(sellerLive(seller.slug), "orders", orders.reload);
   const setStage = (value: string) => { setPages([]); setParams(value === "all" ? {} : { stage: value }, { replace: true }); };
 
   const columns: Column<SellerOrder>[] = [

@@ -7,6 +7,8 @@
  *   the counts of the duties they work in.
  * - GET /api/admin/overview/attention?status=pending|in-progress|resolved&limit=1-50: the dashboard's "Needs Your
  *   Attention" list (services/actionCenter.ts), only for the duties the operator works in. Reads only.
+ * - GET /api/admin/overview/changes: the change marks of the areas the operator may see (services/liveChanges.ts),
+ *   so open screens load again when someone else changes something. Times only, no data. Reads only.
  * - GET /api/admin/vendors/:vendorId/performance (vendors:read or vendors:manage): one independent seller's
  *   figures. Each viewing is recorded in the seller's activity log ("platform-vendor-performance-viewed").
  * - GET /api/admin/audit-log (activity:read): the platform audit log, filtered by kind and paged by `before`.
@@ -28,6 +30,7 @@ import { id } from '../middleware/validate.js';
 import { platformOverview } from '../services/platformOverview.js';
 import { adminBadges } from '../services/navBadges.js';
 import { adminActions, listQuery } from '../services/actionCenter.js';
+import { adminChanges } from '../services/liveChanges.js';
 import { vendorPerformance } from '../services/vendorPerformance.js';
 import { auditLog } from '../services/auditLog.js';
 
@@ -54,6 +57,11 @@ export const platformDashboardController = {
     const { status, limit } = listQuery(req.query);
     res.set('Cache-Control', 'private, no-store');
     res.json(await adminActions(req.admin, status, limit));
+  },
+  /** When the areas this operator may see last changed: times only, never data (services/liveChanges.ts). */
+  changes: async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ changes: await adminChanges(req.admin) });
   },
   /** One seller's performance figures; the viewing is recorded for the seller and the audit log. */
   vendorPerformance: async (req: Request, res: Response) => {

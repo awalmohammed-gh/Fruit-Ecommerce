@@ -13,6 +13,7 @@ import type { PreordersSuspended } from "./preorders";
 import type { ProductVariant } from "../types";
 import type { SellerBadgeCounts } from "../utils/navBadges";
 import type { ActionList, TaskStatus } from "../utils/actionCenter";
+import type { ChangeMarks } from "../utils/liveChanges";
 
 export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
 export const sellerStatusLabel: Record<SellerStatus, string> = {
@@ -314,6 +315,8 @@ export const sellerApi = {
   badges: (slug: string) => apiRequest<{ badges: SellerBadgeCounts }>(`${workspace(slug)}/badges`),
   /** "Needs Your Attention" on the Home page: this business's work, by the member's permissions. Links are relative to the workspace. */
   attention: (slug: string, status: TaskStatus, limit: number) => apiRequest<ActionList>(`${workspace(slug)}/attention?status=${status}&limit=${limit}`),
+  /** When this business's areas the member may see last changed: times only (hooks/useLiveChanges.ts). */
+  changes: (slug: string) => apiRequest<{ changes: ChangeMarks }>(`${workspace(slug)}/changes`),
   invitations: () =>
     apiRequest<{ invitations: SellerInvitation[] }>("/vendors/invitations"),
   acceptInvitation: (id: string) =>

@@ -344,5 +344,10 @@ schema.index({ payout: 1, vendorId: 1, paidAt: 1 }, { partialFilterExpression: {
 schema.index({ paidAt: 1 }, { partialFilterExpression: { status: 'Delivered' } });
 schema.index({ commission: 1, createdAt: 1, status: 1 }, { partialFilterExpression: { commission: { $gt: 0 } } });
 
+// Live changes (services/liveChanges.ts): the time of the newest change to any order (admins) or to one seller's orders,
+// so open screens can tell that something changed and load it again. Each check is read from the index alone.
+schema.index({ updatedAt: -1 });
+schema.index({ vendorId: 1, updatedAt: -1 });
+
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('Order', schema);

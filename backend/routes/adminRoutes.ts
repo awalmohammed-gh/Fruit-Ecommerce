@@ -192,6 +192,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/overview/badges', platform.badges);
   // "Needs Your Attention" on the dashboard: the same rule, only the operator's own duties' work.
   router.get('/overview/attention', platform.attention);
+  // Live changes: when the areas the operator may see last changed, so open screens load again by themselves.
+  router.get('/overview/changes', platform.changes);
   router.get('/audit-log', can('activity:read'), platform.auditLog);
   router.get('/notifications/broadcasts', can('notifications:broadcast'), platform.broadcasts);
   return router;

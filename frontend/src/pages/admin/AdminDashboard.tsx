@@ -45,6 +45,7 @@ import { useAdminStats } from "./lib/AdminStats";
 import { jobsOf, jobTitle } from "./lib/staffJobs";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
+import { adminLive, ORDER_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { labelBuckets, type Granularity } from "./lib/orders";
@@ -75,6 +76,8 @@ export default function AdminDashboard() {
   const revenue = useResource(canReports ? `revenue:${operator}:${granularity}:${version}` : null, () => adminOrdersApi.revenue(granularity), operator);
   const recent = useResource(canOrders ? `recent-orders:${operator}:${version}` : null, () => adminOrdersApi.list({ limit: 6 }), operator);
   const restock = useResource(canReadCatalog ? `dashboard-restock:${admin?._id}:${threshold}` : null, () => productsApi.listManaged({ stock: "restock", sort: "stock_asc", limit: 6, lowStockBelow: threshold }), admin?._id ?? null);
+  // A new or changed order updates the figures, Needs Your Attention and Recent orders within seconds.
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES) ? adminLive(operator) : null, "orders", () => setVersion((value) => value + 1));
   const [viewing, setViewing] = useState<Order | null>(null);
   const [restocking, setRestocking] = useState<{ product: AdminProduct; optionId: string } | null>(null);
 
@@ -181,7 +184,7 @@ export default function AdminDashboard() {
         </Panel>}
       </div>}
 
-      {admin && <ActionCenter cacheKey={`admin-attention:${admin._id}`} load={platformAdminApi.attention} scope={operator}
+      {admin && <ActionCenter cacheKey={`admin-attention:${admin._id}:${version}`} load={platformAdminApi.attention} scope={operator}
         description={superAdmin ? "Work waiting across GreenFarm, newest first, with anything urgent on top." : "Work waiting in your duties, newest first, with anything urgent on top."} />}
       <RecentActivity result={overview} />
 

@@ -23,6 +23,7 @@ import type { Order } from "../../types";
 import { useResource } from "../../hooks/useResource";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
+import { adminLive, ORDER_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { orderStatusLabel } from "../../utils/delivery";
 import { shortExpected } from "../../utils/preorders";
 import { downloadCsv } from "./lib/csv";
@@ -54,6 +55,8 @@ export default function AdminOrders() {
   const query = { stage, q, payment, page, limit: pageSize, ...(vendor && { vendor }) };
   const orders = useResource(`admin-orders:${JSON.stringify(query)}`, () => adminOrdersApi.list(query));
   const counts = orders.data?.counts;
+  // A new order, or a change made by someone else, shows within seconds; an order open in the dialog stays as it is.
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES) ? adminLive(admin?._id) : null, "orders", orders.reload);
 
   const setFilter = (key: string, value: string) => {
     setParams((current) => {

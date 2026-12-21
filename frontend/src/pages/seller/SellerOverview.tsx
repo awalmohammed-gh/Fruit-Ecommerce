@@ -22,6 +22,7 @@
  * Security: display only. The server scopes every figure to this business and the member's permissions; recent
  * orders carry no customer details.
  */
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRightIcon,
@@ -43,6 +44,7 @@ import { EmptyState, ErrorState, Notice } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import pages from "../admin/pages.module.css";
 import { useResource } from "../../hooks/useResource";
+import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import {
   sellerApi,
   type Seller,
@@ -116,6 +118,12 @@ export default function SellerOverview() {
     approved ? `seller-overview:${seller.slug}` : null,
     () => sellerApi.overview(seller.slug),
   );
+  // A new or changed order updates the figures, Recent orders and Needs Your Attention within seconds.
+  const [round, setRound] = useState(0);
+  useLiveChanges(approved && seller.permissions.includes("orders:read") ? sellerLive(seller.slug) : null, "orders", () => {
+    overview.reload();
+    setRound((value) => value + 1);
+  });
   const data = overview.data;
   const loadingValue = (
     <span
@@ -246,7 +254,7 @@ export default function SellerOverview() {
             )}
           </section>
 
-          <ActionCenter cacheKey={`seller-attention:${seller.slug}`} load={(status, limit) => sellerApi.attention(seller.slug, status, limit)}
+          <ActionCenter cacheKey={`seller-attention:${seller.slug}:${round}`} load={(status, limit) => sellerApi.attention(seller.slug, status, limit)}
             scope={seller.slug} base={`/seller/${encodeURIComponent(seller.slug)}`} unreadTo={path("notifications")}
             description={`What ${seller.name} needs to do, newest first, with anything late or sold out on top.`} />
 
