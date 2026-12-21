@@ -76,6 +76,8 @@ export function vendorRoutes(config: AppConfig) {
   router.get('/:vendorSlug/profile', vendorController.profile);
   // Any active member of an approved vendor; the handler includes only the sections their permissions allow.
   workspace.get('/overview', can(null), reports, vendorOverview.overview);
+  // The sidebar's waiting-work counts; the handler includes only what the member's permissions allow.
+  workspace.get('/badges', can(null), vendorOverview.badges);
   workspace.get('/products', can('catalog:read'), products.list);
   workspace.get('/products/stats', can('catalog:read'), reports, products.stats);
   workspace.get('/products/:id', can('catalog:read'), products.get);

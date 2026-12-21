@@ -3,6 +3,8 @@
  * Routes (routes/adminRoutes.ts, all behind adminAuth; permissions are checked by the route before these run):
  * - GET /api/admin/overview: the dashboard's marketplace figures. Any operator; services/platformOverview.ts sends
  *   only the blocks their permissions cover.
+ * - GET /api/admin/overview/badges: the sidebar's waiting-work counts. Any operator; services/navBadges.ts sends only
+ *   the counts of the duties they work in.
  * - GET /api/admin/vendors/:vendorId/performance (vendors:read or vendors:manage): one independent seller's
  *   figures. Each viewing is recorded in the seller's activity log ("platform-vendor-performance-viewed").
  * - GET /api/admin/audit-log (activity:read): the platform audit log, filtered by kind and paged by `before`.
@@ -22,6 +24,7 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { id } from '../middleware/validate.js';
 import { platformOverview } from '../services/platformOverview.js';
+import { adminBadges } from '../services/navBadges.js';
 import { vendorPerformance } from '../services/vendorPerformance.js';
 import { auditLog } from '../services/auditLog.js';
 
@@ -37,6 +40,11 @@ export const platformDashboardController = {
   overview: async (req: Request, res: Response) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({ overview: await platformOverview(req.admin) });
+  },
+  /** The sidebar badges for the signed-in operator's own duties. Counts only: no names, orders or money. */
+  badges: async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ badges: await adminBadges(req.admin) });
   },
   /** One seller's performance figures; the viewing is recorded for the seller and the audit log. */
   vendorPerformance: async (req: Request, res: Response) => {

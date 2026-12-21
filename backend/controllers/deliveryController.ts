@@ -40,6 +40,7 @@ import type { AppConfig } from "../types.js";
 import { securityLog } from "../services/securityLog.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { roundMoney } from "../config/pricing.js";
+import { riderBadges } from "../services/navBadges.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
@@ -218,6 +219,11 @@ export function deliveryController(config: AppConfig) {
       Object.assign(req.deliveryPartner, validate.partnerProfile(req.body));
       await req.deliveryPartner.save();
       res.json({ message: "Profile updated", partner: ownApplication(req.deliveryPartner) });
+    },
+    /** GET /badges: the signed-in rider's own deliveries waiting to be accepted (the sidebar badge). */
+    badges: async (req: Request, res: Response) => {
+      res.set("Cache-Control", "private, no-store");
+      res.json({ badges: await riderBadges(req.deliveryPartner._id) });
     },
     summary: async (req: Request, res: Response) => {
       const mine = { deliveryPartner: req.deliveryPartner._id };

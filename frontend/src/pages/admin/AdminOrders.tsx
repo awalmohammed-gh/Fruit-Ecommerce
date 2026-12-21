@@ -3,6 +3,8 @@
  * pages/admin. Tabs by stage, search, CSV export and OrderDetailsModal to change the status. Giving an order to a rider is
  * Delivery's work, so only they (and the Super Admin) have the button; the others read that it waits for a rider. Below about 840px of panel width each order shows as a compact card.
  * API: adminOrdersApi.list and all (need the orders permission; changes need orders:write, riders delivery:write; checked by the server).
+ * ?store=greenfarm shows only GreenFarm's own orders (the "Seller" filter), which the Orders duty confirms and packs; the
+ * sidebar's Orders badge opens it with ?stage=pending.
  */
 import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
@@ -24,6 +26,9 @@ import { adminCan } from "../../frontApisRoute/auth";
 import { orderStatusLabel } from "../../utils/delivery";
 import { shortExpected } from "../../utils/preorders";
 import { downloadCsv } from "./lib/csv";
+
+/** GreenFarm's own store (backend config/vendorOwnership.ts GREENFARM_VENDOR_ID). */
+const GREENFARM_VENDOR_ID = "000000000000000000000001";
 import { date, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
@@ -42,8 +47,11 @@ export default function AdminOrders() {
   const stage = (params.get("stage") ?? "") as OrderStage | "";
   const q = params.get("q") ?? "";
   const payment = (params.get("payment") ?? "") as "paid" | "unpaid" | "";
+  const store = params.get("store") === "greenfarm" ? "greenfarm" : "";
+  // GreenFarm's own store has a fixed ID on the server (config/vendorOwnership.ts); other sellers are filtered from their page.
+  const vendor = store ? GREENFARM_VENDOR_ID : undefined;
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const query = { stage, q, payment, page, limit: pageSize };
+  const query = { stage, q, payment, page, limit: pageSize, ...(vendor && { vendor }) };
   const orders = useResource(`admin-orders:${JSON.stringify(query)}`, () => adminOrdersApi.list(query));
   const counts = orders.data?.counts;
 
@@ -64,7 +72,7 @@ export default function AdminOrders() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const rows = await adminOrdersApi.all({ stage, q, payment });
+      const rows = await adminOrdersApi.all({ stage, q, payment, ...(vendor && { vendor }) });
       downloadCsv("greenfarm-orders", ["Order", "Customer", "Email", "Phone", "Date", "Items", "Subtotal (GHS)", "Delivery (GHS)", "Tax (GHS)", "Total (GHS)", "Payment", "Status", "Delivery status", "Delivery partner", "City", "Region"],
         rows.map((order) => [order.number, order.customer.name, order.customer.email, order.customer.phone, order.createdAt, itemCount(order), order.subtotal, order.deliveryFee, order.tax, order.total,
           order.isPaid ? "Paid" : "Unpaid", order.status, order.deliveryStatus ?? "", order.deliveryPartner?.fullName ?? "", order.shippingAddress.city, order.shippingAddress.region]));
@@ -119,7 +127,7 @@ export default function AdminOrders() {
     },
   ];
 
-  const hasFilters = Boolean(q || payment);
+  const hasFilters = Boolean(q || payment || store);
   const pagination = orders.data?.pagination;
 
   return (
@@ -147,6 +155,7 @@ export default function AdminOrders() {
         <Toolbar end={hasFilters ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setParams(stage ? { stage } : {})}>Clear filters</button> : undefined}>
           <SearchInput label="Search orders" placeholder="Order number, customer name or email" value={q} onChange={(value) => setFilter("q", value)} />
           <Select label="Payment" value={payment} onChange={(value) => setFilter("payment", value)} options={[{ value: "", label: "Any payment" }, { value: "paid", label: "Paid" }, { value: "unpaid", label: "Unpaid" }]} />
+          <Select label="Seller" value={store} onChange={(value) => setFilter("store", value)} options={[{ value: "", label: "Every seller" }, { value: "greenfarm", label: "GreenFarm's own" }]} />
         </Toolbar>
         <DataTable
           label="Orders"

@@ -44,6 +44,8 @@
 .barItem:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: -3px; }
 .barIcon { position: relative; display: grid; }
 .barDot { position: absolute; top: -2px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--gf-surface); border-radius: 50%; background: var(--gf-warning); }
+/* Waiting work that is not urgent: green, like its sidebar badge. */
+.barDot.barDotCalm { background: var(--gf-accent); }
 /* The tasks at the top of Home (QuickTasks.tsx). */
 .tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .task { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); color: var(--gf-ink); text-decoration: none; }

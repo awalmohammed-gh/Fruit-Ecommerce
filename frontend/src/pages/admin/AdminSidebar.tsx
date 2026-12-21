@@ -1,7 +1,9 @@
 /**
  * Admin navigation reflects the current operator profile. The API owns enforcement.
- * Badges: products needing restock, delivery applications waiting, and (Phase 10) seller listings waiting for review
- * or reported by shoppers.
+ * Badges (components/NavBadge.tsx, counts from lib/AdminStats.tsx): products needing restock, delivery applications
+ * waiting, seller listings waiting for review or reported, vendor applications waiting for a decision, orders waiting
+ * for a rider, GreenFarm's own orders to confirm or pack, and rider payments to check, each only for the duty that does
+ * that work. While a link has a count it opens its page already filtered to those records.
  */
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
@@ -12,6 +14,7 @@ import toast, { errorMessage } from "../../components/toast/toast";
 import { adminLanding, visibleAdminNavigation } from "./lib/navigation";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useAdminStats } from "./lib/AdminStats";
+import NavBadge from "./components/NavBadge";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminLayout.module.css";
 
@@ -25,9 +28,8 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
     catch (error) { toast.error(errorMessage(error, "Unable to save sidebar preference")); }
     finally { setSaving(false); }
   };
-  const { products, pendingApplications, listingsToCheck } = useAdminStats();
-  // Keep stock problems visible from every page.
-  const restock = products ? products.lowStock + products.outOfStock : 0;
+  // Waiting work stays visible from every page.
+  const { badges } = useAdminStats();
 
   useEffect(() => {
     if (!open) return;
@@ -54,21 +56,17 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
           {visibleAdminNavigation(admin).map((section) => (
             <div key={section.title} className={styles.section}>
               <p className={styles.sectionTitle}>{section.title}</p>
-              {section.items.map((item) => (
-                <NavLink key={item.to} title={item.label} to={item.to} end={item.end} onClick={onClose} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ""}`}>
-                  <item.icon aria-hidden="true" />
-                  <span className={styles.linkLabel}>{item.label}</span>
-                  {item.badge === "lowStock" && restock > 0 && (
-                    <span className={styles.linkBadge} aria-label={`${restock} products need restocking`}>{restock}</span>
-                  )}
-                  {item.badge === "listingsToCheck" && listingsToCheck > 0 && (
-                    <span className={styles.linkBadge} aria-label={`${listingsToCheck} seller listings waiting for review or reported`}>{listingsToCheck}</span>
-                  )}
-                  {item.badge === "pendingApplications" && pendingApplications > 0 && (
-                    <span className={styles.linkBadge} aria-label={`${pendingApplications} delivery applications waiting for review`}>{pendingApplications}</span>
-                  )}
-                </NavLink>
-              ))}
+              {section.items.map((item) => {
+                const badge = item.badge && badges[item.badge];
+                // NavLink marks the current page by its path alone, so the filter doesn't change which link is active.
+                return (
+                  <NavLink key={item.to} title={item.label} to={badge?.to ?? item.to} end={item.end} onClick={onClose} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ""}`}>
+                    <item.icon aria-hidden="true" />
+                    <span className={styles.linkLabel}>{item.label}</span>
+                    {badge && <NavBadge badge={badge} />}
+                  </NavLink>
+                );
+              })}
             </div>
           ))}
         </nav>

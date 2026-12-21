@@ -4,6 +4,9 @@
  * usePartner() gives pages the signed-in partner (PartnerAuthContext) through the outlet context.
  * Signed out, the partner goes back to the sign-in page. While the account loads only the content area waits, so a
  * page never shows before its partner is known. The server checks the partner's session on every request.
+ * Badge: deliveries given to this rider and not yet accepted (GET /api/delivery/badges, kept current by
+ * hooks/useLiveBadges.ts) on Assigned Deliveries in the sidebar (a dot when it is collapsed) and the phone navigation;
+ * while there are some, the link opens the list on "To accept".
  */
 import { Suspense, useState } from "react";
 import NotificationBell from "../../components/notifications/NotificationBell";
@@ -14,6 +17,9 @@ import toast from "../../components/toast/toast";
 import type { PartnerApplication, PartnerProfileInput } from "../../frontApisRoute/delivery";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import Loading from "../../components/card/Loading";
+import { deliveryApi } from "../../frontApisRoute/delivery";
+import { useLiveBadges } from "../../hooks/useLiveBadges";
+import { compactCount, riderBadgeView } from "../../utils/navBadges";
 
 /**
  * Every workspace page, in one place: navigation, page title and description, and how wide the page may get.
@@ -63,6 +69,10 @@ export default function DeliveryLayout() {
   const { pathname } = useLocation();
   const { partner, loading, error, logout, refresh, updateProfile } = usePartnerAuth();
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const work = useLiveBadges(partner ? `rider-badges:${partner._id}` : null, deliveryApi.badges, partner?._id ?? null);
+  const toAccept = riderBadgeView(work.counts?.badges ?? null);
+  // Only the deliveries link carries the count, and opens on the deliveries to accept.
+  const badgeFor = (to: string) => (to === pages[1]!.to ? toAccept : undefined);
 
   // Signed out (and nothing left to check): back to the sign-in page.
   if (!partner && !loading && !error) return <Navigate to="/delivery-partner/login" replace />;
@@ -96,12 +106,20 @@ export default function DeliveryLayout() {
       <aside className={`hidden lg:flex lg:flex-col shrink-0 h-dvh sticky top-0 overflow-y-auto bg-[#0e301f] py-5 transition-[width] duration-200 ${collapsed ? "w-19 px-3" : "w-58 xl:w-64 2xl:w-[17.375rem] px-4 xl:px-5"}`}>
         <div className={collapsed ? "flex justify-center" : "px-2 pt-1"}><Brand compact={collapsed} onGreen /></div>
         <nav aria-label="Driver workspace" className="my-10 space-y-1">
-          {pages.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} title={collapsed ? label : undefined} aria-label={collapsed ? label : undefined}
-              className={({ isActive }) => `flex items-center gap-4 min-h-13 rounded-xl text-ui-nav font-medium py-2 ${collapsed ? "justify-center" : "px-4"} ${isActive ? (queue ? "bg-[#30682d] text-white" : "bg-[#eff3df] text-[#0e301f]") : "text-white/90 hover:bg-white/10 hover:text-white"}`}>
-              <Icon className="size-5 shrink-0" aria-hidden="true" />{!collapsed && label}
-            </NavLink>
-          ))}
+          {pages.map(({ to, label, icon: Icon }) => {
+            const badge = badgeFor(to);
+            const named = badge ? `${label}, ${badge.label}` : label;
+            return (
+              <NavLink key={to} to={badge?.to ?? to} title={collapsed ? named : undefined} aria-label={collapsed || badge ? named : undefined}
+                className={({ isActive }) => `relative flex items-center gap-4 min-h-13 rounded-xl text-ui-nav font-medium py-2 ${collapsed ? "justify-center" : "px-4"} ${isActive ? (queue ? "bg-[#30682d] text-white" : "bg-[#eff3df] text-[#0e301f]") : "text-white/90 hover:bg-white/10 hover:text-white"}`}>
+                <Icon className="size-5 shrink-0" aria-hidden="true" />{!collapsed && label}
+                {/* Amber, like the admin and seller badges for work that waits on this person. */}
+                {badge && (collapsed
+                  ? <span className="absolute top-2.5 right-3 size-2.5 rounded-full bg-amber-400 ring-2 ring-[#0e301f]" aria-hidden="true" />
+                  : <span className="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-amber-100 text-amber-900 text-ui-caption font-bold leading-6 text-center tabular-nums" aria-hidden="true">{compactCount(badge.count)}</span>)}
+              </NavLink>
+            );
+          })}
         </nav>
         {/* The rider's name and role each on one line: the name gets the card's full width, with sign out below it
             (side by side, the narrow sidebar left too little room and both wrapped). */}
@@ -173,16 +191,22 @@ export default function DeliveryLayout() {
 
       {/* Phones and tablets: thumb-reachable bottom navigation instead of the sidebar */}
       <nav aria-label="Driver workspace" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-app-border grid grid-cols-4 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        {pages.map(({ to, short, icon: Icon }) => (
-          <NavLink key={to} to={to} className={({ isActive }) => `flex flex-col items-center justify-center gap-1 h-16 text-ui-nav font-medium ${isActive ? "text-app-green" : "text-zinc-500"}`}>
-            {({ isActive }) => (
-              <>
-                <span className={`px-4 py-1 rounded-full ${isActive ? "bg-app-green/10" : ""}`}><Icon className="size-5" aria-hidden="true" /></span>
-                {short}
-              </>
-            )}
-          </NavLink>
-        ))}
+        {pages.map(({ to, short, icon: Icon }) => {
+          const badge = badgeFor(to);
+          return (
+            <NavLink key={to} to={badge?.to ?? to} aria-label={badge ? `${short}, ${badge.label}` : undefined} className={({ isActive }) => `flex flex-col items-center justify-center gap-1 h-16 text-ui-nav font-medium ${isActive ? "text-app-green" : "text-zinc-500"}`}>
+              {({ isActive }) => (
+                <>
+                  <span className={`relative px-4 py-1 rounded-full ${isActive ? "bg-app-green/10" : ""}`}>
+                    <Icon className="size-5" aria-hidden="true" />
+                    {badge && <span className="absolute -top-1 right-1 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-500 text-white text-[0.6875rem] font-bold leading-4.5 text-center tabular-nums ring-2 ring-white" aria-hidden="true">{compactCount(badge.count)}</span>}
+                  </span>
+                  {short}
+                </>
+              )}
+            </NavLink>
+          );
+        })}
       </nav>
     </div>
   );

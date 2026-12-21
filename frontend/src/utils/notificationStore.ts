@@ -21,6 +21,9 @@ export interface PollingEnvironment {
   onVisibilityChange: (listener: () => void) => () => void;
   schedule: (callback: () => void, delay: number) => unknown;
   cancel: (handle: unknown) => void;
+  /** Called when a later check brings notices that weren't there before (not on the first load), so other parts of
+   * the page that depend on the same events, such as the sidebar badges, can count again at once. */
+  onNew?: () => void;
 }
 export interface NotificationState {
   notifications: AppNotification[]; unreadCount: number; loading: boolean; saving: boolean;
@@ -124,6 +127,7 @@ export class NotificationStore {
         this.recentHasOlder = initial ? result.hasMore : this.recentHasOlder || sorted.length > 20;
         this.cursor = result.cursor;
         more = !initial && result.hasMore;
+        if (!initial && result.notifications.length) this.environment.onNew?.();
         this.publish({
           loading: false, error: null,
           ...(!this.state.history && { notifications: this.recent, hasOlder: this.recentHasOlder }),

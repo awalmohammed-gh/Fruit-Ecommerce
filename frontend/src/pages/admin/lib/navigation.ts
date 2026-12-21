@@ -55,8 +55,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { adminCan, type AdminAccount } from "../../../frontApisRoute/auth";
+import type { AdminBadgeKey } from "../../../utils/navBadges";
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: "lowStock" | "pendingApplications" | "listingsToCheck" }
+/** badge: the waiting-work count shown beside the link (utils/navBadges.ts), when the operator's duty has one. */
+export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: AdminBadgeKey }
 export interface NavSection { title: string; items: NavItem[] }
 
 // Single source for the sidebar, the header breadcrumb and page titles.
@@ -66,7 +68,7 @@ export const adminNavigation: NavSection[] = [
     title: "Vendors",
     items: [
       { to: "/admin/vendors", label: "Vendors", icon: StoreIcon },
-      { to: "/admin/seller-applications", label: "Vendor Applications", icon: ClipboardCheckIcon },
+      { to: "/admin/seller-applications", label: "Vendor Applications", icon: ClipboardCheckIcon, badge: "vendorApplications" },
     ],
   },
   {
@@ -84,11 +86,11 @@ export const adminNavigation: NavSection[] = [
   {
     title: "Orders & Delivery",
     items: [
-      { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
+      { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon, badge: "ordersToConfirm" },
       { to: "/admin/preorders", label: "Pre-orders", icon: CalendarClockIcon },
       { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
       { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
-      { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon },
+      { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon, badge: "needsRider" },
       { to: "/admin/delivery/rates", label: "Delivery Fee & Rates", icon: MapPinnedIcon },
     ],
   },
@@ -98,7 +100,7 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/finance", label: "Money Overview", icon: CoinsIcon, end: true },
       { to: "/admin/finance/percentages", label: "Percentages", icon: PercentIcon },
       { to: "/admin/finance/sellers", label: "Pay Sellers", icon: HandCoinsIcon },
-      { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon },
+      { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon, badge: "riderPayments" },
       { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },
       { to: "/admin/finance/settings", label: "Tax & Money Settings", icon: SlidersHorizontalIcon },
     ],

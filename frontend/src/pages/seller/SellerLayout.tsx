@@ -14,13 +14,18 @@
  * API: GET /api/vendors/mine (the signed-in user's own memberships with their permissions), and
  * GET /api/vendors/:slug/notifications/unread-count for the Notifications badge, refreshed every minute while the
  * tab is visible (approved and suspended businesses only, which are the ones whose feed is open).
+ * Work badges (GET /api/vendors/:slug/badges, approved businesses only, through hooks/useLiveBadges.ts): orders to
+ * confirm or pack, late pre-orders and products to restock, on the matching links (components/NavBadge.tsx), each
+ * opening its page filtered to those records; on phones a dot on the bar, or on "More" for pages only in the menu.
+ * They are counted again every minute, after moving page, and when the unread count goes up (new work comes with a notice).
+ * Unread notices and waiting work are kept apart: the Notifications count is unread notices, the others are work.
  * Loading, error and "not your business" states fill the page area; the sidebar waits for the business.
  *
  * Security and vendor isolation: the slug only picks one of the user's own memberships from the server's answer;
  * a slug for any other business shows "unavailable" and makes no workspace call. The backend authorizes each
  * request again (vendorAuth), so hiding pages here is a convenience, never the protection.
  */
-import { Fragment, Suspense, useCallback, useEffect, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -77,6 +82,9 @@ import { SellerGate, SellerWorkspaceProvider, useSellerWorkspace } from "./lib/S
 import "../admin/adminTheme.css";
 import pages from "../admin/pages.module.css";
 import shell from "../admin/AdminLayout.module.css";
+import NavBadge from "../admin/components/NavBadge";
+import { useLiveBadges } from "../../hooks/useLiveBadges";
+import { sellerBadgeViews, type BadgeView, type SellerBadgeKey } from "../../utils/navBadges";
 import bar from "../admin/AdminNavbar.module.css";
 import styles from "./SellerLayout.module.css";
 
@@ -153,6 +161,18 @@ export default function SellerLayout() {
     return () => window.clearInterval(timer);
   }, [feedOpen, reloadUnread]);
   const unreadCount = unread.data?.unreadCount ?? null;
+  // Work badges: only an approved business has a workspace to count.
+  const counting = !!seller && seller.status === "approved";
+  const work = useLiveBadges(counting ? `seller-badges:${slug}` : null, () => sellerApi.badges(slug), counting ? slug : null);
+  const { reload: reloadWork } = work;
+  // More unread notices usually means new orders or other work: count again at once.
+  const lastUnread = useRef(unreadCount);
+  useEffect(() => {
+    const before = lastUnread.current;
+    lastUnread.current = unreadCount;
+    if (counting && before !== null && unreadCount !== null && unreadCount > before) reloadWork();
+  }, [unreadCount, counting, reloadWork]);
+  const badges = sellerBadgeViews(work.counts?.badges ?? null, `/seller/${encodeURIComponent(slug)}`);
 
   let content;
   if (!memberships.data && (memberships.loading || !user))
@@ -208,6 +228,7 @@ export default function SellerLayout() {
       <SellerSidebar
         seller={seller}
         unread={unreadCount}
+        badges={badges}
         businesses={vendors.length}
         open={menuOpen}
         onClose={closeMenu}
@@ -219,25 +240,27 @@ export default function SellerLayout() {
           onOpenMenu={() => setMenuOpen(true)}
         />
         <main className={shell.content}>{content}</main>
-        {seller && <SellerBar seller={seller} unread={unreadCount} menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />}
+        {seller && <SellerBar seller={seller} unread={unreadCount} badges={badges} menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />}
       </div>
     </div>
   );
 }
 
 /**
- * Sidebar. Props: seller (undefined while loading), unread (the Notifications badge), businesses (how many the user
- * belongs to), open, onClose.
+ * Sidebar. Props: seller (undefined while loading), unread (the Notifications badge), badges (waiting work, by menu
+ * icon), businesses (how many the user belongs to), open, onClose.
  */
 function SellerSidebar({
   seller,
   unread,
+  badges,
   businesses,
   open,
   onClose,
 }: {
   seller?: Seller;
   unread: number | null;
+  badges: Partial<Record<SellerBadgeKey, BadgeView>>;
   businesses: number;
   open: boolean;
   onClose: () => void;
@@ -319,10 +342,12 @@ function SellerSidebar({
                 <p className={shell.sectionTitle}>{section.title}</p>
                 {section.items.map((item) => {
                   const Icon = icons[item.icon];
+                  const badge = badges[item.icon as SellerBadgeKey];
                   return (
                     <NavLink
                       key={item.path}
-                      to={`${base}/${item.path}`}
+                      // With waiting work the link opens its page filtered to it.
+                      to={badge?.to ?? `${base}/${item.path}`}
                       title={item.label}
                       onClick={onClose}
                       // The page the address belongs to (longest match), so Add product doesn't also light up Products.
@@ -334,6 +359,7 @@ function SellerSidebar({
                       {item.icon === "notifications" && !!unread && (
                         <span className={shell.linkBadge} aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>
                       )}
+                      {badge && <NavBadge badge={badge} />}
                     </NavLink>
                   );
                 })}
@@ -370,27 +396,34 @@ function SellerSidebar({
  * is). It takes its own room at the end of the page, so it never covers anything. The product form has its own buttons
  * there, so this bar gives way to them.
  */
-function SellerBar({ seller, unread, menuOpen, onOpenMenu }: { seller: Seller; unread: number | null; menuOpen: boolean; onOpenMenu: () => void }) {
+function SellerBar({ seller, unread, badges, menuOpen, onOpenMenu }: { seller: Seller; unread: number | null; badges: Partial<Record<SellerBadgeKey, BadgeView>>; menuOpen: boolean; onOpenMenu: () => void }) {
   const { pathname } = useLocation();
   const slug = encodeURIComponent(seller.slug);
   if (isProductForm(pathname, slug)) return null;
   const current = sellerPageFor(pathname, slug);
   const pages = sellerBarPages(seller);
   const elsewhere = !!current && !pages.includes(current);
+  // Work on pages that are only in the full menu shows as a dot on "More".
+  const menuOnly = (Object.keys(badges) as SellerBadgeKey[]).filter((key) => !pages.some((item) => item.icon === key)).map((key) => badges[key]!);
+  const moreDot = menuOnly.length ? (menuOnly.some((badge) => badge.urgent) ? "urgent" : "calm") : unread ? "urgent" : null;
+  const moreLabel = ["More", ...(unread ? [`${unread} unread notifications`] : []), ...menuOnly.map((badge) => badge.label)].join(", ");
   return (
     <nav className={styles.bar} aria-label="Main pages">
       {pages.map((item) => {
         const Icon = icons[item.icon];
+        const badge = badges[item.icon as SellerBadgeKey];
+        const label = item.icon === "add" ? "Add" : item.label;
         return (
-          <Link key={item.path} to={`/seller/${slug}/${item.path}`} className={styles.barItem} aria-current={item === current ? "page" : undefined}>
-            <Icon aria-hidden="true" />
-            {item.icon === "add" ? "Add" : item.label}
+          <Link key={item.path} to={badge?.to ?? `/seller/${slug}/${item.path}`} className={styles.barItem} aria-current={item === current ? "page" : undefined}
+            aria-label={badge ? `${label}, ${badge.label}` : undefined}>
+            <span className={styles.barIcon}><Icon aria-hidden="true" />{badge && <span className={`${styles.barDot} ${badge.urgent ? "" : styles.barDotCalm}`} aria-hidden="true" />}</span>
+            {label}
           </Link>
         );
       })}
       <button type="button" className={styles.barItem} data-current={elsewhere || undefined} onClick={onOpenMenu} aria-expanded={menuOpen} aria-controls="seller-sidebar"
-        aria-label={unread ? `More, ${unread} unread notifications` : "More"}>
-        <span className={styles.barIcon}><MenuIcon aria-hidden="true" />{!!unread && <span className={styles.barDot} aria-hidden="true" />}</span>
+        aria-label={moreLabel}>
+        <span className={styles.barIcon}><MenuIcon aria-hidden="true" />{moreDot && <span className={`${styles.barDot} ${moreDot === "calm" ? styles.barDotCalm : ""}`} aria-hidden="true" />}</span>
         More
       </button>
     </nav>
