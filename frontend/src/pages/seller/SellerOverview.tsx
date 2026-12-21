@@ -118,9 +118,12 @@ export default function SellerOverview() {
     approved ? `seller-overview:${seller.slug}` : null,
     () => sellerApi.overview(seller.slug),
   );
-  // A new or changed order updates the figures, Recent orders and Needs Your Attention within seconds.
+  // A new or changed order, listing or stock updates the figures, Recent orders and Needs Your Attention within seconds.
   const [round, setRound] = useState(0);
-  useLiveChanges(approved && seller.permissions.includes("orders:read") ? sellerLive(seller.slug) : null, "orders", () => {
+  useLiveChanges(approved ? sellerLive(seller.slug) : null, [
+    ...(seller.permissions.includes("orders:read") ? ["orders" as const] : []),
+    ...(seller.permissions.includes("catalog:read") ? ["products" as const] : []),
+  ], () => {
     overview.reload();
     setRound((value) => value + 1);
   });

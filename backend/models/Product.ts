@@ -95,6 +95,10 @@ schema.index({ vendorId: 1, createdAt: -1, _id: -1 }); // vendor inventory and l
 // Phase 16: the listings review queue (published and pending, longest waiting first) and the other moderation tabs
 // that name both statuses: two equalities, then the sort. See backend/DATABASE_INDEXES.md.
 schema.index({ moderationStatus: 1, publicationStatus: 1, updatedAt: 1, _id: 1 });
+// Live changes (services/liveChanges.ts): the time of the newest change to any listing (admins) or to one seller's
+// listings, so open screens can tell that something changed and load it again. Each check is read from the index alone.
+schema.index({ updatedAt: -1 });
+schema.index({ vendorId: 1, updatedAt: -1 });
 
 schema.pre('validate', function () {
   if (this.isNew) {

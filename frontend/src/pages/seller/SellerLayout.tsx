@@ -166,8 +166,11 @@ export default function SellerLayout() {
   const counting = !!seller && seller.status === "approved";
   const work = useLiveBadges(counting ? `seller-badges:${slug}` : null, () => sellerApi.badges(slug), counting ? slug : null);
   const { reload: reloadWork } = work;
-  // A new or changed order counts again within seconds (hooks/useLiveChanges.ts).
-  useLiveChanges(counting && seller.permissions.includes("orders:read") ? sellerLive(slug) : null, "orders", reloadWork);
+  // A new or changed order, or a stock change, counts again within seconds (hooks/useLiveChanges.ts).
+  useLiveChanges(counting ? sellerLive(slug) : null, counting ? [
+    ...(seller.permissions.includes("orders:read") ? ["orders" as const] : []),
+    ...(seller.permissions.includes("catalog:read") ? ["products" as const] : []),
+  ] : [], reloadWork);
   // More unread notices usually means new orders or other work: count again at once.
   const lastUnread = useRef(unreadCount);
   useEffect(() => {

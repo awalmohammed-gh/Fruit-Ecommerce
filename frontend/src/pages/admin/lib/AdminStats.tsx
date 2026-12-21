@@ -20,7 +20,7 @@ import { useAdminAuth } from "../../../context/AdminAuthContext";
 import { adminCan } from "../../../frontApisRoute/auth";
 import { platformAdminApi } from "../../../frontApisRoute/platformAdmin";
 import { useLiveBadges } from "../../../hooks/useLiveBadges";
-import { adminLive, ORDER_DUTIES, useLiveChanges } from "../../../hooks/useLiveChanges";
+import { adminLive, ORDER_DUTIES, PRODUCT_DUTIES, useLiveChanges } from "../../../hooks/useLiveChanges";
 import { adminBadgeViews, NEW_NOTICES_EVENT, type AdminBadgeKey, type BadgeView } from "../../../utils/navBadges";
 
 interface AdminStats {
@@ -60,6 +60,9 @@ export function AdminStatsProvider({ children }: { children: ReactNode }) {
   const work = useLiveBadges(admin ? `admin-badges:${admin._id}` : null, platformAdminApi.badges, operator);
   // A new or changed order counts again within seconds, not at the next minute (hooks/useLiveChanges.ts).
   useLiveChanges(adminCan(admin, ...ORDER_DUTIES) ? adminLive(operator) : null, "orders", work.reload);
+  // A listing or stock change counts the products and the listings to review again.
+  const { reload: reloadProductCounts } = products, { reload: reloadListingCounts } = listings;
+  useLiveChanges(adminCan(admin, ...PRODUCT_DUTIES) ? adminLive(operator) : null, "products", () => { reloadProductCounts(); reloadListingCounts(); });
   const { reload: reloadProducts } = products, { reload: reloadApplications } = applications, { reload: reloadListings } = listings;
   // A new rider application, listing or sale arrives with a notice: count those again too.
   useEffect(() => {

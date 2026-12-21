@@ -2,10 +2,12 @@
  * Live changes (services/liveChanges.ts) against an isolated in-memory MongoDB replica set, never the real database.
  * Covers: signed-out requests are refused; the admin's orders mark moves when a customer checks out, when staff change
  * an order and when many orders are updated at once, and stays put when pages are only viewed; the answer holds times
- * only, no order data; each duty gets the mark only when it works from orders (orders, delivery, finance; the Super
- * Admin always; nobody before changing the temporary password); a seller's mark moves only for their own business's
- * orders, a catalogue-only member gets none, and another business, a forged vendor header and a suspended business are
- * refused; and the check is answered from the index alone, without reading any order.
+ * only, no order data; each duty gets the orders mark only when it works from orders (orders, delivery, finance) and the
+ * products mark only with the products duty (the Super Admin both; nobody before changing the temporary password); a
+ * seller's marks move only for their own business, a catalogue-only member gets only products and an orders-only member
+ * only orders; listing edits, stock, prices and moderation decisions move the products mark of the right people only;
+ * another business, a forged vendor header and a suspended business are refused; and every check is answered from the
+ * index alone, without reading any order or listing.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,12 +17,13 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
 import Order, { type OrderStatus } from '../models/Order.js';
+import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import { browser } from './agent.js';
 import { header } from './partners.js';
 
 type Agent = ReturnType<typeof browser>;
-interface Marks { orders?: string }
+interface Marks { orders?: string; products?: string }
 const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
 const password = 'Test-password-123';
 let app: ReturnType<typeof createApp>;
@@ -34,6 +37,7 @@ before(async () => {
   database = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await connectDatabase(database.getUri('greenfarm_live_changes_test'));
   await Order.createIndexes();
+  await Product.createIndexes();
   await Category.create({ name: 'Fruit', slug: 'fruit' });
   await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
   product = (await admin.post('/api/products').set(header).send({ description: 'Fresh', image: 'https://example.com/item.png', unit: '1kg',
@@ -59,13 +63,15 @@ test('signed-out requests are refused', async () => {
 
 test("the admin's orders mark moves when orders change, and stays put when they are only viewed", async () => {
   const empty = await marks(admin);
-  assert.deepEqual(Object.keys(empty), ['orders'], 'times only: one mark per area, nothing else');
+  assert.deepEqual(Object.keys(empty).sort(), ['orders', 'products'], 'times only: one mark per area, nothing else');
   assert.match(empty.orders!, /^\d+$/);
+  assert.match(empty.products!, /^\d+$/);
 
   const order = await place();
   await tick();
   const placed = await marks(admin);
   assert.notEqual(placed.orders, empty.orders, 'a customer checking out moves it');
+  assert.notEqual(placed.products, empty.products, 'and the products mark, since it lowers the stock');
   assert.equal(JSON.stringify(placed).includes(order.number), false, 'no order data');
 
   // Viewing the orders, the order, the dashboard and the marks themselves changes nothing.
@@ -80,6 +86,7 @@ test("the admin's orders mark moves when orders change, and stays put when they 
   await admin.patch(`/api/admin/orders/${order._id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
   const confirmed = await marks(admin);
   assert.notEqual(confirmed.orders, placed.orders, 'staff changing an order moves it');
+  assert.equal(confirmed.products, placed.products, 'but not the products mark: no listing changed');
 
   // A refused change (moving backwards) saves nothing, so nothing moves.
   await admin.patch(`/api/admin/orders/${order._id}/status`).set(header).send({ status: 'Order Placed' }).expect(409);
@@ -92,18 +99,22 @@ test("the admin's orders mark moves when orders change, and stays put when they 
   await Order.deleteMany({});
 });
 
-test('each duty gets the orders mark only when it works from orders', async () => {
+test('each duty gets the orders mark only when it works from orders, and the products mark only with products', async () => {
   const { STAFF_JOBS } = await import(new URL('../../frontend/src/pages/admin/lib/staffJobs.ts', import.meta.url).href) as { STAFF_JOBS: { key: string; permissions: string[] }[] };
   const sees: Record<string, boolean> = { orders: true, delivery: true, finance: true, vendors: false, products: false, customers: false, marketing: false, reports: false };
+  const seesProducts: Record<string, boolean> = { products: true };
   for (const { key, permissions } of STAFF_JOBS) {
     const agent = browser(app), email = `${key}-live@greenfarm.test`, temporaryPassword = 'Temporary-pass-123', own = 'Permanent-pass-456';
     await admin.post('/api/admin/administrators').set(header).send({ fullName: key, email, temporaryPassword, permissions }).expect(201);
     await agent.post('/api/auth/admin/login').set(header).send({ email, password: temporaryPassword }).expect(200);
     assert.deepEqual(await marks(agent), {}, `${key} before changing the password works in no duty`);
     await agent.patch('/api/admin/account/password').set(header).send({ currentPassword: temporaryPassword, newPassword: own, confirmPassword: own }).expect(200);
-    assert.equal('orders' in await marks(agent), sees[key], key);
+    const answer = await marks(agent);
+    assert.equal('orders' in answer, sees[key], `${key}: orders`);
+    assert.equal('products' in answer, seesProducts[key] ?? false, `${key}: products`);
   }
-  assert.ok((await marks(admin)).orders, 'the Super Admin always');
+  const owner = await marks(admin);
+  assert.ok(owner.orders && owner.products, 'the Super Admin always, both');
 });
 
 test("a seller's mark moves only for their own business's orders", async () => {
@@ -129,7 +140,7 @@ test("a seller's mark moves only for their own business's orders", async () => {
   });
   const seller = (agent: Agent, slug: string) => marks(agent, `/api/vendors/${slug}/changes`);
 
-  assert.deepEqual(await seller(alice, 'farm-live-a'), { orders: '0' }, 'no orders yet');
+  assert.equal((await seller(alice, 'farm-live-a')).orders, '0', 'no orders yet');
   const first = await order(farmA._id, 'Order Placed');
   await tick();
   const a1 = await seller(alice, 'farm-live-a'), b1 = await seller(bob, 'farm-live-b');
@@ -148,8 +159,8 @@ test("a seller's mark moves only for their own business's orders", async () => {
   assert.notEqual((await seller(alice, 'farm-live-a')).orders, a1.orders, 'the seller confirming moves their own mark');
   assert.deepEqual(await seller(bob, 'farm-live-b'), b2);
 
-  // A catalogue-only member gets no orders mark.
-  assert.deepEqual(await seller(carol, 'farm-live-a'), {});
+  // A catalogue-only member gets the products mark only.
+  assert.deepEqual(Object.keys(await seller(carol, 'farm-live-a')), ['products']);
   // Another business's address, a forged vendor ID, and a suspended business are refused.
   await bob.get('/api/vendors/farm-live-a/changes').expect(404);
   await alice.get('/api/vendors/farm-live-b/changes').set('X-Vendor-Id', farmA._id).expect(404);
@@ -157,7 +168,69 @@ test("a seller's mark moves only for their own business's orders", async () => {
   await bob.get('/api/vendors/farm-live-b/changes').expect(404);
 });
 
-test('the check is answered from the index alone, however many orders there are', async () => {
+test("listing edits, stock, prices and moderation move the products mark of the right people only", async () => {
+  const register = async (agent: Agent, name: string) => (await agent.post('/api/auth/register').set(header)
+    .send({ fullName: `${name} Seller`, email: `${name}-products@example.test`, password: 'Vendor-user-123' }).expect(201)).body.user._id as string;
+  const [esi, kojo, dan] = [browser(app), browser(app), browser(app)];
+  const [esiId, kojoId, danId] = [await register(esi, 'esi'), await register(kojo, 'kojo'), await register(dan, 'dan')];
+  const provision = async (slug: string) => {
+    const vendor = (await admin.post('/api/admin/vendors').set(header).send({ name: slug, slug }).expect(201)).body.vendor;
+    await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'approved' }).expect(200);
+    return vendor as { _id: string };
+  };
+  const [farmC, farmD] = [await provision('farm-live-c'), await provision('farm-live-d')];
+  const grant = (vendorId: string, userId: string, body: object) => admin.put(`/api/admin/vendors/${vendorId}/members/${userId}`).set(header).send({ active: true, ...body }).expect(200);
+  await grant(farmC._id, esiId, { role: 'manager', permissions: ['catalog:read', 'catalog:write', 'orders:read', 'orders:write'] });
+  await grant(farmC._id, danId, { role: 'fulfilment', permissions: ['orders:read', 'orders:write'] });
+  await grant(farmD._id, kojoId, { role: 'manager', permissions: ['catalog:read', 'catalog:write', 'orders:read', 'orders:write'] });
+  const fields = { description: 'Fresh produce', price: 20, category: 'fruit', unit: 'kg', image: 'https://example.com/fruit.webp' };
+  const seller = (agent: Agent, slug: string) => marks(agent, `/api/vendors/${slug}/changes`);
+
+  const c0 = await seller(esi, 'farm-live-c'), d0 = await seller(kojo, 'farm-live-d');
+  assert.equal(c0.products, '0', 'no listings yet');
+  assert.deepEqual(Object.keys(await seller(dan, 'farm-live-c')), ['orders'], 'an orders-only member gets no products mark');
+
+  const pears = (await esi.post('/api/vendors/farm-live-c/products').set(header).send({ ...fields, name: 'Pears', stock: 10, publicationStatus: 'published' }).expect(201)).body.product;
+  await tick();
+  const c1 = await seller(esi, 'farm-live-c');
+  assert.notEqual(c1.products, '0', 'a new listing moves the business\'s mark');
+  assert.deepEqual(await seller(kojo, 'farm-live-d'), d0, 'but not another business\'s');
+  const a1 = await marks(admin);
+
+  // Viewing listings, stock and the review queue changes nothing.
+  await esi.get('/api/vendors/farm-live-c/products').expect(200);
+  await esi.get(`/api/vendors/farm-live-c/products/${pears._id}`).expect(200);
+  await admin.get('/api/admin/marketplace/products').expect(200);
+  await admin.get('/api/products/manage').expect((response) => assert.ok(response.status < 500));
+  assert.deepEqual(await seller(esi, 'farm-live-c'), c1);
+  assert.deepEqual(await marks(admin), a1);
+
+  // The seller changes the price: their mark and the admin's move; the other business's doesn't.
+  await tick();
+  await esi.patch(`/api/vendors/farm-live-c/products/${pears._id}`).set(header).send({ price: 25 }).expect(200);
+  const c2 = await seller(esi, 'farm-live-c'), a2 = await marks(admin);
+  assert.notEqual(c2.products, c1.products, 'a price change moves the seller\'s mark');
+  assert.notEqual(a2.products, a1.products, 'and the admin\'s');
+  assert.equal(a2.orders, a1.orders, 'but not the orders mark');
+  assert.deepEqual(await seller(kojo, 'farm-live-d'), d0);
+
+  // GreenFarm reviews the listing: the seller sees it move.
+  await tick();
+  const detail = (await admin.get(`/api/admin/marketplace/products/${pears._id}`).expect(200)).body;
+  await admin.patch(`/api/admin/vendors/${farmC._id}/products/${pears._id}/moderation`).set(header).send({ updatedAt: detail.product.updatedAt, moderationStatus: 'approved' }).expect(200);
+  const c3 = await seller(esi, 'farm-live-c');
+  assert.notEqual(c3.products, c2.products, 'a moderation decision moves the seller\'s mark');
+
+  // GreenFarm's own stock changes move the admin's mark, never a seller's.
+  await tick();
+  const ownListing = await Product.findOne({ name: 'Mango' }).lean();
+  await admin.patch(`/api/products/${ownListing!._id}`).set(header).send({ stock: 4000 }).expect(200);
+  assert.notEqual((await marks(admin)).products, a2.products, 'GreenFarm\'s own stock moves the admin\'s mark');
+  assert.deepEqual(await seller(esi, 'farm-live-c'), c3);
+  assert.deepEqual(await seller(kojo, 'farm-live-d'), d0);
+});
+
+test('the check is answered from the index alone, however many orders and listings there are', async () => {
   const vendorId = new mongoose.Types.ObjectId();
   const now = Date.now();
   await Order.collection.insertMany(Array.from({ length: 400 }, (_, index) => ({
@@ -173,4 +246,16 @@ test('the check is answered from the index alone, however many orders there are'
   }
   assert.equal((await marks(admin)).orders, String(now));
   await Order.deleteMany({});
+  await Product.collection.insertMany(Array.from({ length: 400 }, (_, index) => ({
+    name: `Bulk ${index}`, description: 'Bulk', image: 'https://example.com/bulk.webp', unit: 'kg', price: 1, stock: 1, category: 'fruit',
+    vendorId: index % 2 ? vendorId : new mongoose.Types.ObjectId(), createdAt: new Date(now - index * 1000), updatedAt: new Date(now + 60_000 - index * 1000),
+  })));
+  // GreenFarm's own listings include ones without an owner (from before sellers): checking that one has no owner reads it.
+  for (const [where, read] of [[{}, 0], [{ vendorId }, 0], [{ vendorId: { $in: [vendorId, null] } }, 2]] as const) {
+    const plan = await Product.find(where, { updatedAt: 1, _id: 0 }).sort({ updatedAt: -1 }).limit(1).explain('executionStats') as unknown as
+      { executionStats: { totalDocsExamined: number; totalKeysExamined: number } };
+    assert.ok(plan.executionStats.totalDocsExamined <= read, `at most ${read} listings are read for ${JSON.stringify(where)}`);
+    assert.ok(plan.executionStats.totalKeysExamined <= 3, `about one index entry is read for ${JSON.stringify(where)}`);
+  }
+  assert.equal((await marks(admin)).products, String(now + 60_000));
 });
