@@ -5,6 +5,7 @@
  * - overview: GET /api/admin/overview, the dashboard figures (blocks the operator's permissions don't cover are absent);
  * - badges: GET /api/admin/overview/badges, the sidebar's waiting-work counts (only the operator's own duties);
  * - attention: GET /api/admin/overview/attention, "Needs Your Attention" on the dashboard (only the operator's own duties);
+ * - changes: GET /api/admin/overview/changes, when the areas the operator may see last changed (hooks/useLiveChanges.ts);
  * - vendorPerformance: GET /api/admin/vendors/:id/performance (vendors:read; recorded in the seller's activity);
  * - vendorActivity: GET /api/admin/vendors/:id/activity (activity:read);
  * - auditLog: GET /api/admin/audit-log (activity:read; administrator changes only for the super admin);
@@ -13,6 +14,7 @@
  *   /api/admin/administrators/:id, POST /api/admin/administrators/:id/revoke-sessions, GET .../activity).
  */
 import { apiRequest } from "./client";
+import type { ChangeMarks } from "../utils/liveChanges";
 import { toQuery } from "./products";
 import type { AdminBadgeCounts } from "../utils/navBadges";
 import type { ActionList, TaskStatus } from "../utils/actionCenter";
@@ -73,6 +75,7 @@ export const platformAdminApi = {
   overview: () => apiRequest<{ overview: PlatformOverview }>("/admin/overview"),
   badges: () => apiRequest<{ badges: AdminBadgeCounts }>("/admin/overview/badges"),
   attention: (status: TaskStatus, limit: number) => apiRequest<ActionList>(`/admin/overview/attention?status=${status}&limit=${limit}`),
+  changes: () => apiRequest<{ changes: ChangeMarks }>("/admin/overview/changes"),
   vendorPerformance: (id: string) => apiRequest<{ performance: VendorPerformance }>(`/admin/vendors/${encodeURIComponent(id)}/performance`),
   vendorActivity: (id: string) => apiRequest<{ activity: VendorActivityEvent[] }>(`/admin/vendors/${encodeURIComponent(id)}/activity`),
   auditLog: (query: { kind?: AuditKind | ""; before?: string }) =>

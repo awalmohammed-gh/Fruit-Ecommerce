@@ -21,6 +21,7 @@ import Badge, { OrderStatusBadge } from "../../components/admin/Badge";
 import { EmptyState, ErrorState, LoadingState, Notice } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
 import { useResource } from "../../hooks/useResource";
+import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { sellerApi, type SellerOrderItem } from "../../frontApisRoute/vendors";
 import { expectedText } from "../../utils/preorders";
 import { percentText } from "../../utils/commission";
@@ -50,6 +51,8 @@ export default function SellerOrderDetail() {
   const { orderId = "" } = useParams();
   // Scoped to this business and order: the actions below always act on the order that is shown.
   const result = useResource(`seller-order:${seller.slug}:${orderId}`, () => sellerApi.order(seller.slug, orderId), `${seller.slug}:${orderId}`);
+  // A change made by GreenFarm, a rider or a teammate shows within seconds.
+  useLiveChanges(sellerLive(seller.slug), "orders", result.reload);
   const order = result.data?.order;
   const back = <Link to={path("orders")} className={`${ui.button} ${ui.secondary}`}><ArrowLeftIcon aria-hidden="true" /> All orders</Link>;
 

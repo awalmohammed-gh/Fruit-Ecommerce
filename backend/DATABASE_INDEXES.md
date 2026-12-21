@@ -172,6 +172,8 @@ Delivery queries start with the partner: `{ deliveryPartner, active, assignedAt 
 | orders | `user` and `status` single-field | removed from the schema | prefixes of the compound indexes above |
 | deliveryassignments | `{ status: 1, updatedAt: -1, _id: -1 }` | replaces `{ status: 1, updatedAt: -1 }` | admin assignments list and counts, overview counts |
 | deliveryassignments | `{ deliveryPartner: 1, status: 1, completedAt: -1 }` | new | rider summary (delivered count, delivered today) |
+| orders | `{ updatedAt: -1 }` | new (live updates, 2026-12-21) | admins' live change mark: the newest order change, read from the index alone |
+| orders | `{ vendorId: 1, updatedAt: -1 }` | new (live updates, 2026-12-21) | a seller's live change mark: their newest order change, read from the index alone |
 
 ### Before and after
 

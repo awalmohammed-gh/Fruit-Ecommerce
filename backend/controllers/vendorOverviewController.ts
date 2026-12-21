@@ -1,7 +1,8 @@
 /**
  * Seller dashboard overview (Phase 9).
  *
- * Module: vendor workspace, GET /api/vendors/:vendorSlug/overview.
+ * Module: vendor workspace, GET /api/vendors/:vendorSlug/overview (also /badges, /attention and /changes, the live
+ * change marks of services/liveChanges.ts).
  * Depends on: middleware/vendorAuth (the route runs vendorAuth(null) first), models Product, Order,
  * VendorActivity, and config/vendorOwnership for the scoped filters.
  * Used by: frontend/src/pages/seller/SellerOverview.tsx through sellerApi.overview.
@@ -29,6 +30,7 @@ import { roundMoney } from '../config/pricing.js';
 import { someOptionLow, someOptionOut } from '../services/variants.js';
 import { sellerBadges } from '../services/navBadges.js';
 import { listQuery, sellerActions } from '../services/actionCenter.js';
+import { sellerChanges } from '../services/liveChanges.js';
 import { unreadForMember } from './vendorNotificationsController.js';
 
 /** Statuses of an order that is still moving: neither delivered nor cancelled. A pre-order isn't moving until its goods come. */
@@ -189,5 +191,15 @@ export const vendorOverview = {
     const { data, permissions, lowStockThreshold } = authorizedVendor(req);
     res.set('Cache-Control', 'private, no-store');
     res.json(await sellerActions(data, permissions, lowStockThreshold, status, limit, unreadForMember(req)));
+  },
+  /**
+   * GET /api/vendors/:vendorSlug/changes. Any active member of an approved vendor.
+   * @returns { changes }: when this business's areas the member may see last changed (services/liveChanges.ts), so
+   *   open screens load again by themselves. Times only, no data. Errors: as overview (401, 404 from vendorAuth).
+   */
+  changes: async (req: Request, res: Response) => {
+    const { data, permissions } = authorizedVendor(req);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ changes: await sellerChanges(data, permissions) });
   },
 };
