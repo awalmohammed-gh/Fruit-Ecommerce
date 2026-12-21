@@ -5,6 +5,7 @@ import type { AdminProfile } from './middleware/auth.js';
 import type { RequestLimits } from './config/rateLimits.js';
 import type { VendorQuotas } from './config/vendorQuotas.js';
 import type { EmailSettings } from './services/email.js';
+import type { PushSettings } from './services/pushConfig.js';
 export interface AppConfig {
   // JWT_SECRET_KEY. Signs the sign-in tokens (through a separate key per account type) unless jwtSecrets has one.
   jwtSecret: string;
@@ -46,6 +47,9 @@ export interface AppConfig {
   // PAYSTACK_SECRET_KEY or TEST_SECRET_KEY. Null: that payment isn't offered and riders take cash as before. apiUrl
   // is only for tests, which talk to a fake Paystack.
   paystack: { secretKey: string; apiUrl?: string } | null;
+  // Web push (services/pushConfig.ts): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT. Null: push notifications
+  // are off and everything else works as before (the in-app bell is unchanged).
+  push: PushSettings | null;
 }
 declare global {
   // requestId: set for every request by createApp (app.ts), returned as X-Request-Id and written to the security log.

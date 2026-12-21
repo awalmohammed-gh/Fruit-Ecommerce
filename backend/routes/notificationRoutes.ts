@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { adminAuth, customerAuth, deliveryPartnerAuth } from '../middleware/auth.js';
 import { notificationController, notificationIdentity } from '../controllers/notificationController.js';
+import { pushController } from '../controllers/pushController.js';
 import { HttpError } from '../middleware/errors.js';
 import { perAccount } from '../middleware/rateLimit.js';
 import type { AccountType } from '../models/Session.js';
@@ -18,6 +19,14 @@ export function notificationRoutes(config: AppConfig, account: AccountType) {
     next();
   });
   const notifications = notificationController(account);
+  // Web push for this browser (controllers/pushController.ts). Before /:id so "push" is never read as a notice ID.
+  const push = pushController(account);
+  const pushChanges = perAccount(`push:${account}`, config.requestLimits.pushChange);
+  router.post('/push/status', push.status);
+  router.post('/push/subscribe', pushChanges, push.subscribe);
+  router.patch('/push/preferences', pushChanges, push.preferences);
+  router.post('/push/unsubscribe', pushChanges, push.unsubscribe);
+  router.post('/push/test', perAccount(`push-test:${account}`, config.requestLimits.pushTest), push.test);
   router.get('/', notifications.list);
   router.get('/unread-count', notifications.count);
   // Phase 17: read and dismiss changes have a budget per account; reading the bell doesn't count.

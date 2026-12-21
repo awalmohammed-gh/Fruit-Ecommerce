@@ -19,6 +19,7 @@
  * Load: one tiny request per person every 10 s while a screen that uses it is open and visible. The server answers it
  * from a database index alone.
  */
+import { PUSH_EVENT } from "./navBadges.ts";
 
 /**
  * The areas a screen can listen to. Phase 1: orders; phase 2: products (listings, prices, stock, moderation); phase 3:
@@ -68,6 +69,8 @@ export interface WatchClock {
   every(run: () => void, ms: number): () => void;
   /** Runs `run` whenever the tab becomes visible; returns a function that stops it. */
   onVisible(run: () => void): () => void;
+  /** Runs `run` when a push notification arrives while the tab is open (optional: tests may leave it out). */
+  onPush?(run: () => void): () => void;
 }
 
 export const browserClock: WatchClock = {
@@ -81,6 +84,10 @@ export const browserClock: WatchClock = {
     const changed = () => { if (document.visibilityState === "visible") run(); };
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
+  },
+  onPush: (run) => {
+    window.addEventListener(PUSH_EVENT, run);
+    return () => window.removeEventListener(PUSH_EVENT, run);
   },
 };
 
@@ -150,7 +157,9 @@ export class ChangeWatcher {
     const stopVisible = this.clock.onVisible(() => {
       if (this.clock.now() - this.lastCheck >= RECHECK_AFTER) void this.check();
     });
-    this.stopTimers = () => { stopEvery(); stopVisible(); };
+    // A push means something just changed for this person: check now rather than at the next tick.
+    const stopPush = this.clock.onPush?.(() => { void this.check(); }) ?? (() => undefined);
+    this.stopTimers = () => { stopEvery(); stopVisible(); stopPush(); };
     void this.check();
   }
 

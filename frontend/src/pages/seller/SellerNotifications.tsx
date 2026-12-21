@@ -16,7 +16,7 @@
  * Security: the server picks the notices from the member's own membership and permissions (a catalogue-only member
  * never receives order notices) and keeps read state per person. Links only ever point inside this workspace.
  */
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BanknoteIcon, BellIcon, CheckCheckIcon, MegaphoneIcon, PackageCheckIcon, PackageXIcon, ShoppingBagIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
@@ -40,6 +40,9 @@ function iconFor(notice: SellerNotification): LucideIcon {
   if (notice.type === "vendor-money") return BanknoteIcon;
   return BellIcon;
 }
+
+// The team member's own devices (a seller works from a customer account): the business choices only.
+const PushSettings = lazy(() => import("../../components/notifications/PushSettings"));
 
 export default function SellerNotifications() {
   const { seller, unread, setUnread } = useSellerWorkspace();
@@ -144,6 +147,7 @@ export default function SellerNotifications() {
           </div>
         )}
       </Panel>
+      <Panel><Suspense fallback={null}><PushSettings account="customer" group="business" /></Suspense></Panel>
     </div>
   );
 }

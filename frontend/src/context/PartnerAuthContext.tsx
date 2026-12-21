@@ -12,6 +12,7 @@ import { deliveryApi, PARTNER_BLOCKED_EVENT, type PartnerApplication, type Partn
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { errorMessage } from "../components/toast/toast";
+import { pushRemembered } from "../pwa/pushMemory";
 
 /** The delivery partner signed in via /delivery-partner/login (the deliveryPartnerToken cookie). Never a customer or the admin. */
 interface PartnerAuth {
@@ -82,6 +83,8 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string, password: string) => signedIn(await deliveryApi.login(email, password));
   const activate = async (email: string, reference: string, password: string) => signedIn(await deliveryApi.activate(email, reference, password));
   const logout = async () => {
+    // This browser stops receiving the account's push notifications, so the next person here doesn't see them.
+    if (pushRemembered("partner")) await import("../pwa/push").then(({ forgetDevice }) => forgetDevice("partner")).catch(() => undefined);
     await deliveryApi.logout();
     setPartner(null);
     setCheckedAttempt(attempt);

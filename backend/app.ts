@@ -32,6 +32,7 @@ import { useOrderEmails } from './services/orderEmails.js';
 import { useMarketplaceCheckout } from './config/marketplaceCheckout.js';
 import { useSellerEmails } from './services/sellerEmails.js';
 import { paystackFromEnv, usePaystack } from './services/paystack.js';
+import { pushFromEnv, usePush } from './services/pushConfig.js';
 import { paystackWebhook } from './controllers/momoController.js';
 import { publicUploadPolicies } from './config/uploadPolicies.js';
 import type { AccountType } from './models/Session.js';
@@ -86,6 +87,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     verifySignUps: false,
     marketplaceCheckout: /^(on|true|1)$/i.test(process.env.MARKETPLACE_CHECKOUT?.trim() ?? ''),
     paystack: 'paystack' in overrides ? null : paystackFromEnv(),
+    // VAPID_* (services/pushConfig.ts). Read only when the caller doesn't supply its own (tests do, or have none).
+    push: 'push' in overrides ? null : pushFromEnv(),
     ...overrides };
   if (!('verifySignUps' in overrides)) config.verifySignUps = config.secureCookies || config.email !== null;
   if (config.verifySignUps && !config.email) console.warn("New customers can't sign up: each sign-up needs an emailed code, and email isn't set up (SMTP_HOST, SMTP_USER, SMTP_PASS, EMAIL_FROM).");
@@ -107,6 +110,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useSellerEmails(config);
   // Mobile money through Paystack on the customer's order page; off without a secret key.
   usePaystack(config.paystack);
+  // Web push: the VAPID details go to web-push once, here, never per message; off without them.
+  usePush(config.push);
   const app = express(); app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   // A correlation ID for every request, made here (never taken from the request), so a security event, an upload

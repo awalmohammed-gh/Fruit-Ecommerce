@@ -15,6 +15,7 @@ import { ApiError } from "../frontApisRoute/client";
 import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type Account } from "../frontApisRoute/session";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { errorMessage } from "../components/toast/toast";
+import { pushRemembered } from "../pwa/pushMemory";
 export type { AuthUser, SignUpVerification } from "../frontApisRoute/auth";
 
 /** The signed-in shopper. Only ever a customer; the admin and delivery partners have their own contexts. */
@@ -106,6 +107,8 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   const verifySignUp = async (email: string, code: string) => signedIn(await authApi.verifySignUp(email, code));
   const resendSignUpCode = async (email: string) => (await authApi.resendSignUpCode(email)).verification;
   const logout = async () => {
+    // This browser stops receiving the account's push notifications, so the next person here doesn't see them.
+    if (pushRemembered("customer")) await import("../pwa/push").then(({ forgetDevice }) => forgetDevice("customer")).catch(() => undefined);
     await authApi.logout();
     setCheckedAttempt(attempt);
     setLoading(false);

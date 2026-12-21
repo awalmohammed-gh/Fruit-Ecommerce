@@ -5,6 +5,7 @@
  * Help & support shows the store's phone, email and address from Admin → Settings (useStoreContact), the same
  * details as the footer; it used to show leftover template placeholders.
  */
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, useLocation, useOutletContext } from 'react-router-dom';
 import { Mail, MapPin, Phone } from 'lucide-react';
 import ProfileSettings from '../components/settings/ProfileSettings';
@@ -15,6 +16,9 @@ import type { AuthUser } from '../frontApisRoute/auth';
 import { useStoreContact } from '../hooks/useSiteContent';
 import { settingsSections, type SettingsSection } from '../utils/customerAccountRoutes';
 import s from '../components/settings/settings.module.css';
+
+// Push notifications on this device: only downloaded when the Notifications section opens.
+const PushSettings = lazy(() => import('../components/notifications/PushSettings'));
 
 function AccountDetails({ user }: { user: AuthUser }) {
   const details = [
@@ -64,7 +68,10 @@ function SettingsPage({ section }: { section: SettingsSection }) {
       {section.key === 'account' && <AccountDetails user={user} />}
       {section.key === 'security' && <SecuritySettings onState={onState} />}
       {section.key === 'preferences' && <PreferenceSettings user={user} onState={onState} />}
-      {section.key === 'notifications' && <PreferenceSettings user={user} onState={onState} notifications />}
+      {section.key === 'notifications' && <>
+        <PreferenceSettings user={user} onState={onState} notifications />
+        <Suspense fallback={null}><PushSettings account="customer" group="shopping" /></Suspense>
+      </>}
       {section.key === 'help' && <HelpDetails />}
     </div>
   </section>;

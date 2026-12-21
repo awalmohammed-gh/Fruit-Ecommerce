@@ -36,6 +36,7 @@ import RateLimit from "../models/RateLimit.js";
 import PasswordReset from "../models/PasswordReset.js";
 import Notification, { NotificationCounter } from "../models/Notification.js";
 import NotificationReceipt from "../models/NotificationReceipt.js";
+import PushSubscription from "../models/PushSubscription.js";
 import StockArrival from "../models/StockArrival.js";
 import ListingReport from "../models/ListingReport.js";
 import SellerApplicationDraft from "../models/SellerApplicationDraft.js";
@@ -187,6 +188,7 @@ export async function prepareDatabase() {
       Notification,
       NotificationReceipt,
       NotificationCounter,
+      PushSubscription,
       ListingReport,
       StockArrival,
       PromotionCampaign,

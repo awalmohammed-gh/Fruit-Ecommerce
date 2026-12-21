@@ -4,7 +4,7 @@
  * Module: pages/admin/settings. They belong to the signed-in operator only (AdminPreferencesContext) and change
  * presentation, never access. The low-stock limit is saved from General instead, so this form leaves it out.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { PaletteIcon, LayoutDashboardIcon, CalendarClockIcon, BellIcon } from "lucide-react";
 import { SaveBar } from "./fields";
 import Panel from "../../../components/admin/Panel";
@@ -26,6 +26,9 @@ const OPTIONS = {
   currencyDisplay: [{ value: "symbol", label: "Symbol (GH₵)" }, { value: "code", label: "Code (GHS)" }],
 };
 type SelectKey = keyof typeof OPTIONS;
+// Push notifications on this device: only downloaded with these settings.
+const PushSettings = lazy(() => import("../../../components/notifications/PushSettings"));
+
 const ALERTS: { key: keyof AdminNotificationPreferences; label: string; hint: string }[] = [
   { key: "newOrders", label: "New orders", hint: "When a customer places an order" },
   { key: "lowStock", label: "Low stock", hint: "When a product drops below your low-stock limit or sells out" },
@@ -89,6 +92,7 @@ function PreferencesForm({ onDirty }: Props) {
         </label>)}
       </fieldset>
       <p className={ui.hint}>Turned-off notices are hidden from your bell, not deleted: turn one back on to see what arrived in the meantime. Dashboard counts are unaffected.</p>
+      <Suspense fallback={null}><PushSettings account="admin" group="admin" /></Suspense>
     </Panel>
     <SaveBar dirty={dirty} saving={saving} onSave={() => void saveDraft()} onDiscard={() => setDraft(preferences)} label="Save preferences" note="Preferences are saved to your own account." />
   </form>;

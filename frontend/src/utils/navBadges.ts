@@ -11,6 +11,11 @@
 
 /** Sent on window when a bell receives new notices, so badges count again at once (hooks/useNotifications.ts). */
 export const NEW_NOTICES_EVENT = "greenfarm:new-notices";
+/**
+ * Sent on window when a push notification arrives while GreenFarm is open (pwa/serviceWorker.ts passes it on from the
+ * service worker): the bell and the live screens (utils/liveChanges.ts) check the server at once.
+ */
+export const PUSH_EVENT = "greenfarm:push";
 
 export interface BadgeView {
   count: number;

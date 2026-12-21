@@ -265,6 +265,10 @@ Three partial indexes on `orders`, covering only orders that have a recorded pay
 
 Three partial indexes on `orders`, covering only delivered orders or orders with a percentage: `{ payout: 1, vendorId: 1, paidAt: 1 }` (what each seller is owed), `{ paidAt: 1 }` (the overview of a period) and `{ commission: 1, createdAt: 1, status: 1 }` (the percentages kept, on the dashboard). The new collections have a unique index each for what must never happen twice: one open payment per seller, and one transaction ID per payment and per refund. They have not been measured on a large collection.
 
+## Push notifications
+
+Three indexes on the new `pushsubscriptions` collection: `{ endpoint: 1, accountType: 1 }` (unique: one record per device and account type, and the lookup every settings request makes), `{ accountType: 1, accountId: 1, updatedAt: -1 }` (the devices of the accounts a notice goes to, and broadcasts newest first, capped at 5,000) and `{ expiresAt: 1 }` with `expireAfterSeconds: 0` (MongoDB removes a device not seen for 120 days). Sending a notice reads one batch per account type, never one query per device. No existing collection gained an index. They have not been measured on a large collection. See [PUSH_NOTIFICATIONS.md](../PUSH_NOTIFICATIONS.md).
+
 ## Checklist for a new query
 
 1. **Start from the request.** What does it filter on, what order does it want, how many rows does it return?
