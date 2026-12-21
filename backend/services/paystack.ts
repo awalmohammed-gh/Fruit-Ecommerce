@@ -30,6 +30,8 @@ import { roundMoney } from "../config/pricing.js";
 import { createNotification, notifyAdmin } from "./notifications.js";
 import { notifyPayment } from "./riderPayments.js";
 import { transaction } from "./orders.js";
+// Only called inside functions, so the two services can use each other (delivery.ts reads paystackOn).
+import { finishPaidDelivery } from "./delivery.js";
 import type { AppConfig } from "../types.js";
 
 type Settings = NonNullable<AppConfig["paystack"]>;
@@ -385,6 +387,8 @@ async function recordPaystack(
   attempt.set({ state: "paid", paystack });
   await attempt.save({ session });
   await notifyPayment(order, session, "confirmed");
+  // The rider already checked the customer's code: the delivery is done now.
+  const finished = await finishPaidDelivery(order, session);
   if (order.deliveryPartner && order.assignment)
     await createNotification(
       {
@@ -392,8 +396,10 @@ async function recordPaystack(
         recipient: String(order.deliveryPartner),
         recipientAccount: "partner",
         type: "payment",
-        title: `Order #${order.number} is paid`,
-        message: `The customer paid ${money(attempt.amount)} by mobile money. Do not take cash. Hand over the items and ask for the delivery code.`,
+        title: finished ? `Order #${order.number} is paid and delivered` : `Order #${order.number} is paid`,
+        message: finished
+          ? `The customer paid ${money(attempt.amount)} by mobile money. Do not take cash. Hand over the items: the delivery is complete.`
+          : `The customer paid ${money(attempt.amount)} by mobile money. Do not take cash. Check the customer's code, then hand over the items.`,
         link: `/delivery-partner/deliveries/${order.assignment}`,
       },
       session,

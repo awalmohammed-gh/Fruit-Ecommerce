@@ -26,6 +26,7 @@ export function deliveryRoutes(config: AppConfig) {
   router.post('/deliveries/:id/momo/check', partner, perAccount('momo', config.requestLimits.momo), momoController(config).riderCheck);
   router.post('/deliveries/:id/decline', partner, changes, controller.decline); router.post('/deliveries/:id/fail', partner, changes, controller.fail);
   // The customer's delivery code: limited per IP here, and per delivery in the controller.
+  router.post('/deliveries/:id/code', perIp('delivery-code', config.authLimit), partner, controller.checkCode);
   router.post('/deliveries/:id/deliver', perIp('delivery-code', config.authLimit), partner, controller.deliver);
   router.patch('/deliveries/:id/location', partner, perAccount('location', config.requestLimits.location), controller.location);
   return router;

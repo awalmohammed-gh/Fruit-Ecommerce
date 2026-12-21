@@ -34,6 +34,9 @@ const schema = new mongoose.Schema({
     at: { type: Date, default: Date.now },
   }],
   completedAt: { type: Date, default: null },
+  // When this rider entered the customer's right code at the door (after the customer checked the items). Only then can
+  // the customer pay, and a delivery paid by mobile money after it finishes by itself (services/delivery.ts).
+  codeCheckedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 // An order can only be with one partner at a time.
