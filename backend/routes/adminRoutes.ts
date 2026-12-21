@@ -188,6 +188,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/marketplace/moderation-log', can('activity:read'), moderationLog.list);
   // Phase 14: the dashboard overview (blocks follow the operator's permissions), the audit log and sent broadcasts.
   router.get('/overview', platform.overview);
+  // The sidebar badges: like the overview, any operator, with only their own duties' counts.
+  router.get('/overview/badges', platform.badges);
   router.get('/audit-log', can('activity:read'), platform.auditLog);
   router.get('/notifications/broadcasts', can('notifications:broadcast'), platform.broadcasts);
   return router;

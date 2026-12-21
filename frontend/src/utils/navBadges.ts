@@ -1,0 +1,109 @@
+/**
+ * Sidebar badges: what each count means, how it is written, whether it is urgent and which filtered page it opens.
+ * Module: utils (no React, tested in tests/navBadges.test.ts). The counts come from the server (services/navBadges.ts
+ * and the older admin counts); this only turns them into what the three sidebars show.
+ *
+ * A badge counts work that waits for someone: it goes away when the work is done, never because a page was opened.
+ * Unread notices are a different thing and keep their own count on the bell and the seller's Notifications link.
+ * Urgent (amber): something is already wrong or late (an order nobody carries, a payment not found or cash missing,
+ * a product sold out, a late pre-order). Ordinary waiting work is green. A zero shows nothing.
+ */
+
+/** Sent on window when a bell receives new notices, so badges count again at once (hooks/useNotifications.ts). */
+export const NEW_NOTICES_EVENT = "greenfarm:new-notices";
+
+export interface BadgeView {
+  count: number;
+  /** Something is wrong or late, not only waiting. */
+  urgent: boolean;
+  /** What the number means, read by screen readers ("3 orders to confirm or pack"). */
+  label: string;
+  /** The page with the filter that lists exactly these, when it has one. */
+  to?: string;
+}
+
+/** Large counts stay short in a narrow sidebar. */
+export const compactCount = (count: number) => (count > 99 ? "99+" : String(count));
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+/** A view, or nothing at zero (or when the count isn't known). */
+function view(count: number | null | undefined, urgent: boolean, label: (count: number) => string, to?: string): BadgeView | undefined {
+  if (!count || count < 0) return undefined;
+  return { count, urgent, label: label(count), ...(to && { to }) };
+}
+
+// ---------- Admin ----------
+
+/** The admin counts from GET /api/admin/overview/badges: only the duties the operator works in are present. */
+export interface AdminBadgeCounts {
+  vendorApplications?: { waiting: number; inReview: number };
+  needsRider?: number;
+  ordersToConfirm?: number;
+  riderPayments?: { toCheck: number; problems: number; missing: number };
+}
+/** The older admin counts kept in AdminStats (catalogue and delivery applications). */
+export interface AdminStatCounts {
+  lowStock: number;
+  outOfStock: number;
+  listingsInReview: number;
+  listingsReported: number;
+  pendingApplications: number;
+}
+export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments";
+/** The address that shows GreenFarm's own orders on the admin Orders page (AdminOrders reads `store`). */
+export const GREENFARM_STORE_FILTER = "store=greenfarm";
+
+export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminStatCounts | null): Partial<Record<AdminBadgeKey, BadgeView>> {
+  const applications = counts?.vendorApplications, money = counts?.riderPayments;
+  const restock = stats ? stats.lowStock + stats.outOfStock : 0;
+  const listings = stats ? stats.listingsInReview + stats.listingsReported : 0;
+  const payments = money ? money.toCheck + money.problems : 0;
+  const entries: [AdminBadgeKey, BadgeView | undefined][] = [
+    ["lowStock", view(restock, !!stats?.outOfStock, (n) => `${plural(n, "product")} ${n === 1 ? "needs" : "need"} restocking${stats?.outOfStock ? `, ${stats.outOfStock} sold out` : ""}`)],
+    ["listingsToCheck", view(listings, false, (n) => `${plural(n, "seller listing")} waiting for review or reported`,
+      `/admin/marketplace/products?state=${stats?.listingsInReview ? "review" : "reported"}`)],
+    ["pendingApplications", view(stats?.pendingApplications, false, (n) => `${plural(n, "delivery application")} waiting for review`, "/admin/delivery/applications?status=Pending")],
+    ["vendorApplications", view(applications && applications.waiting + applications.inReview, false,
+      (n) => `${plural(n, "vendor application")} waiting for a decision${applications?.inReview ? `, ${applications.inReview} being reviewed` : ""}`,
+      `/admin/seller-applications?status=${applications?.waiting ? "pending" : "under_review"}`)],
+    ["needsRider", view(counts?.needsRider, true, (n) => `${plural(n, "order")} waiting for a rider`, "/admin/delivery/assignments?status=waiting")],
+    ["ordersToConfirm", view(counts?.ordersToConfirm, false, (n) => `${plural(n, "GreenFarm order")} to confirm or pack`, `/admin/orders?stage=pending&${GREENFARM_STORE_FILTER}`)],
+    ["riderPayments", view(money && payments + money.missing, !!money && money.problems + money.missing > 0, (n) => [
+      `${n} rider payment ${n === 1 ? "task" : "tasks"}:`,
+      money?.toCheck ? `${plural(money.toCheck, "mobile money payment")} to check` : "",
+      money?.problems ? `${plural(money.problems, "payment")} not found` : "",
+      money?.missing ? `${plural(money.missing, "hand-in")} with cash missing` : "",
+    ].filter(Boolean).join(" "), `/admin/delivery/cash?tab=${payments ? "mobile-money" : "missing"}`)],
+  ];
+  return Object.fromEntries(entries.filter(([, badge]) => badge)) as Partial<Record<AdminBadgeKey, BadgeView>>;
+}
+
+// ---------- Seller ----------
+
+/** One business's counts from GET /api/vendors/:slug/badges: only those the member's permissions cover are present. */
+export interface SellerBadgeCounts {
+  orders?: number;
+  latePreorders?: number;
+  restock?: { low: number; out: number };
+}
+export type SellerBadgeKey = "orders" | "preorders" | "inventory";
+
+/** @param base the workspace address, "/seller/<slug>". Keys are the menu items' icons (pages/seller/lib/navigation.ts). */
+export function sellerBadgeViews(counts: SellerBadgeCounts | null, base: string): Partial<Record<SellerBadgeKey, BadgeView>> {
+  const restock = counts?.restock;
+  const entries: [SellerBadgeKey, BadgeView | undefined][] = [
+    ["orders", view(counts?.orders, false, (n) => `${plural(n, "order")} to confirm or pack`, `${base}/orders?stage=needs-action`)],
+    ["preorders", view(counts?.latePreorders, true, (n) => `${plural(n, "pre-order")} late: record the goods or change the date`, `${base}/preorders`)],
+    ["inventory", view(restock && restock.low + restock.out, !!restock?.out,
+      (n) => `${plural(n, "product")} ${n === 1 ? "needs" : "need"} restocking${restock?.out ? `, ${restock.out} sold out` : ""}`, `${base}/inventory?stock=restock`)],
+  ];
+  return Object.fromEntries(entries.filter(([, badge]) => badge)) as Partial<Record<SellerBadgeKey, BadgeView>>;
+}
+
+// ---------- Rider ----------
+
+export interface RiderBadgeCounts { toAccept: number }
+/** The rider's deliveries list opens on "To accept" with this (pages/delivery/DeliveryList.tsx). */
+export const TO_ACCEPT_FILTER = "show=to-accept";
+
+export const riderBadgeView = (counts: RiderBadgeCounts | null) =>
+  view(counts?.toAccept, false, (n) => `${plural(n, "new delivery", "new deliveries")} to accept`, `/delivery-partner/deliveries?${TO_ACCEPT_FILTER}`);

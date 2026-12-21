@@ -5,7 +5,7 @@
  * Hooks: useActiveDeliveries, useDeliveryActions, useLocationShare, useResource.
  */
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Banknote, ChevronLeft, ChevronRight, Clock, Flag,
   MapPin, Navigation, Package, Phone, Search, UserRound,
@@ -20,6 +20,7 @@ import { useResource } from "../../hooks/useResource";
 import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
 import { paymentText } from "../../utils/doorPayment";
 import { useActiveDeliveries } from "./useActiveDeliveries";
+import { TO_ACCEPT_FILTER } from "../../utils/navBadges";
 import styles from "./DeliveryList.module.css";
 
 // The same groups as the dashboard: new deliveries waiting to be accepted, and accepted ones being carried out.
@@ -114,10 +115,18 @@ function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; ac
 
 export default function DeliveryList() {
   const { deliveries, summary, loaded, error, reload } = useActiveDeliveries({ liveSummary: false });
-  const [filter, setFilter] = useState<Filter>("all");
+  // The menu's "to accept" badge opens this page with ?show=to-accept: start on that tab (also when already here).
+  const [params, setParams] = useSearchParams();
+  const askedToAccept = `show=${params.get("show")}` === TO_ACCEPT_FILTER;
+  const [filter, setFilter] = useState<Filter>(askedToAccept ? "toAccept" : "all");
+  const [asked, setAsked] = useState(askedToAccept);
   const [search, setSearch] = useState("");
   const [historySearch, setHistorySearch] = useState("");
   const [page, setPage] = useState(1);
+  if (asked !== askedToAccept) {
+    setAsked(askedToAccept);
+    if (askedToAccept) { setFilter("toAccept"); setPage(1); }
+  }
   const [selectedId, setSelectedId] = useState<string>();
   const detail = useRef<HTMLElement>(null);
   const location = useLocationShare(deliveries);
@@ -170,7 +179,11 @@ export default function DeliveryList() {
         </section>
         <div className={styles.filters} role="group" aria-label="Filter deliveries">
           {filters.map(({ key, label }) => <button key={key} type="button" aria-pressed={filter === key}
-            onClick={() => { setFilter(key); setPage(1); if (key === "completed") setHistorySearch(query); }}>
+            onClick={() => {
+              setFilter(key); setPage(1); if (key === "completed") setHistorySearch(query);
+              // Another tab: drop the badge's filter from the address, so the menu link can open "To accept" again.
+              if (asked && key !== "toAccept") setParams({}, { replace: true });
+            }}>
             {label} ({(key === "completed" || loaded) ? counts[key] ?? "–" : "–"})
           </button>)}
         </div>

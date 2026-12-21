@@ -27,6 +27,7 @@ import { GREENFARM_VENDOR_ID, type vendorData } from '../config/vendorOwnership.
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { roundMoney } from '../config/pricing.js';
 import { someOptionLow, someOptionOut } from '../services/variants.js';
+import { sellerBadges } from '../services/navBadges.js';
 
 /** Statuses of an order that is still moving: neither delivered nor cancelled. A pre-order isn't moving until its goods come. */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery'];
@@ -163,5 +164,15 @@ export const vendorOverview = {
       recentOrders: latestOrders,
       activity,
     });
+  },
+  /**
+   * GET /api/vendors/:vendorSlug/badges. Any active member of an approved vendor.
+   * @returns { badges }: the workspace sidebar's waiting-work counts (services/navBadges.ts), only those the member's
+   *   permissions cover. Counts only. Errors: as overview (401, 404 from vendorAuth). Reads only.
+   */
+  badges: async (req: Request, res: Response) => {
+    const { data, permissions, lowStockThreshold } = authorizedVendor(req);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ badges: await sellerBadges(data, permissions, lowStockThreshold) });
   },
 };

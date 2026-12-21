@@ -28,8 +28,15 @@
 .active, .active:hover { background: var(--gf-solid); color: var(--gf-on-solid); }
 .active svg { color: var(--gf-solid-icon); }
 .linkLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.linkBadge { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--gf-warning-bg); color: var(--gf-warning); font-size: var(--gf-type-caption); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-.active .linkBadge { background: rgba(255, 255, 255, .16); color: #fff; }
+/* A count takes room from the name: rather than cut "Delivery Assignments" short, let it take a second line. */
+.link:has(.linkBadge) { height: auto; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+.link:has(.linkBadge) .linkLabel { white-space: normal; line-height: 1.25; }
+/* Sidebar counts (components/NavBadge.tsx): green for waiting work, amber when something is wrong or late. */
+.linkBadge { margin-left: auto; flex-shrink: 0; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--gf-accent-soft); color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.linkBadge.linkBadgeUrgent { background: var(--gf-warning-bg); color: var(--gf-warning); }
+.active .linkBadge, .active .linkBadge.linkBadgeUrgent { background: rgba(255, 255, 255, .16); color: #fff; }
+/* Shown instead of the number when the sidebar is collapsed to icons. */
+.linkDot { display: none; }
 .sidebarFooter { padding: 12px; border-top: 1px solid var(--gf-border-soft); flex-shrink: 0; }
 .storeLink { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 10px; border-radius: 9px; color: var(--gf-text-2); font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); text-decoration: none; }
 .storeLink:hover { background: var(--gf-surface-2); color: var(--gf-ink); }
@@ -63,7 +70,9 @@
   .collapsed { grid-template-columns: 76px minmax(0, 1fr); background: linear-gradient(to right, var(--gf-surface) 0 75px, var(--gf-border) 75px 76px, var(--gf-page) 76px); }
   .collapsed .brandRow { padding: 0 20px; }
   .collapsed .brand > span:last-child, .collapsed .linkLabel, .collapsed .sectionTitle, .collapsed .linkBadge, .collapsed .storeLink span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .collapsed .link { justify-content: center; padding-left: 10px; padding-right: 10px; }
+  .collapsed .link { justify-content: center; padding-left: 10px; padding-right: 10px; position: relative; }
+  .collapsed .linkDot { display: block; position: absolute; top: 6px; right: calc(50% - 13px); width: 8px; height: 8px; border-radius: 50%; background: var(--gf-accent); box-shadow: 0 0 0 2px var(--gf-surface); }
+  .collapsed .linkDot.linkBadgeUrgent { background: var(--gf-warning); }
   .collapsed .section { margin-top: 14px; }
   .collapsed .storeLink { justify-content: center; gap: 0; }
 }

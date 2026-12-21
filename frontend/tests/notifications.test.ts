@@ -9,7 +9,7 @@ const notice = (sequence: number, title = 'Private update'): AppNotification => 
   link: `/my-orders/${sequence}`, createdAt: '2026-10-05T12:00:00.000Z', expiresAt: '2099-01-01T00:00:00.000Z', isRead: false, readAt: null,
 });
 
-function setup(ownerId = 'alice', initial: AppNotification[] = [notice(1)]) {
+function setup(ownerId = 'alice', initial: AppNotification[] = [notice(1)], onNew?: () => void) {
   let visible = true;
   let timerId = 0;
   const timers = new Map<number, { callback: () => void; delay: number }>();
@@ -19,6 +19,7 @@ function setup(ownerId = 'alice', initial: AppNotification[] = [notice(1)]) {
     onVisibilityChange: (callback) => { visibilityListeners.add(callback); return () => { visibilityListeners.delete(callback); }; },
     schedule: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; },
     cancel: (id) => { timers.delete(id as number); },
+    ...(onNew && { onNew }),
   };
   const source = [...initial];
   const read = new Set<string>();
@@ -299,5 +300,19 @@ test('dismissing all notifications on a recent page preserves access to older pa
   assert.equal(fixture.store.getSnapshot().notifications.length, 0);
   await fixture.store.older();
   assert.deepEqual(fixture.store.getSnapshot().notifications.map((item) => item.sequence), [5, 4, 3, 2, 1]);
+  stop();
+});
+
+test('onNew (used to count sidebar badges again) runs only when a later poll brings new notices, not on the first load', async () => {
+  let calls = 0;
+  const fixture = setup('alice', [notice(1)], () => calls++);
+  const stop = fixture.store.subscribe(() => {});
+  await flush();
+  assert.equal(calls, 0, 'the first load is not news');
+  await fixture.tick();
+  assert.equal(calls, 0, 'a poll with nothing new does not ask the badges again');
+  fixture.source.push(notice(2));
+  await fixture.tick();
+  assert.equal(calls, 1);
   stop();
 });

@@ -11,6 +11,7 @@ import { toQuery } from "./products";
 import type { OptionInput } from "../utils/optionForm";
 import type { PreordersSuspended } from "./preorders";
 import type { ProductVariant } from "../types";
+import type { SellerBadgeCounts } from "../utils/navBadges";
 
 export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
 export const sellerStatusLabel: Record<SellerStatus, string> = {
@@ -308,6 +309,8 @@ export const sellerApi = {
   mine: () => apiRequest<{ vendors: Seller[] }>("/vendors/mine"),
   /** Dashboard figures for one business the signed-in user belongs to. */
   overview: (slug: string) => apiRequest<SellerOverview>(`${workspace(slug)}/overview`),
+  /** The workspace sidebar's waiting-work counts (only those the member's role covers). */
+  badges: (slug: string) => apiRequest<{ badges: SellerBadgeCounts }>(`${workspace(slug)}/badges`),
   invitations: () =>
     apiRequest<{ invitations: SellerInvitation[] }>("/vendors/invitations"),
   acceptInvitation: (id: string) =>
