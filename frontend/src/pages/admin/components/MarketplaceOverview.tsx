@@ -9,11 +9,11 @@
  * - Delivery performance (last 30 days; delivery staff only): delivered rate (with the cancellation rate), average order-to-delivery time,
  *   failed attempts and deliveries under way;
  * Each panel keeps three figures, the width of the shared mini-stat row.
- * - Recent activity: the newest audit log entries, linking to Audit Logs.
+ * RecentActivity (exported below, placed by AdminDashboard further down the page): the newest audit log entries,
+ * linking to Audit Logs.
  * Props: result (the overview, loaded by AdminDashboard, which shows its order counts too). Hooks: useAdminAuth, so figures
  * link only to pages the operator may open. Loading and error states; a block with no data is simply not shown.
  */
-import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon, BanknoteIcon, HistoryIcon, LandmarkIcon, ShoppingBagIcon, UsersIcon } from "lucide-react";
 import Panel from "../../../components/admin/Panel";
@@ -30,17 +30,16 @@ import logStyles from "../AdminModerationLog.module.css";
 
 const percent = (value: number | null) => (value === null ? "–" : `${value}%`);
 
-/** attention: "Needs Your Attention", placed right below the key figures (it shows even when nothing else here does). */
-interface Props { result: { data: { overview: PlatformOverview } | null; error: string | null; reload: () => void }; attention?: ReactNode }
+interface Props { result: { data: { overview: PlatformOverview } | null; error: string | null; reload: () => void } }
 
-export default function MarketplaceOverview({ result, attention }: Props) {
+export default function MarketplaceOverview({ result }: Props) {
   const { admin } = useAdminAuth();
   const canSales = adminCan(admin, "reports:read"), canCustomers = adminCan(admin, "customers:read", "customers:write");
-  if (result.error && !result.data) return <><ErrorState message={result.error} onRetry={result.reload} />{attention}</>;
+  if (result.error && !result.data) return <ErrorState message={result.error} onRetry={result.reload} />;
   const overview = result.data?.overview;
   const loading = <span className={ui.skeletonCell} style={{ width: 90, height: 26 }} aria-label="Loading" />;
-  if (overview && !overview.sales && !overview.sellers && !overview.catalogue && !overview.customers && !overview.delivery && !overview.recent) return <>{attention}</>;
-  const { sales, sellers, catalogue, customers, delivery, recent } = overview ?? {};
+  if (overview && !overview.sales && !overview.sellers && !overview.catalogue && !overview.customers && !overview.delivery) return null;
+  const { sales, sellers, catalogue, customers, delivery } = overview ?? {};
 
   return (
     <>
@@ -58,8 +57,6 @@ export default function MarketplaceOverview({ result, attention }: Props) {
           value={customers ? number(customers.total) : loading}
           note={customers ? `${number(customers.newThisMonth)} joined this month` : undefined} />}
       </section>}
-
-      {attention}
 
       {overview && (sellers || catalogue) && <div className={sellers && catalogue ? styles.overviewGrid : undefined}>
         {sellers && <Panel flush title="Sellers" description={`${number(sellers.registered)} independent ${sellers.registered === 1 ? "business" : "businesses"} registered · ${number(sellers.paused)} paused by the seller`}
@@ -90,12 +87,20 @@ export default function MarketplaceOverview({ result, attention }: Props) {
         </MiniStatRow>
       </Panel>}
 
-      {overview && recent && <Panel flush title="Recent activity" description="The latest administrative actions"
-        actions={<Link to="/admin/audit-log" className={styles.textLink}>Audit logs <ArrowRightIcon aria-hidden="true" /></Link>}>
-        {recent.length
-          ? <ol className={logStyles.list} aria-label="Recent administrative activity">{recent.map((entry) => <AuditRow key={entry.key} entry={entry} />)}</ol>
-          : <EmptyState icon={HistoryIcon} title="No activity yet" text="Administrators' actions will appear here." />}
-      </Panel>}
     </>
+  );
+}
+
+/** Recent activity: the newest administrative actions (only for operators the server sends them to). Nothing while loading or on error (the overview shows that). */
+export function RecentActivity({ result }: Props) {
+  const recent = result.data?.overview.recent;
+  if (!recent) return null;
+  return (
+    <Panel flush title="Recent activity" description="The latest administrative actions"
+      actions={<Link to="/admin/audit-log" className={styles.textLink}>Audit logs <ArrowRightIcon aria-hidden="true" /></Link>}>
+      {recent.length
+        ? <ol className={logStyles.list} aria-label="Recent administrative activity">{recent.map((entry) => <AuditRow key={entry.key} entry={entry} />)}</ol>
+        : <EmptyState icon={HistoryIcon} title="No activity yet" text="Administrators' actions will appear here." />}
+    </Panel>
   );
 }
