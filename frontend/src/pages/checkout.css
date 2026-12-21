@@ -1752,6 +1752,11 @@
   white-space: nowrap
 }
 
+/* "Visit shop" is a link like "Edit basket": the button size (after the rule above, which it overrides). */
+.checkout-seller-card>a {
+  font-size: var(--gf-type-button)
+}
+
 .checkout-intro>p.checkout-seller-only {
   display: flex;
   align-items: flex-start;
@@ -1821,4 +1826,4 @@
 }
 
 /* "+ delivery" after the total while no delivery address is chosen. */
-.checkout-total-note { margin-left: .3rem; color: #6b7468; font-size: .45em; font-weight: 600; white-space: nowrap; }
+.checkout-total-note { margin-left: .3rem; color: #6b7468; font-size: var(--gf-type-caption); font-weight: 600; letter-spacing: 0; white-space: nowrap; }
