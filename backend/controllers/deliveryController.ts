@@ -9,9 +9,12 @@
  * Payment at the door: a delivery is completed with the customer's code together with how they paid (cash or mobile
  * money, services/riderPayments.ts), so an order is never Delivered without a recorded payment. The summary says how
  * much cash the rider still has to hand in.
- * Mobile money on the order page (services/paystack.ts): the rider says they have arrived (arrived), the customer can
- * then pay through Paystack. While that payment is open the rider can't record cash; once it is paid the rider only
- * confirms the items were checked and enters the code.
+ * At the door, in this order: the customer checks the items, the rider enters the customer's code (checkCode: checked at
+ * once, so nobody pays the wrong rider or with a wrong code), then the customer pays. Cash: the rider finishes (deliver,
+ * no code needed again). Mobile money on the order page (services/paystack.ts): the rider asks for it (arrived, only
+ * after the code), the customer pays through Paystack, and the delivery finishes by itself once Paystack confirms the
+ * money (services/delivery.ts finishPaidDelivery). While that payment is open the rider can't record cash. The goods are
+ * handed over only once it is paid. Older pages that send the code with the payment still work.
  * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
  * Phase 16: the dashboard summary and the history page are read through the partner's own indexes
  * (backend/DATABASE_INDEXES.md).
@@ -78,15 +81,19 @@ async function changeDelivery(req: Request, work: (assignment: AssignmentDocumen
       throw new HttpError(409, "This delivery assignment changed");
     const note = await work(assignment, order, session);
     if (note === null) return { assignment, order };
-    syncOrder(order, assignment, note);
-    await assignment.save({ session });
-    await order.save({ session });
-    await notifyOrder(order, assignment.status, session, ["Delivered", "Failed Delivery", "Declined"].includes(assignment.status));
-    // Paid on the order page: the customer already has the receipt.
-    if (assignment.status === "Delivered" && order.payment?.provider !== "paystack") await notifyPayment(order, session);
+    await saveChange(assignment, order, note, session);
     return { assignment, order };
   });
   return forPartner(assignment, order);
+}
+/** Saves a delivery step with its order, and tells the customer, the seller and (when it ends) the office. */
+async function saveChange(assignment: AssignmentDocument, order: OrderDocument, note: string, session: ClientSession) {
+  syncOrder(order, assignment, note);
+  await assignment.save({ session });
+  await order.save({ session });
+  await notifyOrder(order, assignment.status, session, ["Delivered", "Failed Delivery", "Declined"].includes(assignment.status));
+  // Paid on the order page: the customer already has the receipt.
+  if (assignment.status === "Delivered" && order.payment?.provider !== "paystack") await notifyPayment(order, session);
 }
 
 /** The delivery as the partner's pages show it, with whether a mobile money payment is open. */
@@ -316,13 +323,14 @@ export function deliveryController(config: AppConfig) {
     },
     /**
      * POST: the rider is at the customer's door and the customer will pay by mobile money (the rider chose it in the
-     * delivery dialog). The customer is told, and their order page now shows "Pay with mobile money"
-     * (services/paystack.ts). Only while On The Way; sending it again changes nothing.
+     * delivery dialog, after the code). The customer is told, and their order page now shows "Pay with mobile money"
+     * (services/paystack.ts). Only while On The Way and once the code was checked; sending it again changes nothing.
      */
     arrived: async (req: Request, res: Response) => {
       const { assignment, order } = await transaction(async (session) => {
         const assignment = await ownAssignment(req, session);
         requireStatus(assignment, ["On The Way"], "Start the delivery before saying you have arrived");
+        if (!assignment.codeCheckedAt) throw new HttpError(409, "Check the customer's delivery code first, then ask for mobile money.");
         const order = await Order.findById(assignment.order).select(`${ORDER_FIELDS} user`).session(session);
         if (!order || !order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner))
           throw new HttpError(409, "This delivery assignment changed");
@@ -380,7 +388,50 @@ export function deliveryController(config: AppConfig) {
       res.json({ message: "Failed delivery reported", delivery });
     },
     /**
-     * Completes a delivery. Body: { otp, itemsChecked: true, payment: { method: "cash" | "mobile-money", reference } }.
+     * POST /deliveries/:id/code: the customer checked the items and gave their code. Body: { otp, itemsChecked: true }.
+     * A right code is remembered on this delivery (codeCheckedAt), so payment comes next and the code isn't asked again.
+     * Wrong codes count towards the same limit as before (5, then a wait), so a code can't be guessed. An order already
+     * paid on the order page is delivered at once. Sending it again after a right code changes nothing.
+     */
+    checkCode: async (req: Request, res: Response) => {
+      validate.bodyObject(req.body);
+      if (req.body.itemsChecked !== true) throw new HttpError(400, "Let the customer check the items first.");
+      const otp = Buffer.from(typeof req.body.otp === "string" ? req.body.otp.trim() : "");
+      const key = String(req.params.id);
+      await wrongCodes.check(res, key);
+      const mismatch = new HttpError(400, "That code doesn't match. Ask the customer to check their order page.");
+      const { assignment, order } = await transaction(async (session) => {
+        const assignment = await ownAssignment(req, session);
+        const order = await Order.findById(assignment.order).select("+deliveryOtp").session(session);
+        if (!order) throw new HttpError(404, "Order not found");
+        requireStatus(assignment, ["On The Way"], "Start the delivery before checking the code");
+        if (!order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner))
+          throw new HttpError(409, "This delivery assignment changed");
+        if (assignment.codeCheckedAt) return { assignment, order };
+        const expected = Buffer.from(order.deliveryOtp);
+        if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
+        assignment.codeCheckedAt = new Date();
+        // Paid on the order page already: nothing to collect, so it is delivered now.
+        if (order.payment?.provider === "paystack") {
+          order.set("payment.itemsChecked", true);
+          record(assignment, "Delivered", "partner");
+          await saveChange(assignment, order, `Delivered by ${req.deliveryPartner.fullName}`, session);
+        } else await assignment.save({ session });
+        return { assignment, order };
+      }).catch(async (error: unknown) => {
+        if (error === mismatch) {
+          securityLog(req, "delivery-code-failed", { account: "partner" });
+          await wrongCodes.fail(key);
+        }
+        throw error;
+      });
+      await wrongCodes.clear(key);
+      res.json({ message: assignment.status === "Delivered" ? "Right customer. Already paid by mobile money: hand over the items." : "Right customer. Now take the payment.",
+        delivery: await forPartner(assignment, order) });
+    },
+    /**
+     * Completes a delivery. Body: { itemsChecked: true, payment: { method: "cash" | "mobile-money", reference } }, and
+     * the code (otp) unless it was already checked (checkCode). Older pages send all of it together.
      * The customer checks the items, pays, and only then reads the code from their order page, so a matching code says
      * all three happened. Delivered, paid and who holds the cash are written together. A delivery the customer won't
      * take or pay for goes to fail instead.
@@ -396,8 +447,11 @@ export function deliveryController(config: AppConfig) {
       const delivery = await changeDelivery(req, async (assignment, order, session) => {
         if (assignment.status === "Delivered") return null;
         requireStatus(assignment, ["On The Way"], "Start the delivery before marking it delivered");
-        const expected = Buffer.from(order.deliveryOtp);
-        if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
+        // The code was checked at the door already (checkCode); older pages send it here.
+        if (!assignment.codeCheckedAt) {
+          const expected = Buffer.from(order.deliveryOtp);
+          if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
+        }
         // Paystack has the money: nothing is collected, whatever an old page sent. Otherwise the rider records it,
         // unless the customer is in the middle of paying by mobile money.
         if (order.payment?.provider === "paystack") order.set("payment.itemsChecked", true);

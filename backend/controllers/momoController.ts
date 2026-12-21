@@ -52,12 +52,15 @@ export function momoController(config: AppConfig) {
     },
     /** POST /api/delivery/deliveries/:id/momo/check: the rider asks whether the customer's payment arrived. */
     riderCheck: async (req: Request, res: Response) => {
-      const assignment = await DeliveryAssignment.findOne({ _id: validate.id(req.params.id, 'Delivery ID'), deliveryPartner: req.deliveryPartner._id, active: true }).select('order');
-      if (!assignment) throw new HttpError(404, 'Delivery not found');
+      // The rider's own delivery: still open, or just finished by the payment itself (then it says so).
+      const assignment = await DeliveryAssignment.findOne({ _id: validate.id(req.params.id, 'Delivery ID'), deliveryPartner: req.deliveryPartner._id }).select('order active status');
+      if (!assignment || (!assignment.active && assignment.status !== 'Delivered')) throw new HttpError(404, 'Delivery not found');
       const order = await Order.findById(assignment.order).select('isPaid payment.provider');
       if (!order) throw new HttpError(404, 'Order not found');
-      const state = order.isPaid ? 'paid' : await settleOpenPayment(order._id) ?? 'none';
-      const message = state === 'paid' ? (order.isPaid && order.payment?.provider !== 'paystack' ? 'This order is already paid.' : 'Paid by mobile money. Do not take cash: ask for the delivery code.')
+      const state = order.isPaid ? 'paid' : assignment.active ? await settleOpenPayment(order._id) ?? 'none' : 'none';
+      const delivered = state === 'paid' && (assignment.status === 'Delivered' || (await DeliveryAssignment.findById(assignment._id).select('status'))?.status === 'Delivered');
+      const message = state === 'paid' ? (order.isPaid && order.payment?.provider !== 'paystack' ? 'This order is already paid.'
+        : delivered ? 'Paid by mobile money and delivered. Do not take cash: hand over the items.' : 'Paid by mobile money. Do not take cash: check the delivery code, then hand over the items.')
         : state === 'pending' ? "Not paid yet. The customer is still paying on their phone." : 'No mobile money payment. Take cash, or let the customer pay again.';
       res.json({ state, message });
     },

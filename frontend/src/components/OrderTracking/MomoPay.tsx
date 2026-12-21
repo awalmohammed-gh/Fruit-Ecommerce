@@ -132,7 +132,7 @@ export function MomoPay({ order, onChanged }: { order: Order; onChanged: () => v
         </div>
         <p className="text-ui-caption text-app-text-light mt-2">Mobile money opens Paystack's secure page: MTN, Telecel or AirtelTigo. You get your receipt as soon as it is paid.</p>
       </> : (
-        <p className="text-ui-body text-app-text-light">At your door, pay the rider in cash, or tell them you will pay by mobile money: the Pay button then appears here.</p>
+        <p className="text-ui-body text-app-text-light">At your door: check your items and give the rider your code. Then pay in cash, or tell them you will pay by mobile money: the Pay button then appears here.</p>
       )}
 
       <ConfirmDialog open={confirmingCash} title="Pay in cash instead?" tone="primary"

@@ -76,6 +76,8 @@ export interface PartnerDelivery {
     /** When the partner said they arrived (current delivery only), and whether the customer is paying by mobile money right now. */
     arrivedAt?: string | null;
     momoPending?: boolean;
+    /** The customer's code was checked at the door (current delivery only): payment comes next. */
+    codeChecked?: boolean;
     /** GreenFarm's mobile money account, for the current delivery. Null: take cash only. */
     mobileMoney?: MobileMoney | null;
     items: { name: string; unit: string; quantity: number }[];
@@ -134,7 +136,9 @@ export const deliveryApi = {
   advance: (id: string, status: "Accepted" | "Picked Up" | "On The Way") => partnerRequest<DeliveryResult>(delivery(id, "status"), json("PATCH", { status })),
   decline: (id: string, reason: string) => partnerRequest<DeliveryResult>(delivery(id, "decline"), json("POST", { reason })),
   fail: (id: string, reason: FailureReason, note: string) => partnerRequest<DeliveryResult>(delivery(id, "fail"), json("POST", { reason, note })),
-  // The customer checked the items and paid, then gave the code: all sent together. No payment: they paid on their order page.
+  // At the door: the customer checked the items and gave the code, checked at once. Payment comes after it.
+  checkCode: (id: string, otp: string) => partnerRequest<DeliveryResult>(delivery(id, "code"), json("POST", { otp, itemsChecked: true })),
+  // Finishes it with how the customer paid; the code only when it wasn't checked first (older pages). No payment: paid on their order page.
   deliver: (id: string, otp: string, payment: DoorPayment | null) =>
     partnerRequest<DeliveryResult>(delivery(id, "deliver"), json("POST", { otp, itemsChecked: true, ...(payment && { payment }) })),
   // At the customer's door: they can now pay by mobile money on their order page. Then: did that money arrive?

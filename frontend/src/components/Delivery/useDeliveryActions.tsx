@@ -2,7 +2,7 @@
  * useDeliveryActions: everything a delivery partner can do to a delivery, shared by the dashboard, the deliveries list
  * and the delivery details page. Module: components/Delivery.
  *
- * next() runs the one step that fits the current status; delivering (DeliverDialog: items, payment, then the code),
+ * next() runs the one step that fits the current status; delivering (DeliverDialog: items, then the code, then payment),
  * declining and a failed attempt ask first in a PortalDialog. Render `dialogs` once on the page.
  * checkPayment() asks whether the customer's mobile money (paid on their order page) has arrived; choosing mobile money
  * at the door is in DeliverDialog.
@@ -83,6 +83,7 @@ export function useDeliveryActions(onChanged: () => void) {
     <>
       {dialog?.kind === "deliver" && (
         <DeliverDialog delivery={dialog.delivery} busy={busy} onClose={close} onRefused={() => fail(dialog.delivery, "Customer refused delivery")}
+          onFinished={(message) => { toast.success(message, { duration: 6000 }); close(); onChanged(); }}
           onConfirm={(code, payment) => { void run(dialog.delivery, () => deliveryApi.deliver(dialog.delivery._id, code, payment), payment ? "Delivered and paid" : "Delivered. No cash to collect."); }} />
       )}
       {dialog?.kind === "decline" && (

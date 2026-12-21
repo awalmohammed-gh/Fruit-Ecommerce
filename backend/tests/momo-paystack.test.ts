@@ -97,6 +97,7 @@ async function onTheWay(rider: Agent, riderId: string) {
   return { id: order._id as string, number: order.number as string, total: order.total as number, delivery: assigned.assignment as string, otp, items: order.items as Bought[] };
 }
 type Placed = Awaited<ReturnType<typeof onTheWay>>;
+const codeCheck = (rider: Agent, order: Placed, body: object = {}) => rider.post(`/api/delivery/deliveries/${order.delivery}/code`).set(header).send({ otp: order.otp, itemsChecked: true, ...body });
 const arrived = (rider: Agent, order: Placed) => rider.post(`/api/delivery/deliveries/${order.delivery}/arrived`).set(header).send({});
 const pay = (order: Placed, agent: Agent = ama) => agent.post(`/api/orders/${order.id}/momo`).set(header).send({});
 const customerCheck = (order: Placed) => ama.post(`/api/orders/${order.id}/momo/check`).set(header).send({});
@@ -121,6 +122,18 @@ test('the customer pays by mobile money once the rider has arrived; Paystack con
   assert.match((await pay(order).expect(409)).body.message, /rider has arrived/);
   await efua.post(`/api/delivery/deliveries/${order.delivery}/arrived`).set(header).send({}).expect(404); // not Efua's delivery
 
+  // At the door: the code comes first. Wrong codes and unchecked items are refused, and nothing can be paid yet.
+  assert.match((await arrived(yaw, order).expect(409)).body.message, /code first/);
+  assert.match((await codeCheck(yaw, order, { otp: order.otp === '111111' ? '222222' : '111111' }).expect(400)).body.message, /doesn't match/);
+  assert.match((await codeCheck(yaw, order, { itemsChecked: false }).expect(400)).body.message, /check the items/);
+  await codeCheck(efua, order).expect(404); // not Efua's delivery
+  assert.equal((await riderView(yaw, order)).order.codeChecked, false);
+  const checked = (await codeCheck(yaw, order).expect(200)).body;
+  assert.deepEqual([checked.message, checked.delivery.status, checked.delivery.order.codeChecked], ['Right customer. Now take the payment.', 'On The Way', true]);
+  await codeCheck(yaw, order, { otp: '' }).expect(200); // sent again after a right code: nothing changes
+  assert.equal((await Order.findById(order.id))!.status, 'Out for Delivery', 'the code alone delivers nothing');
+
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   await arrived(yaw, order).expect(200); // a second tap changes nothing
   assert.equal((await notices(ama, '/api/notifications', /rider has arrived/)).length, 1);
@@ -162,7 +175,8 @@ test('the customer pays by mobile money once the rider has arrived; Paystack con
   await webhook(charged(opened.reference)).expect(200); // Paystack may send it twice
   const saved = (await Order.findById(order.id))!;
   assert.deepEqual([saved.isPaid, saved.payment!.method, saved.payment!.provider, saved.payment!.reference, saved.payment!.amount, saved.payment!.check!.state, saved.payment!.check!.by, saved.payment!.itemsChecked, String(saved.payment!.partner)],
-    [true, 'mobile-money', 'paystack', opened.reference, order.total, 'confirmed', 'Paystack', false, yawId]);
+    [true, 'mobile-money', 'paystack', opened.reference, order.total, 'confirmed', 'Paystack', true, yawId]);
+  assert.equal(saved.status, 'Delivered', 'the code was checked first, so the payment finishes the delivery by itself');
   assert.equal((await MomoPayment.findOne({ reference: opened.reference }))!.state, 'paid');
 
   const customer = await seen(order);
@@ -171,14 +185,17 @@ test('the customer pays by mobile money once the rider has arrived; Paystack con
   assert.deepEqual([confirmed.length, confirmed[0]!.link], [1, `/my-orders/${order.id}/receipt`], 'one receipt notice, however many notices Paystack sent');
   const told = await notices(yaw, '/api/delivery/notifications', new RegExp(`#${order.number} is paid`));
   assert.equal(told.length, 1);
-  assert.match(told[0]!.message, /Do not take cash/);
+  assert.equal(told[0]!.title, `Order #${order.number} is paid and delivered`);
+  assert.match(told[0]!.message, /Do not take cash. Hand over the items: the delivery is complete/);
   assert.equal(told[0]!.link, `/delivery-partner/deliveries/${order.delivery}`);
   assert.equal((await notices(efua, '/api/delivery/notifications', /is paid/)).length, 0, 'only the rider who has the order');
   const paidView = await riderView(yaw, order);
   assert.deepEqual([paidView.order.isPaid, paidView.order.payment.provider, paidView.order.momoPending], [true, 'paystack', false]);
-  assert.equal((await riderCheck(yaw, order).expect(200)).body.state, 'paid');
+  const afterwards = (await riderCheck(yaw, order).expect(200)).body;
+  assert.deepEqual([afterwards.state, afterwards.message], ['paid', 'Paid by mobile money and delivered. Do not take cash: hand over the items.']);
+  assert.equal((await riderView(yaw, order)).status, 'Delivered');
 
-  // The rider hands over the items and takes the code; nothing to collect, whatever an old page sends.
+  // An old page that still sends the code and the payment changes nothing; nothing to collect.
   const before = await held(yaw);
   await deliver(yaw, order, { itemsChecked: false }).expect(400);
   const done = (await deliver(yaw, order, { itemsChecked: true }).expect(200)).body;
@@ -192,6 +209,7 @@ test('the customer pays by mobile money once the rider has arrived; Paystack con
 
 test('the customer can cancel and pay cash; money that still arrives is flagged for a refund, never added', async () => {
   const order = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   const { reference } = (await pay(order).expect(200)).body;
   assert.equal((await customerCheck(order).expect(200)).body.state, 'pending');
@@ -217,6 +235,7 @@ test('the customer can cancel and pay cash; money that still arrives is flagged 
 
 test('a failed or unfinished payment stops holding up the rider, and the customer can pay again', async () => {
   const failed = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, failed).expect(200);
   await arrived(yaw, failed).expect(200);
   const first = (await pay(failed).expect(200)).body.reference;
   paystackSays(first, { status: 'failed' });
@@ -230,6 +249,7 @@ test('a failed or unfinished payment stops holding up the rider, and the custome
   assert.equal((await Order.findById(failed.id))!.payment!.reference, second);
 
   const unfinished = await onTheWay(efua, efuaId);
+  await codeCheck(efua, unfinished).expect(200);
   await arrived(efua, unfinished).expect(200);
   const reference = (await pay(unfinished).expect(200)).body.reference;
   assert.equal(await settlePayment(reference, new Date(Date.now() + UNFINISHED_AFTER_MS - 60_000)), 'pending', 'still open within 15 minutes');
@@ -239,6 +259,7 @@ test('a failed or unfinished payment stops holding up the rider, and the custome
 
 test("Paystack's answer must be what GreenFarm asked for, and must come from Paystack", async () => {
   const order = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   const { reference } = (await pay(order).expect(200)).body;
   // A notice saying "success" proves nothing by itself: Paystack still says the payment isn't finished.
@@ -260,6 +281,7 @@ test("Paystack's answer must be what GreenFarm asked for, and must come from Pay
 
 test('a new rider starts without the arrival; a paid order cannot be cancelled; the office cannot turn it into cash', async () => {
   const order = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   const reassigned = (await admin.patch(`/api/admin/orders/${order.id}/partner`).set(header).send({ partnerId: efuaId }).expect(200)).body.order;
   const moved = { ...order, delivery: reassigned.assignment as string };
@@ -267,7 +289,9 @@ test('a new rider starts without the arrival; a paid order cannot be cancelled; 
   assert.match((await pay(order).expect(409)).body.message, /rider has arrived/);
   for (const status of ['Accepted', 'Picked Up', 'On The Way']) await efua.patch(`/api/delivery/deliveries/${moved.delivery}/status`).set(header).send({ status }).expect(200);
   await arrived(yaw, order).expect(409); // Yaw's old delivery is closed
-  await arrived(efua, moved).expect(200);
+  assert.match((await arrived(efua, moved).expect(409)).body.message, /code first/, 'a new rider checks the code again');
+  // An order paid before its code was checked (as older rider pages allowed): paid, but not delivered yet.
+  await Order.updateOne({ _id: order.id }, { riderArrivedAt: new Date() });
   const { reference } = (await pay(moved).expect(200)).body;
   paystackSays(reference, { status: 'success' });
   await webhook(charged(reference)).expect(200);
@@ -283,8 +307,48 @@ test('a new rider starts without the arrival; a paid order cannot be cancelled; 
   assert.equal(await held(efua), before);
 });
 
+test('cash after the code: the rider finishes without typing the code again', async () => {
+  const order = await onTheWay(yaw, yawId);
+  // The old way still works: code and cash together.
+  await codeCheck(yaw, order).expect(200);
+  const before = await held(yaw);
+  const done = (await yaw.post(`/api/delivery/deliveries/${order.delivery}/deliver`).set(header).send(paidCash).expect(200)).body;
+  assert.equal(done.delivery.status, 'Delivered');
+  const saved = (await Order.findById(order.id))!;
+  assert.deepEqual([saved.status, saved.isPaid, saved.payment!.method, saved.payment!.itemsChecked], ['Delivered', true, 'cash', true]);
+  assert.equal(await held(yaw), Math.round((before + order.total) * 100) / 100, 'the rider holds the cash');
+  // Without a checked code, the code is still needed, as before.
+  const other = await onTheWay(yaw, yawId);
+  await yaw.post(`/api/delivery/deliveries/${other.delivery}/deliver`).set(header).send(paidCash).expect(400);
+  await deliver(yaw, other, paidCash).expect(200);
+});
+
+test('paid on the order page before the code was checked: the right code delivers it at once', async () => {
+  const order = await onTheWay(yaw, yawId);
+  await Order.updateOne({ _id: order.id }, { riderArrivedAt: new Date() }); // as older rider pages allowed
+  const { reference } = (await pay(order).expect(200)).body;
+  paystackSays(reference, { status: 'success' });
+  await webhook(charged(reference)).expect(200);
+  assert.deepEqual([(await Order.findById(order.id))!.status, (await Order.findById(order.id))!.isPaid], ['Out for Delivery', true], 'paid, not delivered without the code');
+  assert.match((await notices(yaw, '/api/delivery/notifications', new RegExp(`#${order.number} is paid$`)))[0]!.message, /Check the customer's code, then hand over the items/);
+  const checked = (await codeCheck(yaw, order).expect(200)).body;
+  assert.deepEqual([checked.message, checked.delivery.status], ['Right customer. Already paid by mobile money: hand over the items.', 'Delivered']);
+  const saved = (await Order.findById(order.id))!;
+  assert.deepEqual([saved.status, saved.payment!.provider, saved.payment!.itemsChecked], ['Delivered', 'paystack', true]);
+});
+
+test('the code check is locked after 5 wrong codes, even for the right one', async () => {
+  const order = await onTheWay(yaw, yawId);
+  const wrong = order.otp === '111111' ? '222222' : '111111';
+  for (let attempt = 0; attempt < 5; attempt++) await codeCheck(yaw, order, { otp: wrong }).expect(400);
+  assert.match((await codeCheck(yaw, order).expect(429)).body.message, /Too many wrong codes/);
+  assert.match((await deliver(yaw, order, paidCash).expect(429)).body.message, /Too many wrong codes/, 'the same limit as finishing a delivery');
+  assert.equal((await riderView(yaw, order)).order.codeChecked, false);
+});
+
 test('staff cannot complete an order without the code while the customer is paying by mobile money', async () => {
   const order = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   await pay(order).expect(200);
   assert.match((await admin.post(`/api/admin/orders/${order.id}/complete`).set(header).send({ ...paidCash, reason: 'Phone is dead' }).expect(409)).body.message, /paying by mobile money/);
@@ -292,6 +356,7 @@ test('staff cannot complete an order without the code while the customer is payi
 
 test('when Paystack is down the customer is told to pay cash, and nothing holds up the rider', async () => {
   const order = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   paystackDown = true;
   try {
@@ -304,6 +369,7 @@ test('when Paystack is down the customer is told to pay cash, and nothing holds 
 // Last: it replaces the Paystack settings for this test process.
 test('without a Paystack key the order page offers cash only, as before', async () => {
   const order = await onTheWay(yaw, yawId);
+  await codeCheck(yaw, order).expect(200);
   await arrived(yaw, order).expect(200);
   const plain = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax', admin: adminLogin, paystack: null });
   const customer = browser(plain);

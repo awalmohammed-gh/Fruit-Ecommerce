@@ -37,6 +37,26 @@ export function record(assignment: AssignmentDocument, status: DeliveryStatus, b
   }
 }
 
+/**
+ * Paid on the order page after the rider checked the customer's code at the door: the delivery finishes by itself, so the
+ * rider doesn't tap again. Runs in the payment's transaction (services/paystack.ts). Nothing happens when the code wasn't
+ * checked yet, or the rider who checked it no longer has the order.
+ * @returns whether the delivery finished.
+ */
+export async function finishPaidDelivery(order: OrderDocument, session: ClientSession) {
+  if (!order.assignment || !order.deliveryPartner) return false;
+  const assignment = await DeliveryAssignment.findById(order.assignment).session(session);
+  if (!assignment?.active || assignment.status !== "On The Way" || !assignment.codeCheckedAt || !assignment.deliveryPartner.equals(order.deliveryPartner))
+    return false;
+  order.set("payment.itemsChecked", true);
+  record(assignment, "Delivered", "partner", "Paid by mobile money after the customer's code was checked");
+  syncOrder(order, assignment, "Delivered: the customer gave their code and paid by mobile money");
+  await assignment.save({ session });
+  await order.save({ session });
+  await notifyOrder(order, "Delivered", session, true);
+  return true;
+}
+
 /** Brings the order in line with its assignment after the partner (or management) changes it. */
 export function syncOrder(order: OrderDocument, assignment: AssignmentDocument, note: string) {
   const status = assignment.status as DeliveryStatus;
@@ -178,6 +198,8 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
       // the rider said they arrived, and whether the customer is paying that way right now.
       momoOnline: Boolean(current && paystackOn()),
       arrivedAt: current ? order.riderArrivedAt ?? null : null,
+      // The customer's code was checked at the door: payment comes next.
+      codeChecked: Boolean(current && assignment.codeCheckedAt),
       momoPending: Boolean(current && momoPending),
       items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
       deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
