@@ -92,3 +92,5 @@ The backend suite covers cookie authentication, private-ID access attempts, audi
 The backend suite also covers the management notice switches, low-stock thresholds and selected-notice deletion. The frontend tests also cover selected-notice reads and deletes and a failed delete.
 
 Last verified on 3 December 2026: **156 backend tests and 42 frontend tests passed**, both production builds and frontend lint passed. The bell (select mode, mark read, delete with confirmation, Escape, light and dark themes) and the panel's fit at phone widths from 320 to 412 pixels were checked in a headless Edge simulation against a temporary in-memory database, not on a real phone.
+
+Push notifications (lock-screen notices while the site is closed) are built on top of these notices: see [PUSH_NOTIFICATIONS.md](PUSH_NOTIFICATIONS.md).

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { NEW_NOTICES_EVENT, PUSH_EVENT } from "../utils/navBadges";
+import { pushRemembered } from "./pushMemory";
 
 /**
  * Registers the service worker (public/sw.js, built from pwa/service-worker.js) and tracks new releases.
@@ -11,6 +13,10 @@ import { useSyncExternalStore } from "react";
  *   and keep running their current version, whose files stay stored, until the visitor reloads them.
  * - "Later" hides the notice for this visit; the update is offered again next time, and a waiting release also
  *   starts by itself once every tab of the app has been closed, so nobody is stuck on an old version.
+ * - Push notifications: when one arrives while the app is open, the worker says so and the app's bell, badges and
+ *   live screens check the server at once (PUSH_EVENT, NEW_NOTICES_EVENT). A click on a notification whose page the
+ *   worker can't open itself arrives as GREENFARM_OPEN. If push was turned on in this browser before, pwa/push.ts is
+ *   loaded after start-up to keep the server in step with the browser (nobody else downloads it).
  */
 export type UpdateState = "none" | "available" | "ready";
 
@@ -40,6 +46,14 @@ export function startServiceWorker() {
   const container = navigator.serviceWorker;
   const hadController = !!container.controller;
 
+  container.addEventListener("message", (event: MessageEvent) => {
+    const data = event.data as { type?: string; link?: unknown } | null;
+    if (data?.type === "GREENFARM_PUSH") {
+      window.dispatchEvent(new Event(PUSH_EVENT));
+      window.dispatchEvent(new Event(NEW_NOTICES_EVENT));
+    } else if (data?.type === "GREENFARM_OPEN" && typeof data.link === "string" && /^\/(?!\/)/.test(data.link)) window.location.assign(data.link);
+  });
+
   container.addEventListener("controllerchange", () => {
     if (applying) reloadOnce();
     // Another tab applied the update. The very first install also takes control, which needs no notice.
@@ -62,6 +76,7 @@ export function startServiceWorker() {
       if (registration.waiting) offer(registration.waiting);
       if (registration.installing) track(registration.installing);
       registration.addEventListener("updatefound", () => { if (registration.installing) track(registration.installing); });
+      if (pushRemembered()) void import("./push").then(({ resyncPush }) => resyncPush()).catch(() => { /* tried again next start */ });
       // Look for a new release when the app comes back to the foreground (installed apps stay open for days).
       let lastCheck = Date.now();
       document.addEventListener("visibilitychange", () => {

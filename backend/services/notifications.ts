@@ -18,6 +18,7 @@ import { HttpError } from '../middleware/errors.js';
 import { expectedText } from '../models/preorderOptions.js';
 import { queueOrderEmail } from './orderEmails.js';
 import type { OrderUpdateDetails } from './emailTemplates.js';
+import { pushWhenSaved } from './pushDelivery.js';
 
 export interface NotificationIdentity { accountType: AccountType; accountId: string; mutedTypes?: string[] }
 export interface NotificationInput {
@@ -53,7 +54,11 @@ export async function createNotification(input: NotificationInput, session?: Cli
     const [notification] = await Notification.create([{ ...input, link, sequence: counter.value }], { session: active });
     return notification!;
   };
-  return session ? write(session) : mongoose.connection.transaction(write);
+  const notification = session ? await write(session) : await mongoose.connection.transaction(write);
+  // Web push (services/pushDelivery.ts): sent to the recipients' devices once this notice is saved, never before, and
+  // in the background, so it never decides whether the change that made the notice succeeds.
+  pushWhenSaved(notification._id, session);
+  return notification;
 }
 
 export function visibleNotifications(identity: NotificationIdentity): QueryFilter<NotificationDocument> {

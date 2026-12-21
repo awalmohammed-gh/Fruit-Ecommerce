@@ -3,7 +3,7 @@
  * change their phone, area, address and emergency contact; identity, vehicle and account status are checked by
  * management and shown read-only. Module: pages/delivery. API: through usePartner (deliveryApi.updateProfile).
  */
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { lazy, Suspense, useState, type ChangeEvent, type FormEvent } from "react";
 import { LoaderCircleIcon, LockIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
 import { ghanaRegions } from "../../frontApisRoute/addresses";
@@ -11,6 +11,9 @@ import type { Availability, PartnerProfileInput } from "../../frontApisRoute/del
 import { AVAILABILITY_LABEL, TRANSPORT_LABEL, applicationStatusClass, shortDate } from "../../utils/delivery";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
 import { usePartner } from "./DeliveryLayout";
+
+// New deliveries on the rider's phone, even with the app closed: only downloaded with this page.
+const PushSettings = lazy(() => import("../../components/notifications/PushSettings"));
 
 export default function DeliveryProfile() {
   const { partner, updateProfile } = usePartner();
@@ -103,6 +106,9 @@ export default function DeliveryProfile() {
           </button>
         </div>
       </form>
+      <div className="bg-white rounded-2xl border border-app-border/60 shadow-sm p-5 sm:p-6 xl:col-start-2 [&>section]:mt-0 [&>section]:border-t-0 [&>section]:pt-0">
+        <Suspense fallback={null}><PushSettings account="partner" group="delivery" /></Suspense>
+      </div>
     </div>
   );
 }

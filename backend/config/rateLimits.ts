@@ -43,6 +43,10 @@ export const requestLimits = {
   accountChange: { max: 120, windowMs: 15 * MINUTE },
   // Marking notifications read or dismissing them, in any account's bell (the bell can send one per click).
   notificationChange: { max: 300, windowMs: 15 * MINUTE },
+  // Push notifications on one account's devices: turning them on or off and choosing categories (each tap sends one).
+  pushChange: { max: 60, windowMs: 15 * MINUTE },
+  // A test notification to one's own device: each one is a message through the browser's push service.
+  pushTest: { max: 10, windowMs: 15 * MINUTE },
   // A delivery partner's own profile and each step of a delivery (accept, picked up, on the way, decline, fail).
   deliveryChange: { max: 120, windowMs: 15 * MINUTE },
   // Paying by mobile money on the order page, and checking it (customer or rider): each asks Paystack once.

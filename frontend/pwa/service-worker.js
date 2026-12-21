@@ -15,6 +15,8 @@
  *   - Catalogue pictures on Cloudinary have a new address whenever the picture changes, so a stored copy is used
  *     for up to IMAGE_MAX_AGE_MS, then downloaded again; at most IMAGE_LIMIT are kept, oldest out first.
  *     Prices, stock and everything else about a product come from /api/, so they are never stale.
+ *   - Push notifications (at the end of this file): shows each message GreenFarm's server sends, tells open tabs so
+ *     they refresh their bell and screens, and opens only pages on this site when one is clicked.
  */
 const RELEASE = __RELEASE__;
 const SHELL = __SHELL__;
@@ -207,3 +209,71 @@ async function put(cacheName, request, response) {
     await Promise.all([MEDIA_CACHE, IMAGE_CACHE].map((name) => caches.delete(name).catch(() => {})));
   }
 }
+
+// ---------- Push notifications ----------
+// A message from GreenFarm's server (backend services/pushDelivery.ts) has the shape { id, title, body, link, type }.
+// Every push shows a notification (browsers require it). Open GreenFarm tabs are told as well, so their bell, badges
+// and live screens check the server at once instead of at their next check. Nothing is stored and /api/ is not touched.
+const NOTICE_ICON = '/icons/pwa-192.png';
+
+/** Only a page on this site; anything else (another site, a script address) opens the home page. */
+function safePage(link) {
+  if (typeof link !== 'string' || !/^\/(?!\/)/.test(link) || /[\\\s]/.test(link)) return '/';
+  try {
+    const url = new URL(link, self.location.origin);
+    return url.origin === self.location.origin ? url.pathname + url.search + url.hash : '/';
+  } catch {
+    return '/';
+  }
+}
+
+/** The message, cut to size; a message that can't be read still shows a plain GreenFarm notification. */
+function readPush(event) {
+  let data = {};
+  try { data = (event.data && event.data.json()) || {}; } catch { data = {}; }
+  const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+  return { id: text(data.id, 40), title: text(data.title, 80) || 'GreenFarm', body: text(data.body, 200), type: text(data.type, 40), link: safePage(data.link) };
+}
+
+self.addEventListener('push', (event) => {
+  const notice = readPush(event);
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) client.postMessage({ type: 'GREENFARM_PUSH', notice: { id: notice.id, type: notice.type } });
+    await self.registration.showNotification(notice.title, {
+      body: notice.body, icon: NOTICE_ICON, badge: NOTICE_ICON, lang: 'en',
+      // One notification per notice: the same notice twice replaces itself instead of stacking.
+      ...(notice.id && { tag: notice.id }),
+      data: { link: notice.link },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const page = safePage(event.notification.data && event.notification.data.link);
+  const target = new URL(page, self.location.origin).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const same = windows.find((client) => client.url === target);
+    if (same) { await same.focus(); return; }
+    const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (open) {
+      await open.focus().catch(() => {});
+      // The page itself checks the sign-in, as when the address is typed.
+      try { if (await open.navigate(target)) return; } catch { /* not controlled by this worker: ask the page */ }
+      open.postMessage({ type: 'GREENFARM_OPEN', link: page });
+      return;
+    }
+    await self.clients.openWindow(target);
+  })());
+});
+
+// The browser renewed or dropped the subscription: subscribe again with the same key when it can. The app sends the
+// new address to GreenFarm the next time it opens (src/pwa/push.ts resyncPush).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const old = event.oldSubscription;
+  const key = old && old.options && old.options.applicationServerKey;
+  if (!key) return;
+  event.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => {}));
+});

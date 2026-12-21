@@ -8,6 +8,7 @@ import { SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, announceSessionChange, type
 import { ApiError } from "../frontApisRoute/client";
 import { RECONNECTED_EVENT } from "../pwa/connection";
 import { retryWait } from "../utils/signInCheck";
+import { pushRemembered } from "../pwa/pushMemory";
 export type { AdminAccount } from "../frontApisRoute/auth";
 
 /** The admin signed in at the secret sign-in address (the adminToken cookie). Never a customer. */
@@ -89,6 +90,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     return result.admin;
   };
   const logout = async () => {
+    // This browser stops receiving the account's push notifications, so the next person here doesn't see them.
+    if (pushRemembered("admin")) await import("../pwa/push").then(({ forgetDevice }) => forgetDevice("admin")).catch(() => undefined);
     await authApi.adminLogout();
     setAdmin(null);
     setCheckedAttempt(attempt);
