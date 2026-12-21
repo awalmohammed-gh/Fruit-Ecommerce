@@ -36,6 +36,7 @@ test('a fresh store shows the original home page content and starting banner', a
   assert.equal(site.hero.slides[0].heading, 'Fresh Produce,');
   assert.equal(site.hero.slides[0].image, '/content/hero-banner.jpg');
   assert.equal(site.announcement.message, 'Fresh groceries delivered across Ghana');
+  assert.deepEqual([site.announcement.messages, site.announcement.seconds], [[], 5], 'no sample rotating messages: the admin adds them');
   assert.equal(site.sections.features.length, 4);
   assert.equal(site.ads.partner.ctaLink, '/delivery-partner/apply');
   assert.deepEqual(site.banners.map((banner: { placement: string }) => banner.placement), ['home-middle']);
@@ -107,6 +108,22 @@ test('announcement, homepage text, store details and ads save and publish', asyn
   await admin.put('/api/admin/content/announcement').set(header).send({ active: true, message: '' }).expect(400);
   await admin.put('/api/admin/content/announcement').set(header).send({ active: false, message: 'Back soon', secondary: '' }).expect(200);
   assert.equal((await visitor()).announcement, null);
+
+  // Rotating messages: none until the admin adds them; each needs words, links are checked, 3 to 15 seconds each.
+  const turns = (body: object) => admin.put('/api/admin/content/announcement').set(header).send({ active: true, message: 'Fresh food daily', secondary: '', ...body });
+  await turns({ messages: [{ text: 'Shop deals', link: '/products' }, { text: '', link: '' }] }).expect(400);
+  await turns({ messages: [{ text: 'Shop deals', link: 'javascript:alert(1)' }] }).expect(400);
+  await turns({ messages: Array.from({ length: 6 }, (_, index) => ({ text: `Message ${index}`, link: '' })) }).expect(400);
+  await turns({ messages: [], seconds: 2 }).expect(400);
+  await turns({ messages: [], seconds: 16 }).expect(400);
+  await turns({ link: 'not a link' }).expect(400);
+  await turns({ link: '#categories', messages: [{ text: 'Meet our sellers', link: 'https://example.com/sellers' }, { text: 'New: pre-orders', link: '' }], seconds: 7 }).expect(200);
+  const rotating = (await visitor()).announcement;
+  assert.deepEqual([rotating.message, rotating.link, rotating.messages, rotating.seconds],
+    ['Fresh food daily', '#categories', [{ text: 'Meet our sellers', link: 'https://example.com/sellers' }, { text: 'New: pre-orders', link: '' }], 7]);
+  // A page saved before rotating messages existed sends only the first message: the bar goes back to one message.
+  await admin.put('/api/admin/content/announcement').set(header).send({ active: true, message: 'One message', secondary: '' }).expect(200);
+  assert.deepEqual([(await visitor()).announcement.messages, (await visitor()).announcement.seconds], [[], 5]);
 
   const { content } = (await admin.get('/api/admin/content').expect(200)).body;
   await admin.put('/api/admin/content/sections').set(header).send({ ...content.sections, features: content.sections.features.slice(1) }).expect(400);

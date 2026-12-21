@@ -31,7 +31,8 @@ export const DEFAULT_CONTENT = {
     phone: '024 152 9904',
     email: 'info@greenfarm.com',
   },
-  announcement: { active: true, message: 'Fresh groceries delivered across Ghana', secondary: 'Green Farm produce delivery daily' },
+  // No extra rotating messages: the admin adds them in Settings → Advertisements.
+  announcement: { active: true, message: 'Fresh groceries delivered across Ghana', secondary: 'Green Farm produce delivery daily', link: '', messages: [], seconds: 5 },
   hero: { mode: 'single' as const, autoplaySeconds: 6, single: hero, slides: [hero] },
   sections: {
     features: [
