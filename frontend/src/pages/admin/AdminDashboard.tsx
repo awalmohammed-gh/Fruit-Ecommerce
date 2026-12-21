@@ -13,8 +13,9 @@
  * and recent administrative activity, each block only for operators whose permissions cover it. It replaces the four
  * key-figure cards, whose "Total revenue" counted every seller's orders as GreenFarm's revenue. The sales chart is
  * labelled as marketplace sales for the same reason.
- * "Needs Your Attention" (components/dashboard/ActionCenter.tsx) sits right below the key figures: the operator's own
- * duties' work, pending, in progress and recently attended to (GET /api/admin/overview/attention).
+ * Below Marketplace sales come "Needs Your Attention" (components/dashboard/ActionCenter.tsx: the operator's own
+ * duties' work, pending, in progress and recently attended to, GET /api/admin/overview/attention), then Recent activity
+ * (components/MarketplaceOverview RecentActivity), then the recent orders.
  */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -36,7 +37,7 @@ import { optionRows } from "../../utils/sellingOptions";
 import { stockFilter } from "./lib/stock";
 import StockModal from "./components/StockModal";
 import OrderDetailsModal from "./components/OrderDetailsModal";
-import MarketplaceOverview from "./components/MarketplaceOverview";
+import MarketplaceOverview, { RecentActivity } from "./components/MarketplaceOverview";
 import FinanceSummary from "./components/FinanceSummary";
 import StaffPages from "./components/StaffPages";
 import ActionCenter from "../../components/dashboard/ActionCenter";
@@ -115,10 +116,7 @@ export default function AdminDashboard() {
       {admin && !superAdmin && <StaffPages admin={admin} />}
       {/* The Super Admin has Money Overview in the menu and the whole marketplace below. */}
       {!superAdmin && adminCan(admin, "finance:read", "finance:write") && <FinanceSummary />}
-      <MarketplaceOverview result={overview} attention={admin && (
-        <ActionCenter cacheKey={`admin-attention:${admin._id}`} load={platformAdminApi.attention} scope={operator}
-          description={superAdmin ? "Work waiting across GreenFarm, newest first, with anything urgent on top." : "Work waiting in your duties, newest first, with anything urgent on top."} />
-      )} />
+      <MarketplaceOverview result={overview} />
 
       {(canOrders || canReadCatalog) && <div className={canOrders && canReadCatalog ? styles.overviewGrid : undefined}>
         {canOrders && <Panel flush title="Orders" description="By fulfilment stage"
@@ -182,6 +180,10 @@ export default function AdminDashboard() {
           <Link to="/admin/inventory/low-stock" className={styles.panelFooterLink}>View all low stock <ArrowRightIcon aria-hidden="true" /></Link>
         </Panel>}
       </div>}
+
+      {admin && <ActionCenter cacheKey={`admin-attention:${admin._id}`} load={platformAdminApi.attention} scope={operator}
+        description={superAdmin ? "Work waiting across GreenFarm, newest first, with anything urgent on top." : "Work waiting in your duties, newest first, with anything urgent on top."} />}
+      <RecentActivity result={overview} />
 
       {canOrders && <Panel flush id="recent-orders" title="Recent orders" description="The latest orders placed in your store"
         actions={<Link to="/admin/orders" className={styles.textLink}>View all <ArrowRightIcon aria-hidden="true" /></Link>}>
