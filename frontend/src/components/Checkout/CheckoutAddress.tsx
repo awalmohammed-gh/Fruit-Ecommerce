@@ -67,7 +67,7 @@ export default function CheckoutAddress({ address, setAddress, setStep, instruct
     <button type="button" className="checkout-add-address" disabled={loading || saving || !!error} onClick={() => { setEditingId(null); setForm(emptyForm()); setFormError(""); setShowForm(true); }}><Plus size={21} aria-hidden="true" />Add a new address</button>
     <label className="checkout-instructions-label" htmlFor="checkout-instructions"><MessageSquare aria-hidden="true" /><span>Delivery instructions <span className="checkout-muted">(optional)</span></span></label>
     <textarea id="checkout-instructions" maxLength={500} rows={2} placeholder="Landmark, gate number or additional directions..." value={instructions} onChange={event => setInstructions(event.target.value)} />
-    <button type="button" className="checkout-primary" disabled={loading || saving || !!error || !address} onClick={() => { setStep("payment"); window.scrollTo({top:0}); }}>Continue to payment <ArrowRight aria-hidden="true" /></button>
+    <button type="button" className="checkout-primary" disabled={loading || saving || !!error || !address} onClick={() => { setStep("payment"); window.scrollTo({top:0}); }}>Continue to Payment <ArrowRight aria-hidden="true" /></button>
     {showForm && <AddressForm resetForm={closeForm} handleSubmit={submit} formData={form} editingId={editingId} handleChanges={handleChanges} saving={saving} error={formError} />}
   </section>;
 }

@@ -31,7 +31,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, CalendarClock, Check, Info, ShieldCheck, ShoppingBasket, Store, Truck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowUpRight, CalendarClock, Check, Info, LockKeyhole, ShieldCheck, ShoppingBasket, Store, Truck } from "lucide-react";
 import toast, { errorMessage } from "../components/toast/toast";
 import { checkoutApi } from "../frontApisRoute/checkout";
 import { useResource } from "../hooks/useResource";
@@ -156,8 +156,10 @@ function SellerCheckout({slug,mode}:{slug:string;mode:SaleMode}) {
     <div className="checkout-intro"><Link to="/cart" className="checkout-back"><ArrowLeft size={16} aria-hidden="true" />Back to basket</Link><h1>{preorder ? "Pre-order" : "Checkout"}</h1><p>Complete your {preorder ? "pre-order" : "order"} from {sellerName} in a few easy steps.</p>
       <div className="checkout-seller-card">
         {quote?.seller.logo ? <img src={sizedImage(quote.seller.logo,96)} alt="" width="48" height="48" /> : <span className="checkout-seller-mark" aria-hidden="true"><Store size={22} /></span>}
-        <p><span>{preorder ? "Pre-ordering from" : "Ordering from"}</span><strong>{sellerName}</strong><span>{units(count)}</span></p>
-        <Link to={vendorPath(slug)}>Visit shop</Link>
+        <p><span>{preorder ? "Pre-ordering from" : "Ordering from"}</span><span className="checkout-seller-name"><strong>{sellerName}</strong> <span>· {units(count)}</span></span></p>
+        {/* How the customer pays: at the door, so the card says it before the steps begin. */}
+        <div className="checkout-seller-pay"><Truck aria-hidden="true" /><span><strong>Payment on delivery</strong><span>{preorder ? "Nothing to pay now. " : ""}Pay cash{mobileMoney ? " or mobile money" : ""} when your order arrives.</span></span></div>
+        <Link to={vendorPath(slug)}>Visit shop<ArrowUpRight size={16} aria-hidden="true" /></Link>
       </div>
       {otherItems>0 && <p className="checkout-seller-only"><Store size={16} aria-hidden="true" />Only {sellerName}'s {preorder ? "pre-orders" : "items in stock"} are in this order. {otherItems===1 ? "Your other item stays in your basket for its own checkout." : `Your other ${units(otherItems)} stay in your basket for their own checkout.`}</p>}
       {quote?.preorder && <p className="checkout-seller-only checkout-preorder-date"><CalendarClock size={16} aria-hidden="true" /><span><strong>Expected {expectedText(quote.preorder)}.</strong> {items.length>1 && "Everything in this pre-order comes together, when the last of it has arrived. "}Nothing to pay now.</span></p>}
@@ -178,12 +180,16 @@ function SellerCheckout({slug,mode}:{slug:string;mode:SaleMode}) {
         <div className="checkout-summary-heading"><ShoppingBasket aria-hidden="true" /><h2 id="checkout-basket-heading">Your order <span>({units(count)})</span></h2><Link to="/cart">Edit basket</Link></div>
         <div className="checkout-basket-items">{items.map(item=>{
           const line=quote?.items.find(entry=>lineKey(quoted(entry.product,entry.variant))===lineKey(item));
-          return <div className="checkout-basket-item" key={lineKey(item)}><img src={sizedImage(item.product.image,200)} alt="" width="100" height="70" /><p><strong>{item.product.name}</strong><span>{item.quantity} × {money(line?.price ?? item.product.price)} · {item.product.unit}</span></p><b>{money(line?.lineTotal ?? (line?.price ?? item.product.price)*item.quantity)}</b></div>;
+          return <div className="checkout-basket-item" key={lineKey(item)}><img src={sizedImage(item.product.image,200)} alt="" width="100" height="70" /><p><strong>{item.product.name}</strong><span>{item.quantity} × {money(line?.price ?? item.product.price)} • {item.product.unit}</span></p><b>{money(line?.lineTotal ?? (line?.price ?? item.product.price)*item.quantity)}</b></div>;
         })}</div>
         <dl className="checkout-totals"><div><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div><div><dt>Delivery fee <span title={`GreenFarm's fee to deliver ${sellerName}'s order to your address.${freeOver ? ` Free on orders over ${money(freeOver)}.` : ""}`}><Info size={16} aria-label="Delivery fee information" /></span></dt><dd>{noAddress ? "Choose an address" : calculating ? "Calculating..." : undeliverable ? "Not available" : quote.deliveryFee===0 ? "Free" : money(quote.deliveryFee)}</dd></div>{(quote ? quote.tax>0 : pricing?.taxRate!==0) && <div><dt>{taxLabel(pricing?.taxRate)}</dt><dd>{calculating ? "Calculating..." : money(quote.tax)}</dd></div>}</dl>
         {pricing && freeOver>0 && !undeliverable && <div className="checkout-delivery-progress"><p><Truck aria-hidden="true" /><strong>{quote && !quoteResult.loading && quote.deliveryFee===0 ? "You've unlocked free delivery!" : `Add ${money(progress.remaining)} more from ${sellerName} for free delivery!`}</strong></p><div className="checkout-delivery-track" role="progressbar" aria-label="Progress towards free delivery" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.percent)}><span style={{width:`${progress.percent}%`}} /></div><div className="checkout-delivery-scale"><span>{money(subtotal)}</span><span>{money(freeOver)}</span></div></div>}
         <div className="checkout-total"><strong>Total to pay</strong><b>{calculating ? "Calculating..." : noAddress ? <>{money(quote.subtotal+quote.tax)}<small className="checkout-total-note"> + delivery</small></> : money(total)}</b></div>
-        <div className="checkout-summary-security"><span><ShieldCheck aria-hidden="true" />Safe and secure checkout</span><span className="checkout-payment-label">Pay on delivery</span></div>
+        <ul className="checkout-trust" aria-label="About this checkout">
+          <li><ShieldCheck aria-hidden="true" /><span>Safe &amp; secure checkout</span></li>
+          <li><LockKeyhole aria-hidden="true" /><span>Your details are protected</span></li>
+          <li><Truck aria-hidden="true" /><span>Pay on delivery</span></li>
+        </ul>
       </aside>
     </div>
   </div>;
