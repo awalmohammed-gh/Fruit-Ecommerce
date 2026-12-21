@@ -309,6 +309,8 @@ const json = (method: "POST" | "PATCH", input: unknown) => ({
 
 export const sellerApi = {
   mine: () => apiRequest<{ vendors: Seller[] }>("/vendors/mine"),
+  /** When the signed-in user's memberships or businesses last changed, whatever their status (hooks/useLiveChanges.ts). */
+  mineChanges: () => apiRequest<{ changes: ChangeMarks }>("/vendors/mine/changes"),
   /** Dashboard figures for one business the signed-in user belongs to. */
   overview: (slug: string) => apiRequest<SellerOverview>(`${workspace(slug)}/overview`),
   /** The workspace sidebar's waiting-work counts (only those the member's role covers). */

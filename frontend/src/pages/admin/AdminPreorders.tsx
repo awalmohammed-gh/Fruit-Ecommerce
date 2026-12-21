@@ -19,6 +19,7 @@ import PageHeader from "../../components/admin/PageHeader";
 import Pagination from "../../components/admin/Pagination";
 import Panel from "../../components/admin/Panel";
 import PreorderBoard from "../../components/admin/PreorderBoard";
+import { adminLive, ORDER_DUTIES, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import StatCard from "../../components/admin/StatCard";
 import { Notice } from "../../components/admin/States";
 import Thumb from "../../components/admin/Thumb";
@@ -64,6 +65,8 @@ function AllSellers() {
   const vendor = params.get("vendor") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const list = useResource(`admin-preorders:${vendor}:${state}:${page}`, () => adminPreorders.all({ vendor, state, page }));
+  // Every seller's pre-orders: new ones and changes show within seconds.
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null, ["orders", "products"], list.reload);
   // Changing a filter goes back to the first page.
   const show = (change: { state?: string; vendor?: string; page?: number }) => {
     const next = { state, vendor, page: 1, ...change };
@@ -106,7 +109,7 @@ export default function AdminPreorders() {
       {own ? (
         <>
           {!canWrite && <Notice tone="info">You can see these. Recording goods and changing dates needs permission to change both products and orders.</Notice>}
-          <PreorderBoard name="greenfarm" client={ownPreorders} canWrite={canWrite} productLink={adminCan(admin, "catalog:write") ? (id) => `/admin/products/${id}/edit` : undefined} orderLink={(order) => `/admin/orders?q=${order.number}`} />
+          <PreorderBoard name="greenfarm" client={ownPreorders} canWrite={canWrite} live={adminCan(admin, ...ORDER_DUTIES, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null} productLink={adminCan(admin, "catalog:write") ? (id) => `/admin/products/${id}/edit` : undefined} orderLink={(order) => `/admin/orders?q=${order.number}`} />
         </>
       ) : <AllSellers />}
     </>

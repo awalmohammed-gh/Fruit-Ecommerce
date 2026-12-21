@@ -17,6 +17,9 @@ import { SearchInput, Tabs, Toolbar } from "../../components/admin/Filters";
 import ApplicationModal from "./components/ApplicationModal";
 import { deliveryAdminApi, type ApplicationRow, type ApplicationStatus } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
+import { adminLive, DELIVERY_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useAdminStats } from "./lib/AdminStats";
 import { TRANSPORT_LABEL } from "../../utils/delivery";
 import { date, number } from "./lib/format";
@@ -40,6 +43,9 @@ export default function AdminDeliveryApplications() {
   const page = Math.max(1, Number(params.get("page")) || 1);
   const query = { status: tab === "all" ? "" as const : tab, q, page, limit: pageSize };
   const applications = useResource(`applications:${JSON.stringify(query)}`, () => deliveryAdminApi.applications(query));
+  // New rider applications, and decisions made by other staff, show within seconds.
+  const { admin: operator } = useAdminAuth();
+  useLiveChanges(adminCan(operator, ...DELIVERY_DUTIES) ? adminLive(operator?._id) : null, "deliveries", applications.reload);
   const counts = applications.data?.counts;
 
   const setFilter = (key: string, value: string) => setParams((current) => {

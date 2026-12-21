@@ -1,13 +1,14 @@
 /**
  * Live changes: open screens load their data again by themselves when someone else changes it, without a refresh and
  * without a live connection (the site runs on Vercel, which can't hold one open). Module: utils; used through
- * hooks/useLiveChanges.ts by the admin and seller order, product and stock screens.
+ * hooks/useLiveChanges.ts by the admin, seller and rider screens (orders, products and stock, deliveries, sellers,
+ * pre-orders, and a member's own business).
  *
  * How it works:
- * - The server answers GET /api/admin/overview/changes or GET /api/vendors/:slug/changes with one "change mark" per area
- *   the person may see, e.g. { orders: "1766340000000" }: the time of the newest change, never any data
+ * - The server answers GET /api/admin/overview/changes, /api/vendors/:slug/changes, /api/vendors/mine/changes or
+ *   /api/delivery/changes with one "change mark" per area the person may see, e.g. { orders: "1766340000000" }: the time of the newest change, never any data
  *   (backend/services/liveChanges.ts).
- * - One ChangeWatcher per signed-in person (per admin account, per seller business) asks every 10 seconds while the tab
+ * - One ChangeWatcher per signed-in person (per admin account, per seller business, per member, per rider) asks every 10 seconds while the tab
  *   is visible, and once more as soon as the tab comes back. However many screens listen, it is one request.
  * - When an area's mark moves, every screen listening to that area runs its reload, which loads its own data through its
  *   normal, permission-checked request. A screen that follows several areas reloads once, however many moved. The first
@@ -19,8 +20,12 @@
  * from a database index alone.
  */
 
-/** The areas a screen can listen to. Phase 1: orders; phase 2: products (listings, prices, stock, moderation). */
-export type LiveArea = "orders" | "products";
+/**
+ * The areas a screen can listen to. Phase 1: orders; phase 2: products (listings, prices, stock, moderation); phase 3:
+ * deliveries (assignments and rider records), sellers (submitted applications and businesses) and business (a member's
+ * own memberships and businesses).
+ */
+export type LiveArea = "orders" | "products" | "deliveries" | "sellers" | "business";
 /** One mark per area the person may see; an area they may not see is missing. */
 export type ChangeMarks = Partial<Record<LiveArea, string>>;
 
@@ -160,11 +165,14 @@ export class ChangeWatcher {
 
 const watchers = new Map<string, ChangeWatcher>();
 
-/** The one watcher for `key` (an account or business), made on first use. `load` asks the server for the marks. */
-export function changeWatcher(key: string, load: () => Promise<ChangeMarks>): ChangeWatcher {
+/**
+ * The one watcher for `key` (an account, business, member or rider), made on first use. `load` asks the server for the
+ * marks; `every` (ms, default CHECK_EVERY) is how often, fixed when the watcher is made.
+ */
+export function changeWatcher(key: string, load: () => Promise<ChangeMarks>, every = CHECK_EVERY): ChangeWatcher {
   let watcher = watchers.get(key);
   if (!watcher) {
-    watcher = new ChangeWatcher(load);
+    watcher = new ChangeWatcher(load, browserClock, every);
     watchers.set(key, watcher);
   }
   return watcher;

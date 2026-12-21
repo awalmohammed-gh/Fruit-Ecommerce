@@ -18,6 +18,7 @@ import { newCheckoutKey } from "../../utils/orderLimits";
 import { addDays, expectedText, MAX_PREORDER_DAYS, MAX_PREORDER_NOTE, shortDay, shortExpected, today } from "../../utils/preorders";
 import type { PreorderBoardData, PreorderClient, PreorderOption, PreorderWaitingOrder } from "../../frontApisRoute/preorders";
 import { useResource } from "../../hooks/useResource";
+import { useLiveChanges, type LiveSource } from "../../hooks/useLiveChanges";
 import { date, money, number } from "../../pages/admin/lib/format";
 import Badge, { PreorderBadge } from "./Badge";
 import DataTable, { type Column } from "./DataTable";
@@ -32,10 +33,14 @@ import styles from "./PreorderBoard.module.css";
 interface BoardProps {
   name: string; client: PreorderClient; canWrite: boolean;
   productLink?: (productId: string) => string; orderLink: (order: PreorderWaitingOrder) => string;
+  /** Who is watching (hooks/useLiveChanges.ts): the board loads again when orders or stock change. Null: never. */
+  live?: LiveSource | null;
 }
 
-export default function PreorderBoard({ name, client, canWrite, productLink, orderLink }: BoardProps) {
+export default function PreorderBoard({ name, client, canWrite, productLink, orderLink, live = null }: BoardProps) {
   const board = useResource(`preorders:${name}`, client.list, name);
+  // New pre-orders, goods recorded and dates changed elsewhere show within seconds; an open dialog stays as it is.
+  useLiveChanges(live, ["orders", "products"], board.reload);
   const [dialog, setDialog] = useState<{ kind: "arrival" | "date"; option: PreorderOption } | null>(null);
   const { data } = board;
   if (board.error && !data) return <ErrorState message={board.error} onRetry={board.reload} />;

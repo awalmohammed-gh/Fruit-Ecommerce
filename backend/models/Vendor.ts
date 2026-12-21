@@ -154,6 +154,8 @@ schema.index({ registrationEmail: 1 }, { unique: true, partialFilterExpression: 
 schema.index({ status: 1, _id: -1 });
 schema.index({ status: 1, createdAt: -1, _id: -1 }); // Public seller directory, newest first.
 schema.index({ 'administration.email': 1 });
+// Live changes (services/liveChanges.ts): the newest change to any seller business (approvals, suspensions, profiles). Each check is read from the index alone.
+schema.index({ updatedAt: -1 });
 const Vendor = mongoose.model("Vendor", schema);
 
 /** Serialize publication and checkout with lifecycle changes by writing the same registry row. */

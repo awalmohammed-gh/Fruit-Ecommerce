@@ -23,6 +23,7 @@ import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { riderPaymentsApi, type HandIn, type MomoPayment, type MomoState, type RiderCash } from "../../frontApisRoute/riderPayments";
 import { useResource } from "../../hooks/useResource";
+import { adminLive, ORDER_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { CheckPaymentDialog, HandInDialog } from "./components/RiderCashDialogs";
 import MissingCash from "./components/MissingCash";
 import RiderPaymentSettingsPanel from "./components/RiderPaymentSettingsPanel";
@@ -41,6 +42,8 @@ export default function AdminRiderCash() {
   const tab = TABS.find((key) => key === query.get("tab")) ?? "riders";
   const setTab = (next: Tab) => setQuery(next === "riders" ? {} : { tab: next }, { replace: true });
   const cash = useResource("admin-rider-cash", riderPaymentsApi.cash);
+  // Cash collected at the door, mobile money recorded by riders and hand-ins all change orders: show them within seconds.
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES) ? adminLive(admin?._id) : null, "orders", cash.reload);
   const [counting, setCounting] = useState<RiderCash | null>(null);
   const data = cash.data;
   const limit = data?.settings.cashLimit ?? Infinity;
@@ -92,6 +95,8 @@ function MobileMoney({ canWrite, onChanged }: { canWrite: boolean; onChanged: ()
   const [state, setState] = useState<MomoState>("pending");
   const [page, setPage] = useState(1);
   const list = useResource(`admin-mobile-money:${state}:${page}`, () => riderPaymentsApi.mobileMoney(state, page));
+  const { admin } = useAdminAuth();
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES) ? adminLive(admin?._id) : null, "orders", list.reload);
   const [checking, setChecking] = useState<MomoPayment | null>(null);
   const [busy, setBusy] = useState("");
   const done = () => { setChecking(null); list.reload(); onChanged(); };
@@ -135,6 +140,8 @@ function MobileMoney({ canWrite, onChanged }: { canWrite: boolean; onChanged: ()
 function HandIns() {
   const [page, setPage] = useState(1);
   const list = useResource(`admin-hand-ins:${page}`, () => riderPaymentsApi.handIns(page));
+  const { admin } = useAdminAuth();
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES) ? adminLive(admin?._id) : null, "orders", list.reload);
   const columns: Column<HandIn>[] = [
     { key: "rider", header: "Rider", primary: true, render: (entry) => <Stack top={entry.partner?.fullName ?? "Unknown rider"} bottom={date(entry.createdAt, true)} /> },
     { key: "orders", header: "Orders", render: (entry) => <div className={ui.cellStack}><span>{number(entry.orders.length)}</span><span className={ui.cellSecondary}>{entry.orders.slice(0, 3).map((order) => `#${order.number}`).join(", ")}{entry.orders.length > 3 && ` +${entry.orders.length - 3}`}</span></div> },

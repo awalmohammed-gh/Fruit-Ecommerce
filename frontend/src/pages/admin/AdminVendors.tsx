@@ -19,6 +19,9 @@ import Panel from '../../components/admin/Panel';
 import Badge from '../../components/admin/Badge';
 import { sellerStatusLabel, vendorReviewApi, type SellerStatus } from '../../frontApisRoute/vendors';
 import { useResource } from '../../hooks/useResource';
+import { useAdminAuth } from '../../context/AdminAuthContext';
+import { adminCan } from '../../frontApisRoute/auth';
+import { adminLive, SELLER_DUTIES, useLiveChanges } from '../../hooks/useLiveChanges';
 import { SELLER_TONE } from './lib/sellerStatus';
 import ui from '../../components/admin/ui.module.css';
 
@@ -30,6 +33,9 @@ export default function AdminVendors() {
   const before = params.get('before') || undefined;
   const reviewing = params.get('review');
   const queue = useResource(reviewing ? null : `vendor-queue:${status}:${before ?? ''}`, () => vendorReviewApi.list(status, before));
+  // Businesses approved, suspended or changed by other staff show within seconds.
+  const { admin } = useAdminAuth();
+  useLiveChanges(adminCan(admin, ...SELLER_DUTIES) ? adminLive(admin?._id) : null, 'sellers', queue.reload);
   // The old review panel address opens the seller's page.
   if (reviewing) return <Navigate to={`/admin/vendors/${encodeURIComponent(reviewing)}`} replace />;
   function updateParam(key: string, value?: string) {

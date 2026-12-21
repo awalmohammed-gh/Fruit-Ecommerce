@@ -1,6 +1,8 @@
 /**
  * Seller registry endpoints for the signed-in seller and the platform queue. Module: seller onboarding.
  * - mine (GET /api/vendors/mine): the businesses the user is an active member of, with their permissions.
+ * - changes (GET /api/vendors/mine/changes): when the user's memberships or businesses last changed, times only
+ *   (services/liveChanges.ts), so an open workspace loads its business again after an approval or a suspension.
  * - updateProfile (PATCH /api/vendors/:slug/profile, settings:write): the public profile, including the logo and the
  *   cover picture an approved seller can add or change later. The approved business name can't be changed here.
  * - queue (GET /api/admin/vendors): the platform list of seller businesses by status, for the Sellers page.
@@ -18,6 +20,7 @@ import Vendor, { publicVendorFields, vendorStatuses } from '../models/Vendor.js'
 import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { agreementsToAccept } from '../services/vendorAgreements.js';
+import { memberChanges } from '../services/liveChanges.js';
 
 /** A new claim must also respect pre-existing registry contacts without a claim field. */
 export async function ensureVendorEmailAvailable(email: string, session: ClientSession) {
@@ -45,6 +48,11 @@ function imageAddress(body: Record<string, unknown>, key: string) {
 }
 
 export const vendorOnboardingController = {
+  /** When the signed-in user's own memberships and businesses last changed: one time, no data. */
+  changes: async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ changes: await memberChanges(req.user._id) });
+  },
   /** Returns only vendors that the signed-in user has an active membership in. */
   mine: async (req: Request, res: Response) => {
     const memberships = await VendorMembership.find({

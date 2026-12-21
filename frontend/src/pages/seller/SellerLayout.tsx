@@ -84,7 +84,7 @@ import pages from "../admin/pages.module.css";
 import shell from "../admin/AdminLayout.module.css";
 import NavBadge from "../admin/components/NavBadge";
 import { useLiveBadges } from "../../hooks/useLiveBadges";
-import { sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
+import { memberLive, sellerLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { sellerBadgeViews, type BadgeView, type SellerBadgeKey } from "../../utils/navBadges";
 import bar from "../admin/AdminNavbar.module.css";
 import styles from "./SellerLayout.module.css";
@@ -146,6 +146,9 @@ export default function SellerLayout() {
     // Only this user's memberships pick the business; another account's are never used.
     user?._id ?? null,
   );
+  // GreenFarm approving, suspending or reinstating the business, or changing this member's role, shows within 30 s
+  // (the business status is asked for whatever it is, unlike the workspace's own addresses).
+  useLiveChanges(memberLive(user?._id), "business", memberships.reload);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const vendors = memberships.data?.vendors ?? [];

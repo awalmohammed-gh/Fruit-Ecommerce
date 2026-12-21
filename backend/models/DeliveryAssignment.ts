@@ -47,6 +47,9 @@ schema.index({ deliveryPartner: 1, active: 1, assignedAt: -1 });
 schema.index({ status: 1, updatedAt: -1, _id: -1 });
 // A partner's assignments in one status by completion time: delivered count and "delivered today" (Phase 16).
 schema.index({ deliveryPartner: 1, status: 1, completedAt: -1 });
+// Live changes (services/liveChanges.ts): the newest change to any delivery (admins) or to one rider's deliveries. Each check is read from the index alone.
+schema.index({ updatedAt: -1 });
+schema.index({ deliveryPartner: 1, updatedAt: -1 });
 
 export type AssignmentDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('DeliveryAssignment', schema);

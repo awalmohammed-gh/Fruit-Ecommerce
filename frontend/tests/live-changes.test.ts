@@ -5,16 +5,17 @@ import { ChangeWatcher, isEditing, movedAreas, type ChangeMarks, type WatchClock
 /** A clock the test drives: `tick()` runs the timer, `show()` / `hide()` change the tab's visibility. */
 function fakeClock() {
   let now = 0, visible = true;
-  const timers = new Set<() => void>(), shown = new Set<() => void>();
+  const timers = new Set<() => void>(), shown = new Set<() => void>(), periods: number[] = [];
   const clock: WatchClock = {
     now: () => now,
     visible: () => visible,
-    every: (run) => { timers.add(run); return () => timers.delete(run); },
+    every: (run, ms) => { periods.push(ms); timers.add(run); return () => timers.delete(run); },
     onVisible: (run) => { shown.add(run); return () => shown.delete(run); },
   };
   return {
     clock,
     timers: () => timers.size,
+    periods,
     tick: (ms = 10_000) => { now += ms; for (const run of [...timers]) run(); },
     hide: () => { visible = false; },
     show: (after = 0) => { now += after; visible = true; for (const run of [...shown]) run(); },
@@ -154,4 +155,12 @@ test('typing in a field holds the reload back; buttons, ticks and read-only fiel
   assert.equal(isEditing({ tagName: 'INPUT', type: 'text', readOnly: true }), false);
   assert.equal(isEditing({ tagName: 'INPUT', type: 'text', disabled: true }), false);
   assert.equal(isEditing(null), false);
+});
+
+test('every 10 s by default; a source that rarely changes (a business status) can ask every 30 s', () => {
+  const quick = fakeClock(), slow = fakeClock(), { load } = fakeServer({ business: '1' });
+  new ChangeWatcher(load, quick.clock).subscribe('orders', () => undefined);
+  new ChangeWatcher(load, slow.clock, 30_000).subscribe('business', () => undefined);
+  assert.deepEqual(quick.periods, [10_000]);
+  assert.deepEqual(slow.periods, [30_000]);
 });

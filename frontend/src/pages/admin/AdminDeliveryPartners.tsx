@@ -19,6 +19,7 @@ import { deliveryAdminApi, type PartnerRow } from "../../frontApisRoute/delivery
 import { useResource } from "../../hooks/useResource";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
+import { adminLive, DELIVERY_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useAdminStats } from "./lib/AdminStats";
 import { TRANSPORT_LABEL } from "../../utils/delivery";
 import { date, money, number } from "./lib/format";
@@ -30,6 +31,8 @@ export default function AdminDeliveryPartners() {
   const partners = useResource("admin-partners", () => deliveryAdminApi.partners());
   const stats = useAdminStats();
   const { admin } = useAdminAuth();
+  // Riders approved, suspended or busy with deliveries elsewhere show within seconds.
+  useLiveChanges(adminCan(admin, ...DELIVERY_DUTIES) ? adminLive(admin?._id) : null, "deliveries", partners.reload);
   const canMoney = adminCan(admin, "finance:read", "finance:write");
   const [filter, setFilter] = useState<"" | "Approved" | "Suspended">("");
   const [search, setSearch] = useState("");
