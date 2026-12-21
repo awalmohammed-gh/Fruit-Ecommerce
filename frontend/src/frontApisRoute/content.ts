@@ -11,7 +11,10 @@ export interface HeroSlide {
 export interface Advert { active: boolean; label: string; title: string; description: string; points: string[]; ctaText: string; ctaLink: string; image: string }
 export interface SectionHeading { eyebrow: string; heading: string; description: string }
 export interface StoreInfo { description: string; address: string; phone: string; email: string }
-export interface Announcement { active: boolean; message: string; secondary: string }
+/** One more message for the announcement bar, taking turns with the first; link optional. */
+export interface AnnouncementMessage { text: string; link: string }
+/** link, messages and seconds are missing from content saved before the bar could rotate. */
+export interface Announcement { active: boolean; message: string; secondary: string; link?: string; messages?: AnnouncementMessage[]; seconds?: number }
 export interface HomeSections { features: { title: string; description: string }[]; categories: SectionHeading; popular: SectionHeading }
 // favicon: empty for the built-in /favicon.png.
 export interface SeoSettings { siteName: string; defaultTitle: string; defaultDescription: string; socialImage: string; favicon: string }

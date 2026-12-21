@@ -1,11 +1,13 @@
 /**
  * AdvertSettings: Settings → Advertisements: the announcement bar, the delivery partner banner and the deals strip,
+ * The announcement bar can rotate: up to MAX_MESSAGES more messages (none to start with), each with an optional link,
+ * take turns with the first message every 3 to 15 seconds; the preview rotates the same way.
  * each with its own fields, a show/hide switch and a scaled preview of what shoppers would see (the storefront's own
  * AnnouncementBar, PartnerCalloutView and NewsletterView). Module: pages/admin/settings.
  * Props: SectionProps (the saved content, onSaved, onDirty). Saving goes through useContentDraft.
  */
 import { useState } from "react";
-import { EyeOffIcon, PlusIcon, XIcon, MegaphoneIcon, BikeIcon, EyeIcon, BadgePercentIcon } from "lucide-react";
+import { EyeOffIcon, PlusIcon, XIcon, MegaphoneIcon, BikeIcon, EyeIcon, BadgePercentIcon, InfoIcon, CircleAlertIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
 import Badge from "../../../components/admin/Badge";
@@ -16,12 +18,15 @@ import { NewsletterView } from "../../../components/landing/Newsletter";
 import type { Advert } from "../../../frontApisRoute/content";
 import { FieldGroup, SaveBar, SwitchField, TextField } from "./fields";
 import ImageField from "./ImageField";
-import { advertProblems, hasProblems, LINK_HINT, type Problems } from "./checks";
+import { advertProblems, hasProblems, LINK_HINT, linkProblem, type Problems } from "./checks";
 import { useContentDraft, useLinkOptions, type SectionProps } from "./useContentDraft";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
 const AD_IMAGE = { width: 600, height: 600 };
+// The server allows the same (middleware/validateContent.ts announcement).
+const MAX_MESSAGES = 5;
+const okSeconds = (value: number) => Number.isInteger(value) && value >= 3 && value <= 15;
 
 function Hidden({ what }: { what: string }) {
   return <p className={s.previewNote}><EyeOffIcon aria-hidden="true" /> {what} is turned off, so shoppers won't see it.</p>;
@@ -75,13 +80,20 @@ export default function AdvertSettings(props: SectionProps) {
     setDraft((previous) => ({ ...previous, ads: { ...previous.ads, [key]: { ...previous.ads[key], ...patch } } }));
 
   const announcementProblem = checked && announcement.active && !announcement.message.trim() ? "Add a message" : undefined;
+  // The rotating messages (content saved before they existed has none) and how long each one stays.
+  const links = useLinkOptions();
+  const extra = announcement.messages ?? [];
+  const seconds = announcement.seconds ?? 5;
+  const setExtra = (next: typeof extra) => setAnnouncement({ messages: next });
+  const messageProblems = extra.map((item) => ({ text: item.text.trim() ? undefined : "Write the message, or remove it", link: linkProblem(item.link) ?? undefined }));
+  const barProblem = !!linkProblem(announcement.link ?? "") || messageProblems.some((item) => item.text || item.link) || (extra.length > 0 && !okSeconds(seconds));
   const partnerProblems = checked ? advertProblems(ads.partner) : {};
   const newsletterProblems = checked ? advertProblems(ads.newsletter) : {};
 
   const onSave = () => {
     setChecked(true);
     const emptyPoint = [...ads.partner.points, ...ads.newsletter.points].some((point) => !point.trim());
-    if ((announcement.active && !announcement.message.trim()) || hasProblems(advertProblems(ads.partner)) || hasProblems(advertProblems(ads.newsletter)))
+    if ((announcement.active && !announcement.message.trim()) || barProblem || hasProblems(advertProblems(ads.partner)) || hasProblems(advertProblems(ads.newsletter)))
       return void toast.error("Some fields need attention");
     if (emptyPoint) return void toast.error("Fill in or remove the empty point");
     void save();
@@ -93,13 +105,49 @@ export default function AdvertSettings(props: SectionProps) {
         actions={<Badge tone={announcement.active ? "success" : "neutral"}>{announcement.active ? "Active" : "Off"}</Badge>}>
         <div className={s.fields}>
           {announcement.active
-            ? <ScaledPreview height={40}><AnnouncementBar announcement={{ message: announcement.message || "Your message", secondary: announcement.secondary }} /></ScaledPreview>
+            ? <>
+                <ScaledPreview height={40}><AnnouncementBar announcement={{ ...announcement, message: announcement.message || "Your message", messages: extra, seconds: okSeconds(seconds) ? seconds : 5 }} /></ScaledPreview>
+                {extra.length > 0 && <p className={s.previewNote}><EyeIcon aria-hidden="true" /> The messages take turns every {okSeconds(seconds) ? seconds : 5} seconds, starting with the first.</p>}
+              </>
             : <Hidden what="The announcement bar" />}
           <SwitchField label="Show the announcement bar" checked={announcement.active} onChange={(active) => setAnnouncement({ active })} />
           <div className={ui.formGrid}>
             <TextField label="Message" value={announcement.message} onChange={(message) => setAnnouncement({ message })} max={90} placeholder="Fresh groceries delivered across Ghana" error={announcementProblem} />
             <TextField label="Second message" optional value={announcement.secondary} onChange={(secondary) => setAnnouncement({ secondary })} max={90} hint="Shown beside the first on larger screens." />
+            <TextField label="Message link" optional value={announcement.link ?? ""} onChange={(link) => setAnnouncement({ link })} max={300} options={links} hint={LINK_HINT}
+              error={checked ? linkProblem(announcement.link ?? "") ?? undefined : undefined} className={ui.span2} />
           </div>
+          <FieldGroup title="More messages">
+            <div className={ui.field}>
+              <span className={ui.label}>More messages <span className={ui.optional}>(optional, up to {MAX_MESSAGES})</span></span>
+              <span className={s.hint}><InfoIcon aria-hidden="true" /><span>They take turns with the message above, in this order. Each can open a page when tapped.</span></span>
+            </div>
+            {extra.map((item, index) => (
+              <div key={index} className={ui.formGrid}>
+                <TextField label={`Message ${index + 2}`} value={item.text} max={90} error={checked ? messageProblems[index]!.text : undefined}
+                  onChange={(text) => setExtra(extra.map((entry, at) => (at === index ? { ...entry, text } : entry)))} />
+                <TextField label={`Link for message ${index + 2}`} optional value={item.link} max={300} options={links} error={checked ? messageProblems[index]!.link : undefined}
+                  onChange={(link) => setExtra(extra.map((entry, at) => (at === index ? { ...entry, link } : entry)))} />
+                <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} style={{ justifySelf: "start", gridColumn: "1 / -1" }}
+                  onClick={() => setExtra(extra.filter((_, at) => at !== index))}><XIcon aria-hidden="true" /> Remove message {index + 2}</button>
+              </div>
+            ))}
+            {extra.length < MAX_MESSAGES && (
+              <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} style={{ alignSelf: "flex-start" }}
+                onClick={() => setExtra([...extra, { text: "", link: "" }])}><PlusIcon aria-hidden="true" /> Add message</button>
+            )}
+            {extra.length > 0 && (
+              <div className={ui.field}>
+                <label htmlFor="announcement-seconds" className={ui.label}>Seconds each message stays</label>
+                <input id="announcement-seconds" className={`${ui.input} ${ui.num}`} type="number" min={3} max={15} step={1} value={seconds}
+                  aria-invalid={!okSeconds(seconds) || undefined} aria-describedby="announcement-seconds-note"
+                  onChange={(event) => setAnnouncement({ seconds: event.target.value === "" ? 0 : Number(event.target.value) })} />
+                <span id="announcement-seconds-note" className={okSeconds(seconds) ? s.hint : s.error}>
+                  {okSeconds(seconds) ? <InfoIcon aria-hidden="true" /> : <CircleAlertIcon aria-hidden="true" />}<span>From 3 to 15 seconds. The bar holds still while a shopper points at it, and has a Pause button.</span>
+                </span>
+              </div>
+            )}
+          </FieldGroup>
         </div>
       </Panel>
 

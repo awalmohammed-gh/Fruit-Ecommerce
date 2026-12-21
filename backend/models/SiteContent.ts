@@ -52,6 +52,12 @@ const schema = new mongoose.Schema({
     active: { type: Boolean, default: true },
     message: text(90),
     secondary: text(90),
+    // Optional page or web address the first message opens.
+    link: text(300),
+    // More messages that take turns with the first one in the bar (none until the admin adds them), each with an
+    // optional link, and how many seconds each one stays.
+    messages: { type: [new mongoose.Schema({ text: text(90), link: text(300) }, { _id: false })], default: [] },
+    seconds: { type: Number, min: 3, max: 15, default: 5 },
   },
   hero: {
     mode: { type: String, enum: ['single', 'slider'], default: 'single' },

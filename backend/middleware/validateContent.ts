@@ -97,11 +97,28 @@ export function store(value: unknown) {
   return { description: text(body, 'description', { max: 300 }), address: text(body, 'address', { max: 160 }), phone, email };
 }
 
+export const MAX_ANNOUNCEMENTS = 5;
+/** The announcement bar: the first message (with an optional link and a second message beside it on wide screens), and
+ * up to MAX_ANNOUNCEMENTS more that take turns with it, each staying 3 to 15 seconds. Pages saved before the extra
+ * messages existed send none of the new fields, and keep a bar with one message. */
 export function announcement(value: unknown) {
   const body = object(value, 'announcement');
-  const fields = { active: flag(body, 'active', true), message: text(body, 'message', { max: 90 }), secondary: text(body, 'secondary', { max: 90 }) };
+  const fields = { active: flag(body, 'active', true), message: text(body, 'message', { max: 90 }), secondary: text(body, 'secondary', { max: 90 }),
+    link: link(body, 'link', 'The message link') };
   if (fields.active && !fields.message) throw new HttpError(400, 'The announcement needs a message');
-  return fields;
+  const list = body.messages ?? [];
+  if (!Array.isArray(list)) throw new HttpError(400, "We couldn't read the messages. Please refresh the page and try again.");
+  if (list.length > MAX_ANNOUNCEMENTS) throw new HttpError(400, `The bar can have at most ${MAX_ANNOUNCEMENTS} more messages`);
+  const messages = list.map((entry, index) => {
+    const item = object(entry, 'message');
+    const words = text(item, 'text', { max: 90 });
+    if (!words) throw new HttpError(400, `Fill in or remove message ${index + 2}`);
+    return { text: words, link: link(item, 'link', `The link of message ${index + 2}`) };
+  });
+  const seconds = body.seconds ?? 5;
+  if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 3 || seconds > 15)
+    throw new HttpError(400, 'Each message must stay between 3 and 15 seconds');
+  return { ...fields, messages, seconds };
 }
 
 function heading(value: unknown, name: string) {
