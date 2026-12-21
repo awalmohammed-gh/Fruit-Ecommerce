@@ -113,6 +113,8 @@ const schema = new mongoose.Schema(
 schema.index({ createdAt: -1 });
 schema.index({ email: 1 }, { unique: true, partialFilterExpression: { replaced: false }, name: "one_live_application_per_email" });
 schema.index({ phone: 1 });
+// Live changes (services/liveChanges.ts): the newest change to any rider record (applications, approvals, suspensions). Each check is read from the index alone.
+schema.index({ updatedAt: -1 });
 
 schema.pre("save", async function () {
   if (this.isModified("password") && this.password) this.password = await bcrypt.hash(this.password, 12);

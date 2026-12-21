@@ -13,6 +13,8 @@ import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
 import { MomoStatus, PrimaryAction, SecondaryActions } from "../../components/Delivery/DeliveryCard";
 import { useVisiblePolling } from "../../hooks/useVisiblePolling";
+import { riderLive, useLiveChanges } from "../../hooks/useLiveChanges";
+import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import StatusBadge from "../../components/Delivery/StatusBadge";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { ErrorCard, LoadingCards } from "../../components/Delivery/States";
@@ -40,6 +42,9 @@ export default function DeliveryDetail() {
   const delivery = result.data?.delivery;
   const order = delivery?.order;
   useVisiblePolling(result.reload, 5_000, !!delivery && awaitingPayment(delivery));
+  // Given to another rider or changed by the office: shows within seconds.
+  const { partner } = usePartnerAuth();
+  useLiveChanges(riderLive(partner?._id), "deliveries", result.reload);
 
   const back = <Link to="/delivery-partner/deliveries" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" /> All deliveries</Link>;
   if (result.error && !delivery) return <div className="space-y-4">{back}<ErrorCard message={result.error} onRetry={() => setVersion((value) => value + 1)} /></div>;

@@ -45,7 +45,7 @@ import { useAdminStats } from "./lib/AdminStats";
 import { jobsOf, jobTitle } from "./lib/staffJobs";
 import { useLowStockThreshold } from "./lib/settings";
 import { useResource } from "../../hooks/useResource";
-import { adminLive, ORDER_DUTIES, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
+import { adminLive, DELIVERY_DUTIES, ORDER_DUTIES, PRODUCT_DUTIES, SELLER_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import { labelBuckets, type Granularity } from "./lib/orders";
@@ -81,6 +81,11 @@ export default function AdminDashboard() {
   // A listing or stock change updates the inventory figures, Needs restocking and Needs Your Attention too.
   const { reload: reloadRestock } = restock;
   useLiveChanges(adminCan(admin, ...PRODUCT_DUTIES) ? adminLive(operator) : null, "products", () => { setVersion((value) => value + 1); reloadRestock(); });
+  // Sellers (applications, approvals) and deliveries (riders, assignments) update their figures and Needs Your Attention.
+  useLiveChanges(adminCan(admin, ...SELLER_DUTIES, ...DELIVERY_DUTIES) ? adminLive(operator) : null, [
+    ...(adminCan(admin, ...SELLER_DUTIES) ? ["sellers" as const] : []),
+    ...(adminCan(admin, ...DELIVERY_DUTIES) ? ["deliveries" as const] : []),
+  ], () => setVersion((value) => value + 1));
   const [viewing, setViewing] = useState<Order | null>(null);
   const [restocking, setRestocking] = useState<{ product: AdminProduct; optionId: string } | null>(null);
 

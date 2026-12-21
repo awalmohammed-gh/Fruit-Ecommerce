@@ -172,6 +172,8 @@ schema.index({ reference: 1 }, { unique: true, partialFilterExpression: { refere
 schema.index({ slugClaim: 1 }, { unique: true, partialFilterExpression: { slugClaim: { $type: 'string' } } });
 schema.index({ vendorId: 1 }, { unique: true, partialFilterExpression: { vendorId: { $type: 'objectId' } } });
 schema.index({ status: 1, submittedAt: -1, _id: -1 }); // admin queue by status, newest first
+// Live changes (services/liveChanges.ts): the newest change to a submitted application (drafts left out by status). Each check is read from the index alone.
+schema.index({ status: 1, updatedAt: -1 });
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export type SellerApplicationRecord = InferSchemaType<typeof schema> & { _id: mongoose.Types.ObjectId; createdAt: Date; updatedAt: Date };

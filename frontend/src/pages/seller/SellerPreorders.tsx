@@ -13,6 +13,7 @@ import PreorderBoard from "../../components/admin/PreorderBoard";
 import { Notice } from "../../components/admin/States";
 import { sellerPreorders } from "../../frontApisRoute/preorders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
+import { sellerLive } from "../../hooks/useLiveChanges";
 import styles from "./SellerLayout.module.css";
 
 export default function SellerPreorders() {
@@ -23,7 +24,7 @@ export default function SellerPreorders() {
     <div className={styles.page}>
       <PageHeader title="Pre-orders" description="Goods customers ordered before you have them. Record them when they arrive, and the orders are confirmed for you to pack." />
       {!canWrite && <Notice tone="info">You can see pre-orders. Recording goods and changing dates needs permission to change both listings and orders; ask the business owner.</Notice>}
-      <PreorderBoard name={`seller:${seller.slug}`} client={client} canWrite={canWrite}
+      <PreorderBoard name={`seller:${seller.slug}`} client={client} canWrite={canWrite} live={seller.status === "approved" ? sellerLive(seller.slug) : null}
         productLink={id => path(`products/${id}`)} orderLink={order => path(`orders/${order._id}`)} />
     </div>
   );

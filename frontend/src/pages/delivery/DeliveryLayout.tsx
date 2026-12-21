@@ -19,6 +19,7 @@ import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import Loading from "../../components/card/Loading";
 import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useLiveBadges } from "../../hooks/useLiveBadges";
+import { riderLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { compactCount, riderBadgeView } from "../../utils/navBadges";
 
 /**
@@ -70,6 +71,8 @@ export default function DeliveryLayout() {
   const { partner, loading, error, logout, refresh, updateProfile } = usePartnerAuth();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const work = useLiveBadges(partner ? `rider-badges:${partner._id}` : null, deliveryApi.badges, partner?._id ?? null);
+  // A delivery given to this rider counts within seconds, not at the next minute.
+  useLiveChanges(riderLive(partner?._id), "deliveries", work.reload);
   const toAccept = riderBadgeView(work.counts?.badges ?? null);
   // Only the deliveries link carries the count, and opens on the deliveries to accept.
   const badgeFor = (to: string) => (to === pages[1]!.to ? toAccept : undefined);

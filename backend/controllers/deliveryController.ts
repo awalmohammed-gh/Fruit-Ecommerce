@@ -42,6 +42,7 @@ import { fieldName } from "../middleware/fieldName.js";
 import { roundMoney } from "../config/pricing.js";
 import { riderBadges } from "../services/navBadges.js";
 import { listQuery, riderActions } from "../services/actionCenter.js";
+import { riderChanges } from "../services/liveChanges.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
@@ -225,6 +226,11 @@ export function deliveryController(config: AppConfig) {
     badges: async (req: Request, res: Response) => {
       res.set("Cache-Control", "private, no-store");
       res.json({ badges: await riderBadges(req.deliveryPartner._id) });
+    },
+    /** GET /changes: when the rider's own deliveries last changed (services/liveChanges.ts). One time, no data. */
+    changes: async (req: Request, res: Response) => {
+      res.set("Cache-Control", "private, no-store");
+      res.json({ changes: await riderChanges(req.deliveryPartner._id) });
     },
     /**
      * GET /attention?status=pending|in-progress|resolved&limit=1-50: the rider's own "Needs Your Attention" list

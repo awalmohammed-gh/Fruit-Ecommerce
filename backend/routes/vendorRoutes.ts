@@ -48,6 +48,8 @@ export function vendorRoutes(config: AppConfig) {
     return filtered ? directorySearch(req, res, next) : next();
   }, vendorController.browse);
   router.get('/mine', customerAuth(config), onboarding.mine);
+  // Live changes: when the signed-in user's memberships or businesses last changed (times only), whatever their status.
+  router.get('/mine/changes', customerAuth(config), onboarding.changes);
   const application = sellerApplicationController(config);
   const signedIn = customerAuth(config);
   const saves = perAccount('seller-draft', { max: 120, windowMs: 15 * 60_000 });

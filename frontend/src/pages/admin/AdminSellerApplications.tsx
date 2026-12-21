@@ -19,6 +19,9 @@ import Pagination from "../../components/admin/Pagination";
 import StatCard from "../../components/admin/StatCard";
 import { SearchInput, Select, Tabs, Toolbar } from "../../components/admin/Filters";
 import { useResource } from "../../hooks/useResource";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
+import { adminLive, SELLER_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { adminSellerApplicationsApi, type AdminApplicationRow } from "../../frontApisRoute/adminSellerApplications";
 import { businessTypes, labelOf } from "../../utils/sellerApplicationForm";
 import { ApplicationBadge } from "./lib/sellerApplications";
@@ -41,6 +44,9 @@ export default function AdminSellerApplications() {
   const page = Math.max(1, Number(params.get("page")) || 1);
   const query = { status: tab, q, sort, page };
   const list = useResource(`seller-applications:${JSON.stringify(query)}`, () => adminSellerApplicationsApi.list(query));
+  // Newly submitted applications, and reviews by other staff, show within seconds (drafts never do).
+  const { admin: operator } = useAdminAuth();
+  useLiveChanges(adminCan(operator, ...SELLER_DUTIES) ? adminLive(operator?._id) : null, "sellers", list.reload);
   const counts = list.data?.counts;
 
   const setFilter = (key: string, value: string) => setParams((current) => {

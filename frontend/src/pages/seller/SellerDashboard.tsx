@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { useResource } from "../../hooks/useResource";
+import { memberLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { sellerApi, sellerStatusLabel } from "../../frontApisRoute/vendors";
 import { errorMessage } from "../../components/toast/toast";
 import { sellerButton, sellerCard } from "./SellerForms";
@@ -33,6 +34,8 @@ export default function SellerDashboard() {
 function SellerAccount({ userId }: { userId: string }) {
   // Scoped to the signed-in user: another account's businesses and invitations are never shown.
   const dashboard = useResource(`seller-dashboard:${userId}`, sellerApi.mine, userId);
+  // A business approved, suspended or added for this account shows within 30 s.
+  useLiveChanges(memberLive(userId), "business", dashboard.reload);
   const invitations = useResource(`seller-invitations:${userId}`, sellerApi.invitations, userId);
   const [accepting, setAccepting] = useState(false);
   const [invitationError, setInvitationError] = useState("");

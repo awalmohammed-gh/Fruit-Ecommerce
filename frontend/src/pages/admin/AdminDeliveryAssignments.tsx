@@ -24,12 +24,11 @@ import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
 import type { Order } from "../../types";
 import { useResource } from "../../hooks/useResource";
-import { useVisiblePolling } from "../../hooks/useVisiblePolling";
+import { adminLive, DELIVERY_DUTIES, ORDER_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { date, money, number, relativeDate, time } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
-const REFRESH_EVERY = 30_000;
 
 // Live view of every delivery partners are carrying, and how each one ended.
 export default function AdminDeliveryAssignments() {
@@ -53,8 +52,10 @@ export default function AdminDeliveryAssignments() {
   const counts = assignments.data?.counts;
   const reload = () => { assignments.reload(); waiting.reload(); };
 
-  // Partners update deliveries from the road, so keep the table current.
-  useVisiblePolling(reload, REFRESH_EVERY, !status || ["assigned", "picked-up", "on-the-way"].includes(status));
+  // Partners update deliveries from the road, so keep the table current: both lists load again within seconds of a
+  // rider's step or an order becoming ready, and only then (this replaces reloading both every 30 seconds).
+  useLiveChanges(adminCan(admin, ...DELIVERY_DUTIES) ? adminLive(admin?._id) : null,
+    [...(adminCan(admin, ...ORDER_DUTIES) ? ["orders" as const] : []), "deliveries"], reload);
 
   const setFilter = (key: string, value: string) => setParams((current) => {
     const next = new URLSearchParams(current);

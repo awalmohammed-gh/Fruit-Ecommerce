@@ -6,8 +6,11 @@
  * products mark only with the products duty (the Super Admin both; nobody before changing the temporary password); a
  * seller's marks move only for their own business, a catalogue-only member gets only products and an orders-only member
  * only orders; listing edits, stock, prices and moderation decisions move the products mark of the right people only;
- * another business, a forged vendor header and a suspended business are refused; and every check is answered from the
- * index alone, without reading any order or listing.
+ * another business, a forged vendor header and a suspended business are refused; deliveries move the delivery duty's
+ * mark and the riders concerned, never another rider's; submitted seller applications and business decisions move the
+ * vendors duty's mark while drafts don't; a member's business mark follows approvals, suspensions and role changes of
+ * their own business only, whatever its status; and every check is answered from the index alone, without reading any
+ * order, listing, delivery, rider, application or business.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,11 +22,15 @@ import { connectDatabase } from '../config/database.js';
 import Order, { type OrderStatus } from '../models/Order.js';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
+import DeliveryAssignment from '../models/DeliveryAssignment.js';
+import DeliveryPartner from '../models/DeliveryPartner.js';
+import SellerApplication from '../models/SellerApplication.js';
+import Vendor from '../models/Vendor.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { becomePartner, header } from './partners.js';
 
 type Agent = ReturnType<typeof browser>;
-interface Marks { orders?: string; products?: string }
+interface Marks { orders?: string; products?: string; deliveries?: string; sellers?: string; business?: string }
 const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
 const password = 'Test-password-123';
 let app: ReturnType<typeof createApp>;
@@ -38,6 +45,7 @@ before(async () => {
   await connectDatabase(database.getUri('greenfarm_live_changes_test'));
   await Order.createIndexes();
   await Product.createIndexes();
+  await Promise.all([DeliveryAssignment.createIndexes(), DeliveryPartner.createIndexes(), SellerApplication.createIndexes(), Vendor.createIndexes()]);
   await Category.create({ name: 'Fruit', slug: 'fruit' });
   await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
   product = (await admin.post('/api/products').set(header).send({ description: 'Fresh', image: 'https://example.com/item.png', unit: '1kg',
@@ -63,7 +71,7 @@ test('signed-out requests are refused', async () => {
 
 test("the admin's orders mark moves when orders change, and stays put when they are only viewed", async () => {
   const empty = await marks(admin);
-  assert.deepEqual(Object.keys(empty).sort(), ['orders', 'products'], 'times only: one mark per area, nothing else');
+  assert.deepEqual(Object.keys(empty).sort(), ['deliveries', 'orders', 'products', 'sellers'], 'times only: one mark per area, nothing else');
   assert.match(empty.orders!, /^\d+$/);
   assert.match(empty.products!, /^\d+$/);
 
@@ -99,10 +107,12 @@ test("the admin's orders mark moves when orders change, and stays put when they 
   await Order.deleteMany({});
 });
 
-test('each duty gets the orders mark only when it works from orders, and the products mark only with products', async () => {
+test('each duty gets only the marks of its own work', async () => {
   const { STAFF_JOBS } = await import(new URL('../../frontend/src/pages/admin/lib/staffJobs.ts', import.meta.url).href) as { STAFF_JOBS: { key: string; permissions: string[] }[] };
   const sees: Record<string, boolean> = { orders: true, delivery: true, finance: true, vendors: false, products: false, customers: false, marketing: false, reports: false };
   const seesProducts: Record<string, boolean> = { products: true };
+  const seesDeliveries: Record<string, boolean> = { delivery: true };
+  const seesSellers: Record<string, boolean> = { vendors: true };
   for (const { key, permissions } of STAFF_JOBS) {
     const agent = browser(app), email = `${key}-live@greenfarm.test`, temporaryPassword = 'Temporary-pass-123', own = 'Permanent-pass-456';
     await admin.post('/api/admin/administrators').set(header).send({ fullName: key, email, temporaryPassword, permissions }).expect(201);
@@ -112,9 +122,12 @@ test('each duty gets the orders mark only when it works from orders, and the pro
     const answer = await marks(agent);
     assert.equal('orders' in answer, sees[key], `${key}: orders`);
     assert.equal('products' in answer, seesProducts[key] ?? false, `${key}: products`);
+    assert.equal('deliveries' in answer, seesDeliveries[key] ?? false, `${key}: deliveries`);
+    assert.equal('sellers' in answer, seesSellers[key] ?? false, `${key}: sellers`);
+    assert.equal('business' in answer, false, `${key}: never a seller's business mark`);
   }
   const owner = await marks(admin);
-  assert.ok(owner.orders && owner.products, 'the Super Admin always, both');
+  assert.ok(owner.orders && owner.products && owner.deliveries && owner.sellers, 'the Super Admin always, all of them');
 });
 
 test("a seller's mark moves only for their own business's orders", async () => {
@@ -230,7 +243,114 @@ test("listing edits, stock, prices and moderation move the products mark of the 
   assert.deepEqual(await seller(kojo, 'farm-live-d'), d0);
 });
 
-test('the check is answered from the index alone, however many orders and listings there are', async () => {
+test("deliveries move the delivery duty's mark and the riders concerned, never another rider's", async () => {
+  const [yaw, efua] = [browser(app), browser(app)];
+  const yawId = await becomePartner(admin, yaw, 'yaw-live@example.com', 'Yaw Rider');
+  const efuaId = await becomePartner(admin, efua, 'efua-live@example.com', 'Efua Rider');
+  const rider = (agent: Agent) => marks(agent, '/api/delivery/changes');
+  assert.deepEqual(await rider(yaw), { deliveries: '0' }, 'a rider gets their own deliveries mark only');
+  await browser(app).get('/api/delivery/changes').expect(401);
+
+  const order = await place();
+  await admin.patch(`/api/admin/orders/${order._id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
+  await tick();
+  const a0 = await marks(admin);
+  const { assignment } = (await admin.patch(`/api/admin/orders/${order._id}/partner`).set(header).send({ partnerId: yawId }).expect(200)).body.order;
+  await tick();
+  const a1 = await marks(admin), y1 = await rider(yaw), e1 = await rider(efua);
+  assert.notEqual(a1.deliveries, a0.deliveries, 'giving a delivery moves the delivery duty\'s mark');
+  assert.notEqual(y1.deliveries, '0', 'and the rider\'s');
+  assert.equal(e1.deliveries, '0', 'but not another rider\'s');
+
+  // Looking at it changes nothing.
+  await yaw.get(`/api/delivery/deliveries/${assignment}`).expect(200);
+  await yaw.get('/api/delivery/deliveries').expect(200);
+  await admin.get('/api/admin/delivery/assignments').expect((response) => assert.ok(response.status < 500));
+  assert.deepEqual(await rider(yaw), y1);
+  assert.equal((await marks(admin)).deliveries, a1.deliveries);
+
+  // Given to Efua instead: both riders' marks move (Yaw's delivery is taken back).
+  await tick();
+  const moved = (await admin.patch(`/api/admin/orders/${order._id}/partner`).set(header).send({ partnerId: efuaId, notes: 'Closer' }).expect(200)).body.order.assignment;
+  await tick();
+  const y2 = await rider(yaw), e2 = await rider(efua);
+  assert.notEqual(y2.deliveries, y1.deliveries, 'the rider it was taken from');
+  assert.notEqual(e2.deliveries, '0', 'the rider it was given to');
+
+  // Efua accepts: her mark and the delivery duty's move, Yaw's doesn't.
+  await tick();
+  const a2 = await marks(admin);
+  await efua.patch(`/api/delivery/deliveries/${moved}/status`).set(header).send({ status: 'Accepted' }).expect(200);
+  await tick();
+  assert.notEqual((await rider(efua)).deliveries, e2.deliveries);
+  assert.notEqual((await marks(admin)).deliveries, a2.deliveries);
+  assert.deepEqual(await rider(yaw), y2);
+
+  // A rider applying moves the delivery duty's mark (the Applications page).
+  await tick();
+  const a3 = await marks(admin);
+  await becomePartner(admin, browser(app), 'kofi-live@example.com', 'Kofi Rider');
+  assert.notEqual((await marks(admin)).deliveries, a3.deliveries);
+  await Order.deleteMany({});
+  await DeliveryAssignment.deleteMany({});
+});
+
+test("seller applications and business decisions move the vendors duty's mark; drafts don't", async () => {
+  const s0 = (await marks(admin)).sellers;
+  await SellerApplication.create({ userId: new mongoose.Types.ObjectId(), status: 'draft', business: { name: 'Still typing' } });
+  const draft = await SellerApplication.findOne({ status: 'draft' });
+  await tick();
+  draft!.set('business.name', 'Still typing more');
+  await draft!.save();
+  assert.equal((await marks(admin)).sellers, s0, 'an applicant filling in a draft reloads nobody');
+  await tick();
+  await SellerApplication.create({ userId: new mongoose.Types.ObjectId(), status: 'pending', reference: 'GFS-2026-LIVE01', submittedAt: new Date(), business: { name: 'Kofi Farms' } });
+  const s1 = (await marks(admin)).sellers;
+  assert.notEqual(s1, s0, 'a submitted application moves it');
+  await tick();
+  const vendor = (await admin.post('/api/admin/vendors').set(header).send({ name: 'farm-live-s', slug: 'farm-live-s' }).expect(201)).body.vendor;
+  await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'approved' }).expect(200);
+  assert.notEqual((await marks(admin)).sellers, s1, 'approving a business moves it');
+  await SellerApplication.deleteMany({});
+});
+
+test("a member's business mark follows their own business's decisions, whatever its status", async () => {
+  const register = async (agent: Agent, name: string) => (await agent.post('/api/auth/register').set(header)
+    .send({ fullName: `${name} Seller`, email: `${name}-business@example.test`, password: 'Vendor-user-123' }).expect(201)).body.user._id as string;
+  const [abena, kwesi] = [browser(app), browser(app)];
+  const [abenaId, kwesiId] = [await register(abena, 'abena'), await register(kwesi, 'kwesi')];
+  const mine = (agent: Agent) => marks(agent, '/api/vendors/mine/changes');
+  await browser(app).get('/api/vendors/mine/changes').expect(401);
+  assert.deepEqual(await mine(abena), { business: '0' }, 'no business yet');
+
+  const provision = async (slug: string) => (await admin.post('/api/admin/vendors').set(header).send({ name: slug, slug }).expect(201)).body.vendor as { _id: string };
+  const [farmE, farmF] = [await provision('farm-live-e'), await provision('farm-live-f')];
+  await admin.put(`/api/admin/vendors/${farmE._id}/members/${abenaId}`).set(header).send({ active: true }).expect(200);
+  await admin.put(`/api/admin/vendors/${farmF._id}/members/${kwesiId}`).set(header).send({ active: true }).expect(200);
+  await tick();
+  const b0 = await mine(abena), k0 = await mine(kwesi);
+  assert.notEqual(b0.business, '0', 'being added to a business moves it');
+
+  // Approved: Abena's mark moves, Kwesi's doesn't.
+  await admin.patch(`/api/admin/vendors/${farmE._id}/status`).set(header).send({ status: 'approved' }).expect(200);
+  await tick();
+  const b1 = await mine(abena);
+  assert.notEqual(b1.business, b0.business, 'approval reaches the member');
+  assert.deepEqual(await mine(kwesi), k0, 'never another business\'s decisions');
+  // Suspended: still answered (the workspace's own address is refused while suspended), and it moves.
+  await tick();
+  await admin.patch(`/api/admin/vendors/${farmE._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.' }).expect(200);
+  await abena.get('/api/vendors/farm-live-e/changes').expect(404);
+  const b2 = await mine(abena);
+  assert.notEqual(b2.business, b1.business, 'a suspension reaches the member, even though their workspace is closed');
+  // A change of role moves it too.
+  await tick();
+  await admin.put(`/api/admin/vendors/${farmE._id}/members/${abenaId}`).set(header).send({ active: true, role: 'catalog' }).expect(200);
+  assert.notEqual((await mine(abena)).business, b2.business, 'a change of role reaches the member');
+  assert.deepEqual(await mine(kwesi), k0);
+});
+
+test('every check is answered from an index alone, however many records there are', async () => {
   const vendorId = new mongoose.Types.ObjectId();
   const now = Date.now();
   await Order.collection.insertMany(Array.from({ length: 400 }, (_, index) => ({
@@ -258,4 +378,21 @@ test('the check is answered from the index alone, however many orders and listin
     assert.ok(plan.executionStats.totalKeysExamined <= 3, `about one index entry is read for ${JSON.stringify(where)}`);
   }
   assert.equal((await marks(admin)).products, String(now + 60_000));
+
+  // Deliveries, riders, applications and businesses: each read from its index alone.
+  const rider = new mongoose.Types.ObjectId();
+  await DeliveryAssignment.collection.insertMany(Array.from({ length: 300 }, (_, index) => ({ order: new mongoose.Types.ObjectId(), deliveryPartner: index % 2 ? rider : new mongoose.Types.ObjectId(),
+    status: 'Delivered', active: false, updatedAt: new Date(now - index * 1000), createdAt: new Date(now - index * 1000) })));
+  const checks: [string, () => Promise<unknown>][] = [
+    ['all deliveries', () => DeliveryAssignment.find({}, { updatedAt: 1, _id: 0 }).sort({ updatedAt: -1 }).limit(1).explain('executionStats')],
+    ["one rider's deliveries", () => DeliveryAssignment.find({ deliveryPartner: rider }, { updatedAt: 1, _id: 0 }).sort({ updatedAt: -1 }).limit(1).explain('executionStats')],
+    ['riders', () => DeliveryPartner.find({}, { updatedAt: 1, _id: 0 }).sort({ updatedAt: -1 }).limit(1).explain('executionStats')],
+    ['businesses', () => Vendor.find({}, { updatedAt: 1, _id: 0 }).sort({ updatedAt: -1 }).limit(1).explain('executionStats')],
+    ['submitted applications', () => SellerApplication.find({ status: { $in: ['pending', 'under_review', 'approved', 'rejected'] } }, { updatedAt: 1, _id: 0 }).sort({ updatedAt: -1 }).limit(1).explain('executionStats')],
+  ];
+  for (const [name, explain] of checks) {
+    const plan = await explain() as { executionStats: { totalDocsExamined: number; totalKeysExamined: number } };
+    assert.equal(plan.executionStats.totalDocsExamined, 0, `no record is read for ${name}`);
+    assert.ok(plan.executionStats.totalKeysExamined <= 6, `a few index entries are read for ${name}: ${plan.executionStats.totalKeysExamined}`);
+  }
 });
