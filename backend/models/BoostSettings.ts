@@ -5,6 +5,8 @@
  * - enabled: whether sellers can buy boosts now (running boosts keep running when it is switched off).
  * - packages: fixed prices for a number of days ("7 days, GH₵40"); an inactive package can't be bought.
  * - maxPerSeller: boosts one seller may have waiting for payment or running at the same time.
+ * - storePackages: the same, for an Official Store advert (models/StoreBoost.ts): the seller's store and its products
+ *   in their own row on the home page. One per seller at a time. Missing in documents saved before it existed.
  * A boost keeps a copy of the package it was bought with (models/ProductBoost.ts), so changing prices never changes a
  * boost already paid for. Module: promotions.
  */
@@ -25,6 +27,7 @@ const schema = new mongoose.Schema({
   _id: { type: String, default: 'boost' },
   enabled: { type: Boolean, default: false },
   packages: { type: [pack], default: [], validate: { validator: (entries: unknown[]) => entries.length <= MAX_PACKAGES, message: `At most ${MAX_PACKAGES} packages` } },
+  storePackages: { type: [pack], default: [], validate: { validator: (entries: unknown[]) => entries.length <= MAX_PACKAGES, message: `At most ${MAX_PACKAGES} packages` } },
   maxPerSeller: { type: Number, default: 3, min: BOOST_LIMITS.maxPerSeller[0], max: BOOST_LIMITS.maxPerSeller[1], validate: Number.isInteger },
   updatedBy: { type: String, default: '', maxlength: 254 },
 }, { timestamps: true, optimisticConcurrency: true });

@@ -1,16 +1,19 @@
 /**
- * The storefront home page (redesigned 2026-12-22). Feature: storefront landing page.
- * Order: the hero (unchanged) → Shop by Category → running promotion campaigns → Sponsored Products (paid boosts
- * only) → Affordable Finds → Popular Products → Deals → Fresh Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh
- * Fruits → Meat, Fish & Seafood → Shop by Vendor → Recently Viewed → More Products to Explore, with the admin's promo
- * banners and the delivery-partner advert between them.
+ * The storefront home page (redesigned 2026-12-22, order changed the same day at the owner's request).
+ * Feature: storefront landing page.
+ * Order: the hero (unchanged) → Shop by Category → Flash Deals → Affordable Finds → running promotion campaigns and the
+ * top promo banner → Recently Viewed → Sponsored Products (paid boosts only, its own colour) → Explore our services
+ * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products → Fresh
+ * Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
+ * Vendor → the delivery-partner advert (kept for now; the owner decides after seeing the page) → (bottom banner) →
+ * More Products to Explore.
  * Settings (Admin → Settings → Homepage sections, SiteContent.home): which sections are hidden, how many cards a row
  * shows, the Affordable price range and when a card says "Only N left".
  * Every row loads its own data only when it comes near the screen, and is left out while it has nothing to show, so
  * the first view stays fast and the page never shows empty boxes. Prices and stock are checked again in the basket.
  * Removed in the redesign: featured products (replaced by paid Sponsored Products), the duplicate "Featured Aisles",
  * the hard-coded mango block, the static vendor picture, and the separate Flash Sales / Deals of the Week / New
- * Arrivals shelves (Deals and More Products to Explore cover them).
+ * Arrivals shelves (Flash Deals and More Products to Explore cover them).
  */
 import Hero from "../components/landing/Hero";
 import HomeCategories from "../components/landing/HomeCategories";
@@ -21,6 +24,8 @@ import VendorDiscovery from "../components/landing/VendorDiscovery";
 import CampaignBanners from "../components/landing/CampaignBanners";
 import RecentlyViewed from "../components/landing/RecentlyViewed";
 import ExploreProducts from "../components/landing/ExploreProducts";
+import ServicesAndCategories from "../components/landing/ServicesAndCategories";
+import OfficialStore from "../components/landing/OfficialStore";
 import { useSiteContent } from "../hooks/useSiteContent";
 import { boostsApi } from "../frontApisRoute/boosts";
 import { homeApi } from "../frontApisRoute/home";
@@ -63,18 +68,21 @@ export default function Home() {
       </div>
       <div className="home-container home-sections">
         <HomeCategories />
-        <CampaignBanners id="home-campaigns" title="Promotions" />
-        {show("sponsored") && <ProductShelf id="sponsored" title="Sponsored Products" detail="Products sellers pay to show here." tone="sponsored" sponsored
-          limit={size} cacheKey={`sponsored:${size}`} load={() => boostsApi.sponsored(size)} />}
+        {show("deals") && <ProductShelf id="deals" title="Flash Deals" detail="Sellers' own discounts, biggest first." tone="deals" variant="home-deal"
+          limit={size} cacheKey={`deals:${size}`} load={() => productsApi.list({ onSale: true, stock: "in", sort: "discount", limit: size, view: "card" })}
+          links={[{ to: "/deals", label: "See all deals" }]} />}
         {show("affordable") && <ProductShelf id="affordable" title="Affordable Finds" detail={`Everyday items from ${cedis(min)} to ${cedis(max)}.`}
           limit={size} cacheKey={`affordable:${size}:${min}:${max}`} load={() => homeApi.affordable(size)}
           links={[{ to: `/products?minPrice=${min}&maxPrice=${max}&stock=in&sort=price_asc`, label: "See all" }]} />}
+        <CampaignBanners id="home-campaigns" title="Promotions" />
+        <PromoBanners placement="home-top" />
+        {show("recent") && <RecentlyViewed limit={size} />}
+        {show("sponsored") && <ProductShelf id="sponsored" title="Sponsored Products" detail="Products sellers pay to show here." tone="sponsored" sponsored
+          limit={size} cacheKey={`sponsored:${size}`} load={() => boostsApi.sponsored(size)} />}
+        {show("services") && <ServicesAndCategories />}
+        {show("officialStore") && <OfficialStore limit={size} />}
         {show("popular") && <ProductShelf id="popular" title={popular?.heading || "Popular Products"} detail={popular?.description || "What customers buy most."}
           limit={size} cacheKey={`popular:${size}`} load={() => homeApi.popular(size)} links={[{ to: "/products?sort=rating", label: "See all" }]} />}
-        <PromoBanners placement="home-top" />
-        {show("deals") && <ProductShelf id="deals" title="Deals" detail="Sellers' own discounts, biggest first." tone="deals" variant="home-deal"
-          limit={size} cacheKey={`deals:${size}`} load={() => productsApi.list({ onSale: true, stock: "in", sort: "discount", limit: size, view: "card" })}
-          links={[{ to: "/deals", label: "See all deals" }]} />}
         {categoryRow("vegetables")}
         {categoryRow("grains")}
         {categoryRow("fruits")}
@@ -82,7 +90,6 @@ export default function Home() {
         {categoryRow("meatFish")}
         {show("vendors") && <VendorDiscovery />}
         <PartnerCallout />
-        {show("recent") && <RecentlyViewed limit={size} />}
         <PromoBanners placement="home-bottom" />
         {show("explore") && <ExploreProducts pageSize={size} />}
       </div>

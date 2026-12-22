@@ -43,6 +43,7 @@
   font-size: var(--gf-type-caption);
   font-weight: 700;
   text-align: end;
+  white-space: nowrap;
 }
 .home-section-link:hover { text-decoration: underline; text-underline-offset: .2em; }
 .home-section-link svg { flex: none; width: 1em; height: 1em; }
@@ -245,13 +246,91 @@
   text-underline-offset: .2em;
 }
 .home-section-clear:hover { color: var(--home-ink); }
-.home-shelf[data-tone="sponsored"], .home-shelf[data-tone="deals"] {
+/* Rows with their own colour, so shoppers can tell them apart at a glance (as large marketplaces do): Flash Deals in
+   a warm red, Sponsored Products (paid) in gold with a Sponsored label on every card, the paid Official Store row in
+   green with its logo and labels. Ordinary rows stay white. All text keeps at least 4.5:1 contrast. */
+.home-shelf[data-tone="sponsored"], .home-shelf[data-tone="deals"], .home-shelf[data-tone="store"] {
   padding: .6rem;
   border: 1px solid #dcebdc;
   border-radius: .75rem;
   background: #f3f8f1;
 }
-.home-shelf[data-tone="deals"] { border-color: #f1e5db; background: #fbf3ed; }
+.home-shelf[data-tone="deals"] { border-color: #f5cfc9; background: #fff2f0; }
+.home-shelf[data-tone="sponsored"] { border-color: #ead08a; background: linear-gradient(180deg, #fff3d1, #fffaf0 60%); }
+.home-shelf[data-tone="store"] { border-color: #bfdcc6; background: linear-gradient(180deg, #e3f1e6, #f6fbf7 60%); }
+.home-section-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
+.home-sponsored-tag, .home-store-official {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .1rem .5rem;
+  border-radius: 99px;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.home-sponsored-tag { background: #fbe7b0; color: #5c3d00; }
+.home-store-official { background: var(--home-green); color: white; }
+.home-store-official svg { width: .85rem; height: .85rem; }
+.home-store-logo { width: 2rem; height: 2rem; border: 1px solid var(--home-line); border-radius: 50%; background: white; object-fit: cover; }
+
+/* Explore our services, with the main categories as photo tiles (ServicesAndCategories.tsx). */
+.home-services {
+  padding: clamp(.75rem, 2vw, 1.25rem);
+  border: 1px solid var(--home-line);
+  border-radius: .75rem;
+  background: white;
+}
+.home-services-title { margin-bottom: .75rem; font-size: var(--home-heading); }
+.home-services-subtitle { margin: 1.1rem 0 .65rem; font-size: 1.05rem; }
+.home-services-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.home-service {
+  display: flex;
+  gap: .7rem;
+  height: 100%;
+  padding: .8rem;
+  border: 1px solid #dcebdc;
+  border-radius: .65rem;
+  background: #f3f8f1;
+}
+.home-service:hover, .home-service:focus-visible { border-color: var(--home-green); }
+.home-service-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--home-green);
+  color: white;
+}
+.home-service-icon svg { width: 1.2rem; height: 1.2rem; }
+.home-service-text { display: grid; gap: .2rem; font-size: var(--gf-type-caption); color: #46514c; }
+.home-service-text strong { color: var(--home-ink); font-size: .95rem; }
+.home-service-action { display: inline-flex; align-items: center; gap: .3rem; color: var(--home-green); font-weight: 700; }
+.home-service-action svg { width: .9rem; height: .9rem; }
+.home-service:hover .home-service-action { text-decoration: underline; text-underline-offset: .2em; }
+.home-category-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .6rem; }
+.home-category-tile { display: grid; gap: .35rem; text-align: center; }
+.home-category-tile-photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: .6rem;
+  background: #f8ead5;
+}
+.home-category-tile-photo img { width: 100%; height: 100%; object-fit: cover; }
+.home-category-tile-photo > svg { width: 1.6rem; height: 1.6rem; color: var(--home-green); }
+.home-category-tile-name { font-size: var(--gf-type-caption); font-weight: 600; line-height: 1.2; }
+.home-category-tile:hover .home-category-tile-photo, .home-category-tile:focus-visible .home-category-tile-photo { border-color: var(--home-green); }
+.home-category-tile:hover .home-category-tile-name { text-decoration: underline; text-underline-offset: .15em; }
+@media (max-width: 1023px) { .home-category-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  .home-services-list { grid-template-columns: 1fr; }
+  .home-category-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .home-shelf-slider { position: relative; }
 .home-shelf-row {
   --cards: 6;

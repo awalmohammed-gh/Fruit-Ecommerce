@@ -1,31 +1,39 @@
 /**
- * Paid Product Boosts and the home page's Sponsored Products (2026-12-22). Module: promotions.
- * Used by controllers/boostController.ts (sellers, staff, the public row) and controllers/momoController.ts (Paystack's
- * notices for boost payments). Models: BoostSettings (packages, Super Admin only), ProductBoost, SellerAdjustment.
+ * Paid adverts on the home page (2026-12-22). Module: promotions.
+ * - Product Boosts: one product in Sponsored Products (models/ProductBoost.ts).
+ * - Official Store adverts: the seller's whole store, with its products, in the "<Store> Official Store" row
+ *   (models/StoreBoost.ts).
+ * Used by controllers/boostController.ts (sellers, staff, the public rows) and controllers/momoController.ts (Paystack's
+ * notices for advert payments). Models: BoostSettings (packages, Super Admin only), ProductBoost, StoreBoost,
+ * SellerAdjustment. Both kinds are bought and paid the same way, by the same code below.
  *
- * A seller picks one of its live products, a package ("7 days, GH₵40") and how to pay:
+ * A seller picks a package ("7 days, GH₵40"), for a Product Boost one of its live products, and how to pay:
  * - mobile money: Paystack charges the seller's own number for the package's exact price and the seller approves the
  *   prompt on their phone with their PIN (some networks first send a one-time code, which the seller types in). The
- *   boost starts only when GreenFarm has read the payment back from Paystack and the amount, currency and reference are
- *   what it asked for. Not approved within 10 minutes, it fails and nothing is owed.
+ *   advert starts only when GreenFarm has read the payment back from Paystack and the amount, currency and reference
+ *   are what it asked for. Not approved within 10 minutes, it fails and nothing is owed.
  * - earnings: the price is taken from money GreenFarm already holds for the seller (orders delivered and paid, holding
  *   or ready to pay, less corrections), as a "boost" SellerAdjustment that counts in the next payout. Only while seller
- *   payments are open (Finance), and only up to what GreenFarm holds. The boost starts at once.
+ *   payments are open (Finance), and only up to what GreenFarm holds. The advert starts at once.
  * Rules:
- * - Prices come from the saved package, never from the request; a boost keeps a copy of what it was bought with.
- * - Only a live listing of the seller's own, in stock, with no other boost waiting or running; at most
+ * - Prices come from the saved package, never from the request; an advert keeps a copy of what it was bought with.
+ * - Product Boosts: only a live listing of the seller's own, in stock, with no other boost waiting or running; at most
  *   BoostSettings.maxPerSeller waiting or running per seller.
- * - Shoppers see a boost only between startsAt and endsAt, only while the product is public and in stock, labelled
- *   Sponsored. Unpaid, failed, stopped and expired boosts are never shown.
- * - Paying twice is impossible: one open boost per product (unique index), and settling is done once in a transaction.
+ * - Official Store adverts: only a business that can sell and has at least one live product in stock; one waiting or
+ *   running per seller.
+ * - Shoppers see an advert only between startsAt and endsAt, only with products that are public and in stock, labelled
+ *   Sponsored. Unpaid, failed, stopped and expired adverts are never shown.
+ * - Paying twice is impossible: one open advert per product or store (unique indexes), and settling is done once in a
+ *   transaction.
  */
 import { randomBytes } from 'node:crypto';
-import mongoose, { type ClientSession, type Types } from 'mongoose';
+import mongoose, { type ClientSession, type HydratedDocument, type Model, type QueryFilter, type Types } from 'mongoose';
 import BoostSettings, { BOOST_LIMITS, MAX_PACKAGES } from '../models/BoostSettings.js';
-import ProductBoost, { type ProductBoostDocument } from '../models/ProductBoost.js';
+import ProductBoost, { type BoostStatus } from '../models/ProductBoost.js';
+import StoreBoost from '../models/StoreBoost.js';
 import Product, { listingAvailability } from '../models/Product.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
-import { lockSellingVendor } from '../models/Vendor.js';
+import Vendor, { availableVendorStatus, lockSellingVendor } from '../models/Vendor.js';
 import { ownedByVendor } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { transaction } from './orders.js';
@@ -38,14 +46,63 @@ import { chargeCall, maskPhone, MOMO_NETWORKS, paystackOn, verifyTransaction, ty
 const DAY = 24 * 60 * 60 * 1000;
 /** A mobile money prompt not approved in this time has lapsed on the seller's phone. */
 export const BOOST_PROMPT_MS = 10 * 60_000;
-/** Paystack references for boosts: GF-BST then the boost's last 8 characters, then 10 random hex characters. */
+/** Paystack references for both kinds: GF-BST then the advert's last 8 characters, then 10 random hex characters. */
 export const BOOST_REFERENCE = /^GF-BST[A-F0-9]{8}-[A-F0-9]{10}$/;
 const cedis = (amount: number) => `GH₵${amount.toFixed(2)}`;
 const day = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
 
+/** What both kinds of advert have, so the payment code is written once. */
+interface AdvertFields {
+  vendorId: Types.ObjectId;
+  product?: Types.ObjectId | null; productName?: string | null;
+  storeName?: string | null;
+  package: { name: string; days: number; price: number };
+  status: BoostStatus; open?: boolean | null; startsAt?: Date | null; endsAt?: Date | null;
+  payment: {
+    method: 'momo' | 'earnings'; reference?: string | null; phone?: string | null; network?: string | null;
+    paystackStatus?: string | null; paidAt?: Date | null; adjustment?: Types.ObjectId | null;
+  };
+  note: string; by: string; stoppedBy?: string | null; createdAt: Date; updatedAt: Date;
+}
+export type Advert = HydratedDocument<AdvertFields>;
+export type AdvertKind = 'product' | 'store';
+const MODELS: Record<AdvertKind, Model<AdvertFields>> = {
+  product: ProductBoost as unknown as Model<AdvertFields>,
+  store: StoreBoost as unknown as Model<AdvertFields>,
+};
+export const kindOf = (advert: Pick<AdvertFields, 'storeName'>): AdvertKind => (advert.storeName ? 'store' : 'product');
+/** The one thing an open advert holds: its product, or its store. */
+const subject = (advert: Pick<AdvertFields, 'storeName' | 'product' | 'vendorId'>) =>
+  kindOf(advert) === 'store' ? { vendorId: advert.vendorId } : { product: advert.product };
+/** "Kale" or "Lake Farm Official Store", in messages. */
+export const advertName = (advert: Pick<AdvertFields, 'storeName' | 'productName'>) =>
+  advert.storeName ? `${advert.storeName} Official Store` : advert.productName ?? '';
+
 /** The saved settings, or the starting ones (boosts off, no packages) before the Super Admin saves any. */
 export async function boostSettings() {
-  return (await BoostSettings.findById('boost').lean()) ?? { _id: 'boost', enabled: false, packages: [], maxPerSeller: 3, updatedBy: '' };
+  const saved = await BoostSettings.findById('boost').lean();
+  if (!saved) return { _id: 'boost', enabled: false, packages: [], storePackages: [], maxPerSeller: 3, updatedBy: '' };
+  // Settings saved before Official Store adverts existed have no store packages.
+  return { ...saved, storePackages: saved.storePackages ?? [] };
+}
+
+/** Checks one list of packages ("Package 1" or "Store package 1" in messages). */
+function cleanPackages(list: unknown, word: string) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > MAX_PACKAGES) throw new HttpError(400, `Add at most ${MAX_PACKAGES} ${word.toLowerCase()}s`);
+  return list.map((raw, index) => {
+    const entry = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    const days = Number(entry.days);
+    const price = Number(entry.price);
+    const label = `${word} ${index + 1}`;
+    if (!name || name.length > 40) throw new HttpError(400, `${label}: give it a name of at most 40 characters`);
+    if (!Number.isInteger(days) || days < BOOST_LIMITS.days[0] || days > BOOST_LIMITS.days[1]) throw new HttpError(400, `${label}: days must be a whole number from 1 to 60`);
+    if (!Number.isFinite(price) || price < BOOST_LIMITS.price[0] || price > BOOST_LIMITS.price[1] || Math.round(price * 100) / 100 !== price)
+      throw new HttpError(400, `${label}: the price must be from GH₵1 to GH₵100,000, with at most two decimal places`);
+    const id = typeof entry._id === 'string' && mongoose.isObjectIdOrHexString(entry._id) ? entry._id : undefined;
+    return { ...(id && { _id: new mongoose.Types.ObjectId(id) }), name, days, price, active: entry.active !== false };
+  });
 }
 
 /** Checks the Super Admin's packages and switches (controllers/boostController.ts). Returns the clean values. */
@@ -55,36 +112,26 @@ export function cleanSettings(body: unknown) {
   const max = Number(input.maxPerSeller);
   if (!Number.isInteger(max) || max < BOOST_LIMITS.maxPerSeller[0] || max > BOOST_LIMITS.maxPerSeller[1])
     throw new HttpError(400, `Boosts per seller must be a whole number from ${BOOST_LIMITS.maxPerSeller[0]} to ${BOOST_LIMITS.maxPerSeller[1]}`);
-  if (!Array.isArray(input.packages) || input.packages.length > MAX_PACKAGES) throw new HttpError(400, `Add at most ${MAX_PACKAGES} packages`);
-  const packages = input.packages.map((raw, index) => {
-    const entry = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    const days = Number(entry.days);
-    const price = Number(entry.price);
-    const label = `Package ${index + 1}`;
-    if (!name || name.length > 40) throw new HttpError(400, `${label}: give it a name of at most 40 characters`);
-    if (!Number.isInteger(days) || days < BOOST_LIMITS.days[0] || days > BOOST_LIMITS.days[1]) throw new HttpError(400, `${label}: days must be a whole number from 1 to 60`);
-    if (!Number.isFinite(price) || price < BOOST_LIMITS.price[0] || price > BOOST_LIMITS.price[1] || Math.round(price * 100) / 100 !== price)
-      throw new HttpError(400, `${label}: the price must be from GH₵1 to GH₵100,000, with at most two decimal places`);
-    const id = typeof entry._id === 'string' && mongoose.isObjectIdOrHexString(entry._id) ? entry._id : undefined;
-    return { ...(id && { _id: new mongoose.Types.ObjectId(id) }), name, days, price, active: entry.active !== false };
-  });
-  if (input.enabled && !packages.some((entry) => entry.active)) throw new HttpError(400, 'Add at least one active package before switching boosts on');
-  return { enabled: input.enabled, maxPerSeller: max, packages };
+  if (!Array.isArray(input.packages)) throw new HttpError(400, `Add at most ${MAX_PACKAGES} packages`);
+  const packages = cleanPackages(input.packages, 'Package');
+  const storePackages = cleanPackages(input.storePackages, 'Store package');
+  if (input.enabled && ![...packages, ...storePackages].some((entry) => entry.active))
+    throw new HttpError(400, 'Add at least one active package before switching boosts on');
+  return { enabled: input.enabled, maxPerSeller: max, packages, storePackages };
 }
 
 /**
- * Brings this seller's (or this product's) boosts up to date: running ones whose days are over become "ended", which
- * frees the product for a new boost. Mobile money requests are settled by settleBoostPayment.
+ * Brings adverts up to date: running ones whose days are over become "ended", which frees the product (or the store)
+ * for a new one. Mobile money requests are settled by settleBoostPayment.
  */
-async function closeEnded(filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }, now = new Date()) {
-  await ProductBoost.updateMany({ ...filter, status: 'active', endsAt: { $lte: now } }, { $set: { status: 'ended' }, $unset: { open: 1 } });
+async function closeEnded(kind: AdvertKind, filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }, now = new Date()) {
+  await MODELS[kind].updateMany({ ...filter, status: 'active', endsAt: { $lte: now } }, { $set: { status: 'ended' }, $unset: { open: 1 } });
 }
 
-/** Mobile money requests of this seller (or product) still waiting, checked with Paystack (they may have lapsed). */
-async function settleWaiting(filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }) {
-  const waiting = await ProductBoost.find({ ...filter, status: 'awaiting-payment' }).select('payment.reference').lean();
-  for (const boost of waiting) if (boost.payment.reference) await settleBoostPayment(boost.payment.reference);
+/** Mobile money requests still waiting, checked with Paystack (they may have lapsed). */
+async function settleWaiting(kind: AdvertKind, filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }) {
+  const waiting = await MODELS[kind].find({ ...filter, status: 'awaiting-payment' }).select('payment.reference').lean();
+  for (const advert of waiting) if (advert.payment.reference) await settleBoostPayment(advert.payment.reference);
 }
 
 /** What GreenFarm holds for the seller and could take a boost from; null while seller payments aren't open. */
@@ -94,22 +141,33 @@ export async function earningsForBoosts(vendorId: Types.ObjectId) {
   return Math.max(0, Math.round((balance.holding.amount + balance.ready.amount + balance.corrections) * 100) / 100);
 }
 
-/** A seller's boosts, newest first, brought up to date. */
+/** A seller's Product Boosts and Official Store adverts, newest first, brought up to date. */
 export async function sellerBoosts(vendorId: Types.ObjectId) {
-  await closeEnded({ vendorId });
-  await settleWaiting({ vendorId }).catch(() => undefined); // Paystack down: shown as still waiting
-  return ProductBoost.find({ vendorId }).sort({ createdAt: -1 }).limit(50).lean();
+  await Promise.all([closeEnded('product', { vendorId }), closeEnded('store', { vendorId })]);
+  await settleWaiting('product', { vendorId }).catch(() => undefined); // Paystack down: shown as still waiting
+  await settleWaiting('store', { vendorId }).catch(() => undefined);
+  const [boosts, stores] = await Promise.all([
+    ProductBoost.find({ vendorId }).sort({ createdAt: -1 }).limit(50).lean(),
+    StoreBoost.find({ vendorId }).sort({ createdAt: -1 }).limit(20).lean(),
+  ]);
+  return [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+/** One advert of either kind (the controllers look one up by ID, always with its vendorId). */
+export async function findAdvert(filter: { _id: Types.ObjectId | string; vendorId?: Types.ObjectId }) {
+  return (await MODELS.product.findOne(filter)) ?? MODELS.store.findOne(filter);
 }
 
 export interface BuyInput {
   vendorId: Types.ObjectId; by: string; email: string;
   productId: unknown; packageId: unknown; method: unknown; phone?: string | null; network?: MomoNetwork | null;
 }
-export type BoostAnswer = { state: 'active' | 'pending' | 'code' | 'failed' | 'problem'; message: string; boost: ProductBoostDocument | null };
+export type BoostAnswer = { state: 'active' | 'pending' | 'code' | 'failed' | 'problem'; message: string; boost: Advert | null };
 
 /**
- * Buys a boost. Earnings: paid and started at once. Mobile money: the request goes to the seller's phone and the
- * answer says what to do next. Every check is on the server: the package and price from the saved settings, the
+ * Buys a Product Boost. Earnings: paid and started at once. Mobile money: the request goes to the seller's phone and
+ * the answer says what to do next. Every check is on the server: the package and price from the saved settings, the
  * product from the database.
  * @throws 400 a bad choice; 403 boosts off; 409 the product can't be boosted now, too many boosts, not enough earnings;
  *   503 without Paystack (mobile money); 502 when Paystack can't be reached (nothing is left open).
@@ -126,141 +184,178 @@ export async function buyBoost(input: BuyInput): Promise<BoostAnswer> {
     .select('name stock').lean();
   if (!product) throw new HttpError(409, 'Only your products that are live in the store can be boosted');
   if (!(product.stock > 0)) throw new HttpError(409, `${product.name} is out of stock. Add stock before boosting it`);
-  await closeEnded({ product: productId });
-  await settleWaiting({ product: productId }).catch(() => undefined);
+  await closeEnded('product', { product: productId });
+  await settleWaiting('product', { product: productId }).catch(() => undefined);
   if (await ProductBoost.exists({ product: productId, open: true })) throw new HttpError(409, `${product.name} already has a boost running or waiting for payment`);
   if (await ProductBoost.countDocuments({ vendorId: input.vendorId, open: true }) >= settings.maxPerSeller)
     throw new HttpError(409, `You can have ${settings.maxPerSeller} boosts running or waiting at a time`);
   const pack = { name: chosen.name, days: chosen.days, price: chosen.price };
-  const base = { vendorId: input.vendorId, product: productId, productName: product.name.slice(0, 200), package: pack, by: input.by };
+  const base: Base = { kind: 'product', vendorId: input.vendorId, fields: { product: productId, productName: product.name.slice(0, 200) }, package: pack, by: input.by };
   return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
 }
 
-type Base = { vendorId: Types.ObjectId; product: Types.ObjectId; productName: string; package: { name: string; days: number; price: number }; by: string };
+/**
+ * Buys an Official Store advert: the seller's store and its products in their own row on the home page. Paid like a
+ * Product Boost. @throws as buyBoost; 409 when the business can't sell, has no live product in stock, or already has
+ * an advert running or waiting.
+ */
+export async function buyStoreAd(input: Omit<BuyInput, 'productId'>): Promise<BoostAnswer> {
+  const settings = await boostSettings();
+  if (!settings.enabled) throw new HttpError(403, "GreenFarm isn't selling boosts right now");
+  const chosen = settings.storePackages.find((entry) => String(entry._id) === input.packageId && entry.active !== false);
+  if (!chosen) throw new HttpError(400, 'Choose one of the store packages');
+  if (input.method !== 'momo' && input.method !== 'earnings') throw new HttpError(400, 'Choose how to pay: mobile money or your earnings');
+  const vendor = await Vendor.findOne({ _id: input.vendorId, ...availableVendorStatus }).select('name').lean();
+  if (!vendor) throw new HttpError(409, 'Your business must be open for orders to advertise its store');
+  const vendorId = input.vendorId;
+  if (!(await Product.exists({ ...ownedByVendor(vendorId), ...listingAvailability(vendorId), stock: { $gt: 0 } })))
+    throw new HttpError(409, 'Your store needs at least one live product in stock before it can be advertised');
+  await closeEnded('store', { vendorId });
+  await settleWaiting('store', { vendorId }).catch(() => undefined);
+  if (await StoreBoost.exists({ vendorId, open: true })) throw new HttpError(409, 'Your store already has an advert running or waiting for payment');
+  const pack = { name: chosen.name, days: chosen.days, price: chosen.price };
+  const base: Base = { kind: 'store', vendorId, fields: { storeName: vendor.name.slice(0, 120) }, package: pack, by: input.by };
+  return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
+}
 
-const started = (boost: Pick<ProductBoostDocument, 'productName' | 'endsAt'>) =>
-  `${boost.productName} is now in Sponsored Products on the home page until ${day(boost.endsAt!)}.`;
+type Base = {
+  kind: AdvertKind; vendorId: Types.ObjectId; by: string; package: { name: string; days: number; price: number };
+  fields: { product: Types.ObjectId; productName: string } | { storeName: string };
+};
+const nameOf = (base: Base) => ('storeName' in base.fields ? `${base.fields.storeName} Official Store` : base.fields.productName);
 
-/** Takes the price from what GreenFarm holds for the seller and starts the boost, in one transaction. */
+const started = (advert: Pick<AdvertFields, 'productName' | 'storeName' | 'endsAt'>) => advert.storeName
+  ? `Your store is now in its own Official Store row on the home page until ${day(advert.endsAt!)}.`
+  : `${advert.productName} is now in Sponsored Products on the home page until ${day(advert.endsAt!)}.`;
+
+/** Takes the price from what GreenFarm holds for the seller and starts the advert, in one transaction. */
 async function payFromEarnings(base: Base): Promise<BoostAnswer> {
-  const boost = await transaction(async (session) => {
+  const advert = await transaction(async (session) => {
     // Locks the seller's row, so two purchases at once can't both spend the same money: the second waits and re-reads.
     if (!(await lockSellingVendor(base.vendorId, session))) throw new HttpError(409, 'Your business must be active to buy a boost');
     const held = await earningsForBoosts(base.vendorId);
     if (held === null) throw new HttpError(409, "Paying from your earnings isn't open yet. Pay with mobile money instead.");
     if (held < base.package.price) throw new HttpError(409, `GreenFarm holds ${cedis(held)} of your earnings, less than ${cedis(base.package.price)}. Pay with mobile money instead.`);
     const now = new Date();
-    const boostId = new mongoose.Types.ObjectId();
+    const advertId = new mongoose.Types.ObjectId();
     const [adjustment] = await SellerAdjustment.create([{
-      vendorId: base.vendorId, kind: 'boost', amount: -base.package.price, boost: boostId, by: base.by,
-      note: `Boost: ${base.productName.slice(0, 150)}, ${base.package.name} (${base.package.days} days)`,
+      vendorId: base.vendorId, kind: 'boost', amount: -base.package.price, by: base.by,
+      ...(base.kind === 'store' ? { storeBoost: advertId } : { boost: advertId }),
+      note: `${base.kind === 'store' ? 'Store advert' : 'Boost'}: ${nameOf(base).slice(0, 150)}, ${base.package.name} (${base.package.days} days)`,
     }], { session });
-    const [created] = await ProductBoost.create([{
-      ...base, _id: boostId, status: 'active', open: true, startsAt: now, endsAt: new Date(now.getTime() + base.package.days * DAY),
+    const [created] = await MODELS[base.kind].create([{
+      ...base.fields, vendorId: base.vendorId, package: base.package, by: base.by,
+      _id: advertId, status: 'active', open: true, startsAt: now, endsAt: new Date(now.getTime() + base.package.days * DAY),
       payment: { method: 'earnings', paidAt: now, adjustment: adjustment!._id },
     }], { session });
     await notifyVendor(base.vendorId, { title: 'Boost started', message: `${started(created!)} ${cedis(base.package.price)} was taken from your earnings.`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
     return created!;
-  }).catch(rethrowClash);
-  return { state: 'active', message: `Paid from your earnings. ${started(boost)}`, boost };
+  }).catch((error: unknown) => rethrowClash(error, base.kind));
+  return { state: 'active', message: `Paid from your earnings. ${started(advert)}`, boost: advert };
 }
 
-/** Another boost for the same product was opened at the same moment. */
-function rethrowClash(error: unknown): never {
-  if ((error as { code?: number }).code === 11000) throw new HttpError(409, 'This product already has a boost running or waiting for payment');
+/** Another advert for the same product (or store) was opened at the same moment. */
+function rethrowClash(error: unknown, kind: AdvertKind): never {
+  if ((error as { code?: number }).code === 11000)
+    throw new HttpError(409, kind === 'store' ? 'Your store already has an advert running or waiting for payment' : 'This product already has a boost running or waiting for payment');
   throw error;
 }
 
 /** Sends a Paystack mobile money request to the seller's own phone for the package price. */
-async function payByMomo(base: Base, input: BuyInput): Promise<BoostAnswer> {
+async function payByMomo(base: Base, input: Pick<BuyInput, 'email' | 'phone' | 'network'>): Promise<BoostAnswer> {
   if (!paystackOn()) throw new HttpError(503, "Mobile money isn't set up yet. Pay from your earnings, or ask GreenFarm.");
   if (!input.phone) throw new HttpError(400, 'Enter the mobile money number to charge, such as 024 123 4567');
   if (!input.network) throw new HttpError(400, 'Choose the network: MTN, Telecel or AirtelTigo');
   const id = new mongoose.Types.ObjectId();
   const reference = `GF-BST${String(id).slice(-8).toUpperCase()}-${randomBytes(5).toString('hex').toUpperCase()}`;
-  const boost = await ProductBoost.create({
-    ...base, _id: id, status: 'awaiting-payment', open: true,
+  const model = MODELS[base.kind];
+  const advert = await model.create({
+    ...base.fields, vendorId: base.vendorId, package: base.package, by: base.by, _id: id, status: 'awaiting-payment', open: true,
     payment: { method: 'momo', reference, phone: maskPhone(input.phone), network: input.network },
-  }).catch(rethrowClash);
+  }).catch((error: unknown) => rethrowClash(error, base.kind));
+  const name = nameOf(base);
   let answer: Awaited<ReturnType<typeof chargeCall>>;
   try {
     answer = await chargeCall('/charge', {
       email: input.email, amount: Math.round(base.package.price * 100), currency: 'GHS', reference,
       mobile_money: { phone: input.phone, provider: input.network },
       metadata: {
-        boostId: String(id), product: base.productName,
+        boostId: String(id), ...(base.kind === 'store' ? { store: name } : { product: name }),
         custom_fields: [
-          { display_name: 'For', variable_name: 'for', value: `Product Boost: ${base.productName.slice(0, 150)}` },
+          { display_name: 'For', variable_name: 'for', value: `${base.kind === 'store' ? 'Official Store advert' : 'Product Boost'}: ${name.slice(0, 150)}` },
           { display_name: 'Package', variable_name: 'package', value: `${base.package.name} (${base.package.days} days)` },
         ],
       },
     });
   } catch (error) {
-    await ProductBoost.updateOne({ _id: id, status: 'awaiting-payment' }, { $set: { status: 'failed', note: 'Paystack could not be reached' }, $unset: { open: 1 } });
+    await model.updateOne({ _id: id, status: 'awaiting-payment' }, { $set: { status: 'failed', note: 'Paystack could not be reached' }, $unset: { open: 1 } });
     throw error;
   }
-  return afterBoostCharge(boost, answer.data, answer.said);
+  return afterBoostCharge(advert, answer.data, answer.said);
 }
 
-/** Saves what Paystack said about a boost charge and turns it into what the seller is told. */
-async function afterBoostCharge(boost: ProductBoostDocument, data: ChargeData | null, said: string): Promise<BoostAnswer> {
+/** Saves what Paystack said about an advert charge and turns it into what the seller is told. */
+async function afterBoostCharge(advert: Advert, data: ChargeData | null, said: string): Promise<BoostAnswer> {
+  const model = MODELS[kindOf(advert)];
   const status = data?.status ?? 'failed';
-  const reference = boost.payment.reference!;
+  const reference = advert.payment.reference!;
   if (status === 'success') {
     const state = await settleBoostPayment(reference);
-    const fresh = await ProductBoost.findById(boost._id);
+    const fresh = await model.findById(advert._id);
     if (state === 'active') return { state: 'active', message: `Paid. ${started(fresh!)}`, boost: fresh };
     if (state === 'problem') return { state: 'problem', message: 'GreenFarm is checking this payment. We will tell you when the boost starts.', boost: fresh };
     return { state: 'pending', message: 'Waiting for Paystack to confirm the payment.', boost: fresh };
   }
   if (['failed', 'declined', 'abandoned', 'reversed'].includes(status)) {
-    await ProductBoost.updateOne({ _id: boost._id, status: 'awaiting-payment' }, { $set: { status: 'failed', 'payment.paystackStatus': status, note: `Paystack: ${said || status}`.slice(0, 300) }, $unset: { open: 1 } });
-    return { state: 'failed', message: `The payment didn't go through${said ? `: ${said}` : '.'} Check the number and network and try again.`, boost: await ProductBoost.findById(boost._id) };
+    await model.updateOne({ _id: advert._id, status: 'awaiting-payment' }, { $set: { status: 'failed', 'payment.paystackStatus': status, note: `Paystack: ${said || status}`.slice(0, 300) }, $unset: { open: 1 } });
+    return { state: 'failed', message: `The payment didn't go through${said ? `: ${said}` : '.'} Check the number and network and try again.`, boost: await model.findById(advert._id) };
   }
-  await ProductBoost.updateOne({ _id: boost._id, status: 'awaiting-payment' }, { 'payment.paystackStatus': status.slice(0, 40) });
-  const fresh = await ProductBoost.findById(boost._id);
-  const network = MOMO_NETWORKS[boost.payment.network as MomoNetwork] ?? 'Your network';
+  await model.updateOne({ _id: advert._id, status: 'awaiting-payment' }, { 'payment.paystackStatus': status.slice(0, 40) });
+  const fresh = await model.findById(advert._id);
+  const network = MOMO_NETWORKS[advert.payment.network as MomoNetwork] ?? 'Your network';
   if (status === 'send_otp')
-    return { state: 'code', message: `${network} sent a one-time code to ${boost.payment.phone}. Type it in to continue.`, boost: fresh };
-  return { state: 'pending', message: `Approve the request on ${boost.payment.phone} with your mobile money PIN. Never tell anyone your PIN.`, boost: fresh };
+    return { state: 'code', message: `${network} sent a one-time code to ${advert.payment.phone}. Type it in to continue.`, boost: fresh };
+  return { state: 'pending', message: `Approve the request on ${advert.payment.phone} with your mobile money PIN. Never tell anyone your PIN.`, boost: fresh };
 }
 
-/** The one-time code the seller's network sent them, for a boost request waiting for one. */
-export async function submitBoostCode(boost: ProductBoostDocument, code: string): Promise<BoostAnswer> {
+/** The one-time code the seller's network sent them, for an advert request waiting for one. */
+export async function submitBoostCode(advert: Advert, code: string): Promise<BoostAnswer> {
   if (!paystackOn()) throw new HttpError(503, "Mobile money isn't set up yet");
   if (!/^\d{4,8}$/.test(code)) throw new HttpError(400, 'Type the code you received: numbers only.');
-  if (boost.status !== 'awaiting-payment' || boost.payment.paystackStatus !== 'send_otp') throw new HttpError(409, 'This boost is not waiting for a code');
-  const answer = await chargeCall('/charge/submit_otp', { otp: code, reference: boost.payment.reference });
-  return afterBoostCharge(boost, answer.data, answer.said);
+  if (advert.status !== 'awaiting-payment' || advert.payment.paystackStatus !== 'send_otp') throw new HttpError(409, 'This boost is not waiting for a code');
+  const answer = await chargeCall('/charge/submit_otp', { otp: code, reference: advert.payment.reference });
+  return afterBoostCharge(advert, answer.data, answer.said);
 }
 
 /**
- * Brings a boost's mobile money payment up to date with Paystack (its notice, or a check). Paid with the right amount,
- * currency and reference: the boost starts now, for its days. Paid otherwise: "problem", and the office is told. Failed,
- * or not approved within BOOST_PROMPT_MS: "failed". Done once, however many notices arrive.
- * @returns the boost's status afterwards, or null when no boost has this reference.
+ * Brings an advert's mobile money payment up to date with Paystack (its notice, or a check). Paid with the right
+ * amount, currency and reference: the advert starts now, for its days. Paid otherwise: "problem", and the office is
+ * told. Failed, or not approved within BOOST_PROMPT_MS: "failed". Done once, however many notices arrive.
+ * @returns the advert's status afterwards, or null when no advert has this reference.
  */
 export async function settleBoostPayment(reference: string, now = new Date()) {
-  const boost = await ProductBoost.findOne({ 'payment.reference': reference });
-  if (!boost) return null;
-  if (!['awaiting-payment', 'failed', 'cancelled'].includes(boost.status)) return boost.status;
+  const advert = (await MODELS.product.findOne({ 'payment.reference': reference })) ?? (await MODELS.store.findOne({ 'payment.reference': reference }));
+  if (!advert) return null;
+  const model = MODELS[kindOf(advert)];
+  if (!['awaiting-payment', 'failed', 'cancelled'].includes(advert.status)) return advert.status;
   const found = await verifyTransaction(reference);
   const status = found?.status ?? 'missing';
-  const pesewas = Math.round(boost.package.price * 100);
+  const pesewas = Math.round(advert.package.price * 100);
   if (status === 'success') {
     return transaction(async (session: ClientSession) => {
-      const current = await ProductBoost.findById(boost._id).session(session);
+      const current = await model.findById(advert._id).session(session);
       if (!current || !['awaiting-payment', 'failed', 'cancelled'].includes(current.status)) return current?.status ?? null;
       const right = found!.reference === reference && found!.amount === pesewas && found!.currency === 'GHS';
-      // Money for a boost the seller cancelled, or that lapsed, still starts it if nothing else is running for the product.
-      const clash = await ProductBoost.exists({ product: current.product, open: true, _id: { $ne: current._id } }).session(session);
+      // Money for an advert the seller cancelled, or that lapsed, still starts it if nothing else is running for it.
+      const clash = await model.exists({ ...subject(current), open: true, _id: { $ne: current._id } } as QueryFilter<AdvertFields>).session(session);
       if (!right || clash) {
-        current.set({ status: 'problem', 'payment.paystackStatus': status, note: !right ? `Paystack reported ${found!.amount} ${found!.currency}, expected ${pesewas} GHS` : 'Paid while another boost was running for this product' });
+        const store = kindOf(current) === 'store';
+        current.set({ status: 'problem', 'payment.paystackStatus': status, note: !right ? `Paystack reported ${found!.amount} ${found!.currency}, expected ${pesewas} GHS` : `Paid while another ${store ? 'advert was running for this store' : 'boost was running for this product'}` });
         current.set('open', undefined);
         await current.save({ session });
         await notifyAdmin('systemAlerts', {
           title: 'Boost payment to check',
-          message: `A mobile money payment for a boost of ${current.productName} (reference ${reference}) needs checking: ${current.note}. Check it in the Paystack dashboard and refund it if needed.`,
+          message: `A mobile money payment for ${store ? 'an Official Store advert of' : 'a boost of'} ${store ? current.storeName : current.productName} (reference ${reference}) needs checking: ${current.note}. Check it in the Paystack dashboard and refund it if needed.`,
           link: '/admin/marketplace/boosts',
         }, session);
         return current.status;
@@ -271,48 +366,53 @@ export async function settleBoostPayment(reference: string, now = new Date()) {
       return current.status;
     });
   }
-  if (boost.status !== 'awaiting-payment') return boost.status;
-  const lapsed = now.getTime() - boost.createdAt.getTime() >= BOOST_PROMPT_MS;
+  if (advert.status !== 'awaiting-payment') return advert.status;
+  const lapsed = now.getTime() - advert.createdAt.getTime() >= BOOST_PROMPT_MS;
   if (['failed', 'reversed'].includes(status) || lapsed) {
-    await ProductBoost.updateOne({ _id: boost._id, status: 'awaiting-payment' }, {
+    await model.updateOne({ _id: advert._id, status: 'awaiting-payment' }, {
       $set: { status: 'failed', 'payment.paystackStatus': status, note: lapsed ? 'Not approved within 10 minutes' : `Paystack: ${status}` }, $unset: { open: 1 },
     });
     return 'failed';
   }
-  const stillCode = boost.payment.paystackStatus === 'send_otp' && ['ongoing', 'pending'].includes(status);
-  if (found && boost.payment.paystackStatus !== status && !stillCode)
-    await ProductBoost.updateOne({ _id: boost._id }, { 'payment.paystackStatus': status });
+  const stillCode = advert.payment.paystackStatus === 'send_otp' && ['ongoing', 'pending'].includes(status);
+  if (found && advert.payment.paystackStatus !== status && !stillCode)
+    await model.updateOne({ _id: advert._id }, { 'payment.paystackStatus': status });
   return 'awaiting-payment';
 }
 
 /** The seller cancels a request still waiting for payment (unless Paystack already has the money: then it starts). */
-export async function cancelBoost(boost: ProductBoostDocument) {
-  if (boost.status !== 'awaiting-payment') throw new HttpError(409, 'Only a boost waiting for payment can be cancelled');
-  const state = await settleBoostPayment(boost.payment.reference!);
+export async function cancelBoost(advert: Advert) {
+  if (advert.status !== 'awaiting-payment') throw new HttpError(409, 'Only a boost waiting for payment can be cancelled');
+  const state = await settleBoostPayment(advert.payment.reference!);
   if (state !== 'awaiting-payment') return state;
-  await ProductBoost.updateOne({ _id: boost._id, status: 'awaiting-payment' }, { $set: { status: 'cancelled', note: 'Cancelled by the seller' }, $unset: { open: 1 } });
+  await MODELS[kindOf(advert)].updateOne({ _id: advert._id, status: 'awaiting-payment' }, { $set: { status: 'cancelled', note: 'Cancelled by the seller' }, $unset: { open: 1 } });
   return 'cancelled';
 }
 
-/** GreenFarm takes a running boost down, with a reason the seller reads. Any refund is decided by staff, by hand. */
+/** GreenFarm takes a running advert down, with a reason the seller reads. Any refund is decided by staff, by hand. */
 export async function stopBoost(id: string, reason: string, by: string) {
   if (!mongoose.isObjectIdOrHexString(id)) throw new HttpError(404, 'Boost not found');
   if (reason.length < 5 || reason.length > 300) throw new HttpError(400, 'Give a reason of 5 to 300 characters');
+  const found = await findAdvert({ _id: new mongoose.Types.ObjectId(id) });
+  if (!found) throw new HttpError(404, 'Boost not found');
+  const model = MODELS[kindOf(found)];
   return transaction(async (session) => {
-    const boost = await ProductBoost.findById(id).session(session);
-    if (!boost) throw new HttpError(404, 'Boost not found');
-    if (boost.status !== 'active') throw new HttpError(409, 'Only a running boost can be stopped');
-    boost.set({ status: 'stopped', note: reason, stoppedBy: by });
-    boost.set('open', undefined);
-    await boost.save({ session });
-    await notifyVendor(boost.vendorId, { title: 'Boost stopped', message: `GreenFarm stopped the boost of ${boost.productName}: ${reason}`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
-    return boost;
+    const advert = await model.findById(id).session(session);
+    if (!advert) throw new HttpError(404, 'Boost not found');
+    if (advert.status !== 'active') throw new HttpError(409, 'Only a running boost can be stopped');
+    advert.set({ status: 'stopped', note: reason, stoppedBy: by });
+    advert.set('open', undefined);
+    await advert.save({ session });
+    const what = advert.storeName ? 'your Official Store advert' : `the boost of ${advert.productName}`;
+    await notifyVendor(advert.vendorId, { title: 'Boost stopped', message: `GreenFarm stopped ${what}: ${reason}`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
+    return advert;
   });
 }
 
 type Card = Pick<PublicProduct, keyof typeof publicCardFields & keyof PublicProduct> & { _id: Types.ObjectId };
-/** Sponsored Products take turns every 10 minutes, so each paid boost gets the front of the row in turn. */
+/** Paid adverts take turns every 10 minutes, so each one gets the front of the row in turn. */
 const ROTATE_MS = 10 * 60_000;
+const turn = (now: Date, count: number) => (count ? Math.floor(now.getTime() / ROTATE_MS) % count : 0);
 
 /**
  * The Sponsored Products row: products with a boost running now that shoppers can see and buy (public, in stock),
@@ -326,6 +426,28 @@ export async function sponsoredCards(limit: number, now = new Date()) {
   const cards = await publicListings<Card>({ _id: { $in: ids }, stock: { $gt: 0 } }, [{ $project: publicCardFields }]);
   const byId = new Map(cards.map((card) => [String(card._id), card]));
   const ordered = ids.flatMap((id) => byId.get(String(id)) ?? []);
-  const shift = ordered.length ? Math.floor(now.getTime() / ROTATE_MS) % ordered.length : 0;
+  const shift = turn(now, ordered.length);
   return [...ordered.slice(shift), ...ordered.slice(0, shift)].slice(0, limit);
+}
+
+/** At most this many paid stores are tried for one answer (one whose products are all sold out is skipped). */
+const STORES_TRIED = 3;
+
+/**
+ * The "<Store> Official Store" row: one store with a paid advert running now, and its public, in-stock products, best
+ * rated first. When several stores have paid, they take turns every 10 minutes. Nothing while none is running.
+ */
+export async function officialStore(limit: number, now = new Date()) {
+  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now } })
+    .select('vendorId').sort({ startsAt: 1, _id: 1 }).limit(50).lean();
+  const shift = turn(now, running.length);
+  for (const { vendorId } of [...running.slice(shift), ...running.slice(0, shift)].slice(0, STORES_TRIED)) {
+    // Only public listings of a store that is open (publicListings applies the storefront's rules).
+    const products = await publicListings<Card>({ ...ownedByVendor(vendorId), stock: { $gt: 0 } }, [{ $project: publicCardFields }], undefined,
+      [{ $sort: { rating: -1, reviewCount: -1, _id: 1 } }, { $limit: limit }]);
+    if (!products.length) continue;
+    const store = await Vendor.findById(vendorId).select('name slug logo').lean();
+    if (store) return { store: { name: store.name, slug: store.slug, logo: store.logo ?? '' }, products };
+  }
+  return { store: null, products: [] as Card[] };
 }

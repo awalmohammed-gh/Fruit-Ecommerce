@@ -12,6 +12,7 @@
  * - problem: Paystack reported a payment that doesn't match what was asked; the office checks it.
  * `open` is true only while awaiting payment or active, and the unique index on { product } where open is true allows
  * one such boost per product. `package` is a copy of what was bought, so later price changes never touch it.
+ * Official Store adverts (models/StoreBoost.ts) are the same thing for a whole store, paid the same way.
  * Payment: `momo` (Paystack charge to the seller's phone; only the masked number is kept) or `earnings` (taken from
  * money GreenFarm holds for the seller, recorded as a SellerAdjustment of kind "boost").
  */
@@ -21,29 +22,31 @@ export const BOOST_STATUSES = ['awaiting-payment', 'active', 'ended', 'failed', 
 export type BoostStatus = typeof BOOST_STATUSES[number];
 export const BOOST_METHODS = ['momo', 'earnings'] as const;
 
+/** The package bought, copied at purchase (also used by models/StoreBoost.ts). */
+export const boostPackageSchema = new mongoose.Schema({ name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true } }, { _id: false });
+/** How it was paid (also used by models/StoreBoost.ts). */
+export const boostPaymentSchema = new mongoose.Schema({
+  method: { type: String, enum: BOOST_METHODS, required: true },
+  // Paystack: the reference GreenFarm sent, the seller's number masked (024•••••67), the network and Paystack's word.
+  reference: { type: String, maxlength: 44 },
+  phone: { type: String, maxlength: 20 },
+  network: { type: String, maxlength: 10 },
+  paystackStatus: { type: String, maxlength: 40 },
+  paidAt: { type: Date, default: null },
+  // Earnings: the deduction that paid for it.
+  adjustment: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerAdjustment' },
+}, { _id: false });
+
 const schema = new mongoose.Schema({
   vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true, immutable: true },
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true, immutable: true },
   productName: { type: String, required: true, maxlength: 200, immutable: true },
-  package: {
-    type: new mongoose.Schema({ name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true } }, { _id: false }),
-    required: true, immutable: true,
-  },
+  package: { type: boostPackageSchema, required: true, immutable: true },
   status: { type: String, enum: BOOST_STATUSES, required: true },
   open: { type: Boolean },
   startsAt: { type: Date, default: null },
   endsAt: { type: Date, default: null },
-  payment: { type: new mongoose.Schema({
-    method: { type: String, enum: BOOST_METHODS, required: true },
-    // Paystack: the reference GreenFarm sent, the seller's number masked (024•••••67), the network and Paystack's word.
-    reference: { type: String, maxlength: 44 },
-    phone: { type: String, maxlength: 20 },
-    network: { type: String, maxlength: 10 },
-    paystackStatus: { type: String, maxlength: 40 },
-    paidAt: { type: Date, default: null },
-    // Earnings: the deduction that paid for it.
-    adjustment: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerAdjustment' },
-  }, { _id: false }), required: true },
+  payment: { type: boostPaymentSchema, required: true },
   note: { type: String, default: '', maxlength: 300 },
   by: { type: String, required: true, maxlength: 254, immutable: true },
   stoppedBy: { type: String, maxlength: 254 },

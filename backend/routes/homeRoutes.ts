@@ -1,6 +1,6 @@
 /**
  * Public home page rows (controllers/homeController.ts): Affordable Finds, Popular Products and current product cards
- * for Recently Viewed, and Sponsored Products (paid boosts): read-only and anonymous. /recent is the signed-in
+ * for Recently Viewed, Sponsored Products (paid boosts) and the paid Official Store row: read-only and anonymous. /recent is the signed-in
  * customer's own Recently Viewed list (private).
  */
 import { Router } from 'express';
@@ -24,5 +24,7 @@ export function homeRoutes(config: AppConfig) {
   router.get('/products', homeController.products);
   // Paid Product Boosts running now (services/boosts.ts).
   router.get('/sponsored', sponsoredController.list);
+  // Paid Official Store adverts running now: one store and its products.
+  router.get('/official-store', sponsoredController.officialStore);
   return router;
 }

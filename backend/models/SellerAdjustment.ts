@@ -2,7 +2,7 @@
  * Money added to or taken from what a seller is owed, apart from their orders. Module: finance.
  * "refund": a customer got money back for the seller's goods (written with the Refund). "correction": staff put a
  * mistake right, with a reason the seller reads. "boost" (since 2026-12-22): the seller paid for a Product Boost from
- * money GreenFarm holds for them (services/boosts.ts), always below zero, with the boost in `boost`.
+ * money GreenFarm holds for them (services/boosts.ts), always below zero, with the boost in `boost` (or, for an Official Store advert, in `storeBoost`).
  * It counts in the next payout, which records itself in `payout`.
  * Never changed otherwise: a wrong correction is put right with another one.
  */
@@ -18,6 +18,8 @@ const schema = new mongoose.Schema({
   order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', immutable: true },
   refund: { type: mongoose.Schema.Types.ObjectId, ref: 'Refund', immutable: true },
   boost: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductBoost', immutable: true },
+  // Or the Official Store advert it paid for (kind "boost" too).
+  storeBoost: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreBoost', immutable: true },
   by: { type: String, required: true, maxlength: 254, immutable: true },
   payout: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerPayout', default: null },
 }, { timestamps: { updatedAt: false }, versionKey: false });
