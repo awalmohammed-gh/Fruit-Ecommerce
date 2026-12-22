@@ -1,8 +1,20 @@
 # Where GreenFarm's money comes from
 
-The **Revenue** page (`/admin/revenue`) now starts with every way money comes into GreenFarm. Each source is kept
+The **Revenue** page (`/admin/revenue`) now shows every way money comes into GreenFarm. Each source is kept
 apart, explained in plain words, charted, and backed by the list of payments it is made of. The page shows it to staff
 who may see money (`finance:read` or `finance:write`); other staff see the marketplace sales only, as before.
+
+## Two tabs
+
+Staff who may see money see two tabs at the top of the Revenue page, one at a time:
+
+- **GreenFarm's money** (opens first): everything below.
+- **Marketplace sales**: every seller's order totals over time and by product. Its Export button sits on the "Revenue
+  per product" panel, the table it downloads.
+
+The open tab is in the address (`/admin/revenue?tab=sales`), so a refresh or the Back button keeps it. Each tab loads
+its figures only when it is opened. The header stays the same on both tabs, so the tabs don't move when switching.
+Staff without money permission see the marketplace sales only, without tabs.
 
 ## The five sources of GreenFarm's income
 
@@ -42,7 +54,7 @@ For 7 days, 30 days, 90 days or a year:
    - the list of payments, 20 to a page. An order payment names the order and the seller, and its order number opens
      the order in Orders. A boost names the product, the seller, the package and how it was paid.
 
-The marketplace sales (every seller's order totals) follow under their own heading, unchanged.
+The marketplace sales (every seller's order totals) are on the second tab, unchanged.
 
 ## How it is counted
 
@@ -72,7 +84,7 @@ Official Store adverts), so past months are included and nothing can go out of s
 | `frontend/src/pages/admin/lib/incomeSources.ts` (new) | Each source's name, colour, what it is, how it is counted and where it is managed, and the chart's column labels. |
 | `frontend/src/components/admin/IncomeChart.tsx` and `.module.css` (new) | The chart. Each column is split by source, with a legend, a readout for each column, and a Table button. It reuses the existing revenue chart's axis, grid, readout and table styles, so it looks like the other charts. |
 | `frontend/src/pages/admin/components/IncomeSources.tsx` and `.module.css` (new) | The new section of the Revenue page, described above. |
-| `frontend/src/pages/admin/AdminRevenue.tsx` | Shows the new section first to staff with `finance:read` or `finance:write`, followed by a "Marketplace sales" heading. Other staff see the page as before. |
+| `frontend/src/pages/admin/AdminRevenue.tsx` | For staff with `finance:read` or `finance:write`, two tabs: "GreenFarm's money" (the new section) and "Marketplace sales".<br>The open tab is in the address (`?tab=sales`).<br>The sales figures load only when their tab is open.<br>Export moved onto the "Revenue per product" panel.<br>Other staff see the page as before. |
 | `frontend/src/pages/admin/finance/FinanceOverview.tsx` | A new line in "How GreenFarm's income adds up": Product Boosts and Official Store adverts. |
 | `frontend/src/pages/admin/pages.module.css` | One new style for the "Marketplace sales" heading. |
 | `INCOME_SOURCES.md` | This document. |
