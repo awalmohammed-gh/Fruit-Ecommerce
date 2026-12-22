@@ -78,6 +78,8 @@ test('public profiles exclude private verification and ownership data', async ()
     coverImage: 'https://example.test/cover.webp', location: 'Accra, Greater Accra', businessCategory: 'Groceries',
     // Public catalogue totals for the product page's "Sold by" card (no listings yet).
     catalogueStats: { productCount: 0, reviewCount: 0, rating: 0 },
+    // Follower count and seller scores (services/vendorStanding.ts); no finished orders yet.
+    standing: { followers: 0, newSeller: true, sellerScore: null, quality: null, speedScore: null, readyHours: null, rating: 0, reviewCount: 0, orders: 0 },
   });
   assert.deepEqual(Object.keys(body).sort(), ['categories', 'productCount', 'vendor']);
   const registry = await admin.get(`/api/admin/vendors/${sellerId}`).expect(200);

@@ -118,7 +118,7 @@ test('a browser subscribes once per account: validated, labelled, never returned
   assert.equal(status.subscribed, true);
   assert.equal(status.publicKey, keys.publicKey, 'the public key, for the browser');
   assert.equal(JSON.stringify(status).includes(keys.privateKey), false, 'never the private key');
-  assert.deepEqual(status.categories.map((choice: { key: string }) => choice.key), ['orders', 'account', 'news', 'promotions', 'seller-orders', 'seller-stock', 'seller-listings', 'seller-money', 'seller-promotions']);
+  assert.deepEqual(status.categories.map((choice: { key: string }) => choice.key), ['orders', 'account', 'news', 'promotions', 'followed-stores', 'seller-orders', 'seller-stock', 'seller-listings', 'seller-money', 'seller-promotions']);
   assert.equal(status.categories.find((choice: { key: string }) => choice.key === 'promotions').on, false, 'offers are off until the device says yes');
   assert.equal((await ama.post(`${base.customer}/status`).set(header).send({ endpoint: subscription().endpoint }).expect(200)).body.subscribed, false);
 
