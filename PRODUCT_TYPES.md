@@ -74,7 +74,7 @@ The sizes listed first are the type's examples, which administrators manage on t
 
 ## The category menus
 
-Shoppers browse the same list. The header's row of links (see HEADER_NAVIGATION.md) names every active main category, and each has a small drop-down: its subcategories, or the product types of its one subcategory, then "View all". The All Categories panel that did this on computers until 22 December 2026 was replaced by that row. In the tablet menu (the ☰ button) and the phone's Categories tab, a category opens to show its subcategories, and a subcategory opens to show its product types.
+Shoppers browse the same list. The header's row of links (see HEADER_NAVIGATION.md) names every active main category, and each has a wide drop-down: a grid with a column per subcategory (its name as a heading, its product types under it), or the product types of its one subcategory spread across the columns, with "View all" on top. The All Categories panel that did this on computers until 22 December 2026 was replaced by that row. In the tablet menu (the ☰ button) and the phone's Categories tab, a category opens to show its subcategories, and a subcategory opens to show its product types.
 
 | Address | Lists |
 | --- | --- |

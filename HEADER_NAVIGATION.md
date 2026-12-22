@@ -6,10 +6,12 @@ Built 22 December 2026 on the branch `feature/nav-row`. It replaces the header's
 
 - **All Products** is a fixed green button on the left. It opens `/products`, the full listing from every approved seller, and has no drop-down.
 - The rest of the row scrolls sideways (trackpad, swipe, or the arrows). It shows Vendors (`/vendors`), Deals (`/deals`), then every active main category from the database, in the store's order. A category an admin switches off leaves the row.
-- Each category has a small drop-down:
-  - A category with two or more subcategories lists them. For example, Grains, Cereals & Legumes lists Rice & Grains, Beans & Legumes, and Nuts, Seeds & Dried Fruits.
-  - A category with only one subcategory lists that one's product types. For example, Vegetables & Herbs lists Tomatoes, Onions, Peppers, and so on.
-  - Every drop-down ends with "View all ‹category›".
+- Each category has a wide drop-down, laid out like the owner's example (changed the same day, see "Grid layout" below):
+  - It opens as one panel under the whole row, as wide as the row. On top are the category's name and "View all ‹category›".
+  - A category with two or more subcategories shows one column per subcategory: an upper-case heading (a link to that subcategory), with its product types listed underneath, one per ruled line. For example, Grains, Cereals & Legumes shows RICE & GRAINS (Rice, Maize…), BEANS & LEGUMES and NUTS, SEEDS & DRIED FRUITS.
+  - The columns sit in a grid. More subcategories add more rows of columns, so the panel's height follows what the category holds: Packaged Foods (6 subcategories) is taller than Grains (3).
+  - A category with only one subcategory spreads that one's product types across the columns. For example, Vegetables & Herbs shows Tomatoes, Onions, Peppers, and so on.
+  - On a phone the grid becomes one column and the panel scrolls inside itself.
 - On phones the same row sits under the search box. The bottom bar (Home, Products, Categories, Vendors, Deals) and the tablet ☰ menu are unchanged.
 - The product listing cards (`/products`, vendor stores, promotions) now show the same stock line as the home page cards: "18 in stock", "Only 3 left", "Out of stock", or the pre-order's state.
 
@@ -21,6 +23,7 @@ Every link goes to a page that already existed. No page, category, route or pack
 | --- | --- |
 | Fresh Produce and Groceries links | Remove both. They opened the same pages as Vegetables & Herbs and All Products. |
 | What a drop-down lists | Subcategories; when there is only one subcategory, its product types. Every main category gets one. |
+| How a drop-down looks | Like the owner's example picture: a wide panel with a grid of columns, each subcategory a heading with its product types under it; the number of subcategories sets the height. |
 | Phones and tablets | The row everywhere: in the header on tablets and computers, under the search box on phones. |
 | Stock on listing cards | Yes, the same as on the home page. |
 | The old All Categories panel | Deleted (it is replaced by the row and its drop-downs). |
@@ -32,7 +35,7 @@ Every link goes to a page that already existed. No page, category, route or pack
 - **Mouse:**
   - Resting on a category for 0.12 s opens its drop-down. Passing over the row quickly opens nothing.
   - Leaving closes it after 0.25 s, so the pointer can move down into it.
-  - Moving from one category to the next switches at once.
+  - Moving from one category to the next switches after 0.09 s, so a pointer heading down into the panel at a slant doesn't switch it.
 - **Chevron button:** a click opens the drop-down and keeps it open when the mouse leaves. A second click closes it. A category closed this way stays closed until the pointer leaves it.
 - **Touch:** only the chevron opens a drop-down. Swiping along the row just scrolls it, and tapping a category's name opens its page.
 - **Keyboard:**
@@ -42,7 +45,9 @@ Every link goes to a page that already existed. No page, category, route or pack
   - Tab moves on to the next category, and Shift+Tab goes back to the chevron.
 - **Closing:** it also closes on a click or tap elsewhere, when a link is followed, when the page changes, when the row is scrolled sideways, or when its category scrolls out of sight.
 
-**Position.** The drop-down is drawn at the top level of the page, outside the scrolling row, so the row can never cut it off. It sits just under its category and is kept 8 px inside the window on both sides. It stays above the header (layer 45; the header is 40). On a short window it scrolls inside itself.
+**Position.** The drop-down is drawn at the top level of the page, outside the scrolling row, so the row can never cut it off. It hangs from the row's lower edge and runs from the left of All Products to the right end of the row, kept 8 px inside the window on both sides. It stays above the header (layer 45; the header is 40). Its height is whatever its columns need; on a short window it scrolls inside itself.
+
+**Grid layout.** The columns use `grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr))`: four columns on a computer (1240 px row), three on a 900 px tablet, one on a phone. Each subcategory column is an upper-case heading (it shows a › when pointed at) and its product types, each on a line with a thin rule under it, like the example.
 
 **Arrows.** The arrows show only on tablets and computers, and only when there is more to see in that direction. Each press slides the row by three quarters of its width. The edges fade where links are hidden. The current page's category is scrolled into view.
 
@@ -59,7 +64,7 @@ Every link goes to a page that already existed. No page, category, route or pack
   | Shared stylesheet | −0.34 kB (the old panel's styles removed) |
   | Listing page (`Product`) | Unchanged |
 
-  These are measured against the same build of `main`.
+  These are measured against the same build of `main`. The grid layout then added 1.03 kB of JavaScript and 0.84 kB of styles to the shared files.
 
 ## Files
 
@@ -77,7 +82,7 @@ Every link goes to a page that already existed. No page, category, route or pack
   - `useStoreCategories` provides the active main categories.
   - `useProductTypes(wanted)` loads the subcategories and product types once the row is first used.
   - `categoryMenu` (in `utils/categoryMenu.ts`) joins the two.
-  - The `inside` map holds each category's drop-down links.
+  - The `inside` map holds each category's subcategories with their product types (the panel's columns); `hasLinks` says whether a category has anything to show.
 - **State:**
   - `opened`: which category is open, whether by hover or click, and on which page. A drop-down opened on one page is closed on the next without an extra effect.
   - `wanted`: whether to load the product types.
@@ -91,7 +96,7 @@ Every link goes to a page that already existed. No page, category, route or pack
 - **Effects:**
   - Measuring for the arrows, which also closes the drop-down when the row is scrolled.
   - Bringing the current category into view.
-  - Placing the drop-down and keeping it placed while the page scrolls.
+  - Placing the drop-down (left edge, width, top and greatest height, from the row) and keeping it placed while the page scrolls.
   - Closing on an outside press or Escape.
 - **Accessibility:**
   - The row is a `<nav>` named "Shop" (on phones, "Shop by category").
@@ -137,7 +142,7 @@ Every link goes to a page that already existed. No page, category, route or pack
 | Frontend lint (`npx eslint .`) | Exit 0, no errors or warnings |
 | Frontend tests (`npm test`) | 220 tests, 220 pass, 0 fail |
 | Production build (`npm run build`) | Succeeded. The usual warning that the shared file is over 500 kB was already there before this change. |
-| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]` |
+| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]`. After the grid layout: 54 checks, 54 passed, page errors `[]` |
 | Home page walk-through in Edge (regression) | All passed, page errors `[]` |
 | Backend suite | Not run: no backend file changed |
 
@@ -154,9 +159,10 @@ The walk-through runs the built site against a temporary in-memory database. It 
 
 **Drop-downs**
 
-- Grains lists its 3 subcategories (`?subcategory=`) and View all.
-- Vegetables & Herbs lists its product types (`?type=`).
-- The drop-down sits under its category, inside the window, and is not covered by anything.
+- Grains shows its 3 subcategories as 3 columns of headings (`?subcategory=`), with their product types under them (`?type=`), in a grid of 4 columns, and View all.
+- Packaged Foods (6 subcategories) makes a taller panel than Grains (500 px against 312 px), still inside the window.
+- Vegetables & Herbs (one subcategory) spreads its product types across 4 columns.
+- The drop-down hangs from the row's lower edge, exactly as wide as the row, and is not covered by anything.
 - It stays open while the pointer is in it and closes when the pointer leaves.
 - Passing over quickly opens nothing.
 - Following a link opens the page, closes the drop-down and marks the category as current.
@@ -182,7 +188,7 @@ The walk-through runs the built site against a temporary in-memory database. It 
 
 - The row is under the search box, with no arrows and the same links.
 - A swipe scrolls the row and opens nothing.
-- A tap on a chevron opens a drop-down inside the screen.
+- A tap on a chevron opens a drop-down inside the screen, in one column.
 - A tap elsewhere closes it.
 
 **Listing:** on `/products`, All Products is marked as current. Every card has a stock line: Tomato "18 in stock", Onion "Only 3 left", Mango "Out of stock". Prices stay level across each row of cards.

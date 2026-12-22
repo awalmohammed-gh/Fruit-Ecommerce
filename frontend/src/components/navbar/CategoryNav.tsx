@@ -1,6 +1,6 @@
 /**
  * CategoryNav: the store header's row of links (2026-12-22): a fixed green "All Products" button on the left, then a
- * row that scrolls sideways: Vendors, Deals and the store's main categories, each category with a small drop-down of
+ * row that scrolls sideways: Vendors, Deals and the store's main categories, each category with a wide drop-down of
  * what is inside it. Module: components/navbar. Replaces the "All Categories" menu (CategoriesDropdown) and the Fresh
  * Produce and Groceries links, which led to the same pages as the Vegetables & Herbs category and All Products.
  *
@@ -9,9 +9,12 @@
  * Links: All Products → /products (the full listing, every approved seller); Vendors → /vendors; Deals → /deals; a
  * category → /category/:slug; inside its drop-down, a subcategory → /category/:slug?subcategory=, a product type →
  * /category/:slug?type=, and "View all" → /category/:slug. All of them pages that already exist.
- * Drop-down: a category with two or more subcategories lists them; one with a single subcategory lists that one's
- * product types (so Vegetables & Herbs shows Tomatoes, Onions…, not one lone "Vegetables" line). A category with
- * nothing inside has no chevron.
+ * Drop-down (2026-12-22, laid out like the owner's example): one wide panel under the whole row, as wide as the row,
+ * with the category's name and "View all" on top. A category with two or more subcategories shows them as columns in a
+ * grid: each subcategory's name as an upper-case heading (a link to it), its product types listed under it. More
+ * subcategories make more rows of columns, so the panel's height follows what the category holds. A category with a
+ * single subcategory spreads that one's product types across the columns (Vegetables & Herbs: Tomatoes, Onions…).
+ * A category with nothing inside has no chevron.
  * Data: useStoreCategories (GET /api/categories, active categories only, fetched once per page load and shared with the
  * home page and shop filters). Until it answers, the built-in main categories show, so the row never jumps; a category
  * an admin hides disappears once the list arrives. useProductTypes (GET /api/product-types, once per page load,
@@ -24,8 +27,8 @@
  * chevron button: a swipe along the row never opens anything. Keyboard: Enter, Space or ↓ on the chevron opens it
  * and moves into the list; ↑ ↓ move inside; Escape closes and returns to the chevron; Tab leaves the list. It
  * closes on a click elsewhere, Escape, a link followed, the page changing, or the row being scrolled.
- * The drop-down is drawn at the page's top level (a portal), placed under its category and kept inside the window, so
- * the sideways-scrolling row never cuts it off.
+ * The drop-down is drawn at the page's top level (a portal), hung from the row's lower edge with the row's width and
+ * kept inside the window, so the sideways-scrolling row never cuts it off; on a low window it scrolls inside itself.
  * Scrolling: native sideways scrolling (trackpad, swipe, keyboard focus). The arrows appear only when there is more
  * to see that way and slide the row by most of its width. The current page's category is brought into view.
  */
@@ -35,16 +38,19 @@ import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useProductTypes } from "../../hooks/useProductTypes";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
-import { categoryMenu, shelfPath, type MenuLink } from "../../utils/categoryMenu";
+import { categoryMenu, shelfPath, type MenuGroup } from "../../utils/categoryMenu";
 import { activeCategories, storefrontCategories } from "../../utils/categoryPhotos";
 import { allProductsPath } from "./navConfig";
 import { useActiveCategory } from "./useMenuCategories";
 
 const linkClass = ({ isActive }: { isActive: boolean }) => `nav-track-link${isActive ? " is-active" : ""}`;
-/** How long a resting mouse waits before a drop-down opens, and before one it left closes (ms). */
-const OPEN_DELAY = 120, CLOSE_DELAY = 250;
-/** The drop-down's width and the gap kept from the window's edges (px); the stylesheet uses the same width. */
-const PANEL_WIDTH = 272, EDGE = 8;
+/** How long a resting mouse waits before a drop-down opens, before another category's replaces an open one (so a
+ * pointer heading down into the panel at a slant doesn't switch it), and before one it left closes (ms). */
+const OPEN_DELAY = 120, SWITCH_DELAY = 90, CLOSE_DELAY = 250;
+/** The gap kept from the window's edges (px). */
+const EDGE = 8;
+/** Whether a category's subcategories give its drop-down anything to list. */
+const hasLinks = (groups: readonly MenuGroup[] | undefined) => !!groups && (groups.length > 1 || (groups[0]?.items.length ?? 0) > 0);
 
 interface Opened { slug: string; by: "hover" | "click"; at: string }
 
@@ -58,15 +64,8 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
   // The drop-downs' contents load only once someone reaches the row.
   const [wanted, setWanted] = useState(false);
   const { catalogue, loading: typesLoading } = useProductTypes(wanted);
-  /** Each category's drop-down links: its subcategories when it has several, else the product types of its one. */
-  const inside = useMemo(() => {
-    const links = new Map<string, MenuLink[]>();
-    for (const category of categoryMenu(categories, catalogue)) {
-      const { groups } = category;
-      links.set(category.slug, groups.length > 1 ? groups : groups[0]?.items ?? []);
-    }
-    return links;
-  }, [categories, catalogue]);
+  /** Each category's subcategories, each with its product types: the drop-down's columns. */
+  const inside = useMemo(() => new Map(categoryMenu(categories, catalogue).map((category) => [category.slug, category.groups])), [categories, catalogue]);
   // Known only once the product types have answered; until then every category keeps its chevron, so nothing moves.
   const known = Boolean(catalogue);
 
@@ -74,6 +73,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
   const location = useLocation();
   // All Products is "here" on the full listing, not on a category's or a filtered list.
   const allHere = location.pathname.replace(/\/+$/, "") === allProductsPath && !new URLSearchParams(location.search).has("category");
+  const row = useRef<HTMLElement>(null);
   const track = useRef<HTMLUListElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [ends, setEnds] = useState({ back: false, forward: false });
@@ -116,23 +116,25 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
     if (left < list.scrollLeft || right > list.scrollLeft + list.clientWidth) list.scrollLeft = Math.max(0, left - 40);
   }, [current, categories.length]);
 
-  // Places the open drop-down under its category, inside the window, and keeps it there while the page scrolls or the
-  // window changes size. Writes the panel's style directly: no re-render per scroll. Closes once its category has
-  // scrolled out of sight (the phone row scrolls away with the page).
+  // Hangs the open drop-down from the row's lower edge, from All Products to the row's end (inside the window), and
+  // keeps it there while the page scrolls or the window changes size. Writes the panel's style directly: no re-render
+  // per scroll. Closes once its category has scrolled out of sight (the phone row scrolls away with the page).
   useLayoutEffect(() => {
     if (!openSlug) return;
     const place = () => {
       const item = itemOf(track.current, openSlug);
-      const box = panel.current;
-      if (!item || !box) return;
+      const box = panel.current, bar = row.current;
+      const start = bar?.querySelector(".nav-all-products"), end = bar?.querySelector(".nav-track-wrap");
+      if (!item || !box || !bar || !start || !end) return;
       const rect = item.getBoundingClientRect();
       if (rect.bottom < 0 || rect.top > window.innerHeight) { close(); return; }
-      const width = Math.min(PANEL_WIDTH, window.innerWidth - EDGE * 2);
-      const left = Math.min(Math.max(rect.left, EDGE), window.innerWidth - width - EDGE);
-      const top = rect.bottom + 6;
+      const left = Math.max(start.getBoundingClientRect().left, EDGE);
+      const right = Math.min(end.getBoundingClientRect().right, window.innerWidth - EDGE);
+      const top = bar.getBoundingClientRect().bottom;
       box.style.left = `${left}px`;
+      box.style.width = `${right - left}px`;
       box.style.top = `${top}px`;
-      box.style.maxHeight = `${Math.max(160, window.innerHeight - top - EDGE)}px`;
+      box.style.maxHeight = `${Math.max(200, window.innerHeight - top - EDGE)}px`;
     };
     place();
     if (focusFirst.current) { focusFirst.current = false; panel.current?.querySelector<HTMLElement>("a")?.focus(); }
@@ -175,7 +177,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
     if (event.pointerType !== "mouse" || openSlug === slug || pending.current === slug || shut.current === slug) return;
     stopTimer();
     pending.current = slug;
-    timer.current = window.setTimeout(() => { pending.current = null; setOpened({ slug, by: "hover", at: location.key }); }, openSlug ? 0 : OPEN_DELAY);
+    timer.current = window.setTimeout(() => { pending.current = null; setOpened({ slug, by: "hover", at: location.key }); }, openSlug ? SWITCH_DELAY : OPEN_DELAY);
   };
   const hoverOut = (event: PointerEvent) => {
     if (event.pointerType !== "mouse") return;
@@ -217,11 +219,13 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
   };
 
   const openCategory = openSlug ? categories.find((category) => category.slug === openSlug) : undefined;
-  const openLinks = openSlug ? inside.get(openSlug) ?? [] : [];
+  const openGroups = openSlug ? inside.get(openSlug) ?? [] : [];
+  // One subcategory: its product types fill the columns. Several: one column each.
+  const flat = openGroups.length === 1 ? openGroups[0].items : null;
   const panelId = `${baseId}-drop`;
 
   return (
-    <nav className="nav-row" data-place={place} aria-label={place === "phone" ? "Shop by category" : "Shop"}
+    <nav ref={row} className="nav-row" data-place={place} aria-label={place === "phone" ? "Shop by category" : "Shop"}
       onPointerEnter={() => setWanted(true)} onFocus={() => setWanted(true)}>
       <Link to={allProductsPath} className={`nav-all-products${allHere ? " is-active" : ""}`} aria-current={allHere ? "page" : undefined}>
         <ShoppingBasketIcon aria-hidden="true" /> All Products
@@ -237,7 +241,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
           <li><NavLink to="/deals" className={linkClass}>Deals</NavLink></li>
           {categories.map((category) => {
             const here = current === category.slug, isOpen = openSlug === category.slug;
-            const hasInside = !known || (inside.get(category.slug)?.length ?? 0) > 0;
+            const hasInside = !known || hasLinks(inside.get(category.slug));
             return (
               <li key={category.slug} data-slug={category.slug} className={`nav-track-item${isOpen ? " is-open" : ""}`}
                 onPointerEnter={hasInside ? hoverIn(category.slug) : undefined} onPointerMove={hasInside ? hoverIn(category.slug) : undefined}
@@ -264,19 +268,34 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
       {openCategory && createPortal(
         <div ref={panel} id={panelId} className="nav-drop" role="region" aria-label={openCategory.name} onKeyDown={onPanelKey}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") stopTimer(); }} onPointerLeave={hoverOut}>
-          <p className="nav-drop-title">{openCategory.name}</p>
-          {openLinks.length > 0 ? (
-            <ul className="nav-drop-list">
-              {openLinks.map((link) => (
-                <li key={link.code}><Link to={link.path} onClick={close}>{link.name}</Link></li>
-              ))}
+          <div className="nav-drop-head">
+            <p className="nav-drop-title">{openCategory.name}</p>
+            <Link to={shelfPath(openCategory.slug)} className="nav-drop-all" onClick={close}>
+              View all {openCategory.name} <ChevronRightIcon aria-hidden="true" />
+            </Link>
+          </div>
+          {flat ? (
+            <ul className="nav-drop-grid nav-drop-items is-flat">
+              {flat.map((link) => <li key={link.code}><Link to={link.path} onClick={close}>{link.name}</Link></li>)}
             </ul>
+          ) : openGroups.length > 0 ? (
+            <div className="nav-drop-grid">
+              {openGroups.map((group) => (
+                <section key={group.code} className="nav-drop-group" aria-label={group.name}>
+                  <Link to={group.path} className="nav-drop-heading" onClick={close}>
+                    <span>{group.name}</span><ChevronRightIcon aria-hidden="true" />
+                  </Link>
+                  {group.items.length > 0 && (
+                    <ul className="nav-drop-items">
+                      {group.items.map((link) => <li key={link.code}><Link to={link.path} onClick={close}>{link.name}</Link></li>)}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
           ) : (
             <p className="nav-drop-note">{typesLoading || !known ? "Loading…" : "Everything in this category is on its page."}</p>
           )}
-          <Link to={shelfPath(openCategory.slug)} className="nav-drop-all" onClick={close}>
-            View all {openCategory.name} <ChevronRightIcon aria-hidden="true" />
-          </Link>
         </div>,
         document.body,
       )}
