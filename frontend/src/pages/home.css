@@ -214,6 +214,59 @@
 .home-store-official svg { width: .85rem; height: .85rem; }
 .home-store-logo { width: 2rem; height: 2rem; border: 1px solid var(--home-line); border-radius: 50%; background: white; object-fit: cover; }
 
+/* What we offer (StoreOffers.tsx): round buttons in one row, centred when they fit, sliding when they don't. */
+.home-offers-row {
+  display: flex;
+  gap: clamp(.35rem, .9vw, .75rem);
+  margin: 0;
+  /* Room for the rounds' shadow and ring, which the scrolling row would cut off. */
+  padding: .35rem .25rem .5rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  list-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.home-offers-row::-webkit-scrollbar { display: none; }
+.home-offers-row > li { flex: 0 0 6.75rem; }
+/* Centred when they all fit; auto margins, unlike justify-content, never hide the first ones when they don't. */
+.home-offers-row > li:first-child { margin-inline-start: auto; }
+.home-offers-row > li:last-child { margin-inline-end: auto; }
+.home-offer { --round: #dff0de; --round-deep: #b9dcb9; --mark: #0b5a2d; display: grid; justify-items: center; gap: .55rem; text-align: center; }
+.home-offer[data-tone=orange] { --round: #ffe9d8; --round-deep: #ffc79c; --mark: #a83f00; }
+.home-offer[data-tone=gold] { --round: #fff3cf; --round-deep: #ffdc7d; --mark: #7a5200; }
+.home-offer[data-tone=red] { --round: #ffe4e1; --round-deep: #ffbcb5; --mark: #b01f16; }
+.home-offer[data-tone=blue] { --round: #e0effa; --round-deep: #b3d6ee; --mark: #0f4c75; }
+.home-offer-round {
+  display: grid;
+  place-items: center;
+  width: 4.75rem;
+  height: 4.75rem;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, white, var(--round) 45%, var(--round-deep));
+  box-shadow: 0 0 0 1.5px var(--round-deep), 0 6px 14px -8px #10182766;
+  color: var(--mark);
+  transition: transform .18s ease;
+}
+.home-offer-round svg { width: 1.85rem; height: 1.85rem; stroke-width: 1.8; }
+.home-offer-name { font-size: var(--gf-type-caption); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.home-offer:hover .home-offer-round { transform: translateY(-3px); }
+.home-offer:hover .home-offer-name { text-decoration: underline; text-underline-offset: .15em; }
+.home-offer:focus-visible { outline: 2px solid #e96500; outline-offset: -2px; border-radius: .75rem; }
+.home-offers .home-shelf-slide { top: 2.75rem; }
+.home-offers-pause { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--home-line); border-radius: 50%; background: white; color: var(--home-green); }
+.home-offers-pause::after { content: ""; position: absolute; inset: -.4rem; }
+.home-offers-pause svg { width: .9rem; height: .9rem; }
+.home-offers-pause:hover { background: #f2f3ed; }
+@media (max-width: 767px) {
+  /* Four and a half to a row, so the next one peeks in and shows there is more. */
+  .home-offers-row > li { flex-basis: clamp(4.4rem, 20.5vw, 5.5rem); }
+  .home-offer-round { width: 4rem; height: 4rem; }
+  .home-offer-round svg { width: 1.6rem; height: 1.6rem; }
+}
+@media (prefers-reduced-motion: reduce) { .home-offer-round { transition: none; } .home-offers-pause { display: none; } }
+
 /* Explore our services, with the main categories as photo cards (ServicesAndCategories.tsx): one box, dark green on top
    for the services, white below for the categories. The service cards overlap the edge between the two. */
 .home-services {

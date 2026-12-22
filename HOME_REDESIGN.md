@@ -16,7 +16,7 @@ The home page, top to bottom (`frontend/src/pages/Home.tsx`):
 | # | Section | Where the products come from |
 | --- | --- | --- |
 | 1 | Hero banner | Unchanged. |
-| 2 | Shop by Category | The 11 main categories as small round photos, unchanged. |
+| 2 | What we offer | Twelve round buttons, one for each thing GreenFarm offers, each opening its page (`StoreOffers.tsx`). When they are wider than the page the row slides every 3 seconds and can be swiped; it waits while someone uses it and has a pause button (`useAutoSlide.ts`). Replaced the Shop by Category circles, removed 2026-12-22. |
 | 3 | Flash Deals | Products on sale and in stock, biggest discount first (the existing product list). Red background. |
 | 4 | Affordable Finds | In stock and priced inside the admin's range, starting at GH₵5–50 (`GET /api/home/affordable`). |
 | – | Promotions, home top banner | Admin campaigns and promo banner, unchanged (shown only when set). |
