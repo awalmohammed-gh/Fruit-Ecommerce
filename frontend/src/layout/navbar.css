@@ -252,6 +252,10 @@
 .nav-drop-items a{display:flex;align-items:center;min-height:46px;padding:.55rem .75rem;border-bottom:1px solid #eeeae3;color:#374151;font-size:var(--gf-type-label);line-height:1.3}
 .nav-drop-items a:hover,.nav-drop-items a:focus-visible{background:#f6f9f4;color:#1d3a24}
 .nav-drop-items.is-flat{padding-top:.25rem}
+/* The page under the open drop-down: softly blurred, barely tinted (not darkened); from the row's lower edge down, so
+   the header stays clear. CategoryNav sets its top. A click on it closes the drop-down. */
+.nav-drop-veil{position:fixed;inset:0;z-index:44;background:rgb(255 255 255 / 8%);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);animation:nav-veil-in .18s ease-out}
+@keyframes nav-veil-in{from{opacity:0}}
 .nav-drop-note{padding:.75rem;font-size:var(--gf-type-label);color:#5d6a5f}
 .nav-drop a:focus-visible{outline:2px solid #e96500;outline-offset:-2px}
 @media(width < 768px){
@@ -260,4 +264,4 @@
   /* Phones swipe the row; the arrows would only cover links. */
   .nav-track-arrow{display:none}
 }
-@media(prefers-reduced-motion:reduce){.nav-all-products,.nav-track-link,.nav-track-toggle svg,.nav-drop-heading svg{transition:none}}
+@media(prefers-reduced-motion:reduce){.nav-all-products,.nav-track-link,.nav-track-toggle svg,.nav-drop-heading svg{transition:none}.nav-drop-veil{animation:none}}

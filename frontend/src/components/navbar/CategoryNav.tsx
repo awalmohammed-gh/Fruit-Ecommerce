@@ -29,6 +29,8 @@
  * closes on a click elsewhere, Escape, a link followed, the page changing, or the row being scrolled.
  * The drop-down is drawn at the page's top level (a portal), hung from the row's lower edge with the row's width and
  * kept inside the window, so the sideways-scrolling row never cuts it off; on a low window it scrolls inside itself.
+ * While it is open the page below the row is softly blurred, not darkened (the header stays clear); a click or tap on
+ * the blurred page only closes the drop-down, it never follows a link hidden under it.
  * Scrolling: native sideways scrolling (trackpad, swipe, keyboard focus). The arrows appear only when there is more
  * to see that way and slide the row by most of its width. The current page's category is brought into view.
  */
@@ -76,6 +78,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
   const row = useRef<HTMLElement>(null);
   const track = useRef<HTMLUListElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   const [ends, setEnds] = useState({ back: false, forward: false });
   const baseId = useId();
 
@@ -134,6 +137,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
       box.style.left = `${left}px`;
       box.style.width = `${right - left}px`;
       box.style.top = `${top}px`;
+      if (veil.current) veil.current.style.top = `${top}px`;
       box.style.maxHeight = `${Math.max(200, window.innerHeight - top - EDGE)}px`;
     };
     place();
@@ -149,7 +153,8 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
     if (!openSlug) return;
     const onPress = (event: globalThis.PointerEvent) => {
       const target = event.target as Node;
-      if (panel.current?.contains(target) || itemOf(track.current, openSlug)?.contains(target)) return;
+      // The blurred page closes it on its own click, so that click can't reach a link under it.
+      if (panel.current?.contains(target) || veil.current === target || itemOf(track.current, openSlug)?.contains(target)) return;
       close();
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -265,6 +270,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
           </button>
         )}
       </div>
+      {openCategory && createPortal(<div ref={veil} className="nav-drop-veil" aria-hidden="true" onClick={close} />, document.body)}
       {openCategory && createPortal(
         <div ref={panel} id={panelId} className="nav-drop" role="region" aria-label={openCategory.name} onKeyDown={onPanelKey}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") stopTimer(); }} onPointerLeave={hoverOut}>
