@@ -1,6 +1,7 @@
 /**
- * The storefront header: logo, search, categories, notifications, the selling button, the account menu and the basket,
- * with the phone layout and its pop-up search. Module: layout.
+ * The storefront header: logo, search, notifications, the selling button, the account menu and the basket, with the
+ * phone layout and its pop-up search, and the row of links (components/navbar/CategoryNav.tsx: All Products, Vendors,
+ * Deals and the categories): in the header on tablets and computers, under the search box on phones. Module: layout.
  * The selling button and the account menu's selling link come from useSellerLink (one request for both): "Become a
  * Seller" by default, "Seller Dashboard" for a member of an approved seller business, "Seller Application" while an
  * application is being reviewed. Display only; the seller pages check membership on the server.
@@ -12,12 +13,12 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
 import { useClickOutside } from "../hooks/useClickOutside";
-import CategoriesDropdown from "../components/navbar/CategoriesDropdown";
+import CategoryNav from "../components/navbar/CategoryNav";
 import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
 import { useSellerLink } from "../components/navbar/useSellerLink";
 import { signInReturnPath } from "../utils/customerRedirect";
-import { navCatalogLinks, phoneViewport } from "../components/navbar/navConfig";
+import { phoneViewport } from "../components/navbar/navConfig";
 import NotificationBell from "../components/notifications/NotificationBell";
 import StoreIcon from "../components/brand/StoreIcon";
 import "./navbar.css";
@@ -167,7 +168,6 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileNavigation, openSearchWithFocus, searchPassed]);
 
-  const linkClass = ({ isActive }: { isActive: boolean }) => `nav-link${isActive ? " is-active" : ""}`;
 
   const hideSearch = !mobileNavigation && searchHidden && !mobileMenuOpen;
   const onMobileSearched = () => {
@@ -243,13 +243,7 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
         </div>
       </div>
 
-      <div className="nav-links">
-        <CategoriesDropdown />
-        <NavLink to={navCatalogLinks.freshProduce} className={linkClass}>Fresh Produce</NavLink>
-        <NavLink to={navCatalogLinks.groceries} className={linkClass}>Groceries</NavLink>
-        <NavLink to="/vendors" className={linkClass}>Vendors</NavLink>
-        <NavLink to="/deals" className={linkClass}>Deals</NavLink>
-      </div>
+      <CategoryNav place="bar" />
 
       <MobileMenu open={mobileMenuOpen} onClose={closeMobileMenu} isAuthenticated={isAuthenticated || authLoading || !!authError} />
       {searchPopup && (
@@ -263,6 +257,8 @@ const Navbar = ({ mobileNavigation }: { mobileNavigation: boolean }) => {
         inert={hideSearch || (mobileNavigation && searchPassed)}>
         <NavSearch query={mobileQuery} setQuery={setMobileQuery} showSubmit={mobileNavigation} onSearched={onMobileSearched} />
       </div>
+      {/* Phones: the same row, under the search box; it scrolls away with the page. */}
+      {mobileNavigation && <CategoryNav place="phone" />}
     </div>
     </>
   );

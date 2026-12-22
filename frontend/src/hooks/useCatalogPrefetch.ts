@@ -2,7 +2,7 @@
  * useCatalogPrefetch: loads the product lists a shopper is likely to open next, so a category opens at once.
  * Module: hooks; used by layout/AppLayout.tsx (the storefront).
  *
- * - `paths` (the navbar's Fresh Produce and Groceries) load in a quiet moment after the page has loaded
+ * - `paths` (the header's All Products, components/navbar/navConfig.ts) load in a quiet moment after the page has loaded
  *   (utils/lazyPage.ts whenIdle), unless the device asks to save data.
  * - Any link to /products or /category/... loads when the mouse rests on it (80 ms), a finger touches it, or the
  *   keyboard reaches it: the click usually lands after the list has arrived.

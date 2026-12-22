@@ -1,6 +1,7 @@
 /* The storefront navbar: the same on every page. Page stylesheets must not restyle it. */
-.store-navbar{--nav-green:#1d3a24;--nav-text:#111827;--nav-muted:#5d6a5f;--nav-line:#e5e9e1;--nav-orange:#e96500;--nav-cream:#fbfbf9;
-  position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--nav-cream) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--nav-line);transition:box-shadow .25s,border-color .25s}
+/* The header's colours; the row of links has them too, because on phones it sits outside the header, under the search. */
+.store-navbar,.nav-row{--nav-green:#1d3a24;--nav-text:#111827;--nav-muted:#5d6a5f;--nav-line:#e5e9e1;--nav-orange:#e96500;--nav-cream:#fbfbf9}
+.store-navbar{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--nav-cream) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--nav-line);transition:box-shadow .25s,border-color .25s}
 /* Lifts off the page once it scrolls. */
 .store-navbar.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
 .nav-bar{display:flex;align-items:center;gap:20px;height:76px;width:var(--gf-store-width);margin-inline:auto}
@@ -9,8 +10,6 @@
 .nav-brand{display:inline-flex;align-items:center;gap:12px;flex-shrink:0;font-family:var(--font-serif);font-size:var(--gf-type-card);font-weight:var(--gf-weight-section);line-height:1;letter-spacing:.03em;color:var(--nav-green);border-radius:12px}
 .nav-brand:focus-visible{outline:2px solid var(--nav-orange);outline-offset:4px}
 
-/* Page links. The current page gets an orange bar under it. */
-.nav-links{display:flex;align-items:center;gap:6px}
 .nav-link{position:relative;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:20px;font-size:var(--gf-type-nav);font-weight:var(--gf-weight-nav);color:var(--nav-muted);transition:color .2s,background .2s}
 .nav-link:hover,.nav-link[aria-expanded=true]{color:var(--nav-green);background:#f1ece2}
 .nav-link.is-active{color:var(--nav-green);font-weight:var(--gf-weight-nav)}
@@ -61,62 +60,17 @@
 .nav-account-loading{width:40px;height:40px;border-radius:50%;background:#efe9de;animation:nav-pulse 1.6s ease-in-out infinite}
 @keyframes nav-pulse{50%{opacity:.45}}
 
-/* All Categories: a panel as wide as the page's content, with the main categories as blocks on the left, one under
-   the other, and the subcategories of the selected one beside them. Tall enough for all 11; on a low screen each side
-   scrolls by itself. It hangs from the row of links (.nav-links), which has that width. */
-.nav-links{position:relative}
-.nav-mega{position:absolute;top:calc(100% + 10px);inset-inline:0;z-index:50;max-height:calc(100dvh - 10rem);overflow:hidden;border-radius:20px;border:1px solid var(--nav-line);background:#fff;box-shadow:0 24px 60px #4a35141f;transform:translateY(-6px);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility .18s}
-/* Visible from the first moment, not faded in: a hidden link can't take the keyboard's focus. */
-.nav-mega.is-open{opacity:1;visibility:visible;transform:none;transition:opacity .18s,transform .18s}
-.nav-mega{display:flex;flex-direction:column}
-/* The page behind the open menu, blurred; just under the header (z-index 40), which stays clear. */
-.nav-backdrop{position:fixed;inset:0;z-index:39;background:#0c1f1440;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
-.nav-backdrop.is-open{opacity:1;visibility:visible}
-.nav-mega-columns{display:grid;grid-template-columns:minmax(270px,21rem) minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:0 1 37.5rem;min-height:0}
-.nav-mega-list{position:relative;display:flex;flex-direction:column;gap:4px;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px;background:#fbf8f1;border-right:1px solid var(--nav-line);scrollbar-width:thin;scrollbar-color:#c9d3c3 transparent}
-/* A block: photo, name and count, chevron. The selected one is light green with a dark green bar;
-   its name isn't bolder, because a long one would then wrap and move the blocks under it. */
-.nav-mega-category{position:relative;display:flex;align-items:center;gap:12px;flex-shrink:0;width:100%;min-height:48px;padding:4px 12px;border:1px solid #ece7db;border-radius:12px;background:#fff;text-align:left;color:var(--nav-text);transition:background .15s,border-color .15s}
-.nav-mega-category:hover{border-color:#c4d6bc;background:#f8fbf5}
-.nav-mega-category>svg{width:18px;height:18px;flex-shrink:0;color:#9aa598}
-.nav-mega-category[aria-selected=true]{border-color:#a9c99f;background:#e6f1df;color:var(--nav-green)}
-.nav-mega-category[aria-selected=true]:before{content:"";position:absolute;inset-block:8px;left:0;width:4px;border-radius:0 4px 4px 0;background:#24784b}
-.nav-mega-category[aria-selected=true]>svg{color:#24784b}
-.nav-mega-category .nav-mega-photo{width:36px;height:36px}
 .nav-acc-row .nav-mega-photo{width:40px;height:40px}
 .nav-mega-label{flex:1;min-width:0;font-size:var(--gf-type-nav);font-weight:var(--gf-weight-nav);line-height:1.3}
 .nav-mega-label>span{display:block}
 .nav-mega-count{font-size:var(--gf-type-caption);font-weight:400;color:#5d6a5f}
-.nav-mega :is(a,button):focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
-.nav-mega-inside{overflow-y:auto;overscroll-behavior:contain;padding:20px 24px;scrollbar-width:thin}
-.nav-mega-head{display:flex;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid #f1ebe1}
-.nav-mega-note a{color:var(--nav-green);text-decoration:underline;text-underline-offset:3px}
-.nav-mega-all{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;min-height:40px;margin-left:auto;padding:0 16px;border:1px solid #24784b;border-radius:24px;background:#f4faf3;color:var(--nav-green);font-size:var(--gf-type-button);font-weight:600}
-.nav-mega-all:hover{background:#e4f3e5}
-.nav-mega-all svg{width:16px;height:16px}
-.nav-mega-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:4px 12px;margin-top:14px}
-.nav-mega-items a{display:flex;align-items:center;min-height:42px;padding:6px 12px;border-radius:10px;font-size:var(--gf-type-nav);line-height:1.35;color:var(--nav-text)}
-.nav-mega-items a:hover{background:#f7f2ea;color:var(--nav-green)}
-.nav-mega-items a[aria-current],.nav-mega-group[aria-current]{background:#eef3e8;color:var(--nav-green);font-weight:600}
 /* The subcategories: name and count, with the products in each under it. */
-.nav-mega-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:18px 12px;margin-top:16px}
-.nav-mega-group{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;padding:6px 12px;border-radius:10px;font-size:var(--gf-type-nav);font-weight:600;line-height:1.35;color:var(--nav-green)}
-.nav-mega-group:hover{background:#f7f2ea;text-decoration:underline;text-underline-offset:3px}
-.nav-mega-groups .nav-mega-items{display:block;margin-top:2px}
-.nav-mega-groups .nav-mega-items a{min-height:34px;padding-block:4px}
-.nav-mega-note,.nav-acc-note{padding:20px 24px;font-size:var(--gf-type-nav);color:#5d6a5f}
-.nav-mega-inside .nav-mega-note{padding-inline:0}
+.nav-acc-note{padding:20px 24px;font-size:var(--gf-type-nav);color:#5d6a5f}
 .nav-acc-note{padding-inline:0}
-.nav-mega-note button,.nav-acc-note button{min-height:44px;padding:0 4px;color:#1d3a24;text-decoration:underline}
+.nav-acc-note button{min-height:44px;padding:0 4px;color:#1d3a24;text-decoration:underline}
 .nav-mega-photo{display:grid;place-items:center;width:46px;height:46px;flex-shrink:0;border-radius:50%;overflow:hidden;border:2px solid #fff;background:linear-gradient(135deg,#f8e7d3,#fbf0e3);box-shadow:0 4px 10px #9b79451f;color:var(--nav-green)}
 .nav-mega-photo img{width:100%;height:100%;object-fit:cover}
 .nav-mega-photo svg{width:20px;height:20px}
-.nav-mega-name{font-size:var(--gf-type-card);font-weight:var(--gf-weight-section);line-height:1.25;color:var(--nav-green)}
-.nav-mega-foot{display:flex;justify-content:space-between;gap:12px;flex-shrink:0;padding:14px 24px;border-top:1px solid #f1ebe1}
-.nav-mega-foot a{display:inline-flex;align-items:center;gap:8px;font-size:var(--gf-type-nav);font-weight:var(--gf-weight-nav);color:var(--nav-green)}
-.nav-mega-foot a:last-child{color:#c25400}
-.nav-mega-foot a:hover{text-decoration:underline;text-underline-offset:3px}
-.nav-mega-foot svg{width:16px;height:16px}
 
 /* Search under the bar on phones */
 .nav-search-slot{display:contents}
@@ -160,7 +114,6 @@
 
 /* Tablet: links move into the menu. */
 @media(max-width:1023px){
-  .nav-links,.nav-backdrop{display:none}
   .nav-burger{display:grid}
   .nav-bar{gap:16px}
   .nav-cart.has-items{background:transparent;padding-right:9px}
@@ -213,21 +166,13 @@
   [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand{gap:6px}
   [data-mobile-navigation] .nav-bar:has(.nav-search-toggle) .nav-brand>span:first-child{max-width:32px;max-height:32px}
 }
-@media(prefers-reduced-motion:reduce){.store-navbar,.nav-mega,.nav-backdrop,.nav-menu,.nav-mega.is-open,.nav-search-row,.nav-link svg,.nav-acc-row>svg,.nav-acc-group>svg,.nav-mega-category{transition:none}}
+@media(prefers-reduced-motion:reduce){.store-navbar,.nav-menu,.nav-search-row,.nav-link svg,.nav-acc-row>svg,.nav-acc-group>svg{transition:none}}
 
 .store-shell > .store-announcement { background: #093c21; }
 .nav-search-submit svg { display: none; }
 
 @media (min-width: 1024px) {
   .nav-bar { height: auto; min-height: 62px; padding-block: .5rem; gap: clamp(.65rem, 2vw, 2rem); }
-  .nav-links { width: var(--gf-store-width); margin-inline: auto; padding-bottom: .3rem; gap: .45rem; }
-  .nav-links .nav-link { height: 34px; color: var(--nav-text); font-size: var(--gf-type-label); }
-  .nav-links .nav-categories > button {
-    border-radius: .65rem;
-    background: #094923;
-    color: #fff;
-  }
-  .nav-links .nav-categories > button svg:first-child { transform: none; }
   .nav-bar > .nav-search { max-width: 34rem; margin-inline: auto; }
   .nav-bar > .nav-search input { height: 38px; padding: 0 76px 0 14px; border-color: #d9ded8; border-radius: .75rem; }
   .nav-bar > .nav-search > svg,
@@ -248,3 +193,59 @@
   .nav-cart.has-items { background: transparent; }
   .nav-badge { background: #087331; }
 }
+
+/* The row of links (components/navbar/CategoryNav.tsx): the green All Products button stays put on the left; Vendors,
+   Deals and the categories scroll sideways beside it (trackpad, swipe, or the arrows, which show only when there is
+   more that way). The edges fade where links are hidden. One line, never wrapping. In the header on tablets and
+   computers; on phones, under the search box. */
+.nav-row{display:flex;align-items:center;gap:.5rem;width:var(--gf-store-width);margin-inline:auto;padding-bottom:.4rem}
+.nav-row[data-place=phone]{display:none}
+.nav-all-products{display:inline-flex;flex:none;align-items:center;gap:.4rem;height:34px;padding:0 .8rem;border-radius:.65rem;background:#094923;color:#fff;font-size:var(--gf-type-label);font-weight:600;white-space:nowrap;transition:background .15s}
+.nav-all-products:hover,.nav-all-products.is-active{background:#0b5f2e}
+.nav-all-products svg{width:16px;height:16px}
+.nav-all-products:focus-visible{outline:2px solid var(--nav-orange);outline-offset:2px}
+.nav-track-wrap{position:relative;flex:1;min-width:0}
+.nav-track{display:flex;align-items:center;gap:.15rem;margin:0;padding:0;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.nav-track::-webkit-scrollbar{display:none}
+.nav-track-wrap[data-forward] .nav-track{mask-image:linear-gradient(90deg,#000 calc(100% - 3rem),transparent)}
+.nav-track-wrap[data-back] .nav-track{mask-image:linear-gradient(90deg,transparent,#000 3rem)}
+.nav-track-wrap[data-back][data-forward] .nav-track{mask-image:linear-gradient(90deg,transparent,#000 3rem,#000 calc(100% - 3rem),transparent)}
+.nav-track>li{display:flex;flex:none;align-items:center}
+.nav-track-link{position:relative;display:inline-flex;align-items:center;height:34px;padding:0 .65rem;border-radius:.6rem;color:var(--nav-text);font-size:var(--gf-type-label);white-space:nowrap;transition:background .15s,color .15s}
+.nav-track-link:hover{background:#eef4ec;color:var(--nav-green)}
+.nav-track-link.is-active{color:var(--nav-green);font-weight:600}
+.nav-track-link.is-active:after{content:"";position:absolute;left:.65rem;right:.65rem;bottom:2px;height:2px;border-radius:2px;background:var(--nav-orange)}
+/* Inside the scrolling row an outline outside the link would be cut off, so it is drawn inside. */
+.nav-track-link:focus-visible{outline:2px solid var(--nav-orange);outline-offset:-2px}
+.nav-track-arrow{position:absolute;top:50%;z-index:1;display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--nav-line);border-radius:50%;background:#fff;color:var(--nav-green);box-shadow:0 2px 8px #4a351414;transform:translateY(-50%)}
+.nav-track-arrow.is-back{left:0}
+.nav-track-arrow.is-forward{right:0}
+.nav-track-arrow:hover{background:#eef4ec}
+.nav-track-arrow svg{width:16px;height:16px}
+/* A category with a drop-down: its name (a link to the category) and a small chevron button beside it. */
+.nav-track-link.has-drop{padding-inline-end:.15rem}
+.nav-track-link.has-drop.is-active:after{right:.15rem}
+.nav-track-toggle{display:grid;place-items:center;width:24px;height:34px;margin-inline-end:.2rem;border-radius:.5rem;color:var(--nav-muted)}
+.nav-track-toggle:hover,.nav-track-item.is-open .nav-track-toggle{background:#eef4ec;color:var(--nav-green)}
+.nav-track-toggle svg{width:15px;height:15px;transition:transform .15s}
+.nav-track-item.is-open .nav-track-toggle svg{transform:rotate(180deg)}
+.nav-track-toggle:focus-visible{outline:2px solid var(--nav-orange);outline-offset:-2px}
+/* The drop-down, drawn at the page's top level (outside the header, so it has its own colours), just above the
+   header (z-index 40). CategoryNav sets its place and height; it scrolls when the window is low. */
+.nav-drop{position:fixed;z-index:45;width:min(272px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain;padding:.45rem;border:1px solid #e5e9e1;border-radius:.9rem;background:#fff;box-shadow:0 16px 36px #4a351424,0 2px 6px #4a35140f}
+.nav-drop-title{padding:.35rem .6rem .45rem;font-size:var(--gf-type-caption);font-weight:600;letter-spacing:.02em;color:#5d6a5f}
+.nav-drop-list{margin:0;padding:0;list-style:none}
+.nav-drop-list a{display:flex;align-items:center;min-height:38px;padding:.35rem .6rem;border-radius:.55rem;color:#111827;font-size:var(--gf-type-label);line-height:1.3}
+.nav-drop-list a:hover,.nav-drop-list a:focus-visible{background:#f1f7ef;color:#1d3a24}
+.nav-drop-note{padding:.35rem .6rem .6rem;font-size:var(--gf-type-label);color:#5d6a5f}
+.nav-drop-all{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:40px;margin-top:.3rem;padding:.4rem .6rem;border-top:1px solid #f1ebe1;color:#1d3a24;font-size:var(--gf-type-label);font-weight:600}
+.nav-drop-all:hover,.nav-drop-all:focus-visible{background:#f1f7ef;border-radius:.55rem}
+.nav-drop-all svg{width:15px;height:15px;flex:none}
+.nav-drop a:focus-visible{outline:2px solid #e96500;outline-offset:-2px}
+@media(width < 768px){
+  .nav-row[data-place=bar]{display:none}
+  [data-mobile-navigation] .nav-row[data-place=phone]{display:flex;width:auto;padding:0 calc((100% - var(--gf-store-width)) / 2) .55rem;background:#fcf8f2;border-bottom:1px solid #ece2d3}
+  /* Phones swipe the row; the arrows would only cover links. */
+  .nav-track-arrow{display:none}
+}
+@media(prefers-reduced-motion:reduce){.nav-all-products,.nav-track-link,.nav-track-toggle svg{transition:none}}

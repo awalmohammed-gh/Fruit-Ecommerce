@@ -72,9 +72,9 @@ The sizes listed first are the type's examples, which administrators manage on t
 - Inventory is now called **Stock**. Addresses didn't change, so saved links still work.
 - On the Products page, **Change price** opens a product at its prices. The category, stock and sort boxes appear once a seller has more than 10 products.
 
-## The All Categories menu
+## The category menus
 
-Shoppers browse the same list. On computers the active main categories are blocks on the left, and clicking or pointing at one shows its subcategories beside them, each with its product types. On phones and tablets a category opens to show its subcategories, and a subcategory opens to show its product types.
+Shoppers browse the same list. The header's row of links (see HEADER_NAVIGATION.md) names every active main category, and each has a small drop-down: its subcategories, or the product types of its one subcategory, then "View all". The All Categories panel that did this on computers until 22 December 2026 was replaced by that row. In the tablet menu (the ☰ button) and the phone's Categories tab, a category opens to show its subcategories, and a subcategory opens to show its product types.
 
 | Address | Lists |
 | --- | --- |
@@ -82,11 +82,11 @@ Shoppers browse the same list. On computers the active main categories are block
 | `/category/grains-cereals-legumes?subcategory=rice-grains` | One subcategory |
 | `/category/grains-cereals-legumes?type=rice` | One product type |
 
-- Where a main category has only one subcategory, the menu shows its product types directly.
-- The counts are exactly what each page lists (`GET /api/categories` and `GET /api/product-types/summary`).
+- Where a main category has only one subcategory, the menus show its product types directly.
+- The counts in the tablet and phone menus are exactly what each page lists (`GET /api/categories` and `GET /api/product-types/summary`).
 - Products without a type are found by their names, using the type's words. They are not changed. One whose name isn't recognised only appears in its main category, until it is given a type.
 - "Something else" is for sellers and isn't in the menu.
-- If the product types can't be loaded, the menu still lists the main categories.
+- If the product types can't be loaded, the menus still list the main categories.
 
 ## Managing the list
 
@@ -106,7 +106,7 @@ Shoppers browse the same list. On computers the active main categories are block
 | `backend/services/variants.ts`, `backend/models/productOptions.ts` | Packs, size names, labels, and telling options apart |
 | `frontend/src/utils/productTypes.ts` | Recognising a product, and the browser's copy of the rules |
 | `frontend/src/utils/categoryMenu.ts` | Joins the categories and product types into the menu's list |
-| `frontend/src/components/navbar/CategoriesDropdown.tsx`, `CategoryAccordion.tsx` | The menu on computers, and on phones and tablets |
+| `frontend/src/components/navbar/CategoryNav.tsx`, `CategoryAccordion.tsx` | The header's row of links with its drop-downs, and the menu on phones and tablets |
 | `frontend/src/utils/packageSizes.ts` | The sizes and measurements offered to choose from |
 | `frontend/src/utils/optionForm.ts` | What is typed, checked and sent |
 | `frontend/src/components/admin/ProductTypePicker.tsx` | The suggestion, subcategory and type fields |
