@@ -19,6 +19,7 @@ import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { contentRoutes } from './routes/contentRoutes.js';
 import { homeRoutes } from './routes/homeRoutes.js';
 import { vendorRoutes } from './routes/vendorRoutes.js';
+import { followRoutes } from './routes/followRoutes.js';
 import { sellingUnitController } from './controllers/sellingUnitController.js';
 import { productTypeController } from './controllers/productTypeController.js';
 import { seoController } from './controllers/seoController.js';
@@ -166,6 +167,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.get('/api/product-types/summary', productTypeController.summary);
   app.use('/api/admin', adminRoutes(config));
   app.use('/api/vendors', vendorRoutes(config));
+  app.use('/api/follows', followRoutes(config));
   app.use('/api/orders', orderRoutes(config));
   app.use('/api/checkout', checkoutRoutes(config));
   app.use('/api/delivery', deliveryRoutes(config));

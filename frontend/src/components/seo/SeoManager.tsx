@@ -12,7 +12,7 @@ import { settingsSections } from "../../utils/customerAccountRoutes";
 
 const privatePages: [RegExp, string][] = [
   [/^\/login$/, "Sign in"], [/^\/forgot-password$/, "Forgot password"], [/^\/reset-password$/, "Reset password"], [/^\/cart$/, "Your cart"], [/^\/checkout$/, "Checkout"],
-  [/^\/account$/, "My account"], [/^\/my-orders(?:\/.*)?$/, "My orders"], [/^\/my-address$/, "Saved addresses"],
+  [/^\/account$/, "My account"], [/^\/my-orders(?:\/.*)?$/, "My orders"], [/^\/my-address$/, "Saved addresses"], [/^\/following$/, "Stores you follow"],
   ...settingsSections.map(({ key, label }): [RegExp, string] => [new RegExp(`^/account/${key}$`), label]),
   [/^\/admin(?:\/.*)?$/, "GreenFarm Management"], [/^\/delivery(?:-partner)?(?:\/.*)?$/, "Delivery partner"],
 ];

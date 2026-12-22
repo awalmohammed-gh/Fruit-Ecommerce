@@ -155,6 +155,8 @@ async function customerMutes(ids: Set<string>) {
     const muted = new Set<string>();
     if (preferences?.order === false) { muted.add('order'); muted.add('payment'); }
     for (const key of ['account', 'promotion', 'system']) if (preferences?.[key] === false) muted.add(key);
+    // New products from followed stores: off until the customer turns it on (services/followers.ts).
+    if (preferences?.followedStores !== true) muted.add('followed-store');
     mutes.set(String(user._id), muted);
   }
   return mutes;

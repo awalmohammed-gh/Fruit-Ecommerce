@@ -286,3 +286,13 @@
   .vendor-store-filter-fields { padding-top: .55rem; }
   .vendor-store-reviews { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Following (components/vendor/StoreCover.tsx): a white Follow button on the dark cover; "Following" is outlined. */
+.vendor-store-follow { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; margin-top: .85rem; max-width: 30rem; }
+.vendor-store-follow .vendor-store-follow-button { border-color: #fff; background: #fff; color: #15422a; }
+.vendor-store-follow .vendor-store-follow-button:hover { background: #eef3e8; border-color: #eef3e8; }
+.vendor-store-follow .vendor-store-follow-button[data-following] { background: transparent; color: #fff; }
+.vendor-store-follow .vendor-store-follow-button[data-following]:hover { background: #ffffff1f; }
+/* The scores on the About tab (components/vendor/StoreAbout.tsx). */
+.vendor-store-scores { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid #ece3d6; max-width: 34rem; }
+.vendor-store-scores h3 { margin-bottom: .7rem; font-size: var(--gf-type-card, 1.05rem); font-weight: 700; color: #1d3a24; }

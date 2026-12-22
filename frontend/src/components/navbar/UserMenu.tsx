@@ -12,6 +12,7 @@
 import {
   BellIcon,
   ChevronDownIcon,
+  HeartIcon,
   LifeBuoyIcon,
   LogOutIcon,
   LogInIcon,
@@ -33,6 +34,7 @@ const accountLinks = [
   { name: "My Account", path: "/account", icon: UserIcon },
   { name: "My Orders", path: "/my-orders", icon: Package2Icon },
   { name: "Saved Addresses", path: "/my-address", icon: MapPinIcon },
+  { name: "Stores You Follow", path: "/following", icon: HeartIcon },
   { name: "Notifications", path: "/account/notifications", icon: BellIcon },
 ];
 

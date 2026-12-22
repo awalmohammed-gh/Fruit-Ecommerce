@@ -20,6 +20,7 @@
  */
 import type { PipelineStage, QueryFilter, Types } from "mongoose";
 import Vendor, { availableVendorStatus, vendorSlug } from "../models/Vendor.js";
+import { standingOf, type PublicStanding } from "./vendorStanding.js";
 import Product, {
   listingAvailability,
   type ProductDocument,
@@ -80,6 +81,8 @@ export interface PublicVendor {
     reviewCount: number;
     rating: number;
   };
+  /** Profile only: followers and seller scores (services/vendorStanding.ts). */
+  standing?: PublicStanding;
 }
 
 /** Turns bounded visitor text into a literal match for public business names and locations. */
@@ -278,7 +281,8 @@ export async function publicVendorProfile(slug: string) {
  * Everything the seller profile page needs in one response: the public profile and the categories the seller
  * lists in, with how many public listings each has (most-used first), for its "shop by category" chips.
  * The vendor also carries catalogueStats (listing count, reviews and their average rating), worked out the way the
- * directory does, which the product page's "Sold by" card shows.
+ * directory does, which the product page's "Sold by" card shows, and standing: its follower count and seller scores
+ * (services/vendorStanding.ts; one read by ID, worked out from orders only the first time or in the background).
  * The category count reads Product with the vendor's ownership predicate first, so the { vendorId, ... } index
  * narrows the scan to this seller's products. Category names are resolved by the storefront from the global list.
  * @returns undefined when the seller is missing or hidden (the caller answers 404).
@@ -302,8 +306,9 @@ export async function publicVendorPage(slug: string) {
       },
     },
   ]), catalogueStats(found.vendorId)]);
+  const standing = await standingOf(found.vendorId, stats);
   return {
-    vendor: { ...found.vendor, catalogueStats: stats },
+    vendor: { ...found.vendor, catalogueStats: stats, standing },
     categories: (summary?.categories ?? []).map((group) => ({
       slug: group._id,
       count: group.count,

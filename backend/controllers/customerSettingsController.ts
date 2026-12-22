@@ -69,7 +69,7 @@ export const customerSettingsController = {
       bodyObject(req.body.notifications);
       for (const [key, value] of Object.entries(req.body.notifications)) {
         if (
-          !["order", "account", "promotion", "system"].includes(key) ||
+          !["order", "account", "promotion", "system", "followedStores"].includes(key) ||
           typeof value !== "boolean"
         )
           throw new HttpError(400, "Choose which notifications you want to receive");
