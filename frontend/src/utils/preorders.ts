@@ -58,7 +58,7 @@ export interface CardState {
   muted: boolean;
   badge: string | null;
   /** The button opens the product's page instead of adding to the basket: there is something to choose or to read. */
-  link: "Choose option" | "Pre-order" | null;
+  link: "Choose option" | "Order" | null;
   /** The disabled button's words when there is nothing to do. */
   blocked: string;
   expected: string | null;
@@ -72,7 +72,7 @@ export function cardState(product: Pick<Product, "stock" | "preorder" | "optionC
   return {
     available, muted: !available && !open,
     badge: available ? null : open ? "Pre-order" : closed ?? "Out of stock",
-    link: available ? (hasChoices(product) ? "Choose option" : null) : open ? "Pre-order" : null,
+    link: available ? (hasChoices(product) ? "Choose option" : null) : open ? "Order" : null,
     blocked: closed ?? "Out of stock",
     expected: preorder && (open || preorder.state === "upcoming") ? `Expected ${shortExpected(preorder)}` : null,
   };

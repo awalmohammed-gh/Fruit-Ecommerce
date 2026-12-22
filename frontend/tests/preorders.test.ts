@@ -26,7 +26,7 @@ test("the expected date always reads as an estimate", () => {
 test("a card offers a pre-order only when nothing is in stock and it is open", () => {
   assert.deepEqual(cardState({ stock: 3, optionCount: 1 }), { available: true, muted: false, badge: null, link: null, blocked: "Out of stock", expected: null });
   const open = cardState({ stock: 0, preorder: info(), optionCount: 1 });
-  assert.deepEqual([open.badge, open.link, open.muted, open.expected], ["Pre-order", "Pre-order", false, "Expected around 12 Jan"]);
+  assert.deepEqual([open.badge, open.link, open.muted, open.expected], ["Pre-order", "Order", false, "Expected around 12 Jan"]);
   const full = cardState({ stock: 0, preorder: info({ state: "full" }), optionCount: 1 });
   assert.deepEqual([full.badge, full.link, full.muted, full.expected], ["Fully pre-ordered", null, true, null]);
   assert.equal(cardState({ stock: 0, optionCount: 1 }).badge, "Out of stock");

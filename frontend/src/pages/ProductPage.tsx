@@ -16,7 +16,7 @@
  * or the one named by ?option= (links from the basket). After that only the shopper changes it: an option that sells
  * out stays chosen and can't be bought, and one the seller withdraws leaves nothing chosen, with a note.
  * An option on pre-order has no stock: PreorderTerms shows when its goods are expected, until when it can be pre-ordered and
- * what the customer agrees to, and "Pre-order now" opens the seller's pre-order checkout.
+ * what the customer agrees to, and "Order now" opens the seller's pre-order checkout.
  * The quantity picker, Add to cart and Buy now appear only when the seller can take online orders (checkoutAvailable);
  * otherwise a note explains that online checkout is unavailable.
  * Phase 11: independent sellers' listings can be bought once marketplace checkout is on. Since 2026-12-22 every
@@ -181,7 +181,7 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
                 {cartItem ? <Check aria-hidden="true" /> : <ShoppingCart aria-hidden="true" />}{primaryLabel}
               </button>
             </div>
-            <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">{preorder ? "Pre-order now" : "Buy now"}</button>
+            <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">{preorder ? "Order now" : "Buy now"}</button>
             {displayQuantity >= limit && available && <p role="status" className="pd-limit">{preorder ? `Up to ${limit} per customer.` : limit >= MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${limit} available.`}</p>}
           </m.div> : <m.p variants={fadeUp} className="pd-unavailable">Online checkout is currently unavailable for this seller.</m.p>}
           <m.div variants={fadeUp}><WishlistButton product={product} labelled /></m.div>

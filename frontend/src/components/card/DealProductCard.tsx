@@ -4,7 +4,7 @@
  * Puts the discount first, shows "Sold by <seller>" with a store icon (VendorLink), and uses useCart() for the add button and
  * quantity stepper. Listings whose seller can't take online orders yet show a note instead of cart controls.
  * A product with several selling options shows "From" its lowest price and "Choose option", which opens its page.
- * With nothing in stock but a pre-order open, the button says "Pre-order" and opens its page.
+ * With nothing in stock but a pre-order open, the button says "Order" and opens its page.
  * Loading and empty states belong to the parent page.
  * State: none of its own; the cart line comes from CartContext. Reusable for any discounted listing.
  */
@@ -37,7 +37,7 @@ export default function DealProductCard({product}:{product:Product}) {
       <div className="deal-card-prices"><strong>{pricePrefix(product)}{money(product.price)}</strong><s>{money(product.originalPrice)}</s></div>
       <p className="deal-card-saving">You save {money(Math.max(0,product.originalPrice-product.price))}</p>
       {expected && <p className="text-ui-caption">{expected}</p>}
-      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="deal-card-add" aria-label={link === "Pre-order" ? `Pre-order ${product.name}` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="deal-card-add" aria-label={link === "Order" ? `Order ${product.name} (pre-order)` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(item,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
         <output aria-live="polite">{item.quantity}</output>
         <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(item,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>

@@ -6,7 +6,7 @@
  * can't take online orders yet (checkoutAvailable === false), the cart controls are replaced with a note; the
  * server enforces the same rule. Out-of-stock items stay visible but can't be added.
  * A product with several selling options shows "From" its lowest price and "Choose option", which opens its page.
- * With nothing in stock but a pre-order open, it says "Pre-order" and when the goods are expected; the button opens its page.
+ * With nothing in stock but a pre-order open, it says "Pre-order" and when the goods are expected; the "Order" button opens its page.
  * Stock line (2026-12-22, the same as the home cards): the stock of the option the price is for, as the seller entered
  * it less what orders took: "18 in stock", "Only 3 left" (at or under the admin's low-stock level, 5 by default),
  * "Out of stock" or the pre-order's state, as words with an icon. Every card has it, so the prices and buttons of a
@@ -54,7 +54,7 @@ export default function CatalogProductCard({ product, showSeller = true }: { pro
       <div className="catalog-prices"><p>{pricePrefix(product)}{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
       <p className="product-card-stock catalog-stock" data-state={stock.state}><StockIcon aria-hidden="true" />{stock.text}</p>
       {expected && <p className="text-ui-caption">{expected}</p>}
-      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="catalog-add" aria-label={link === "Pre-order" ? `Pre-order ${product.name}` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
+      {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="catalog-add" aria-label={link === "Order" ? `Order ${product.name} (pre-order)` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(item, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>
         <output aria-live="polite">{item.quantity}</output>
         <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(item, item.quantity + 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={18} /></button>
