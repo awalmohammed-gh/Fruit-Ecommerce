@@ -1,7 +1,7 @@
 import type { Advert, BannerInput, HeroSlide } from "../../../frontApisRoute/content";
 
 // The same rules the server applies, checked before saving so mistakes show next to the field.
-export const LINK_HINT = "A page on this site (/products), a home page section (#categories) or a web address.";
+export const LINK_HINT = "A page on this site (/products), a home page section (#deals) or a web address.";
 
 export type Problems<T> = Partial<Record<keyof T, string>>;
 
@@ -14,7 +14,7 @@ export function linkProblem(value: string) {
     const url = new URL(link);
     if (url.protocol === "https:" || url.protocol === "http:") return null;
   } catch { /* not a web address */ }
-  return "Use a page on this site (/products), a section (#categories) or a web address (https://…)";
+  return "Use a page on this site (/products), a section (#deals) or a web address (https://…)";
 }
 
 // A button needs both its text and its link, or neither.

@@ -51,7 +51,7 @@ function SlideForm({ slide, onChange, problems, isSlide }: { slide: HeroSlide; o
       <FieldGroup title="Second button">
         <div className={ui.formGrid}>
           <TextField label="Button text" optional value={slide.secondaryText} onChange={(secondaryText) => onChange({ secondaryText })} max={30} placeholder="Browse Categories" error={problems.secondaryText} />
-          <TextField label="Button link" optional value={slide.secondaryLink} onChange={(secondaryLink) => onChange({ secondaryLink })} max={300} placeholder="#categories" options={links} hint="Leave both empty for a single button." error={problems.secondaryLink} />
+          <TextField label="Button link" optional value={slide.secondaryLink} onChange={(secondaryLink) => onChange({ secondaryLink })} max={300} placeholder="/categories" options={links} hint="Leave both empty for a single button." error={problems.secondaryLink} />
         </div>
       </FieldGroup>
     </div>

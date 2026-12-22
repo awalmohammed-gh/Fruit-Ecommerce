@@ -1,7 +1,7 @@
 /**
  * The storefront home page (redesigned 2026-12-22, order changed the same day at the owner's request).
  * Feature: storefront landing page.
- * Order: the hero (unchanged) → Shop by Category → Flash Deals → Affordable Finds → running promotion campaigns and the
+ * Order: the hero (unchanged) → Flash Deals → Affordable Finds → running promotion campaigns and the
  * top promo banner → Recently Viewed → Sponsored Products (paid boosts only, its own colour) → Explore our services
  * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products → Fresh
  * Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
@@ -11,12 +11,13 @@
  * shows, the Affordable price range and when a card says "Only N left".
  * Every row loads its own data only when it comes near the screen, and is left out while it has nothing to show, so
  * the first view stays fast and the page never shows empty boxes. Prices and stock are checked again in the basket.
+ * Removed at the owner's request (2026-12-22): the Shop by Category circles; the header row and the phone's Categories tab
+ * lead to the categories.
  * Removed in the redesign: featured products (replaced by paid Sponsored Products), the duplicate "Featured Aisles",
  * the hard-coded mango block, the static vendor picture, and the separate Flash Sales / Deals of the Week / New
  * Arrivals shelves (Flash Deals and More Products to Explore cover them).
  */
 import Hero from "../components/landing/Hero";
-import HomeCategories from "../components/landing/HomeCategories";
 import PromoBanners from "../components/landing/PromoBanner";
 import PartnerCallout from "../components/landing/PartnerCallout";
 import ProductShelf from "../components/landing/ProductShelf";
@@ -67,7 +68,6 @@ export default function Home() {
         <Hero />
       </div>
       <div className="home-container home-sections">
-        <HomeCategories />
         {show("deals") && <ProductShelf id="deals" title="Flash Deals" detail="Sellers' own discounts, biggest first." tone="deals" variant="home-deal"
           limit={size} cacheKey={`deals:${size}`} load={() => productsApi.list({ onSale: true, stock: "in", sort: "discount", limit: size, view: "card" })}
           links={[{ to: "/deals", label: "See all deals" }]} />}

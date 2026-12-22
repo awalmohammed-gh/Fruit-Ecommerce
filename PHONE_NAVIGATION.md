@@ -6,9 +6,13 @@ Built 22 December 2026 on the branch `feature/phone-navigation`, as the owner as
 
 - **Bottom tabs:** Home, Cart, Categories, Wishlist, Account (`components/navbar/MobileBottomNav.tsx`).
 - **Badges:** items in the basket, saved products, and new notifications on Account. They change without a refresh.
-- **Top:** only the search box, 64 px high, which stays at the top while the page scrolls. No logo, bell, basket or account button. The row of links (All Products, Vendors, Deals, categories) stays under it and scrolls away: it is the way to those pages now that they have no tab.
+- **Top:** only the search box, 68 px high, which stays at the top while the page scrolls. No logo, bell, basket or account button. The row of links (All Products, Vendors, Deals, categories) is on tablets and computers only (the owner's decision the same day): on phones the Categories tab leads to the categories, and the home page and footer link to All Products, Vendors and Deals.
 - **Account:** signed in, it opens the account menu above the tabs; signed out, it goes to sign in and back.
 - Checkout and the sign-in pages have neither the search box nor the tabs, as before.
+
+## Category circles removed (all screen sizes)
+
+The "Shop by Category" circles on the home page and the same circles on the products page are gone: the header row and the Categories tab already lead there. Old button links to `#categories` open `/categories`. The products page still changes category under Filters → Departments. The photo tiles under "Explore our services" stay.
 
 ## Wishlist (all screen sizes)
 

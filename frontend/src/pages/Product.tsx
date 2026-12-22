@@ -193,22 +193,6 @@ function Catalogue({ search }: { search: boolean }) {
     fallbackPhotos[category] ||
     categoryPhoto({ slug: category });
   const heroImage = category ? categoryHero : "/content/market-hero.jpg";
-  const rail = [
-    { slug: "", name: "All Groceries", image: "/content/category-bakery.jpg" },
-    ...categories
-      .filter((item) => departmentOrder.includes(item.slug))
-      .map((item) => ({
-        ...item,
-        image:
-          categoryResource.data?.categories.find(
-            (record) => record.slug === item.slug,
-          )?.image ||
-          fallbackPhotos[item.slug] ||
-          categoryPhoto({ slug: item.slug }) ||
-          item.image,
-      })),
-  ];
-
   const applyParams = (next: URLSearchParams, replace = false) => {
     const updated = new URLSearchParams(next);
     const selected = updated.get("category");
@@ -463,33 +447,6 @@ function Catalogue({ search }: { search: boolean }) {
             className="market-promos"
           />
         )}
-        <nav className="catalog-category-rail" aria-label="Shop by department">
-          {rail.map((item) => (
-            <button
-              key={item.slug}
-              type="button"
-              className={`catalog-category${category === item.slug ? " selected" : ""}`}
-              aria-pressed={category === item.slug}
-              onClick={() => updateFilter("category", item.slug)}
-            >
-              <span>
-                {item.image ? (
-                  <img
-                    {...responsiveImage(item.image, 240, "4rem")}
-                    alt=""
-                    width="120"
-                    height="100"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <ShoppingBasket aria-hidden="true" />
-                )}
-              </span>
-              <strong>{item.name}</strong>
-            </button>
-          ))}
-        </nav>
         {categoryResource.error && !category && (
           <div className="catalog-category-error" role="alert">
             Departments could not be loaded.{" "}
