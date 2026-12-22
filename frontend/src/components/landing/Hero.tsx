@@ -16,14 +16,14 @@ import BrandAdvert from "../brands/BrandAdvert";
 import ContentLink from "../common/ContentLink";
 import { useBrandPicture } from "../../hooks/useBrandPicture";
 import { useSiteContent } from "../../hooks/useSiteContent";
-import type { BrandPicture } from "../../frontApisRoute/brands";
+import type { ShownPicture } from "../../frontApisRoute/brands";
 import { responsiveImage } from "../../utils/links";
 import type { HeroSlide } from "../../frontApisRoute/content";
 import "./hero.css";
 
 interface HeroViewProps {
   slides: HeroSlide[];
-  partner?: BrandPicture | null;
+  partner?: ShownPicture | null;
   autoplaySeconds: number;
   preview?: boolean;
   start?: number;
@@ -132,13 +132,13 @@ function resolveSlideImage(image: string) {
   return LEGACY_HERO_IMAGES.has(image) ? PREVIOUS_HERO_IMAGE : image;
 }
 
-type Slide = HeroSlide & { partner?: BrandPicture };
-const partnerSlide = (partner: BrandPicture): Slide => ({
+type Slide = HeroSlide & { partner?: ShownPicture };
+const partnerSlide = (partner: ShownPicture): Slide => ({
   _id: `partner-${partner.id}`, image: "", label: "", heading: "", highlight: "", description: "", primaryText: "", primaryLink: "", secondaryText: "", secondaryLink: "", active: true, partner,
 });
 
 export function HeroView({ slides: own, partner = null, autoplaySeconds, preview = false, start = 0 }: HeroViewProps) {
-  const [joined, setJoined] = useState<BrandPicture | null>(partner);
+  const [joined, setJoined] = useState<ShownPicture | null>(partner);
   const slides: Slide[] = joined ? [own[0]!, partnerSlide(joined), ...own.slice(1)] : own;
   const count = slides.length;
   const isSlider = count > 1;

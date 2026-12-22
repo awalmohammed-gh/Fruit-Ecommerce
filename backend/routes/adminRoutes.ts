@@ -194,6 +194,7 @@ export function adminRoutes(config: AppConfig) {
   router.put('/marketplace/brands/:id', brandChanges, brands.updateBrand); router.patch('/marketplace/brands/:id/status', brandChanges, brands.setBrandStatus);
   router.get('/marketplace/brand-campaigns', marketplace, brands.campaigns); router.post('/marketplace/brand-campaigns', brandChanges, brands.createCampaign);
   router.put('/marketplace/brand-campaigns/:id', brandChanges, brands.updateCampaign);
+  router.get('/marketplace/brand-campaigns/:id/results', marketplace, brands.results);
   router.post('/marketplace/brand-campaigns/:id/approve', requireAdvertApproval, brandChanges, brands.approve);
   router.post('/marketplace/brand-campaigns/:id/send-back', requireAdvertApproval, brandChanges, brands.sendBack);
   router.post('/marketplace/brand-campaigns/:id/submit', brandChanges, brands.submit); router.post('/marketplace/brand-campaigns/:id/reopen', brandChanges, brands.reopen);

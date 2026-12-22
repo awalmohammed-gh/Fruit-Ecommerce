@@ -19,6 +19,8 @@ import Notification from '../models/Notification.js';
 import Order from '../models/Order.js';
 import PlatformOperation from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
+import Brand from '../models/Brand.js';
+import BrandCampaign from '../models/BrandCampaign.js';
 import ProductBoost from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import RiderShortage from '../models/RiderShortage.js';
@@ -470,20 +472,29 @@ test('every source of GreenFarm money is counted, explained and charted', async 
   await ProductBoost.create(boost('awaiting-payment', false, { product: honey, productName: 'Honey' }));
   await StoreBoost.create({ ...boost('active', true, { storeName: 'Lake Farm Produce' }), package: { name: 'Store week', days: 7, price: 60 } });
 
+  // An outside brand's advert counts on the day its money arrived; an unpaid one, and older money, don't.
+  const golden = await Brand.create({ name: 'Golden Oil', key: 'golden oil', contactName: 'Ama', email: 'ama@golden.test', phone: '0241234567', createdBy: 'owner' });
+  const advert = (name: string, received: Date | null, status: 'approved' | 'cancelled' = 'approved') => ({
+    brand: golden._id, name, places: ['home-row' as const], startsAt: now, endsAt: new Date(now.getTime() + 7 * 86_400_000), price: 500, status, createdBy: 'owner',
+    ...(received && { payment: { method: 'bank' as const, reference: `GCB ${name}`, amount: 500, receivedOn: received, confirmedBy: 'finance', confirmedAt: now } }),
+  });
+  await BrandCampaign.create([advert('New year', new Date(new Date().toISOString().slice(0, 10)), 'cancelled'), advert('Unpaid', null), advert('Long ago', new Date(now.getTime() - 400 * 86_400_000))]);
+
   const view = (await admin.get('/api/admin/finance/overview?days=30').expect(200)).body;
   const income = (await admin.get('/api/admin/finance/income?days=30').expect(200)).body;
   const round = (value: number) => Math.round(value * 100) / 100;
   const amount = (key: string) => income.sources.find((source: { key: string }) => source.key === key).amount as number;
-  assert.deepEqual(income.sources.map((source: { key: string }) => source.key), ['own-goods', 'commission', 'delivery', 'product-boosts', 'store-adverts']);
-  assert.deepEqual([amount('own-goods'), amount('commission'), amount('delivery'), amount('product-boosts'), amount('store-adverts')],
-    [view.ownGoods.sold, view.commission.taken, round(view.delivery.fees - view.delivery.riders), 40, 60]);
+  assert.deepEqual(income.sources.map((source: { key: string }) => source.key), ['own-goods', 'commission', 'delivery', 'product-boosts', 'store-adverts', 'brand-adverts']);
+  assert.deepEqual([amount('own-goods'), amount('commission'), amount('delivery'), amount('product-boosts'), amount('store-adverts'), amount('brand-adverts')],
+    [view.ownGoods.sold, view.commission.taken, round(view.delivery.fees - view.delivery.riders), 40, 60, 500]);
+  assert.deepEqual(view.brandAdverts, { amount: 500, count: 1 });
   // The overview counts paid boosts too, and both pages agree on GreenFarm's income.
   assert.deepEqual([view.boosts.products, view.boosts.stores], [{ amount: 40, count: 1 }, { amount: 60, count: 1 }]);
   assert.equal(income.income.net, view.income);
   assert.equal(income.income.refunds, round(view.ownGoods.refunded + view.commission.returned + view.delivery.refunded));
   // Everything received is accounted for: its four parts add up to it.
   const { received } = income;
-  assert.deepEqual([received.customers, received.boosts, received.total], [view.collected, 100, round(view.collected + 100)]);
+  assert.deepEqual([received.customers, received.boosts, received.brands, received.total], [view.collected, 100, 500, round(view.collected + 600)]);
   assert.equal(round(received.greenfarm + received.sellers + received.riders + received.tax), received.total);
   assert.equal(received.tax, view.tax.collected);
 
@@ -513,6 +524,8 @@ test('every source of GreenFarm money is counted, explained and charted', async 
   const [boosted] = (await admin.get('/api/admin/finance/income/product-boosts?days=30').expect(200)).body.entries;
   assert.deepEqual([boosted.title, boosted.from, boosted.amount], ['Avocado', 'Lake Farm Produce', 40]);
   assert.match(boosted.detail, /One week, 7 days, paid from the seller's earnings/);
+  const [brandAdvert] = (await admin.get('/api/admin/finance/income/brand-adverts?days=30').expect(200)).body.entries;
+  assert.deepEqual([brandAdvert.title, brandAdvert.from, brandAdvert.detail], ['New year', 'Golden Oil', '7 days, paid by bank transfer, number GCB New year. Cancelled later']);
   const [percentage] = (await admin.get('/api/admin/finance/income/commission?days=30').expect(200)).body.entries;
   assert.match(percentage.title, /^Order #/);
   assert.match(percentage.detail, /GreenFarm's percentage of .*'s sale of GH₵/);

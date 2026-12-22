@@ -4,7 +4,7 @@ Outside businesses (not sellers) pay GreenFarm to show a picture advert. Built i
 
 1. **Records:** requests, brands, campaigns, approval and payment.
 2. **Showing the adverts** in the three places, taking turns.
-3. **Views, clicks and income report:** daily totals only, no tracking of people. Not built.
+3. **Views, clicks and income report:** daily totals only, no tracking of people.
 
 ## Who does what
 
@@ -42,6 +42,13 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
   the next one, starting anywhere. Nothing about the shopper is kept. A picture is never cut: a blurred copy fills
   the rest of the banner. Links to other websites open in a new tab with rel="sponsored".
 - Starting, pausing, ending and suspending reach shoppers within about two minutes (the CDN's copy).
+- An advert is counted as seen when half of its picture has been on the screen for a second, once each time a page is
+  opened, and as clicked when it is opened. Only a total for each campaign, day and place is kept: no cookies, no
+  accounts, no addresses. Robots are left out where they say what they are. Anyone could send false views, so the
+  numbers are a guide and no price may depend on them; adverts are paid by the day.
+- Marketing sees the results in the campaign (Seen column and Results). Finance sees the money: brand adverts are the
+  sixth source on the Revenue page, on the day the money arrived. A cancelled advert's money still counts. Money given
+  back to a brand isn't recorded here, so it isn't taken off the income by itself.
 - GreenFarm's own banners and hero slides are separate and unchanged.
 - Every change is in the campaign's history and the audit log.
 - Addresses and class names avoid "ad": ad blockers hide those.
@@ -52,6 +59,9 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
   (`frontend/src/layout/BrandRequestLayout.tsx`), linked from `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
 - Store: GET `/api/content/brand-pictures`; `frontend/src/components/brands/BrandAdvert.tsx`,
   `hooks/useBrandPicture.ts`, `utils/brandPictures.ts`; used by `Hero.tsx`, `Home.tsx` and `Product.tsx`.
+- Counting: POST `/api/content/brand-pictures/:id/seen` and `/opened`; `frontend/src/utils/brandCounts.ts`,
+  `hooks/useSeen.ts`; `backend/services/brandCounts.ts`, `models/BrandCount.ts`; income in `services/income.ts`.
+- Results: `frontend/src/pages/admin/brands/AdvertResults.tsx`, `pages/admin/lib/advertResults.ts`.
 - Admin: `/admin/marketplace/brands` and `/admin/finance/brand-payments`.
 - Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
-- Tests: `backend/tests/brand-adverts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`.
+- Tests: `backend/tests/brand-adverts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`; the income in `backend/tests/finance.test.ts`.

@@ -16,7 +16,7 @@ import { useAdminAuth } from "../../../context/AdminAuthContext";
 import { CAMPAIGN_STATE, placeName, type Brand, type BrandSettings, type Campaign, type CampaignState } from "../../../frontApisRoute/brands";
 import { sizedImage } from "../../../utils/links";
 import { campaignDays } from "../lib/brandDays";
-import { money } from "../lib/format";
+import { money, number, plural } from "../lib/format";
 import CampaignDialog from "./CampaignDialog";
 import CampaignForm from "./CampaignForm";
 import styles from "./brands.module.css";
@@ -46,6 +46,7 @@ export default function CampaignsTab({ settings, campaigns, brands, onChanged }:
     { key: "places", header: "Where", optional: true, render: (row) => <span className={ui.cellSecondary}>{row.places.map(placeName).join(", ")}</span> },
     { key: "days", header: "Runs", render: (row) => <span className={ui.cellSecondary}>{campaignDays(row)}</span> },
     { key: "price", header: "Price", align: "right", render: (row) => <div className={ui.cellStack}><strong className={ui.num}>{money(row.price)}</strong><span className={ui.cellSecondary}>{row.payment ? "Paid" : "Not paid"}</span></div> },
+    { key: "seen", header: "Seen", align: "right", optional: true, render: (row) => row.views ? <div className={ui.cellStack}><strong className={ui.num}>{number(row.views)}</strong><span className={ui.cellSecondary}>{plural(row.clicks, "click")}</span></div> : <span className={ui.cellSecondary}>None yet</span> },
     { key: "state", header: "Status", render: (row) => <Badge tone={CAMPAIGN_STATE[row.state].tone}>{CAMPAIGN_STATE[row.state].label}</Badge> },
     { key: "actions", header: "", align: "right", render: (row) => <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} aria-label={`Open ${row.name}`} onClick={() => setOpen(row._id)}>Open</button> },
   ];

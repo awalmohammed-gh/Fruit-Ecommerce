@@ -6,7 +6,7 @@
  * - Requests (RequestsTab.tsx): what businesses sent from the store's "Advertise your brand" page.
  * - Prices (PricesTab.tsx): what a day costs in each place, saved by the Super Admin only.
  * Only the Super Admin approves; Finance confirms the money on its own page (pages/admin/finance/FinanceBrandPayments.tsx).
- * Step 1 of 3: nothing here is shown to shoppers yet.
+ * Opening a campaign that has run shows how often it was seen and clicked (AdvertResults.tsx).
  * State: the lists stay here, so counts on the tabs and the campaign form's list of brands always agree.
  */
 import { useSearchParams } from "react-router-dom";

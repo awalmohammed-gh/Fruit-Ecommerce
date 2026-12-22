@@ -19,6 +19,7 @@ import DeliverySettings from "../models/DeliverySettings.js";
 import BoostSettings from "../models/BoostSettings.js";
 import Brand from "../models/Brand.js";
 import BrandCampaign from "../models/BrandCampaign.js";
+import BrandCount from "../models/BrandCount.js";
 import BrandEnquiry from "../models/BrandEnquiry.js";
 import BrandSettings from "../models/BrandSettings.js";
 import ProductBoost from "../models/ProductBoost.js";
@@ -183,6 +184,7 @@ export async function prepareDatabase() {
       BoostSettings,
       Brand,
       BrandCampaign,
+      BrandCount,
       BrandEnquiry,
       BrandSettings,
       ProductBoost,

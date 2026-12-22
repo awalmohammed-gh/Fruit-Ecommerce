@@ -38,7 +38,7 @@ import { HttpError } from '../middleware/errors.js';
 import { noticeDay, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRule } from '../services/commission.js';
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
-import { boostIncome, INCOME_DAYS, INCOME_SOURCES, incomeEntries, incomeOver, type IncomeSource } from '../services/income.js';
+import { boostIncome, brandIncome, INCOME_DAYS, INCOME_SOURCES, incomeEntries, incomeOver, type IncomeSource } from '../services/income.js';
 import { createNotification } from '../services/notifications.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 import { transaction } from '../services/orders.js';
@@ -189,7 +189,7 @@ export const financeController = {
       shownSettings(),
     ]);
     // Product Boosts and Official Store adverts sellers paid for are GreenFarm's too.
-    const boosts = await boostIncome(since);
+    const [boosts, brandAdverts] = await Promise.all([boostIncome(since), brandIncome(since)]);
     const back = (key: 'count' | 'goods' | 'tax' | 'delivery' | 'commission' | 'total', by?: string) => roundMoney(refunds.filter((row) => !by || row._id === by).reduce((sum, row) => sum + row[key], 0));
     const money = (value: number | undefined) => roundMoney(value ?? 0);
     const owed = [...balances.values()].reduce((sum, balance) => ({
@@ -200,10 +200,10 @@ export const financeController = {
     const ownGoods = { sold: money(sales?.own), refunded: back('goods', 'greenfarm') };
     res.json({
       days, since, orders: sales?.orders ?? 0, collected: money(sales?.total),
-      sellerGoods: money(sales?.sellers), ownGoods, commission, delivery, boosts,
+      sellerGoods: money(sales?.sellers), ownGoods, commission, delivery, boosts, brandAdverts,
       tax: { on: settings.taxEnabled, collected: money(sales?.tax), refunded: back('tax') },
-      // What is really GreenFarm's: its own goods, its percentage, its part of delivery and paid boosts, less refunds. Tax is not income.
-      income: roundMoney(ownGoods.sold - ownGoods.refunded + commission.taken - commission.returned + delivery.fees - delivery.riders - delivery.refunded + boosts.products.amount + boosts.stores.amount),
+      // What is really GreenFarm's: its own goods, its percentage, its part of delivery, paid boosts and brand adverts, less refunds. Tax is not income.
+      income: roundMoney(ownGoods.sold - ownGoods.refunded + commission.taken - commission.returned + delivery.fees - delivery.riders - delivery.refunded + boosts.products.amount + boosts.stores.amount + brandAdverts.amount),
       refunds: { count: refunds.reduce((sum, row) => sum + row.count, 0), total: back('total') },
       paidToSellers: { amount: money(paidOut?.amount), count: paidOut?.count ?? 0 },
       now: {

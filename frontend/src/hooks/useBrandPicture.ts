@@ -4,7 +4,7 @@
  * All places share one request; a list older than two minutes is asked for again. The advert stays the same while the
  * page is open, so nothing changes under a shopper's finger.
  */
-import { brandsApi, type BrandPicture, type BrandPlace } from "../frontApisRoute/brands";
+import { brandsApi, type BrandPicture, type BrandPlace, type ShownPicture } from "../frontApisRoute/brands";
 import { nextTurn } from "../utils/brandPictures";
 import { useResource } from "./useResource";
 
@@ -17,5 +17,8 @@ function running() {
 
 export function useBrandPicture(place: BrandPlace, category = "", wanted = true) {
   const key = wanted ? `brand-picture:${place}:${category}` : null;
-  return useResource(key, async () => ({ picture: nextTurn(await running(), place, category) }), key).data?.picture ?? null;
+  return useResource(key, async () => {
+    const picture = nextTurn(await running(), place, category);
+    return { picture: picture && ({ ...picture, place } satisfies ShownPicture) };
+  }, key).data?.picture ?? null;
 }

@@ -8,7 +8,9 @@
  * - commission: GreenFarm's percentage of sellers' sales (the same orders);
  * - delivery: delivery fees, less the part that goes to riders (an order collected at the store used no rider);
  * - product-boosts: Product Boosts sellers paid for (models/ProductBoost.ts, by payment.paidAt);
- * - store-adverts: Official Store adverts sellers paid for (models/StoreBoost.ts, by payment.paidAt).
+ * - store-adverts: Official Store adverts sellers paid for (models/StoreBoost.ts, by payment.paidAt);
+ * - brand-adverts: outside brands' picture adverts whose money Finance confirmed (models/BrandCampaign.ts, by
+ *   payment.receivedOn). A cancelled one still counts, because its money came in; undoing the confirmation takes it out.
  * Money GreenFarm only holds (sellers' goods, riders' part, tax) is reported apart, so everything received is accounted
  * for. Refunds are counted on the day they were given, as the money overview does.
  *
@@ -16,6 +18,8 @@
  * nothing can go out of step. Reads only; MongoDB does the adding up ($bucket on the paid day), and the order queries
  * use the existing paidAt index.
  */
+import BrandCampaign from '../models/BrandCampaign.js';
+import '../models/Brand.js';
 import Order from '../models/Order.js';
 import ProductBoost from '../models/ProductBoost.js';
 import Refund from '../models/Refund.js';
@@ -24,7 +28,7 @@ import Vendor from '../models/Vendor.js';
 import { roundMoney } from '../config/pricing.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 
-export const INCOME_SOURCES = ['own-goods', 'commission', 'delivery', 'product-boosts', 'store-adverts'] as const;
+export const INCOME_SOURCES = ['own-goods', 'commission', 'delivery', 'product-boosts', 'store-adverts', 'brand-adverts'] as const;
 export type IncomeSource = typeof INCOME_SOURCES[number];
 export const INCOME_DAYS = [7, 30, 90, 365] as const;
 export const ENTRIES_PAGE = 20;
@@ -72,15 +76,21 @@ export async function boostIncome(since: Date, until?: Date) {
   return { products: { amount: roundMoney(products?.amount ?? 0), count: products?.count ?? 0 }, stores: { amount: roundMoney(stores?.amount ?? 0), count: stores?.count ?? 0 } };
 }
 
+/** Brand adverts whose money arrived since a day, for the money overview. */
+export async function brandIncome(since: Date) {
+  const [sum] = await BrandCampaign.aggregate<BoostSums>([{ $match: { 'payment.receivedOn': { $gte: since } } }, { $group: { _id: null, amount: { $sum: '$payment.amount' }, count: { $sum: 1 } } }]);
+  return { amount: roundMoney(sum?.amount ?? 0), count: sum?.count ?? 0 };
+}
+
 /** Every source's money over the period, column by column, and who the money received belongs to. */
 export async function incomeOver(days: number, now = new Date()) {
   const period = incomePeriod(days, now);
   const { since, until, boundaries } = period;
-  const boostBuckets = (field: string) => [
+  const boostBuckets = (field: string, amount = '$package.price') => [
     { $match: { [field]: { $gte: since, $lt: until } } },
-    { $bucket: { groupBy: `$${field}`, boundaries, output: { amount: { $sum: '$package.price' }, count: { $sum: 1 } } } },
+    { $bucket: { groupBy: `$${field}`, boundaries, output: { amount: { $sum: amount }, count: { $sum: 1 } } } },
   ];
-  const [orderRows, productRows, storeRows, [refunds]] = await Promise.all([
+  const [orderRows, productRows, storeRows, brandRows, [refunds]] = await Promise.all([
     Order.aggregate<Sums & { _id: Date }>([
       { $match: { status: 'Delivered', isPaid: true, paidAt: { $gte: since, $lt: until } } },
       { $bucket: { groupBy: '$paidAt', boundaries, output: {
@@ -94,6 +104,7 @@ export async function incomeOver(days: number, now = new Date()) {
     ]),
     ProductBoost.aggregate<BoostSums & { _id: Date }>(boostBuckets('payment.paidAt')),
     StoreBoost.aggregate<BoostSums & { _id: Date }>(boostBuckets('payment.paidAt')),
+    BrandCampaign.aggregate<BoostSums & { _id: Date }>(boostBuckets('payment.receivedOn', '$payment.amount')),
     Refund.aggregate<{ count: number; total: number; greenfarm: number; tax: number }>([
       { $match: { createdAt: { $gte: since, $lt: until } } },
       // GreenFarm's part, as the money overview counts it: goods it paid for, its percentage given back, delivery fees.
@@ -103,25 +114,27 @@ export async function incomeOver(days: number, now = new Date()) {
   ]);
 
   const byStart = <T extends { _id: Date }>(rows: T[]) => new Map(rows.map((row) => [row._id.getTime(), row]));
-  const orders = byStart(orderRows), products = byStart(productRows), stores = byStart(storeRows);
+  const orders = byStart(orderRows), products = byStart(productRows), stores = byStart(storeRows), brands = byStart(brandRows);
   const buckets = boundaries.slice(0, -1).map((start, index) => {
     const row = orders.get(start.getTime());
     const values: Record<IncomeSource, number> = {
       'own-goods': roundMoney(row?.own ?? 0), commission: roundMoney(row?.commission ?? 0), delivery: roundMoney((row?.delivery ?? 0) - (row?.riders ?? 0)),
       'product-boosts': roundMoney(products.get(start.getTime())?.amount ?? 0), 'store-adverts': roundMoney(stores.get(start.getTime())?.amount ?? 0),
+      'brand-adverts': roundMoney(brands.get(start.getTime())?.amount ?? 0),
     };
     return { start, end: boundaries[index + 1]!, values };
   });
 
   const total = (key: keyof Sums) => roundMoney(orderRows.reduce((sum, row) => sum + (row[key] ?? 0), 0));
   const boostTotal = (rows: (BoostSums & { _id: Date })[]) => ({ amount: roundMoney(rows.reduce((sum, row) => sum + row.amount, 0)), count: rows.reduce((sum, row) => sum + row.count, 0) });
-  const productBoosts = boostTotal(productRows), storeAdverts = boostTotal(storeRows);
+  const productBoosts = boostTotal(productRows), storeAdverts = boostTotal(storeRows), brandAdverts = boostTotal(brandRows);
   const sources = [
     { key: 'own-goods', amount: total('own'), count: total('ownCount') },
     { key: 'commission', amount: total('commission'), count: total('commissionCount') },
     { key: 'delivery', amount: roundMoney(total('delivery') - total('riders')), count: total('deliveryCount') },
     { key: 'product-boosts', ...productBoosts },
     { key: 'store-adverts', ...storeAdverts },
+    { key: 'brand-adverts', ...brandAdverts },
   ] satisfies { key: IncomeSource; amount: number; count: number }[];
   const gross = roundMoney(sources.reduce((sum, source) => sum + source.amount, 0));
   const givenBack = roundMoney(refunds?.greenfarm ?? 0);
@@ -132,13 +145,14 @@ export async function incomeOver(days: number, now = new Date()) {
     income: { gross, refunds: givenBack, net: roundMoney(gross - givenBack) },
     // Everything received, and who it belongs to. The four parts always add up to the total.
     received: {
-      customers: total('customers'), orders: total('orders'), boosts, total: roundMoney(total('customers') + boosts),
+      customers: total('customers'), orders: total('orders'), boosts, brands: brandAdverts.amount, total: roundMoney(total('customers') + boosts + brandAdverts.amount),
       greenfarm: gross, sellers: roundMoney(total('sellers') - total('commission')), riders: total('riders'), tax: total('tax'),
     },
     refunds: { count: refunds?.count ?? 0, total: roundMoney(refunds?.total ?? 0), greenfarm: givenBack, tax: roundMoney(refunds?.tax ?? 0) },
   };
 }
 
+const BRAND_WAY = { bank: 'bank transfer', 'mobile-money': 'mobile money', cheque: 'cheque', cash: 'cash' } as const;
 const paidWay = (method?: string | null) => (method === 'mobile-money' || method === 'momo' ? 'mobile money' : method === 'earnings' ? "the seller's earnings" : method === 'cash' ? 'cash' : null);
 
 /**
@@ -167,6 +181,23 @@ export async function incomeEntries(source: IncomeSource, days: number, page: nu
         from: seller,
         detail: `${row.package.name}, ${row.package.days} ${row.package.days === 1 ? 'day' : 'days'}${way ? (way === 'mobile money' ? ', paid by mobile money' : `, paid from ${way}`) : ''}${row.status === 'stopped' ? '. Taken down by GreenFarm later' : ''}`,
         order: null,
+      };
+    });
+    return { entries, total, page, pages: Math.max(1, Math.ceil(total / ENTRIES_PAGE)) };
+  }
+
+  if (source === 'brand-adverts') {
+    const paid = { 'payment.receivedOn': { $gte: since, $lt: until } };
+    const [rows, total] = await Promise.all([
+      BrandCampaign.find(paid).sort({ 'payment.receivedOn': -1, _id: -1 }).skip(skip).limit(ENTRIES_PAGE)
+        .select('brand name payment startsAt endsAt status').populate<{ brand: { name: string } | null }>('brand', 'name').lean(),
+      BrandCampaign.countDocuments(paid),
+    ]);
+    const entries = rows.map((row) => {
+      const days = Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / DAY), payment = row.payment!;
+      return {
+        _id: String(row._id), at: payment.receivedOn, amount: roundMoney(payment.amount), title: row.name, from: row.brand?.name ?? 'A brand',
+        detail: `${days} ${days === 1 ? 'day' : 'days'}, paid by ${BRAND_WAY[payment.method]}, number ${payment.reference}${row.status === 'cancelled' ? '. Cancelled later' : ''}`, order: null,
       };
     });
     return { entries, total, page, pages: Math.max(1, Math.ceil(total / ENTRIES_PAGE)) };
