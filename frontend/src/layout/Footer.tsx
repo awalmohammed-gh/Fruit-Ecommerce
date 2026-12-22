@@ -106,7 +106,7 @@ export default function Footer() {
         <div className="footer-main">
           <div className="footer-brand">
             <Link to="/" className="footer-wordmark" aria-label={`${siteName} home`}>
-              <StoreIcon size={52} tile />
+              <StoreIcon size={44} tile />
               <span>{siteName}</span>
             </Link>
             <p className="footer-summary">{description}</p>

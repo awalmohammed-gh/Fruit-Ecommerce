@@ -47,6 +47,8 @@ Every link goes to a page that already existed. No page, category, route or pack
 
 **Position.** The drop-down is drawn at the top level of the page, outside the scrolling row, so the row can never cut it off. It hangs from the row's lower edge and runs from the left of All Products to the right end of the row, kept 8 px inside the window on both sides. It stays above the header (layer 45; the header is 40). Its height is whatever its columns need; on a short window it scrolls inside itself.
 
+**Blurred page.** While a drop-down is open, the page below the row is softly blurred (5 px) with a very light white veil (8%), not darkened; the header stays clear. The veil (`.nav-drop-veil`, layer 44, under the panel) starts at the row's lower edge and moves with it. A click or tap on the blurred page only closes the drop-down: the veil takes that click, so it never reaches a link hidden under it. It fades in over 0.18 s (no fade when reduced motion is asked for). Added 22 December 2026 at the owner's request.
+
 **Grid layout.** The columns use `grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr))`: four columns on a computer (1240 px row), three on a 900 px tablet, one on a phone. Each subcategory column is an upper-case heading (it shows a › when pointed at) and its product types, each on a line with a thin rule under it, like the example.
 
 **Arrows.** The arrows show only on tablets and computers, and only when there is more to see in that direction. Each press slides the row by three quarters of its width. The edges fade where links are hidden. The current page's category is scrolled into view.
@@ -134,6 +136,23 @@ Every link goes to a page that already existed. No page, category, route or pack
 - **Stock on the server:** the stock line is information only. The basket and checkout still check stock on the server.
 - **Security:** no secrets, keys or private data are involved. Every request the row makes reads a public list.
 
+## Footer text sizes (22 December 2026)
+
+At the owner's request the footer's type is one step smaller. Only `frontend/src/layout/footer.css` and the logo size in `frontend/src/layout/Footer.tsx` changed; the links, layout and colours are the same.
+
+| Part | Before | After |
+| --- | --- | --- |
+| GreenFarm wordmark | 28.8 px (phones 24.8 px) | 23.2 px (phones 20.8 px) |
+| Logo tile beside it | 52 px | 44 px |
+| Intro text | 15 px | 13 px |
+| Column headings (Shop, My Account…) | 17 px, 25.6 px icons | 15 px, 20.8 px icons |
+| Links | 14 px | 13 px |
+| Contact details / their labels | 14 px / 12 px | 13 px / 11 px |
+| Get the App button | 13 px | 12 px |
+| Bottom line (copyright, policies, promises) | 13 px | 12 px |
+
+Spaces between links and the contact icon tiles are a little smaller to match. On phones each footer link keeps its tap height (36 px).
+
 ## Checks run (22 December 2026, results as printed)
 
 | Check | Result |
@@ -142,7 +161,7 @@ Every link goes to a page that already existed. No page, category, route or pack
 | Frontend lint (`npx eslint .`) | Exit 0, no errors or warnings |
 | Frontend tests (`npm test`) | 220 tests, 220 pass, 0 fail |
 | Production build (`npm run build`) | Succeeded. The usual warning that the shared file is over 500 kB was already there before this change. |
-| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]`. After the grid layout: 54 checks, 54 passed, page errors `[]` |
+| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]`. After the grid layout: 54 checks, 54 passed. After the blur and the smaller footer: 62 checks, 62 passed, page errors `[]` |
 | Home page walk-through in Edge (regression) | All passed, page errors `[]` |
 | Backend suite | Not run: no backend file changed |
 
@@ -192,6 +211,10 @@ The walk-through runs the built site against a temporary in-memory database. It 
 - A tap elsewhere closes it.
 
 **Listing:** on `/products`, All Products is marked as current. Every card has a stock line: Tomato "18 in stock", Onion "Only 3 left", Mango "Out of stock". Prices stay level across each row of cards.
+
+**Blur:** while a drop-down is open the page below the row is blurred (5 px) with an 8% white veil, from the row's lower edge to the bottom of the window; the header stays clear; the blur goes when the drop-down closes; a click where the hero's /products button sits under the blur closes the drop-down and the page stays on /.
+
+**Footer:** the measured sizes are wordmark 23 px, intro 13 px, headings 15 px, links 13 px, contact details 13 px (labels 11 px), bottom line 12 px; phone footer links are still at least 35 px tall to tap.
 
 **Every screenshot:** no sideways scrolling, and every element id is used once.
 
