@@ -20,6 +20,7 @@ import BoostSettings from "../models/BoostSettings.js";
 import Brand from "../models/Brand.js";
 import BrandCampaign from "../models/BrandCampaign.js";
 import BrandEnquiry from "../models/BrandEnquiry.js";
+import BrandSettings from "../models/BrandSettings.js";
 import ProductBoost from "../models/ProductBoost.js";
 import RecentView from "../models/RecentView.js";
 import StoreBoost from "../models/StoreBoost.js";
@@ -183,6 +184,7 @@ export async function prepareDatabase() {
       Brand,
       BrandCampaign,
       BrandEnquiry,
+      BrandSettings,
       ProductBoost,
       RecentView,
       StoreBoost,

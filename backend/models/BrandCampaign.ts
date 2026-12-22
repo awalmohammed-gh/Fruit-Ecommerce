@@ -20,7 +20,7 @@ import { categorySlug } from './Product.js';
 export const BRAND_PLACES = ['home-banner', 'home-row', 'category'] as const;
 export const CAMPAIGN_STATUSES = ['draft', 'submitted', 'approved', 'paused', 'cancelled'] as const;
 export const PAYMENT_METHODS = ['bank', 'mobile-money', 'cheque', 'cash'] as const;
-export const HISTORY_ACTIONS = ['created', 'edited', 'submitted', 'approved', 'sent-back', 'reopened', 'paused', 'resumed', 'cancelled', 'payment-confirmed', 'payment-undone'] as const;
+export const HISTORY_ACTIONS = ['created', 'edited', 'submitted', 'approved', 'sent-back', 'reopened', 'paused', 'resumed', 'cancelled', 'moved', 'payment-confirmed', 'payment-undone'] as const;
 export const BRAND_CAMPAIGN_LIMITS = { name: 80, alt: 160, link: 500, days: 366, price: 1_000_000, history: 100, note: 300, reference: 80 } as const;
 
 const paymentSchema = new mongoose.Schema({
@@ -53,6 +53,7 @@ const schema = new mongoose.Schema({
   // What the picture says, for people who can't see it.
   alt: { type: String, trim: true, default: '', maxlength: BRAND_CAMPAIGN_LIMITS.alt },
   link: { type: String, trim: true, default: '', maxlength: BRAND_CAMPAIGN_LIMITS.link },
+  // Exact moments: it may be shown from startsAt until endsAt, a whole number of days later.
   startsAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },
   price: { type: Number, required: true, min: 1, max: BRAND_CAMPAIGN_LIMITS.price },

@@ -1,19 +1,21 @@
 /**
  * Brand advertising (2026-12-22): outside businesses that pay to show a picture advert. Module: marketing API.
- * - Anyone: brandsApi.enquire (POST /api/content/brand-enquiries), the form at /promote-your-brand.
+ * - Anyone: brandsApi.options (prices and full times) and brandsApi.enquire (the answers, with a picture or GIF if there
+ *   is one), for the form at /promote-your-brand.
  * - Marketing: requests, brands and campaigns (/api/admin/marketplace/brand-…); approving and sending back are the
- *   Super Admin's alone, and the server refuses everyone else.
+ *   Super Admin's alone, like saving the prices, and the server refuses everyone else.
  * - Finance: /api/admin/finance/brand-payments, to confirm money that has arrived.
  * Shoppers can't read any of this. Names here avoid "ad" on its own: ad blockers block addresses that contain it.
  */
-import { apiRequest } from "./client";
+import { apiRequest, uploadRequest } from "./client";
+import type { FullTime } from "../utils/brandTimes";
 import type { Tone } from "../components/admin/Badge";
 
 export type BrandPlace = "home-banner" | "home-row" | "category";
 export const BRAND_PLACES: { value: BrandPlace; label: string; hint: string }[] = [
-  { value: "home-banner", label: "Home page banner", hint: "One slide in the big banner at the top of the home page, never the first one." },
-  { value: "home-row", label: "Between home page rows", hint: "One wide picture between two rows of products on the home page." },
-  { value: "category", label: "Category pages", hint: "One wide picture on category pages: every category, or only one." },
+  { value: "home-banner", label: "Home page banner", hint: "In the big banner at the top of the home page." },
+  { value: "home-row", label: "Between home page rows", hint: "A wide picture between two rows of products." },
+  { value: "category", label: "Category pages", hint: "A wide picture where people choose what to buy." },
 ];
 export const placeName = (place: BrandPlace) => BRAND_PLACES.find((entry) => entry.value === place)?.label ?? place;
 /** The two pictures every advert needs, in the shape the store will show them. */
@@ -21,10 +23,15 @@ export const WIDE_PICTURE = { width: 1820, height: 520 }, PHONE_PICTURE = { widt
 
 export interface Enquiry {
   _id: string; company: string; contactName: string; email: string; phone: string; website: string;
+  /** What it chose. Missing in requests from before 2026-12-22, which have `places` and `when` in their own words. */
+  place?: BrandPlace | "unsure"; startsAt?: string; endsAt?: string; days?: number; price?: number; picture?: string;
   places: BrandPlace[]; when: string; budget: string; message: string;
   status: "new" | "contacted" | "closed"; handledBy: string; createdAt: string;
 }
-export type EnquiryInput = Pick<Enquiry, "company" | "contactName" | "email" | "phone" | "website" | "places" | "when" | "budget" | "message"> & { fax: string };
+/** `price` is the total the business saw, or null when there was none: the server refuses the request if it has changed. */
+export type EnquiryInput = Pick<Enquiry, "company" | "contactName" | "email" | "phone" | "website" | "budget" | "message"> & { place: string; start: string; days: number; price: number | null; fax: string };
+export interface BrandOptions { places: { place: BrandPlace; dayPrice: number | null; full: FullTime[] }[]; leadDays: number; aheadDays: number; maxDays: number }
+export interface BrandSettings { prices: Record<BrandPlace, number>; room: Record<BrandPlace, number>; updatedBy: string; updatedAt: string | null }
 export interface Brand {
   _id: string; name: string; contactName: string; email: string; phone: string; website: string; business: string; notes: string;
   status: "active" | "suspended"; createdAt: string;
@@ -58,7 +65,7 @@ export interface Campaign extends PayableCampaign {
   status: "draft" | "submitted" | "approved" | "paused" | "cancelled"; history: CampaignEvent[]; approvedBy: string; createdBy: string; createdAt: string;
 }
 export interface CampaignInput {
-  brand: string; name: string; places: BrandPlace[]; category: string; startDay: string; endDay: string;
+  brand: string; name: string; places: BrandPlace[]; category: string; start: string; days: number;
   wideImage: string; phoneImage: string; alt: string; link: string; price: number;
 }
 export type CampaignStep = "submit" | "approve" | "reopen" | "pause" | "resume";
@@ -69,7 +76,15 @@ const market = "/admin/marketplace", campaigns = `${market}/brand-campaigns`, pa
 type Saved = { message: string };
 
 export const brandsApi = {
-  enquire: (input: EnquiryInput) => apiRequest<Saved>("/content/brand-enquiries", send("POST", input)),
+  options: () => apiRequest<BrandOptions>("/content/brand-options"),
+  enquire: (input: EnquiryInput, picture: File | null, onProgress?: (percent: number) => void) => {
+    const body = new FormData();
+    body.append("details", JSON.stringify(input));
+    if (picture) body.append("picture", picture);
+    return uploadRequest<Saved>("/content/brand-enquiries", body, onProgress);
+  },
+  settings: () => apiRequest<{ settings: BrandSettings }>(`${market}/brand-settings`),
+  saveSettings: (input: Pick<BrandSettings, "prices" | "room">) => apiRequest<Saved>(`${market}/brand-settings`, send("PUT", input)),
 
   enquiries: () => apiRequest<{ enquiries: Enquiry[] }>(`${market}/brand-enquiries`),
   setEnquiry: (id: string, status: Enquiry["status"]) => apiRequest<Saved>(`${market}/brand-enquiries/${id}`, send("PATCH", { status })),
@@ -80,6 +95,7 @@ export const brandsApi = {
   saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved & { campaign: Campaign }>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
   step: (id: string, step: CampaignStep) => apiRequest<Saved>(`${campaigns}/${id}/${step}`, send("POST")),
   sendBack: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/send-back`, send("POST", { reason })),
+  move: (id: string, start: string) => apiRequest<Saved>(`${campaigns}/${id}/move`, send("POST", { start })),
   cancel: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/cancel`, send("POST", { reason })),
 
   payments: () => apiRequest<{ campaigns: PayableCampaign[] }>(payments),

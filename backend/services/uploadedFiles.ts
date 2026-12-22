@@ -26,7 +26,7 @@ import { scanForMalware, scannerConfigured } from './malwareScanner.js';
 import { safeMessage } from './securityLog.js';
 import { UploadRejected, type CheckedUpload } from './uploadSecurity.js';
 
-export type UploadOwner = { kind: 'vendor' | 'user' | 'admin'; id: string };
+export type UploadOwner = { kind: 'vendor' | 'user' | 'admin' | 'brand'; id: string };
 
 const LIVE: UploadStatus[] = ['approved', 'pending', 'scanning'];
 

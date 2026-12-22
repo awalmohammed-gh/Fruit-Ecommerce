@@ -23,7 +23,7 @@ export const requireSuperAdmin: RequestHandler = superAdminOnly('manage administ
 export const requireFinanceOwner: RequestHandler = superAdminOnly('change the finance rules');
 
 /** Adverts from outside brands: what goes on the store is the owner's decision. No permission can be given for it. */
-export const requireAdvertApproval: RequestHandler = superAdminOnly('approve adverts or send them back');
+export const requireAdvertApproval: RequestHandler = superAdminOnly('approve adverts, send them back or set their prices');
 
 /** GreenFarm's mobile money number and the riders' cash limit. Customers send money to this number, so no permission can be given for it. */
 export const requirePaymentOwner: RequestHandler = superAdminOnly("change GreenFarm's mobile money number and the cash limit");

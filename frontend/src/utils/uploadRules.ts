@@ -8,8 +8,8 @@
  * e.g. 4 MB on Vercel. A file is never shown as accepted until the server has answered.
  */
 export type UploadCategory =
-  | "product-image" | "vendor-logo" | "vendor-cover" | "hero-banner" | "profile-image" | "favicon" | "verification-document";
-export type FileKind = "jpeg" | "png" | "webp" | "pdf";
+  | "product-image" | "vendor-logo" | "vendor-cover" | "hero-banner" | "profile-image" | "favicon" | "brand-picture" | "verification-document";
+export type FileKind = "jpeg" | "png" | "webp" | "gif" | "pdf";
 
 export interface UploadRule {
   kinds: FileKind[];
@@ -25,12 +25,15 @@ export const DEFAULT_UPLOAD_RULES: Record<UploadCategory, UploadRule> = {
   "hero-banner": { kinds: IMAGES, maxBytes: 8 * MB },
   "profile-image": { kinds: IMAGES, maxBytes: 3 * MB },
   favicon: { kinds: IMAGES, maxBytes: 1 * MB },
+  // Brand adverts: the only pictures that may move.
+  "brand-picture": { kinds: [...IMAGES, "gif"], maxBytes: 8 * MB },
   "verification-document": { kinds: ["pdf", "jpeg", "png"], maxBytes: 10 * MB },
 };
 
 /** What people are told; the same wording as the server's. */
 export const UPLOAD_MESSAGES = {
   unsupportedImage: "This file format is not supported. Please upload a JPG, PNG, or WebP image.",
+  unsupportedMoving: "This file format is not supported. Please upload a JPG, PNG, WebP or GIF image.",
   unsupportedDocument: "This file format is not supported. Please upload a PDF, JPG, or PNG file.",
   unverified: "We couldn't verify this file's format. Please upload a valid image or document.",
   failedChecks: "This file failed our security checks. Please upload a different file.",
@@ -38,11 +41,11 @@ export const UPLOAD_MESSAGES = {
   processing: "We couldn't process this file securely. Please try another file.",
 } as const;
 
-const EXTENSIONS: Record<FileKind, string[]> = { jpeg: ["jpg", "jpeg", "jfif"], png: ["png"], webp: ["webp"], pdf: ["pdf"] };
+const EXTENSIONS: Record<FileKind, string[]> = { jpeg: ["jpg", "jpeg", "jfif"], png: ["png"], webp: ["webp"], gif: ["gif"], pdf: ["pdf"] };
 const TYPES: Record<FileKind, string[]> = {
-  jpeg: ["image/jpeg", "image/jpg", "image/pjpeg"], png: ["image/png", "image/x-png"], webp: ["image/webp"], pdf: ["application/pdf"],
+  jpeg: ["image/jpeg", "image/jpg", "image/pjpeg"], png: ["image/png", "image/x-png"], webp: ["image/webp"], gif: ["image/gif"], pdf: ["application/pdf"],
 };
-const NAMES: Record<FileKind, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", pdf: "PDF" };
+const NAMES: Record<FileKind, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", gif: "GIF", pdf: "PDF" };
 
 /** "820 KB", "1.4 MB", "5 MB". */
 export function formatBytes(bytes: number) {
@@ -70,7 +73,7 @@ export const acceptOf = (rule: UploadRule) =>
  * content itself; a file can pass here and still be refused there.
  */
 export function uploadProblem(file: { name: string; type: string; size: number }, rule: UploadRule) {
-  const unsupported = rule.kinds.includes("pdf") ? UPLOAD_MESSAGES.unsupportedDocument : UPLOAD_MESSAGES.unsupportedImage;
+  const unsupported = rule.kinds.includes("pdf") ? UPLOAD_MESSAGES.unsupportedDocument : rule.kinds.includes("gif") ? UPLOAD_MESSAGES.unsupportedMoving : UPLOAD_MESSAGES.unsupportedImage;
   const dot = file.name.lastIndexOf(".");
   const extension = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : "";
   const kind = rule.kinds.find((item) => EXTENSIONS[item].includes(extension));

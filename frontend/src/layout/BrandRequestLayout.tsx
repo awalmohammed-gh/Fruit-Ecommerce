@@ -1,0 +1,70 @@
+/**
+ * The environment of the brand request page (2026-12-22). Module: layout.
+ * Route (App.tsx): /promote-your-brand (pages/PromoteBrand.tsx), where a business asks to advertise.
+ *
+ * It isn't for shoppers, so it sits outside the customer store: no store header, search, categories, footer or phone
+ * bottom bar. The header has the GreenFarm logo (back to the store), "Brand advertising", Help (GreenFarm's phone and
+ * email in a small panel, closed by Escape or a click outside) and Exit.
+ * It uses the seller application's header styles (seller-center.css and onboarding.css, the sc- and ob- classes), like
+ * layout/DeliveryOnboardingLayout.tsx. Reusable: no. Security: display only.
+ */
+import { Suspense, useEffect, useId, useRef, useState } from "react";
+import { Link, Outlet } from "react-router-dom";
+import { CircleHelpIcon, MailIcon, PhoneIcon, XIcon } from "lucide-react";
+import StoreIcon from "../components/brand/StoreIcon";
+import Loading from "../components/card/Loading";
+import { useSellerSupport } from "../hooks/useSellerSupport";
+import "../pages/sellerCenter/seller-center.css";
+import "../pages/sellerCenter/onboarding.css";
+
+export default function BrandRequestLayout() {
+  const support = useSellerSupport();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const panelId = useId();
+  const helpRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setHelpOpen(false); };
+    const onClick = (event: MouseEvent) => { if (!helpRef.current?.contains(event.target as Node)) setHelpOpen(false); };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onClick); };
+  }, [helpOpen]);
+  return (
+    <div className="sc-shell ob-shell">
+      <a href="#ob-main" className="sc-skip">Skip to content</a>
+      <header className="ob-header">
+        <div className="ob-header-inner">
+          <Link to="/" className="ob-brand" aria-label="GreenFarm store">
+            <StoreIcon size={32} />
+            <span className="ob-brand-name">Green<strong>Farm</strong></span>
+            <span className="ob-brand-divider" aria-hidden="true" />
+            <span className="ob-brand-tag">Brand advertising</span>
+          </Link>
+          <div className="ob-header-actions">
+            <div className="ob-help" ref={helpRef}>
+              <button type="button" className="ob-header-button" aria-label="Help" aria-expanded={helpOpen} aria-controls={panelId} onClick={() => setHelpOpen((open) => !open)}>
+                <CircleHelpIcon aria-hidden="true" /> <span>Help</span>
+              </button>
+              {helpOpen && (
+                <div id={panelId} className="ob-help-panel" role="dialog" aria-label="Help">
+                  <div className="ob-help-head">
+                    <p className="ob-help-title">Do you have a question?</p>
+                    <button type="button" className="ob-help-close" onClick={() => setHelpOpen(false)} aria-label="Close help"><XIcon aria-hidden="true" /></button>
+                  </div>
+                  <p className="ob-help-text">Call or write to us about advertising on GreenFarm.</p>
+                  <a className="ob-help-link" href={support.phoneHref}><PhoneIcon aria-hidden="true" /> {support.phone}</a>
+                  <a className="ob-help-link" href={`mailto:${support.email}`}><MailIcon aria-hidden="true" /> {support.email}</a>
+                </div>
+              )}
+            </div>
+            <Link to="/" className="ob-header-button ob-exit">Exit</Link>
+          </div>
+        </div>
+      </header>
+      <main id="ob-main" className="ob-main" tabIndex={-1}>
+        <Suspense fallback={<Loading label="Loading" />}><Outlet /></Suspense>
+      </main>
+    </div>
+  );
+}

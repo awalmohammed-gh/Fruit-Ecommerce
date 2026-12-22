@@ -57,6 +57,7 @@ function loadSharp() {
 
 export const UPLOAD_MESSAGES = {
   unsupportedImage: 'This file format is not supported. Please upload a JPG, PNG, or WebP image.',
+  unsupportedMoving: 'This file format is not supported. Please upload a JPG, PNG, WebP or GIF image.',
   unsupportedDocument: 'This file format is not supported. Please upload a PDF, JPG, or PNG file.',
   unverified: "We couldn't verify this file's format. Please upload a valid image or document.",
   failedChecks: 'This file failed our security checks. Please upload a different file.',
@@ -87,11 +88,12 @@ const DANGEROUS_EXTENSIONS = new Set([
 // Control characters, direction overrides (which make "gpj.exe" display as "exe.jpg") and path separators.
 const UNSAFE_NAME = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069/\\]/;
 // What file-type reports, mapped to the kinds accepted anywhere (APNG and MPO are PNG and JPEG with extra frames).
-const DETECTED: Record<string, FileKind> = { jpg: 'jpeg', mpo: 'jpeg', png: 'png', apng: 'png', webp: 'webp', pdf: 'pdf' };
+const DETECTED: Record<string, FileKind> = { jpg: 'jpeg', mpo: 'jpeg', png: 'png', apng: 'png', webp: 'webp', gif: 'gif', pdf: 'pdf' };
 const EXECUTABLE_TYPES = new Set(['exe', 'elf', 'macho', 'dll', 'msi', 'cab', 'class', 'dex', 'wasm', 'swf', 'jar', 'apk', 'deb', 'rpm', 'lnk']);
 
 const reject = (status: number, message: string, reason: RejectionReason) => new UploadRejected(status, message, reason);
-const unsupported = (policy: UploadPolicy) => policy.kinds.includes('pdf') ? UPLOAD_MESSAGES.unsupportedDocument : UPLOAD_MESSAGES.unsupportedImage;
+const unsupported = (policy: UploadPolicy) => policy.kinds.includes('pdf') ? UPLOAD_MESSAGES.unsupportedDocument
+  : policy.kinds.includes('gif') ? UPLOAD_MESSAGES.unsupportedMoving : UPLOAD_MESSAGES.unsupportedImage;
 
 /** The name's extension, after checking the whole name. */
 function checkedName(name: string): string {
@@ -133,8 +135,13 @@ const sharpInput = (limits: ReturnType<typeof uploadLimits>, timeoutMs: number) 
   failOn: 'error' as const, limitInputPixels: limits.maxPixels, sequentialRead: true, timeoutMs,
 });
 
-/** Structure check: the image's header within the limits, then a full decode. */
-async function probedImage(bytes: Buffer, limits: ReturnType<typeof uploadLimits>) {
+/** The most frames a moving picture may have. All of them together may have UPLOAD_MAX_PIXELS pixels. */
+const MAX_FRAMES = 150;
+/**
+ * Structure check: the image's header within the limits, then a full decode.
+ * @param moving the category accepts moving pictures, so every frame counts; elsewhere only the first is kept.
+ */
+async function probedImage(bytes: Buffer, limits: ReturnType<typeof uploadLimits>, moving: boolean) {
   const sharp = await loadSharp();
   let metadata: Metadata;
   try {
@@ -144,22 +151,32 @@ async function probedImage(bytes: Buffer, limits: ReturnType<typeof uploadLimits
   if (!width || !height) throw reject(400, UPLOAD_MESSAGES.processing, 'image-corrupt');
   if (width * height > limits.maxPixels) throw reject(400, `This image has too many pixels. Please upload an image of at most ${Math.round(limits.maxPixels / 1e6)} megapixels.`, 'image-too-many-pixels');
   if (Math.max(width, height) > limits.maxImageSide) throw reject(400, `This image is too large. Please upload an image at most ${limits.maxImageSide} pixels wide and high.`, 'image-too-large-dimensions');
-  return metadata;
+  const frames = moving ? metadata.pages ?? 1 : 1;
+  const most = Math.min(MAX_FRAMES, Math.floor(limits.maxPixels / (width * height)));
+  if (frames > most) throw reject(400, `This moving picture is too long. At this size it can have at most ${most} frames; it has ${frames}.`, 'image-too-many-pixels');
+  return frames;
 }
 
-/** The rebuilt image: decoded completely, turned upright, scaled to fit, encoded again without any metadata. */
-async function rebuiltImage(bytes: Buffer, kind: ImageKind, policy: UploadPolicy, limits: ReturnType<typeof uploadLimits>) {
+/**
+ * The rebuilt image: decoded completely, turned upright, scaled to fit, encoded again without any metadata.
+ * A GIF, and any picture that moves, becomes WebP: every browser shows it, moving, at about half the size and much
+ * faster to make than a new GIF.
+ */
+async function rebuiltImage(bytes: Buffer, kind: ImageKind, policy: UploadPolicy, limits: ReturnType<typeof uploadLimits>, frames: number) {
   const sharp = await loadSharp();
   const { timeoutMs, ...input } = sharpInput(limits, limits.timeoutMs);
-  let pipeline = sharp(bytes, input).timeout({ seconds: Math.max(1, Math.ceil(timeoutMs / 1000)) })
-    .rotate()
+  const moving = frames > 1;
+  const opened = sharp(bytes, { ...input, animated: moving }).timeout({ seconds: Math.max(1, Math.ceil(timeoutMs / 1000)) });
+  // Moving pictures carry no camera rotation, and sharp can't turn them.
+  let pipeline = (moving ? opened : opened.rotate())
     .resize({ width: policy.outputSide, height: policy.outputSide, fit: 'inside', withoutEnlargement: true });
-  pipeline = kind === 'jpeg' ? pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 85, mozjpeg: true })
+  pipeline = moving ? pipeline.webp({ quality: 80, effort: 2 })
+    : kind === 'jpeg' ? pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 85, mozjpeg: true })
     : kind === 'png' ? pipeline.png({ compressionLevel: 9, adaptiveFiltering: true })
       : pipeline.webp({ quality: 85 });
   try {
     const { data, info } = await pipeline.toBuffer({ resolveWithObject: true });
-    return { buffer: data, width: info.width, height: info.height };
+    return { buffer: data, width: info.width, height: moving ? info.pageHeight ?? info.height : info.height };
   } catch { throw reject(400, UPLOAD_MESSAGES.processing, 'image-corrupt'); }
 }
 
@@ -197,24 +214,24 @@ async function check(file: Express.Multer.File, policy: UploadPolicy): Promise<C
   if (!KIND_EXTENSIONS[kind].includes(extension)) throw reject(400, UPLOAD_MESSAGES.unverified, 'extension-mismatch');
   if (!KIND_TYPES[kind].includes(file.mimetype.toLowerCase())) throw reject(400, UPLOAD_MESSAGES.unverified, 'type-mismatch');
 
-  let pdf: { buffer: Buffer; pages: number } | null = null;
+  let pdf: { buffer: Buffer; pages: number } | null = null, frames = 1;
   if (kind === 'pdf') {
     try { pdf = await inspectPdf(file.buffer, limits.maxPdfPages); } catch (error) {
       if (!(error instanceof PdfRejected)) throw reject(400, UPLOAD_MESSAGES.processing, 'processing-failed');
       if (error.problem === 'pdf-too-many-pages') throw reject(400, `This PDF has too many pages. Please upload a document of at most ${limits.maxPdfPages} pages.`, error.problem);
       throw reject(400, PDF_MESSAGES[error.problem] ?? UPLOAD_MESSAGES.failedChecks, error.problem);
     }
-  } else await probedImage(file.buffer, limits);
+  } else frames = await probedImage(file.buffer, limits, policy.kinds.includes('gif'));
 
   const scan = await scanForMalware(file.buffer);
   if (scan.status === 'infected') throw reject(400, UPLOAD_MESSAGES.failedChecks, 'malware-detected');
   const scanned = scan.status === 'clean';
   if (!scanned && policy.scan === 'when-configured' && scan.status === 'error') throw reject(503, UPLOAD_MESSAGES.processing, 'scan-failed');
 
-  const image = kind === 'pdf' ? null : await rebuiltImage(file.buffer, kind, policy, limits);
+  const image = kind === 'pdf' ? null : await rebuiltImage(file.buffer, kind, policy, limits, frames);
   const buffer = pdf?.buffer ?? image!.buffer;
   return {
-    category: policy.category, kind, format: kind === 'jpeg' ? 'jpg' : kind, buffer, bytes: buffer.length,
+    category: policy.category, kind, format: kind === 'jpeg' ? (frames > 1 ? 'webp' : 'jpg') : kind === 'gif' || frames > 1 ? 'webp' : kind, buffer, bytes: buffer.length,
     ...(image && { width: image.width, height: image.height }), ...(pdf && { pages: pdf.pages }),
     sha256: createHash('sha256').update(buffer).digest('hex'),
     originalSha256: createHash('sha256').update(file.buffer).digest('hex'),

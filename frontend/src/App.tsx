@@ -43,7 +43,7 @@ const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Categories = lazyPage(() => import("./pages/Categories"));
 const Wishlist = lazyPage(() => import("./pages/Wishlist"));
-const PromoteBrand = lazyPage(() => import("./pages/PromoteBrand"));
+const PromoteBrand = lazyPage(() => import("./pages/promoteBrand/PromoteBrand"));
 const Notifications = lazyPage(() => import("./pages/Notifications"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
@@ -58,6 +58,7 @@ const Products = lazyPage(() => import("./pages/Product"));
 const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
 const SellerCenterLayout = lazyPage(() => import("./layout/SellerCenterLayout"));
 const SellerOnboardingLayout = lazyPage(() => import("./layout/SellerOnboardingLayout"));
+const BrandRequestLayout = lazyPage(() => import("./layout/BrandRequestLayout"));
 const DeliveryOnboardingLayout = lazyPage(() => import("./layout/DeliveryOnboardingLayout"));
 const SellerWelcome = lazyPage(() => import("./pages/sellerCenter/SellerWelcome"));
 const SellerSignIn = lazyPage(() => import("./pages/sellerCenter/SellerSignIn"));
@@ -197,8 +198,6 @@ const App = () => {
           <Route path="promotions/:slug" element={<Promotion />} />
           <Route path="cart" element={<Cart />} />
           <Route path="wishlist" element={<Wishlist />} />
-          {/* Businesses that don't sell here ask to advertise (brand advertising). */}
-          <Route path="promote-your-brand" element={<PromoteBrand />} />
           <Route element={<CustomerRoute />}>
             {/* Vendor checkout: one seller at a time. /checkout alone forwards to the right seller or the basket. */}
             <Route path="checkout" element={<Checkout />} />
@@ -324,6 +323,11 @@ const App = () => {
         <Route element={<DeliveryOnboardingLayout />}>
           <Route path="/delivery-partner/apply" element={<DeliveryApply />} />
           <Route path="/delivery-partner/status" element={<DeliveryStatus />} />
+        </Route>
+
+        {/* Businesses that don't sell here ask to advertise: also outside the store, with only the form. */}
+        <Route element={<BrandRequestLayout />}>
+          <Route path="/promote-your-brand" element={<PromoteBrand />} />
         </Route>
 
         {/* Delivery partners: their own accounts and sign-in, separate from customers. The layout checks the partner session. */}

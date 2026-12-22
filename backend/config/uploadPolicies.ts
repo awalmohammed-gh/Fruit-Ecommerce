@@ -8,7 +8,7 @@
  *
  *   UPLOAD_MAX_PRODUCT_IMAGE_MB (5)  UPLOAD_MAX_VENDOR_LOGO_MB (3)  UPLOAD_MAX_VENDOR_COVER_MB (8)
  *   UPLOAD_MAX_HERO_BANNER_MB (8)    UPLOAD_MAX_PROFILE_IMAGE_MB (3) UPLOAD_MAX_FAVICON_MB (1)
- *   UPLOAD_MAX_DOCUMENT_MB (10)
+ *   UPLOAD_MAX_DOCUMENT_MB (10)      UPLOAD_MAX_BRAND_PICTURE_MB (8)
  *
  * UPLOAD_REQUEST_LIMIT_MB caps all of them. It defaults to 4 MB on Vercel, whose functions refuse request bodies
  * over 4.5 MB before the app sees them, and is unlimited elsewhere. Other settings:
@@ -24,7 +24,7 @@
  */
 const MB = 1024 * 1024;
 
-export type FileKind = "jpeg" | "png" | "webp" | "pdf";
+export type FileKind = "jpeg" | "png" | "webp" | "gif" | "pdf";
 export type UploadCategory =
   | "product-image"
   | "vendor-logo"
@@ -32,6 +32,7 @@ export type UploadCategory =
   | "hero-banner"
   | "profile-image"
   | "favicon"
+  | "brand-picture"
   | "verification-document";
 
 export interface UploadPolicy {
@@ -119,6 +120,16 @@ const DEFAULTS: Record<
     scan: "when-configured",
     delivery: "public",
   },
+  // Brand adverts (staff, and businesses that ask to advertise). The only pictures that may move: see
+  // services/uploadSecurity.ts, which rebuilds them frame by frame.
+  "brand-picture": {
+    kinds: ["jpeg", "png", "webp", "gif"],
+    env: "UPLOAD_MAX_BRAND_PICTURE_MB",
+    mb: 8,
+    outputSide: 2400,
+    scan: "when-configured",
+    delivery: "public",
+  },
   "verification-document": {
     kinds: ["pdf", "jpeg", "png"],
     env: "UPLOAD_MAX_DOCUMENT_MB",
@@ -156,12 +167,14 @@ export const KIND_EXTENSIONS: Record<FileKind, readonly string[]> = {
   jpeg: ["jpg", "jpeg", "jfif"],
   png: ["png"],
   webp: ["webp"],
+  gif: ["gif"],
   pdf: ["pdf"],
 };
 export const KIND_TYPES: Record<FileKind, readonly string[]> = {
   jpeg: ["image/jpeg", "image/jpg", "image/pjpeg"],
   png: ["image/png", "image/x-png"],
   webp: ["image/webp"],
+  gif: ["image/gif"],
   pdf: ["application/pdf"],
 };
 

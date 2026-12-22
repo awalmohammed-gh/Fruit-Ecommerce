@@ -27,7 +27,7 @@ import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
 // The upload category of each admin folder, when the field doesn't name one.
-const FOLDER_CATEGORY: Record<UploadFolder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon" };
+const FOLDER_CATEGORY: Record<UploadFolder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon", brands: "brand-picture" };
 
 interface ImageFieldProps {
   label: string;

@@ -19,20 +19,32 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 ## Rules
 
 - Places: a slide in the home banner (never the first), between home page rows, category pages (all or one).
-- An advert may run only when it is approved, paid, inside its days and its brand is active. That is worked out from the
-  dates each time (`campaignState` in `backend/services/brandAdverts.ts`), so it ends by itself.
+- The request page asks for a place (each with its price a day) or a budget, a start (date and time) with a number of
+  days, and the business's details with a picture or GIF. The end follows from the start and the days.
+- Prices a day, and how many adverts may share a place at a time (3 unless changed), are saved by the Super Admin
+  (Brand Adverts → Prices). No price: the page says "We send you the price". New prices never change old agreements.
+- A request may start from 2 days ahead. A place that is full on those days can't be chosen; it is checked again on
+  submitting, approving and moving (`checkRoom` in `backend/services/brandSettings.ts`).
+- All times are Ghana time (UTC). Late money: the advert starts when Finance confirms and keeps all its days, once.
+  Marketing can also move the start of an approved advert that hasn't run.
+- An advert may run only when it is approved, paid, inside its times and its brand is active. That is worked out from the
+  times each time (`campaignState` in `backend/services/brandAdverts.ts`), so it ends by itself.
 - Only a draft can be edited. Changing an approved advert takes it back to draft, and it needs approval again.
 - The payment must be exactly the agreed price, and one payment number pays for one campaign. A paid price can't change.
 - Cancelling or undoing a confirmation sends no money back; people arrange that.
-- Pictures are uploaded here (1820 × 520 and 1080 × 675). No HTML, scripts or outside trackers. Links: https or a store page.
+- Pictures are uploaded here (1820 × 520 and 1080 × 675): JPG, PNG, WebP or GIF, at most 4 MB on Vercel. A GIF is rebuilt
+  as a moving WebP, at most 150 frames and 40 million pixels in all. Step 2 must show a still picture to people who
+  asked their device for less movement.
+- A picture sent with a request is stored only if the request is in order, and deleted when the request is closed unless
+  a campaign uses it. These pictures share one storage limit (UPLOAD_VENDOR_QUOTA_MB). No HTML, scripts or outside trackers. Links: https or a store page.
 - GreenFarm's own banners and hero slides are separate and unchanged.
 - Every change is in the campaign's history and the audit log.
 - Addresses and class names avoid "ad": ad blockers hide those.
 
 ## Where it is
 
-- Store: `/promote-your-brand` (`frontend/src/pages/PromoteBrand.tsx`), linked from `/sell#advertise` and the footer.
-  At most 5 requests an hour from one address; a hidden box catches programs.
+- Public: `/promote-your-brand` (`frontend/src/pages/promoteBrand/`), outside the store in its own layout
+  (`frontend/src/layout/BrandRequestLayout.tsx`), linked from `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
 - Admin: `/admin/marketplace/brands` and `/admin/finance/brand-payments`.
-- Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`; `services/brandAdverts.ts`; `controllers/brandController.ts`.
-- Tests: `backend/tests/brand-adverts.test.ts`.
+- Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
+- Tests: `backend/tests/brand-adverts.test.ts`, `frontend/tests/brand-times.test.ts`.

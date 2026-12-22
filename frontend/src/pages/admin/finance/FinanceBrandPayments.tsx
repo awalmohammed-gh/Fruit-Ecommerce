@@ -33,7 +33,7 @@ function ConfirmPayment({ campaign, onClose, onSaved }: DialogProps) {
   return (
     <FormDialog title={`Payment from ${campaign.brand.name}`} submitLabel="Confirm payment" busy={busy} error={error} onClose={onClose}
       disabled={!method || reference.trim().length < 3 || Number(amount) !== campaign.price || !receivedOn}
-      description={<>{campaign.name}: <strong>{money(campaign.price)}</strong>. Confirm only after you have seen the money yourself.</>}
+      description={<>{campaign.name}: <strong>{money(campaign.price)}</strong>. Confirm only after you have seen the money yourself. If its start has passed, it starts now and keeps all its days.</>}
       onSubmit={() => { if (method) void submit(() => brandsApi.confirmPayment(campaign._id, { method, reference: reference.trim(), amount: Number(amount), receivedOn }), () => { onSaved(); onClose(); }); }}>
       <RadioList label="How the money came" value={method} onChange={setMethod} disabled={busy} choices={PAYMENT_METHODS} />
       <TextField label="Payment number" value={reference} onChange={setReference} max={80} disabled={busy} hint="Each number can pay for one campaign only." />
@@ -70,7 +70,7 @@ export default function FinanceBrandPayments() {
   const columns: Column<PayableCampaign>[] = [
     { key: "campaign", header: "Brand", primary: true, render: (row) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{row.brand.name}</span><span className={ui.cellSecondary}>{row.name}</span></div> },
     { key: "price", header: "Agreed price", align: "right", render: (row) => <strong className={ui.num}>{money(row.price)}</strong> },
-    { key: "days", header: "Advert days", render: campaignDays },
+    { key: "days", header: "Runs", render: (row) => <span className={ui.cellSecondary}>{campaignDays(row)}</span> },
     ...(show === "paid" ? [{ key: "payment", header: "Payment", render: (row: PayableCampaign) => row.payment && <div className={ui.cellStack}>
       <span>{methodName(row.payment.method)}, {day(row.payment.receivedOn)}</span><span className={`${ui.cellSecondary} ${ui.mono}`}>{row.payment.reference}</span>
       <span className={ui.cellSecondary}>Confirmed by {row.payment.confirmedBy}, {date(row.payment.confirmedAt, true)}</span></div> }] : []),

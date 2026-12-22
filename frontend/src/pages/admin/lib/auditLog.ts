@@ -95,6 +95,7 @@ const TITLES: Record<string, string> = {
   "brand-campaign-status": "Moved a brand's advert on",
   "brand-payment-confirmed": "Confirmed a brand's payment",
   "brand-payment-undone": "Undid a brand's payment",
+  "brand-prices-saved": "Changed the prices of brand adverts",
 };
 const DOCUMENT: Record<string, string> = {
   "ghana-card": "Ghana Card", "business-certificate": "Business certificate", "id-front": "ID (front)", "id-back": "ID (back)", other: "Other document",
