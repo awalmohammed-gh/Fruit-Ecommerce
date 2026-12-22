@@ -1,7 +1,8 @@
 /**
  * ProductSteps: the numbered bar above the seller's product form. StepLayout: a step with its directions, beside it on a
  * wide page and above it on a narrow one. ProductSummary: the last step, what will be saved.
- * Module: pages/seller. Parent: SellerProductForm.tsx, which keeps the form and the current step (lib/productSteps.ts).
+ * Module: pages/seller. Parents: SellerProductForm.tsx, which keeps the form and the current step (lib/productSteps.ts), and
+ * pages/admin/AdminProductForm.tsx, which reuses the same steps so the admin's Add product page looks the same.
  *
  * ProductSteps props: current, problems (the steps with something missing), saved (an existing product opens at any
  * step), onGo(step). StepLayout props: guide (lib/productSteps.ts stepGuide), children. ProductSummary props: what was typed, already as shoppers will read it, and onGo.

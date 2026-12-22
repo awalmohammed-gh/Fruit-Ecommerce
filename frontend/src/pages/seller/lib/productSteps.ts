@@ -1,7 +1,7 @@
 /**
  * The steps of the seller's product form: what the product is, its photo and description, its sizes and prices, then a
  * check before sending. Module: pages/seller. Pure functions (no React), so tests/product-steps.test.ts runs under Node.
- * Used by SellerProductForm.tsx and ProductSteps.tsx. The step is in the address (?step=photo), so a phone's Back button
+ * Used by SellerProductForm.tsx, ProductSteps.tsx and pages/admin/AdminProductForm.tsx (which has its own directions). The step is in the address (?step=photo), so a phone's Back button
  * goes to the previous step instead of losing what was typed.
  */
 export const PRODUCT_STEPS = ["product", "photo", "prices", "finish"] as const;
