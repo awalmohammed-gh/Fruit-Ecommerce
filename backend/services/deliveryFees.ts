@@ -58,8 +58,33 @@ export async function deliveryCharges(session: ClientSession | null = null): Pro
 export async function pickupRegion(vendorId: Types.ObjectId, session: ClientSession | null) {
   if (vendorId.equals(GREENFARM_VENDOR_ID)) return pricing.storeRegion;
   const vendor = await Vendor.findById(vendorId).select('administration.region').session(session).lean();
+  return regionOf(vendorId, vendor);
+}
+
+/** pickupRegion for a seller already read with its `administration.region`: the same answer, without another lookup. */
+export function regionOf(vendorId: Types.ObjectId, vendor: { administration?: { region?: string | null } | null } | null | undefined) {
+  if (vendorId.equals(GREENFARM_VENDOR_ID)) return pricing.storeRegion;
   const region = vendor?.administration?.region;
   return region && regions.includes(region) ? region : null;
+}
+
+/** The fee on one route from its saved rate (none saved: the default fee). A switched-off route can't be delivered. */
+function feeOnRoute(rate: { fee: number; active: boolean } | null | undefined, fromRegion: string | null, toRegion: string, charges: DeliveryCharges): DeliveryFee {
+  if (rate && !rate.active) return { fee: charges.deliveryFee, available: false, toRegion, fromRegion };
+  return { fee: rate?.fee ?? charges.deliveryFee, available: true, toRegion, fromRegion };
+}
+
+/**
+ * deliveryFeeFor for several sellers whose pickup regions are already known (regionOf), in the same order: one
+ * DeliveryRate read for all of them instead of one each. Reads: DeliveryRate (its unique route index).
+ */
+export async function deliveryFeesFrom(fromRegions: (string | null)[], toRegion: string, charges: DeliveryCharges, session: ClientSession | null = null): Promise<DeliveryFee[]> {
+  const wanted = [...new Set(fromRegions.filter((region): region is string => !!region))];
+  const rates = wanted.length
+    ? await DeliveryRate.find({ fromRegion: { $in: wanted }, toRegion }).select('fromRegion fee active').session(session).lean()
+    : [];
+  const rateFrom = new Map(rates.map((rate) => [rate.fromRegion, rate]));
+  return fromRegions.map((fromRegion) => feeOnRoute(fromRegion ? rateFrom.get(fromRegion) : null, fromRegion, toRegion, charges));
 }
 
 /**
@@ -71,6 +96,5 @@ export async function deliveryFeeFor(vendorId: Types.ObjectId, toRegion: string,
   const rate = fromRegion
     ? await DeliveryRate.findOne({ fromRegion, toRegion }).select('fee active').session(session).lean()
     : null;
-  if (rate && !rate.active) return { fee: charges.deliveryFee, available: false, toRegion, fromRegion };
-  return { fee: rate?.fee ?? charges.deliveryFee, available: true, toRegion, fromRegion };
+  return feeOnRoute(rate, fromRegion, toRegion, charges);
 }

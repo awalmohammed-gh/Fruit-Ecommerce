@@ -46,8 +46,39 @@ export function notificationLink(value = '') {
   return value;
 }
 
+/** Notices waiting to be saved together, by the transaction that makes them (noticesTogether). */
+const together = new WeakMap<ClientSession, InstanceType<typeof Notification>[]>();
+
+/**
+ * Runs `work`; the notices it makes with this transaction's `session` are saved together when it ends: one feed-counter
+ * update and one insert for all of them, numbered in the order they were made, instead of two database calls each.
+ * They are in the same transaction, so a rollback still leaves none behind, and web push still waits for the commit.
+ * Only for code that never reads back a notice it just made: createNotification returns it before it is saved.
+ */
+export async function noticesTogether<T>(session: ClientSession, work: () => Promise<T>): Promise<T> {
+  if (together.has(session)) return work();
+  const waiting: InstanceType<typeof Notification>[] = [];
+  together.set(session, waiting);
+  let result: T;
+  try { result = await work(); } finally { together.delete(session); }
+  if (waiting.length) {
+    const counter = await NotificationCounter.findOneAndUpdate({ _id: 'feed' }, { $inc: { value: waiting.length } }, { session, returnDocument: 'after' });
+    if (!counter) throw new Error('Notification counter has not been initialized');
+    waiting.forEach((notice, index) => { notice.sequence = counter.value - waiting.length + 1 + index; });
+    await Notification.insertMany(waiting, { session });
+    for (const notice of waiting) pushWhenSaved(notice._id, session);
+  }
+  return result;
+}
+
 export async function createNotification(input: NotificationInput, session?: ClientSession): Promise<InstanceType<typeof Notification>> {
   const link = notificationLink(input.link);
+  const waiting = session && together.get(session);
+  if (waiting) {
+    const notice = new Notification({ ...input, link });
+    waiting.push(notice);
+    return notice;
+  }
   const write = async (active: ClientSession) => {
     const counter = await NotificationCounter.findOneAndUpdate({ _id: 'feed' }, { $inc: { value: 1 } }, { session: active, returnDocument: 'after' });
     if (!counter) throw new Error('Notification counter has not been initialized');

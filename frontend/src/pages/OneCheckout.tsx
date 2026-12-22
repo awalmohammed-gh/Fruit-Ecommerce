@@ -3,8 +3,8 @@
  *
  * The customer checks out once, whatever the number of sellers in the basket, and every seller receives its own order.
  * Parts collected in the same region come together with one rider (one code, one payment at the door); a seller in
- * another region comes in its own delivery, and pre-ordered goods come when they arrive. The page says all of this
- * before the order is placed. Three steps (delivery address, payment, review) beside a summary priced by the server.
+ * another region comes in its own delivery, and pre-ordered goods come when they arrive. The review step says all of
+ * this before the order is placed. Three steps (delivery address, payment, review) beside a summary priced by the server.
  *
  * Request lifecycle:
  * 1. The basket comes from CartContext (the server cart).
@@ -25,7 +25,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Info, LockKeyhole, ShieldCheck, ShoppingBasket, Store, Truck, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Info, LockKeyhole, ShieldCheck, ShoppingBasket, Store, Truck } from "lucide-react";
 import toast, { errorMessage } from "../components/toast/toast";
 import { checkoutApi, type OneQuote } from "../frontApisRoute/checkout";
 import { useResource } from "../hooks/useResource";
@@ -38,7 +38,7 @@ import CheckoutPayment from "../components/Checkout/CheckoutPayment";
 import OneCheckoutReview from "../components/Checkout/OneCheckoutReview";
 import { newCheckoutKey } from "../utils/orderLimits";
 import { lineKey, type LineRef } from "../utils/sellingOptions";
-import { deliveryLabel, problemText } from "../utils/oneCheckout";
+import { problemText } from "../utils/oneCheckout";
 import { taxLabel } from "../utils/commission";
 import "./checkout.css";
 
@@ -84,10 +84,12 @@ export default function OneCheckout() {
     placing.current=true;setLoading(true);setOrderError("");
     try {
       const {checkout}=await checkoutApi.placeAll({addressId:address._id,deliveryInstructions:instructions.trim(),expectedTotal:quote.total,...(terms && {acceptedTerms:true,expectedTerms:terms})},checkoutKey);
-      await reloadCart().catch(()=>toast.error("Your order was placed. Reload your basket to see the updated cart."));
       const sellers=new Set(quote.parts.map(part=>part.seller.name)).size;
       toast.success(sellers>1 ? `Order placed. Each of your ${sellers} sellers has received their part.` : "Order placed");
       navigate(`/my-orders/checkout/${checkout._id}`,{replace:true,state:{placed:true}});
+      // The receipt opens straight away; the basket refreshes behind it. Leaving first also means this page never
+      // shows an empty basket or asks for a new quote for the basket that was just bought.
+      void reloadCart().catch(()=>toast.error("Your order was placed. Reload your basket to see the updated cart."));
     } catch(failure){
       // Nothing was placed. A changed total or basket shows the new quote; the customer reviews and tries again.
       const message=errorMessage(failure,"Unable to place your order");
@@ -100,16 +102,10 @@ export default function OneCheckout() {
   if(!items.length) return <div className="checkout-container checkout-status checkout-empty"><ShoppingBasket aria-hidden="true" /><h1>Your basket is empty</h1><p>Add some fresh groceries before checking out.</p><Link to="/products" className="checkout-primary">Browse products</Link></div>;
 
   const count=items.reduce((sum,item)=>sum+item.quantity,0);
-  const sellers=new Set(quote?.parts.map(part=>part.seller.name) ?? []).size;
   const totals=quote ? [quote.now,quote.preorder].filter(Boolean) as NonNullable<OneQuote["now"]>[] : [];
   const add=(key:"subtotal"|"deliveryFee"|"tax")=>totals.reduce((sum,part)=>sum+Math.round(part[key]*100),0)/100;
   return <div className="checkout-container checkout-page">
-    <div className="checkout-intro"><Link to="/cart" className="checkout-back"><ArrowLeft size={16} aria-hidden="true" />Back to basket</Link><h1>Checkout</h1>
-      <p>{sellers>1 ? `One checkout for everything from your ${sellers} sellers. Each seller receives its own order and prepares it for you.` : "Complete your order in a few easy steps."}</p>
-      {quote && quote.deliveries.length>0 && <ul className="one-checkout-deliveries" aria-label="How your order comes">
-        {quote.deliveries.map((delivery,index)=><li key={index}>{delivery.together ? <Users aria-hidden="true" /> : <Truck aria-hidden="true" />}<span>{deliveryLabel(delivery,quote.deliveries.filter(entry=>entry.kind==="now").length)}</span></li>)}
-      </ul>}
-    </div>
+    <div className="checkout-intro"><Link to="/cart" className="checkout-back"><ArrowLeft size={16} aria-hidden="true" />Back to basket</Link><h1>Checkout</h1></div>
     <ol className="checkout-progress" aria-label="Checkout steps">{steps.map((item,index)=><li key={item.key} className={`${index===currentIndex ? "is-current" : index<currentIndex ? "is-complete" : ""}`}><button type="button" disabled={index>currentIndex || loading} onClick={()=>setStep(item.key)} aria-current={index===currentIndex ? "step" : undefined}><span className="checkout-step-number">{index+1}</span><span>{item.label}</span></button></li>)}</ol>
     <div className="checkout-columns">
       <div className="checkout-form-column">

@@ -53,7 +53,8 @@ import { notifyOrder } from './notifications.js';
 import { newDeliveryOtp, present, quoteCart, receiptStatus, reserveStock, withPartner, type CartLine, type LineProblem } from './orders.js';
 import { checkOpenPreorders, expectedSentence, latestExpected, linesFor, preorderTerms, quotePreorder, takePlaces, termsKey, type PreorderItem, type SaleMode } from './preorders.js';
 
-type SellerPriced = Awaited<ReturnType<typeof quoteCart>>;
+// `plain` is a hint for reserveStock in the one checkout (services/oneCheckout.ts); these quotes don't use it.
+type SellerPriced = Omit<Awaited<ReturnType<typeof quoteCart>>, 'plain'>;
 type Problem = LineProblem;
 
 /** One seller's part of the public cart quote. `vendorId` and `lines` stay on the server; publicQuote leaves them out. */

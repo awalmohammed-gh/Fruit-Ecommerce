@@ -62,10 +62,12 @@ export const quotedItem = (product: { _id: mongoose.Types.ObjectId; name: string
  * Prices what a cart buys from stock, from the database (pre-orders: services/preorders.ts quotePreorder). `problems` lists lines that can't be fulfilled
  * (removed product or option, not enough stock) instead of failing, so the storefront can explain them.
  * `delivery` has the current charges and the order's rate (services/deliveryFees.ts); left out, they are read here and
- * the default fee applies.
+ * the default fee applies. `delivery.sellerChecked`: the caller has just read this seller as approved and open, in the
+ * same quote or transaction (services/oneCheckout.ts), so it isn't read again.
+ * `plain` lists the products read without saved options, so reserveStock can try the right form first.
  */
-export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null, delivery?: { charges: DeliveryCharges; fee?: number | undefined }) {
-  const products = await sellingVendor(vendorId, session) ? await Product.find(vendorData(vendorId).where({
+export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession | null = null, delivery?: { charges: DeliveryCharges; fee?: number | undefined; sellerChecked?: boolean }) {
+  const products = delivery?.sellerChecked || await sellingVendor(vendorId, session) ? await Product.find(vendorData(vendorId).where({
     _id: { $in: lines.map((line) => line.productId) }, ...listingAvailability(vendorId),
   }, true)).session(session) : [];
   const byId = new Map(products.map((product) => [String(product._id), product]));
@@ -81,7 +83,8 @@ export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLi
     items.push({ ...quotedItem(product, option, line.quantity, option.price), originalPrice: option.originalPrice ?? option.price, stock });
   }
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  return { items, problems, ...orderTotals(subtotal, delivery?.charges ?? await deliveryCharges(session), delivery?.fee) };
+  const plain = products.filter((product) => !product.variants?.length).map((product) => String(product._id));
+  return { items, problems, plain, ...orderTotals(subtotal, delivery?.charges ?? await deliveryCharges(session), delivery?.fee) };
 }
 
 /** The seller's own low-stock level (Vendor.lowStockThreshold, 10 by default). Reads one vendor. */
@@ -101,8 +104,11 @@ export async function saveSummary(product: SoldProduct, session: ClientSession) 
 /**
  * Takes the lines' stock, or throws (409) when an option is gone or has too little, which rolls the checkout back.
  * Conditional decrement: two shoppers can't both buy the last unit. Tells the seller when an option runs low or out.
+ * `hints.plain`: products the same transaction just read without saved options (quoteCart's `plain`). Their own-stock
+ * form is tried first, which saves one database call for each; both forms are still tried, so the hint never changes
+ * what is taken, only how fast.
  */
-export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession) {
+export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: CartLine[], session: ClientSession, hints: { plain?: ReadonlySet<string> } = {}) {
   // The reserved seller has no platform lifecycle mutations. Only independent sellers need the registry write lock.
   const selling = vendorId.equals(GREENFARM_VENDOR_ID)
     ? await sellingVendor(vendorId, session)
@@ -116,13 +122,18 @@ export async function reserveStock(vendorId: mongoose.Types.ObjectId, lines: Car
     const variant = new mongoose.Types.ObjectId(line.variantId);
     const enough = { $gte: line.quantity };
     const options = { session, returnDocument: "after", projection: optionFields } as const;
-    const product = await Product.findOneAndUpdate(
+    const fromOption = () => Product.findOneAndUpdate(
       data.where({ _id: line.productId, ...listing, variants: { $elemMatch: { _id: variant, isActive: true, availability: { $in: [null, "in-stock"] }, stock: enough } } }, true),
-      { $inc: { "variants.$.stock": -line.quantity, stock: -line.quantity } }, options).lean()
-      // A product without saved options: its own stock is the stock of its one option, which has the product's ID.
-      ?? (line.variantId === line.productId ? await Product.findOneAndUpdate(
-        data.where({ _id: line.productId, ...listing, "variants.0": { $exists: false }, stock: enough }, true),
-        { $inc: { stock: -line.quantity } }, options).lean() : null);
+      { $inc: { "variants.$.stock": -line.quantity, stock: -line.quantity } }, options).lean();
+    // A product without saved options: its own stock is the stock of its one option, which has the product's ID.
+    const ownStock = line.variantId === line.productId;
+    const fromProduct = () => Product.findOneAndUpdate(
+      data.where({ _id: line.productId, ...listing, "variants.0": { $exists: false }, stock: enough }, true),
+      { $inc: { stock: -line.quantity } }, options).lean();
+    // The two forms can never both match (with saved options, or without any), so the order only decides speed.
+    const product = ownStock && hints.plain?.has(line.productId)
+      ? await fromProduct() ?? await fromOption()
+      : await fromOption() ?? (ownStock ? await fromProduct() : null);
     if (!product) {
       const current = await Product.findOne(data.where({ _id: line.productId, ...listing }, true)).session(session);
       const option = current && activeOption(current, line.variantId);
