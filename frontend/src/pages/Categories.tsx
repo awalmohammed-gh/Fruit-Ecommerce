@@ -10,7 +10,7 @@
  * Data: useCategoryMenu, the same lists as the header's drop-downs (fetched once per visit).
  */
 import { ArrowRightIcon, ShoppingBasketIcon } from "lucide-react";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { typeIcon } from "../components/category/typeIcons";
 import { useCategoryMenu } from "../components/navbar/useMenuCategories";
@@ -43,11 +43,11 @@ function Tiles({ group, types }: { group: MenuGroup; types: TypeSummary | null }
   );
 }
 
-function Inside({ category, next, types, choose }: { category: MenuCategory; next: MenuCategory | undefined; types: TypeSummary | null; choose: () => void }) {
+function Inside({ category, next, types, choose, fresh }: { category: MenuCategory; next: MenuCategory | undefined; types: TypeSummary | null; choose: () => void; fresh: boolean }) {
   const { name, path, photo, count, groups } = category;
   const several = groups.length > 1;
   return (
-    <section className="cats-inside" aria-labelledby="cats-title">
+    <section className={`cats-inside${fresh ? "" : " is-changed"}`} aria-labelledby="cats-title">
       <Link to={path} className="cats-hero">
         <div className="cats-hero-text">
           <h1 id="cats-title">{name}</h1>
@@ -91,7 +91,10 @@ export default function Categories() {
   }, [index, menu.length]);
 
   // Another category starts at its own top, just under the header; the search box stays away if it had scrolled off.
+  // The first category arrives with the page (components/navbar/categoriesMotion.ts); only later ones fade in themselves.
+  const [fresh, setFresh] = useState(true);
   const choose = () => {
+    setFresh(false);
     const page = pageRef.current;
     if (!page) return;
     const top = page.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(page).scrollMarginTop);
@@ -127,7 +130,7 @@ export default function Categories() {
           ))}
         </ul>
       </nav>
-      <Inside key={category.slug} category={category} next={menu[index + 1]} types={types} choose={choose} />
+      <Inside key={category.slug} category={category} next={menu[index + 1]} types={types} choose={choose} fresh={fresh} />
     </div>
   );
 }
