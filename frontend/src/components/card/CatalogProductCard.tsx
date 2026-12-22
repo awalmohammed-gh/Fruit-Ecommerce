@@ -7,10 +7,14 @@
  * server enforces the same rule. Out-of-stock items stay visible but can't be added.
  * A product with several selling options shows "From" its lowest price and "Choose option", which opens its page.
  * With nothing in stock but a pre-order open, it says "Pre-order" and when the goods are expected; the button opens its page.
+ * Stock line (2026-12-22, the same as the home cards): the stock of the option the price is for, as the seller entered
+ * it less what orders took: "18 in stock", "Only 3 left" (at or under the admin's low-stock level, 5 by default),
+ * "Out of stock" or the pre-order's state, as words with an icon. Every card has it, so the prices and buttons of a
+ * row stay in line. Information only: the basket and checkout check stock again on the server.
  * Loading and empty states belong to the parent grid.
  */
 import { Link } from "react-router-dom";
-import { Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleX, Clock, Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import VendorLink from "../common/VendorLink";
 import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
@@ -18,13 +22,21 @@ import { maxQuantity } from "../../utils/orderLimits";
 import { productPath, sizedImage } from "../../utils/links";
 import { pricePrefix } from "../../utils/sellingOptions";
 import { cardState } from "../../utils/preorders";
+import { useSiteContent } from "../../hooks/useSiteContent";
+import { homeSettings } from "../../utils/homeSections";
+import { stockLabel, type StockState } from "../../utils/stockLabel";
+import "./productCard.css";
 
+const STOCK_ICONS: Record<StockState, typeof CircleCheck> = { in: CircleCheck, low: CircleAlert, out: CircleX, preorder: Clock, closed: CircleX };
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
 export default function CatalogProductCard({ product, showSeller = true }: { product: Product; showSeller?: boolean }) {
   const { items, addToCart, updateQuantity, saving } = useCart();
   const item = items.find(line => line.product._id === product._id);
   const { available, muted, badge, link, blocked, expected } = cardState(product);
+  const { lowStockAt } = homeSettings(useSiteContent().data?.home);
+  const stock = stockLabel(product.unitStock ?? product.stock, lowStockAt, product.preorder);
+  const StockIcon = STOCK_ICONS[stock.state];
   return <article className={`catalog-card${muted ? " is-unavailable" : ""}`}>
     <Link to={productPath(product)} className="catalog-card-image" aria-label={`View ${product.name}`}>
       <img src={sizedImage(product.image, 480)} alt={product.name} width="320" height="280" loading="lazy" decoding="async" />
@@ -39,6 +51,7 @@ export default function CatalogProductCard({ product, showSeller = true }: { pro
       {showSeller && product.seller && <VendorLink seller={product.seller} />}
       {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
       <div className="catalog-prices"><p>{pricePrefix(product)}{money(product.price)}</p><span>{product.originalPrice > product.price ? <s>{money(product.originalPrice)}</s> : <span aria-hidden="true">&nbsp;</span>}</span></div>
+      <p className="product-card-stock catalog-stock" data-state={stock.state}><StockIcon aria-hidden="true" />{stock.text}</p>
       {expected && <p className="text-ui-caption">{expected}</p>}
       {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="catalog-add" aria-label={link === "Pre-order" ? `Pre-order ${product.name}` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="catalog-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" disabled={saving} onClick={() => updateQuantity(item, item.quantity - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={18} /></button>

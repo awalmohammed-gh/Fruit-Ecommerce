@@ -1,6 +1,6 @@
 /**
  * What the category menus show: GreenFarm's main categories, and what is inside each. Module: utils. Pure, no React and
- * no requests. Used by components/navbar (useMenuCategories.ts, CategoriesDropdown, CategoryAccordion). No category name
+ * no requests. Used by components/navbar (useMenuCategories.ts, CategoryNav, CategoryAccordion). No category name
  * is written here.
  *
  * Three levels, all from the database: a main category (Grains, Cereals & Legumes), its subcategories (Rice & Grains) and

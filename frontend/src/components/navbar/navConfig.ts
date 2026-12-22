@@ -7,9 +7,10 @@ export const navLinks = [
   { name: "Sell on GreenFarm", path: "/sell" },
 ];
 
-/** The navbar's Fresh Produce and Groceries links; their lists load ahead (hooks/useCatalogPrefetch.ts). */
-export const navCatalogLinks = { freshProduce: "/category/vegetables-herbs", groceries: "/products" } as const;
-export const navCatalogPaths = Object.values(navCatalogLinks);
+/** The header's All Products button (components/navbar/CategoryNav.tsx): the full listing of every approved seller. */
+export const allProductsPath = "/products";
+/** Lists loaded ahead so the header's All Products opens at once (hooks/useCatalogPrefetch.ts). */
+export const navCatalogPaths = [allProductsPath];
 
 export const phoneViewport = "(width < 768px)";
 

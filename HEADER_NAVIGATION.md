@@ -1,0 +1,196 @@
+# Header navigation: All Products, the category row and its drop-downs
+
+Built 22 December 2026 on the branch `feature/nav-row`. It replaces the header's old links (All Categories, Fresh Produce, Groceries, Vendors, Deals) with one row:
+
+**All Products** | Vendors · Deals · Vegetables & Herbs · Fresh Fruits · … · Bakery & Snacks
+
+- **All Products** is a fixed green button on the left. It opens `/products`, the full listing from every approved seller, and has no drop-down.
+- The rest of the row scrolls sideways (trackpad, swipe, or the arrows). It shows Vendors (`/vendors`), Deals (`/deals`), then every active main category from the database, in the store's order. A category an admin switches off leaves the row.
+- Each category has a small drop-down:
+  - A category with two or more subcategories lists them. For example, Grains, Cereals & Legumes lists Rice & Grains, Beans & Legumes, and Nuts, Seeds & Dried Fruits.
+  - A category with only one subcategory lists that one's product types. For example, Vegetables & Herbs lists Tomatoes, Onions, Peppers, and so on.
+  - Every drop-down ends with "View all ‹category›".
+- On phones the same row sits under the search box. The bottom bar (Home, Products, Categories, Vendors, Deals) and the tablet ☰ menu are unchanged.
+- The product listing cards (`/products`, vendor stores, promotions) now show the same stock line as the home page cards: "18 in stock", "Only 3 left", "Out of stock", or the pre-order's state.
+
+Every link goes to a page that already existed. No page, category, route or package was added.
+
+## What the owner decided
+
+| Question | Answer |
+| --- | --- |
+| Fresh Produce and Groceries links | Remove both. They opened the same pages as Vegetables & Herbs and All Products. |
+| What a drop-down lists | Subcategories; when there is only one subcategory, its product types. Every main category gets one. |
+| Phones and tablets | The row everywhere: in the header on tablets and computers, under the search box on phones. |
+| Stock on listing cards | Yes, the same as on the home page. |
+| The old All Categories panel | Deleted (it is replaced by the row and its drop-downs). |
+
+## How it behaves
+
+**Opening and closing**
+
+- **Mouse:**
+  - Resting on a category for 0.12 s opens its drop-down. Passing over the row quickly opens nothing.
+  - Leaving closes it after 0.25 s, so the pointer can move down into it.
+  - Moving from one category to the next switches at once.
+- **Chevron button:** a click opens the drop-down and keeps it open when the mouse leaves. A second click closes it. A category closed this way stays closed until the pointer leaves it.
+- **Touch:** only the chevron opens a drop-down. Swiping along the row just scrolls it, and tapping a category's name opens its page.
+- **Keyboard:**
+  - Enter, Space or ↓ on a chevron opens the drop-down and moves to its first link.
+  - ↑ and ↓ move between the links.
+  - Escape closes it and returns focus to the chevron.
+  - Tab moves on to the next category, and Shift+Tab goes back to the chevron.
+- **Closing:** it also closes on a click or tap elsewhere, when a link is followed, when the page changes, when the row is scrolled sideways, or when its category scrolls out of sight.
+
+**Position.** The drop-down is drawn at the top level of the page, outside the scrolling row, so the row can never cut it off. It sits just under its category and is kept 8 px inside the window on both sides. It stays above the header (layer 45; the header is 40). On a short window it scrolls inside itself.
+
+**Arrows.** The arrows show only on tablets and computers, and only when there is more to see in that direction. Each press slides the row by three quarters of its width. The edges fade where links are hidden. The current page's category is scrolled into view.
+
+**Data and load on the system**
+
+- **Categories:** `GET /api/categories`, the list the home page and filters already use. It is fetched once per page load and cached by the CDN. Until it answers, the built-in 11 main categories show, so the row never jumps.
+- **Product types:** `GET /api/product-types`, the list the tablet and phone menus already use. It is fetched only the first time the pointer or keyboard reaches the row, then shared and kept for the page load. A visit that never uses the row makes no extra request.
+- **Scrolling:** the row re-renders only when an arrow appears or disappears, not on every scroll event. While a drop-down is open, it is moved by writing its position directly, without a re-render.
+- **Size:**
+
+  | Part | Change |
+  | --- | --- |
+  | Shared JavaScript file | +0.43 kB (+0.35 kB compressed) |
+  | Shared stylesheet | −0.34 kB (the old panel's styles removed) |
+  | Listing page (`Product`) | Unchanged |
+
+  These are measured against the same build of `main`.
+
+## Files
+
+### Created
+
+| File | What it is |
+| --- | --- |
+| `frontend/src/components/navbar/CategoryNav.tsx` | The row. Its parts are listed below. |
+| `HEADER_NAVIGATION.md` | This document. |
+
+**Inside `CategoryNav.tsx`**
+
+- **Props:** `place` is `"bar"` (in the header, tablets and computers) or `"phone"` (under the phone's search box). `layout/Navbar.tsx` renders one of each on pages that have the phone layout, and the stylesheet shows the right one for the screen size.
+- **Data:**
+  - `useStoreCategories` provides the active main categories.
+  - `useProductTypes(wanted)` loads the subcategories and product types once the row is first used.
+  - `categoryMenu` (in `utils/categoryMenu.ts`) joins the two.
+  - The `inside` map holds each category's drop-down links.
+- **State:**
+  - `opened`: which category is open, whether by hover or click, and on which page. A drop-down opened on one page is closed on the next without an extra effect.
+  - `wanted`: whether to load the product types.
+  - `ends`: which arrows to show.
+- **Helpers:**
+  - `itemOf` and `toggleOf` find a category's place in the row and its chevron.
+  - `hoverIn` and `hoverOut` handle mouse rest and leave (touch is ignored).
+  - `toggle` handles the chevron.
+  - `onToggleKey` and `onPanelKey` handle the keyboard.
+  - `slide` moves the row for the arrows.
+- **Effects:**
+  - Measuring for the arrows, which also closes the drop-down when the row is scrolled.
+  - Bringing the current category into view.
+  - Placing the drop-down and keeping it placed while the page scrolls.
+  - Closing on an outside press or Escape.
+- **Accessibility:**
+  - The row is a `<nav>` named "Shop" (on phones, "Shop by category").
+  - Each chevron has `aria-expanded` and `aria-controls` and is named "What is in ‹category›".
+  - The current page's link has `aria-current="page"`.
+  - The arrow buttons are skipped by Tab, because keyboard users reach every link by tabbing.
+
+### Changed
+
+| File | Change |
+| --- | --- |
+| `frontend/src/layout/Navbar.tsx` | The header now renders `<CategoryNav place="bar" />` where the old links were, and `<CategoryNav place="phone" />` under the phone search box (only on pages with the phone layout). Removed: the `CategoriesDropdown` import, the Fresh Produce, Groceries, Vendors and Deals links (Vendors and Deals are now in the row), and the `linkClass` helper they used. The header comment describes the row. |
+| `frontend/src/components/navbar/navConfig.ts` | `navCatalogLinks` (Fresh Produce, Groceries) is replaced by `allProductsPath = "/products"`. `navCatalogPaths` is now `[allProductsPath]`, so `AppLayout` still loads the All Products list in a quiet moment after the page loads, as it did for Groceries. The Vegetables & Herbs list is no longer loaded this way, which saves one background request per visit. It still loads ahead when the mouse rests on its link (`useCatalogPrefetch` does that for any catalogue link). |
+| `frontend/src/hooks/useCatalogPrefetch.ts` | Comment only: `paths` is now the header's All Products. |
+| `frontend/src/layout/navbar.css` | **Removed:** the old All Categories panel's rules (`.nav-mega*` panel parts, `.nav-backdrop`, `.nav-links`, `.nav-categories`), including their entries in the reduced-motion rule. The rules the tablet and phone accordion still uses are kept: `.nav-mega-label`, `.nav-mega-count`, `.nav-mega-photo` and `.nav-acc-*`.<br>**Added:** `.nav-row`, `.nav-all-products`, `.nav-track*` (the scrolling list, links, chevrons and arrows), and `.nav-drop*` (the drop-down).<br>**Screen sizes:** under 768 px the header row hides and the phone row shows; the arrows hide on phones.<br>**Colours:** the header's colour values are now set on `.store-navbar, .nav-row` together, because the phone row sits outside the header element. The existing phone search box is unchanged. |
+| `frontend/src/components/card/CatalogProductCard.tsx` | Adds the stock line, using the home card's own helpers: `stockLabel` (the words), `homeSettings(...).lowStockAt` (the admin's low-stock level, 5 by default) and the same icons. It reads `unitStock`, the stock of the option whose price is shown, and falls back to `stock` for older listings. Every card has the line, so prices and buttons stay level across a row. It imports `productCard.css` for the line's colours. The header comment explains it. The file's byte-order mark is kept. |
+| `frontend/src/pages/market.css` | One rule, `.catalog-stock`, for the line's spacing on the listing card. |
+| `frontend/src/components/navbar/useMenuCategories.ts`, `frontend/src/utils/categoryMenu.ts` | Comment only: these now serve `CategoryNav` instead of `CategoriesDropdown`. |
+| `PRODUCT_TYPES.md` | The "All Categories menu" section is now "The category menus", describing the row's drop-downs. The file table names `CategoryNav.tsx`. |
+
+### Deleted
+
+| File | Why |
+| --- | --- |
+| `frontend/src/components/navbar/CategoriesDropdown.tsx` | The All Categories panel. The row and its drop-downs replace it, as agreed. Nothing else imported it. |
+
+### Not changed
+
+- **Backend:** no file changed. There is no new endpoint, model, index or migration, and no database change.
+- **Pages and routes:** none added or changed.
+- **Other parts of the navigation:**
+  - `MobileMenu`, `CategoryAccordion` (the tablet ☰ menu and the phone Categories tab) and `MobileBottomNav` are unchanged.
+  - The home page's Shop by Category row is unchanged.
+  - The search box and its phone behaviour are unchanged. The check for when the phone search box scrolls under the header measures the search field itself, so the taller search area does not affect it.
+- **Stock on the server:** the stock line is information only. The basket and checkout still check stock on the server.
+- **Security:** no secrets, keys or private data are involved. Every request the row makes reads a public list.
+
+## Checks run (22 December 2026, results as printed)
+
+| Check | Result |
+| --- | --- |
+| Frontend type check (`npx tsc -b`) | Exit 0, no errors |
+| Frontend lint (`npx eslint .`) | Exit 0, no errors or warnings |
+| Frontend tests (`npm test`) | 220 tests, 220 pass, 0 fail |
+| Production build (`npm run build`) | Succeeded. The usual warning that the shared file is over 500 kB was already there before this change. |
+| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]` |
+| Home page walk-through in Edge (regression) | All passed, page errors `[]` |
+| Backend suite | Not run: no backend file changed |
+
+The walk-through runs the built site against a temporary in-memory database. It checks the following.
+
+**Computer**
+
+- The row's order:
+  - All Products first, green, outside the scrolling part, opening `/products`, with no chevron.
+  - Then Vendors, Deals and the 11 active categories in the store's order.
+- Fresh Produce, Groceries and All Categories are gone.
+- The row is one line.
+- Product types are not requested before the row is used, and are requested once after.
+
+**Drop-downs**
+
+- Grains lists its 3 subcategories (`?subcategory=`) and View all.
+- Vegetables & Herbs lists its product types (`?type=`).
+- The drop-down sits under its category, inside the window, and is not covered by anything.
+- It stays open while the pointer is in it and closes when the pointer leaves.
+- Passing over quickly opens nothing.
+- Following a link opens the page, closes the drop-down and marks the category as current.
+
+**Chevron and keyboard**
+
+- A drop-down opened with the chevron stays open after the mouse leaves, and a click elsewhere closes it.
+- Closed with the chevron, it stays closed while the mouse is still on it.
+- Enter opens it and focuses the first link; ↓ moves to the next.
+- Escape closes it and returns focus to the chevron.
+- Tab moves on to the next category.
+
+**Arrows (at 1100 px)**
+
+- The forward arrow shows first; pressing it slides the row and brings the back arrow.
+- At the end, the forward arrow goes.
+- The last category's drop-down stays inside the window.
+- Scrolling the row closes an open drop-down.
+
+**Tablet (900 px):** the row is in the header and the phone row is hidden.
+
+**Phone (390 px, touch)**
+
+- The row is under the search box, with no arrows and the same links.
+- A swipe scrolls the row and opens nothing.
+- A tap on a chevron opens a drop-down inside the screen.
+- A tap elsewhere closes it.
+
+**Listing:** on `/products`, All Products is marked as current. Every card has a stock line: Tomato "18 in stock", Onion "Only 3 left", Mango "Out of stock". Prices stay level across each row of cards.
+
+**Every screenshot:** no sideways scrolling, and every element id is used once.
+
+**Fixed during the work**
+
+- **Test fault:** the first run looked for the categories in the server's alphabetical order. The row correctly uses the store's order, so the test was corrected.
+- **Behaviour fault:** a drop-down shut by scrolling the row did not reopen until the mouse left the category and came back. A resting mouse now reopens it.
+- **Efficiency:** the arrow check re-rendered the row on every scroll event. It now re-renders only when an arrow appears or disappears.

@@ -1,5 +1,5 @@
 /**
- * Category hooks for the store's menus (CategoriesDropdown, CategoryAccordion, MobileMenu). Module: components/navbar.
+ * Category hooks for the store's menus (CategoryNav, CategoryAccordion, MobileMenu). Module: components/navbar.
  * useActiveCategory: the main category a page is showing, to highlight it.
  * useCategoryMenu: the main categories with what is inside each, and where in them the current page is.
  *

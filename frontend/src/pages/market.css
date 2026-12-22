@@ -645,6 +645,10 @@
   color: #85837b;
   margin-top: 3px;
 }
+/* The stock line (CatalogProductCard; its colours are in components/card/productCard.css), between the prices and the button. */
+.catalog-stock {
+  margin: -6px 0 12px;
+}
 .catalog-add,
 .catalog-quantity {
   width: 100%;
