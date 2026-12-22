@@ -42,6 +42,14 @@ test('admin badges: meaning, urgency and the filtered page each opens', () => {
   assert.equal(views.pendingApplications?.to, '/admin/delivery/applications?status=Pending');
 });
 
+test('brand adverts: approving comes first, then requests; payments to confirm open Finance', () => {
+  const both = adminBadgeViews({ brandAdverts: { enquiries: 2, toApprove: 1 }, brandPayments: 1 }, null);
+  assert.deepEqual(both.brandAdverts, { count: 3, urgent: false, label: '1 brand advert to approve, 2 new requests from brands', to: '/admin/marketplace/brands?show=submitted' });
+  assert.deepEqual(both.brandPayments, { count: 1, urgent: false, label: '1 brand payment to confirm', to: '/admin/finance/brand-payments' });
+  assert.equal(adminBadgeViews({ brandAdverts: { enquiries: 1, toApprove: 0 } }, null).brandAdverts?.to, '/admin/marketplace/brands?tab=enquiries');
+  assert.deepEqual(adminBadgeViews({ brandAdverts: { enquiries: 0, toApprove: 0 }, brandPayments: 0 }, null), {});
+});
+
 test('admin badges turn amber for problems: sold out stock, payments not found, cash missing', () => {
   const sold = adminBadgeViews(null, { ...noStats, lowStock: 1, outOfStock: 2 });
   assert.deepEqual(sold.lowStock, { count: 3, urgent: true, label: '3 products need restocking, 2 sold out' });

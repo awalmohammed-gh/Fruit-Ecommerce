@@ -56,6 +56,7 @@ const navGroups = [
     Icon: Handshake,
     links: [
       { label: "Become a Seller", to: "/sell" },
+      { label: "Advertise Your Brand", to: "/promote-your-brand" },
       { label: "Seller Sign In", to: "/sell/sign-in" },
       { label: "Seller Application Status", to: "/sell/status" },
     ],

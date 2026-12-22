@@ -173,7 +173,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/orders', orderRoutes(config));
   app.use('/api/checkout', checkoutRoutes(config));
   app.use('/api/delivery', deliveryRoutes(config));
-  app.use('/api/content', contentRoutes());
+  app.use('/api/content', contentRoutes(config));
   app.use('/api/home', homeRoutes(config));
   // SEO: page metadata for the storefront, plus the sitemap, robots.txt and the app manifest at the site root.
   const seo = seoController(config);

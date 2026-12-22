@@ -44,6 +44,8 @@ export interface AdminBadgeCounts {
   needsRider?: number;
   ordersToConfirm?: number;
   riderPayments?: { toCheck: number; problems: number; missing: number };
+  brandAdverts?: { enquiries: number; toApprove: number };
+  brandPayments?: number;
 }
 /** The older admin counts kept in AdminStats (catalogue and delivery applications). */
 export interface AdminStatCounts {
@@ -53,12 +55,12 @@ export interface AdminStatCounts {
   listingsReported: number;
   pendingApplications: number;
 }
-export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments";
+export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments" | "brandAdverts" | "brandPayments";
 /** The address that shows GreenFarm's own orders on the admin Orders page (AdminOrders reads `store`). */
 export const GREENFARM_STORE_FILTER = "store=greenfarm";
 
 export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminStatCounts | null): Partial<Record<AdminBadgeKey, BadgeView>> {
-  const applications = counts?.vendorApplications, money = counts?.riderPayments;
+  const applications = counts?.vendorApplications, money = counts?.riderPayments, brands = counts?.brandAdverts;
   const restock = stats ? stats.lowStock + stats.outOfStock : 0;
   const listings = stats ? stats.listingsInReview + stats.listingsReported : 0;
   const payments = money ? money.toCheck + money.problems : 0;
@@ -78,6 +80,10 @@ export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminSta
       money?.problems ? `${plural(money.problems, "payment")} not found` : "",
       money?.missing ? `${plural(money.missing, "hand-in")} with cash missing` : "",
     ].filter(Boolean).join(" "), `/admin/delivery/cash?tab=${payments ? "mobile-money" : "missing"}`)],
+    ["brandAdverts", view(brands && brands.toApprove + brands.enquiries, false, () => [
+      brands?.toApprove ? `${plural(brands.toApprove, "brand advert")} to approve` : "", brands?.enquiries ? `${plural(brands.enquiries, "new request")} from brands` : "",
+    ].filter(Boolean).join(", "), `/admin/marketplace/brands?${brands?.toApprove ? "show=submitted" : "tab=enquiries"}`)],
+    ["brandPayments", view(counts?.brandPayments, false, (n) => `${plural(n, "brand payment")} to confirm`, "/admin/finance/brand-payments")],
   ];
   return Object.fromEntries(entries.filter(([, badge]) => badge)) as Partial<Record<AdminBadgeKey, BadgeView>>;
 }
