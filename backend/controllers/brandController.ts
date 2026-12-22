@@ -17,6 +17,7 @@ import { sharedCache } from '../middleware/cache.js';
 import { HttpError } from '../middleware/errors.js';
 import * as service from '../services/brandAdverts.js';
 import { campaignResults, countPicture, type CountKind } from '../services/brandCounts.js';
+import { deleteBrand, deleteCampaign, deleteEnquiry, restoreCampaign } from '../services/advertDeletion.js';
 import { brandEmailsOn, payLink } from '../services/brandEmails.js';
 import { payView, renewAdvert, resendLink, startPay } from '../services/brandPay.js';
 import { brandSettings, requestOptions, saveBrandSettings } from '../services/brandSettings.js';
@@ -77,7 +78,7 @@ export const brandController = {
   updateBrand: async (req: Request, res: Response) => { res.json({ message: 'Brand saved', brand: await service.updateBrand(id(req), req.body, req.admin) }); },
   setBrandStatus: async (req: Request, res: Response) => { res.json({ message: 'Brand updated', brand: await service.setBrandStatus(id(req), req.body, req.admin) }); },
 
-  campaigns: async (_req: Request, res: Response) => { res.json({ campaigns: await service.campaigns() }); },
+  campaigns: async (req: Request, res: Response) => { res.json({ campaigns: await service.campaigns(req.query.deleted === '1') }); },
   results: async (req: Request, res: Response) => { res.json(await campaignResults(id(req))); },
   createCampaign: async (req: Request, res: Response) => { res.status(201).json({ message: 'Saved as a draft', campaign: await service.createCampaign(req.body, req.admin) }); },
   updateCampaign: async (req: Request, res: Response) => { res.json({ message: 'Campaign saved', campaign: await service.updateCampaign(id(req), req.body, req.admin) }); },
@@ -91,6 +92,11 @@ export const brandController = {
   move: async (req: Request, res: Response) => { res.json({ message: 'New start saved', campaign: await service.moveCampaign(id(req), req.body, req.admin) }); },
   resume: async (req: Request, res: Response) => { res.json({ message: 'Campaign resumed', campaign: await service.resumeCampaign(id(req), req.admin) }); },
   cancel: async (req: Request, res: Response) => { res.json({ message: 'Campaign cancelled', campaign: await service.cancelCampaign(id(req), req.body, req.admin) }); },
+  // Deleting (Super Admin): what was ever paid only leaves the lists (services/advertDeletion.ts).
+  deleteCampaign: async (req: Request, res: Response) => { const result = await deleteCampaign(id(req), req.admin); res.json({ message: result === 'erased' ? 'Campaign deleted for good' : 'Campaign deleted. You find it under Deleted.', result }); },
+  restoreCampaign: async (req: Request, res: Response) => { await restoreCampaign(id(req), req.admin); res.json({ message: 'Campaign is back in the list' }); },
+  deleteEnquiry: async (req: Request, res: Response) => { await deleteEnquiry(id(req), req.admin); res.json({ message: 'Request deleted for good' }); },
+  deleteBrand: async (req: Request, res: Response) => { await deleteBrand(id(req), req.admin); res.json({ message: 'Brand deleted for good' }); },
 
   payments: async (_req: Request, res: Response) => { res.json({ campaigns: await service.brandPayments() }); },
   confirmPayment: async (req: Request, res: Response) => { res.json({ message: 'Payment confirmed', campaign: await service.confirmPayment(id(req), req.body, req.admin) }); },

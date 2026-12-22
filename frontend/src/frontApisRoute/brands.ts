@@ -85,6 +85,8 @@ export interface CampaignEvent { action: string; actor: string; at: string; note
 export interface AdvertTotals { views: number; clicks: number }
 export interface AdvertResults { total: AdvertTotals; days: ({ day: string } & AdvertTotals)[]; places: ({ place: BrandPlace } & AdvertTotals)[] }
 export interface Campaign extends PayableCampaign, AdvertTotals {
+  /** What deleting it does; null: it can't be deleted yet (paid and not over). */
+  deletion: "erased" | "hidden" | null;
   package?: string; packageName?: string; payBy?: string; contact?: { name: string; email: string };
   places: BrandPlace[]; category: string; wideImage: string; phoneImage: string; alt: string; link: string;
   status: "draft" | "submitted" | "approved" | "paused" | "cancelled"; history: CampaignEvent[]; approvedBy: string; createdBy: string; createdAt: string;
@@ -96,7 +98,7 @@ export interface CampaignInput {
 export type CampaignStep = "submit" | "approve" | "reopen" | "pause" | "resume";
 export interface PaymentInput { method: PaymentMethod; reference: string; amount: number; receivedOn: string }
 
-const send = (method: "POST" | "PUT" | "PATCH", body: object = {}) => ({ method, body: JSON.stringify(body) });
+const send = (method: "POST" | "PUT" | "PATCH" | "DELETE", body: object = {}) => ({ method, body: JSON.stringify(body) });
 const market = "/admin/marketplace", campaigns = `${market}/brand-campaigns`, payments = "/admin/finance/brand-payments";
 type Saved = { message: string };
 
@@ -129,6 +131,12 @@ export const brandsApi = {
   saveBrand: (id: string | null, input: BrandInput) => apiRequest<Saved & { brand: Brand }>(id ? `${market}/brands/${id}` : `${market}/brands`, send(id ? "PUT" : "POST", input)),
   setBrandStatus: (id: string, status: Brand["status"]) => apiRequest<Saved>(`${market}/brands/${id}/status`, send("PATCH", { status })),
   campaigns: () => apiRequest<{ campaigns: Campaign[] }>(campaigns),
+  // Deleting and bringing back: the Super Admin only.
+  deletedCampaigns: () => apiRequest<{ campaigns: Campaign[] }>(`${campaigns}?deleted=1`),
+  deleteCampaign: (id: string) => apiRequest<Saved>(`${campaigns}/${id}`, send("DELETE")),
+  restoreCampaign: (id: string) => apiRequest<Saved>(`${campaigns}/${id}/restore`, send("POST")),
+  deleteEnquiry: (id: string) => apiRequest<Saved>(`${market}/brand-enquiries/${id}`, send("DELETE")),
+  deleteBrand: (id: string) => apiRequest<Saved>(`${market}/brands/${id}`, send("DELETE")),
   results: (id: string) => apiRequest<AdvertResults>(`${campaigns}/${id}/results`),
   saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
   step: (id: string, step: CampaignStep) => apiRequest<Saved>(`${campaigns}/${id}/${step}`, send("POST")),

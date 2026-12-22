@@ -7,8 +7,9 @@
  * - POST (payouts:write, the owner, while selling): buy. Body { kind?: "store", productId (a Product Boost only),
  *   packageId, method: momo|earnings, phone, network }. The price always comes from the saved package.
  * - POST /:id/code (one-time code), /:id/check (has the payment arrived), /:id/cancel (stop a waiting request).
+ * - DELETE /:id (the owner): takes an advert that is over off the seller's own list; GreenFarm still has it.
  * Staff (/api/admin/marketplace/boosts, routes/adminRoutes.ts): the list and stopping a boost (marketplace:manage); the packages
- * and prices (Super Admin only).
+ * and prices, deleting an advert and bringing it back (Super Admin only; services/advertDeletion.ts).
  * Public (routes/homeRoutes.ts): /api/home/sponsored (the Sponsored Products row) and /api/home/official-store (one paid
  * store and its products).
  * Security: the business always comes from vendorAuth, never from the request; a boost is looked up with its vendorId.
@@ -24,10 +25,11 @@ import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { sharedCache } from '../middleware/cache.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
+import { deleteBoost, removeFromSellerList, restoreBoost } from '../services/advertDeletion.js';
 import { isMomoNetwork, momoPhone, paystackOn } from '../services/paystack.js';
 import { rowSize } from '../services/homeDiscovery.js';
 import {
-  boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, kindOf, officialStore,
+  boostDeletion, boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, kindOf, officialStore,
   sellerBoosts, settleBoostPayment, sponsoredCards, stopBoost, submitBoostCode,
 } from '../services/boosts.js';
 
@@ -98,22 +100,25 @@ export const sellerBoostController = {
     const state = (await cancelBoost(await ownBoost(req))) ?? 'cancelled';
     res.json({ state, message: STATE_MESSAGE[state] ?? '' });
   },
+  remove: async (req: Request, res: Response) => { await removeFromSellerList(await ownBoost(req)); res.json({ message: 'Removed from your list' }); },
 };
 
 export const adminBoostController = {
   /**
-   * GET /api/admin/marketplace/boosts?status=: the settings and the latest 100 adverts of both kinds, newest first,
+   * GET /api/admin/marketplace/boosts?status= (a status, or "deleted"): the settings and the latest 100 adverts of both kinds, newest first,
    * with the seller's name.
    */
   list: async (req: Request, res: Response) => {
     const status = BOOST_STATUSES.find((entry) => entry === req.query.status) ?? null;
-    const filter = status ? { status } : {};
+    const filter = req.query.status === 'deleted' ? { hiddenAt: { $exists: true } } : { hiddenAt: { $exists: false }, ...(status && { status }) };
     const [settings, boosts, stores] = await Promise.all([
       boostSettings(),
       ProductBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
       StoreBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
     ]);
-    const adverts = [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 100);
+    const now = new Date();
+    const adverts = [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 100)
+      .map((advert) => ({ ...advert, deletion: boostDeletion(advert, now) }));
     res.json({ settings, boosts: adverts, payWith: { momo: paystackOn() } });
   },
   /** PUT /api/admin/marketplace/boosts/settings (Super Admin): packages, prices, on/off and the per-seller limit. */
@@ -130,6 +135,12 @@ export const adminBoostController = {
     const boost = await stopBoost(String(req.params.id), reason, req.admin.email);
     res.json({ boost, message: 'Boost stopped. The seller has been told.' });
   },
+  /** DELETE /api/admin/marketplace/boosts/:id (Super Admin): an advert that was ever paid only leaves the list. */
+  remove: async (req: Request, res: Response) => {
+    const result = await deleteBoost(String(req.params.id), req.admin);
+    res.json({ result, message: result === 'erased' ? 'Advert deleted for good' : 'Advert deleted. You find it under Deleted.' });
+  },
+  restore: async (req: Request, res: Response) => { await restoreBoost(String(req.params.id), req.admin); res.json({ message: 'Advert is back in the list' }); },
 };
 
 export const sponsoredController = {

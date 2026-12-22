@@ -50,6 +50,10 @@ const schema = new mongoose.Schema({
   note: { type: String, default: '', maxlength: 300 },
   by: { type: String, required: true, maxlength: 254, immutable: true },
   stoppedBy: { type: String, maxlength: 254 },
+  // Deleted by the Super Admin but kept for its payment record; and taken off the seller's own list
+  // (services/advertDeletion.ts).
+  hiddenAt: { type: Date },
+  sellerHidden: { type: Boolean },
 }, { timestamps: true });
 
 // One boost waiting for payment or running per product.

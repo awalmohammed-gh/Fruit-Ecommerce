@@ -186,6 +186,8 @@ export function adminRoutes(config: AppConfig) {
   router.get('/marketplace/boosts', marketplace, adminBoosts.list);
   router.put('/marketplace/boosts/settings', requireSuperAdmin, vendorChanges, adminBoosts.saveSettings);
   router.post('/marketplace/boosts/:id/stop', marketplace, vendorChanges, adminBoosts.stop);
+  router.delete('/marketplace/boosts/:id', requireSuperAdmin, vendorChanges, adminBoosts.remove);
+  router.post('/marketplace/boosts/:id/restore', requireSuperAdmin, vendorChanges, adminBoosts.restore);
   // Brand advertising: only the Super Admin approves or sends back; money is confirmed by Paystack or Finance (above).
   const brandChanges = [marketplace, perAccount('admin-brand-change', { max: 60, windowMs: 60_000 })];
   router.get('/marketplace/brand-enquiries', marketplace, brands.enquiries); router.patch('/marketplace/brand-enquiries/:id', brandChanges, brands.setEnquiry);
@@ -203,6 +205,9 @@ export function adminRoutes(config: AppConfig) {
   router.post('/marketplace/brand-campaigns/:id/pause', brandChanges, brands.pause); router.post('/marketplace/brand-campaigns/:id/resume', brandChanges, brands.resume);
   router.post('/marketplace/brand-campaigns/:id/move', brandChanges, brands.move); router.post('/marketplace/brand-campaigns/:id/pay-link', brandChanges, brands.payLink);
   router.post('/marketplace/brand-campaigns/:id/cancel', brandChanges, brands.cancel);
+  // Deleting adverts of every kind is the Super Admin's alone.
+  router.delete('/marketplace/brand-campaigns/:id', requireSuperAdmin, brandChanges, brands.deleteCampaign); router.post('/marketplace/brand-campaigns/:id/restore', requireSuperAdmin, brandChanges, brands.restoreCampaign);
+  router.delete('/marketplace/brand-enquiries/:id', requireSuperAdmin, brandChanges, brands.deleteEnquiry); router.delete('/marketplace/brands/:id', requireSuperAdmin, brandChanges, brands.deleteBrand);
   // Phase 10 step 5: promotion campaigns over sellers' own discounts. Prices are never changed here.
   const campaignChanges = perAccount('admin-campaign-change', { max: 60, windowMs: 60_000 });
   router.get('/marketplace/promotions', marketplace, promotions.list);

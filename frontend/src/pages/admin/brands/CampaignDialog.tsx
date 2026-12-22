@@ -4,10 +4,12 @@
  * Steps by status: draft (edit, send for approval, cancel); waiting (approve or send back: Super Admin only; take back);
  * approved (send the payment link again while it is not paid, move the start until it has run, pause, take back to
  * change, cancel); paused (resume, take back, cancel). The server checks each again.
- * Props: campaign, superAdmin, onEdit, onClose, onChanged.
+ * The Super Admin can also delete one that isn't paid or is over (CampaignsTab.tsx asks first). A deleted one
+ * (`deleted`) can only be read or brought back.
+ * Props: campaign, superAdmin, deleted, onEdit, onDelete, onRestore, onClose, onChanged.
  */
 import { useState } from "react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, Trash2Icon } from "lucide-react";
 import Badge from "../../../components/admin/Badge";
 import FormDialog, { TextField } from "../../../components/admin/FormDialog";
 import Modal from "../../../components/admin/Modal";
@@ -29,13 +31,13 @@ import styles from "./brands.module.css";
 const HISTORY: Record<string, string> = {
   created: "Created", edited: "Changed", submitted: "Sent for approval", approved: "Approved", "sent-back": "Sent back", reopened: "Taken back to draft",
   moved: "Start moved", paused: "Paused", resumed: "Resumed", cancelled: "Cancelled", "payment-confirmed": "Payment confirmed", "payment-undone": "Payment confirmation undone",
-  "link-sent": "Payment link sent again", renewed: "Renewed by the brand",
+  "link-sent": "Payment link sent again", renewed: "Renewed by the brand", deleted: "Deleted from the list", restored: "Brought back to the list",
 };
 const STEP_LABEL: Record<CampaignStep, string> = { submit: "Send for approval", approve: "Approve", reopen: "Take back to change", pause: "Pause", resume: "Resume" };
 const STEPS: Record<Campaign["status"], CampaignStep[]> = { draft: ["submit"], submitted: ["reopen", "approve"], approved: ["reopen", "pause"], paused: ["reopen", "resume"], cancelled: [] };
-interface CampaignDialogProps { campaign: Campaign; superAdmin: boolean; onEdit: () => void; onClose: () => void; onChanged: () => void }
+interface CampaignDialogProps { campaign: Campaign; superAdmin: boolean; deleted: boolean; onDelete: () => void; onRestore: () => void; onEdit: () => void; onClose: () => void; onChanged: () => void }
 
-export default function CampaignDialog({ campaign, superAdmin, onEdit, onClose, onChanged }: CampaignDialogProps) {
+export default function CampaignDialog({ campaign, superAdmin, deleted, onDelete, onRestore, onEdit, onClose, onChanged }: CampaignDialogProps) {
   const [asking, setAsking] = useState<"send-back" | "cancel" | "move" | null>(null);
   const [reason, setReason] = useState("");
   const [start, setStart] = useState({ day: "", time: campaign.startsAt.slice(11, 16) });
@@ -72,9 +74,11 @@ export default function CampaignDialog({ campaign, superAdmin, onEdit, onClose, 
   const movable = (campaign.status === "approved" || campaign.status === "paused") && (!campaign.payment || new Date(campaign.startsAt) > new Date());
   const hasRun = campaign.views > 0 || (!!campaign.payment && new Date(campaign.startsAt) <= new Date());
   const category = campaign.category ? options.find((option) => option.value === campaign.category)?.label ?? campaign.category : "every category";
+  const deleteButton = superAdmin && campaign.deletion && <button type="button" className={`${ui.button} ${ui.dangerOutline}`} disabled={busy} onClick={onDelete}><Trash2Icon aria-hidden="true" /> Delete</button>;
   return (
     <Modal open wide busy={busy} onClose={onClose} title={campaign.name} description={campaign.brand.name}
-      footer={campaign.status === "cancelled" ? undefined : <>
+      footer={deleted ? superAdmin && <button type="button" className={`${ui.button} ${ui.primary}`} onClick={onRestore}>Bring back</button> : campaign.status === "cancelled" ? deleteButton || undefined : <>
+        {deleteButton}
         <button type="button" className={`${ui.button} ${ui.ghost}`} disabled={busy} onClick={() => setAsking("cancel")}>Cancel campaign</button>
         {campaign.status === "draft" && <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={onEdit}>Edit</button>}
         {campaign.status === "submitted" && superAdmin && <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={() => setAsking("send-back")}>Send back</button>}

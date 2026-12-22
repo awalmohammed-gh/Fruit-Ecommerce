@@ -72,6 +72,26 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 - Every change is in the campaign's history and the audit log.
 - Addresses and class names avoid "ad": ad blockers hide those.
 
+## Deleting
+
+Only the Super Admin deletes, for brand campaigns, Product Boosts and Official Store adverts alike. The page asks first and
+says what will happen; the server decides it (`backend/services/advertDeletion.ts`).
+
+| Advert | What happens |
+|---|---|
+| Never paid, no payment started | Erased for good, with the pictures nothing else uses |
+| A payment was started but not finished | Leaves the list; kept hidden, and money that still comes brings it back by itself |
+| Paid, and ended, cancelled or stopped | Leaves the list; the payment stays in Revenue and Finance |
+| Running, or paid and still to run | Can't be deleted: cancel or stop it first, so a reason is kept |
+
+- An unpaid Product Boost or Official Store advert counts as "started" for a day after it was asked for; then it is erased.
+- Hidden ones are under the "Deleted" filter, where the Super Admin brings them back. Erased ones can't come back. An
+  unpaid campaign is cancelled when it is deleted, and stays cancelled when it is brought back.
+- Requests that are closed, sent back or approved can be deleted (the campaign of an approved one stays), and brands
+  that have no campaign at all, hidden ones included.
+- A seller's owner can take adverts that are over off the seller's own list; staff still see them.
+- Deleting never sends money back. The audit log keeps who deleted what.
+
 ## Where it is
 
 - Public: `/promote-your-brand` (`frontend/src/pages/promoteBrand/`), outside the store in its own layout
@@ -86,4 +106,6 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
   `backend/services/brandPay.ts` and `brandEmails.ts`; Paystack's notices in `controllers/momoController.ts`; reminders
   in the servers' 15-minute sweep, in production only.
 - Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
-- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`; the income in `backend/tests/finance.test.ts`.
+- Deleting: `backend/services/advertDeletion.ts`, `frontend/src/pages/admin/lib/advertDeletion.ts`; also used by
+  `/admin/marketplace/boosts` and the seller's Boosts page.
+- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `product-boosts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`; the income in `backend/tests/finance.test.ts`.

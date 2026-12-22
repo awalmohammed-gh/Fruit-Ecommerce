@@ -2,7 +2,7 @@
  * Brand advert packages from request to renewal (services/brandAdverts.ts approveEnquiry, brandPay.ts, brandEmails.ts),
  * against an isolated in-memory MongoDB, never the real database. Paystack is a small fake server: no real key and no
  * real money. Emails are kept in a list. Covers approving, the private link, paying once, wrong and double money, late
- * and unpaid adverts, sending back, renewing and the reminder.
+ * and unpaid adverts, sending back, renewing, the reminder, and deleting adverts, requests and brands.
  */
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -19,6 +19,7 @@ import BrandCampaign from '../models/BrandCampaign.js';
 import BrandEnquiry from '../models/BrandEnquiry.js';
 import { USUAL_PACKAGES } from '../models/BrandSettings.js';
 import Notification from '../models/Notification.js';
+import PlatformOperation from '../models/PlatformOperation.js';
 import RateLimit from '../models/RateLimit.js';
 import { payCode } from '../services/brandEmails.js';
 import { remindBrands } from '../services/brandPay.js';
@@ -309,4 +310,86 @@ test('an advert prepared by hand gets the same payment link when it is approved'
   assert.equal((await mail(/approved/)).to, 'kofi@hand.test');
   await post(marketing, `${campaigns}/${_id}/reopen`).expect(200);
   await start(_id).expect(409);
+});
+
+test('deleting: unpaid is erased, a started payment or a paid advert only leaves the list, a paid one must be over', async () => {
+  const remove = (id: string, agent = admin) => agent.delete(`${campaigns}/${id}`).set(header);
+  const listed = async (query = '') => ((await admin.get(`${campaigns}${query}`).expect(200)).body.campaigns as { _id: string; deletion: string | null; tries?: unknown }[]);
+  const paidOnRecord = async () => ((await admin.get('/api/admin/finance/brand-payments').expect(200)).body.campaigns as { _id: string }[]).map((row) => row._id);
+
+  // Never paid: gone, and its link with it. Only the Super Admin.
+  const never = (await approve()).campaign._id;
+  await remove(never, marketing).expect(403);
+  assert.equal((await listed())[0]!.deletion, 'erased');
+  assert.equal((await remove(never).expect(200)).body.result, 'erased');
+  assert.equal(await BrandCampaign.countDocuments(), 0);
+  await post(visitor, '/api/content/brand-pay', { code: payCode(never) }).expect(404);
+  await remove(never).expect(404);
+
+  // A payment was started: hidden and cancelled. The money that still comes brings it back for the office to look at.
+  const started = (await approve({ company: 'Fresh Milk' })).campaign._id;
+  await start(started).expect(200);
+  const [row] = await listed();
+  assert.deepEqual([row!.deletion, row!.tries], ['hidden', undefined]);
+  assert.equal((await remove(started).expect(200)).body.result, 'hidden');
+  assert.deepEqual([(await listed()).length, (await listed('?deleted=1')).map((entry) => entry._id)], [0, [started]]);
+  await start(started).expect(409);
+  await post(admin, `${campaigns}/${started}/cancel`, { reason: 'Not needed' }).expect(409);
+  pays(last().reference); await notice(last().reference);
+  assert.deepEqual([(await listed()).map((entry) => entry._id), await Notification.countDocuments({ title: 'Advert payment to check' })], [[started], 1]);
+
+  // Money that arrived just before deleting counts: it is paid and has still to run, so it stays.
+  const quick = (await approve({ company: 'Quick Rice' })).campaign._id;
+  await start(quick).expect(200);
+  pays(last().reference);
+  assert.match((await remove(quick).expect(409)).body.message, /Cancel it first/);
+  assert.ok((await BrandCampaign.findById(quick).lean())!.payment);
+
+  // Cancelled: it leaves the list, its payment stays with Finance, and it can come back once.
+  await post(marketing, `${campaigns}/${quick}/cancel`, { reason: 'The brand asked' }).expect(200);
+  assert.equal((await remove(quick).expect(200)).body.result, 'hidden');
+  assert.ok(!(await listed()).some((entry) => entry._id === quick) && (await paidOnRecord()).includes(quick));
+  await post(marketing, `${campaigns}/${quick}/restore`).expect(403);
+  await post(admin, `${campaigns}/${quick}/restore`).expect(200);
+  await post(admin, `${campaigns}/${quick}/restore`).expect(404);
+  assert.ok((await listed()).some((entry) => entry._id === quick));
+  // Over: the same, and it can't be renewed from its link while it is deleted.
+  const over = (await approve({ company: 'Old Tea' })).campaign._id;
+  await start(over).expect(200); pays(last().reference); await notice(last().reference);
+  await BrandCampaign.updateOne({ _id: over }, { $set: { startsAt: new Date(Date.now() - 15 * DAY), endsAt: new Date(Date.now() - DAY) } });
+  assert.ok((await page(over)).renew);
+  assert.equal((await remove(over).expect(200)).body.result, 'hidden');
+  assert.equal((await page(over)).renew, null);
+
+  const log = await PlatformOperation.find({ action: { $in: ['advert-deleted', 'advert-restored'] } }).sort({ _id: 1 }).lean();
+  assert.deepEqual(log.map((entry) => [entry.action, entry.status, entry.actorEmail]), [
+    ['advert-deleted', 'erased', adminLogin.email], ['advert-deleted', 'hidden', adminLogin.email], ['advert-deleted', 'hidden', adminLogin.email],
+    ['advert-restored', undefined, adminLogin.email], ['advert-deleted', 'hidden', adminLogin.email],
+  ]);
+});
+
+test('a campaign saved before online payment existed is listed and can be deleted', async () => {
+  const { campaign } = await approve();
+  await BrandCampaign.collection.updateOne({ _id: new mongoose.Types.ObjectId(campaign._id) }, { $unset: { tries: 1 } });
+  assert.equal((await admin.get(campaigns).expect(200)).body.campaigns[0].deletion, 'erased');
+  assert.equal((await page(campaign._id)).started, false);
+  assert.equal((await admin.delete(`${campaigns}/${campaign._id}`).set(header).expect(200)).body.result, 'erased');
+});
+
+test('deleting requests that are over, and brands without campaigns', async () => {
+  const open = await sent(), closed = await sent({ company: 'Fresh Milk', status: 'closed' });
+  const drop = (address: string, agent = admin) => agent.delete(address).set(header);
+  await drop(`${requests}/${closed._id}`, marketing).expect(403);
+  await drop(`${requests}/${open._id}`).expect(409);
+  await drop(`${requests}/${closed._id}`).expect(200);
+  assert.equal(await BrandEnquiry.countDocuments(), 1);
+
+  const { campaign } = (await post(admin, `${requests}/${open._id}/approve`).expect(200)).body;
+  const brand = (await Brand.findOne().lean())!._id, address = `/api/admin/marketplace/brands/${brand}`;
+  await drop(address, marketing).expect(403);
+  await drop(address).expect(409);
+  assert.equal(await Brand.countDocuments(), 1, 'a refused delete keeps the brand');
+  await drop(`${campaigns}/${campaign._id}`).expect(200);
+  await drop(address).expect(200);
+  assert.equal(await Brand.countDocuments(), 0);
 });

@@ -47,7 +47,7 @@ export default function AdminBrands() {
         { value: "packages", label: "Packages" },
       ]} />
       {tab === "campaigns" && <CampaignsTab settings={settings.data.settings} campaigns={campaigns.data.campaigns} brands={brands.data.brands} onChanged={reload} />}
-      {tab === "brands" && <BrandsTab brands={brands.data.brands} onChanged={reload} />}
+      {tab === "brands" && <BrandsTab brands={brands.data.brands} campaigns={campaigns.data.campaigns} onChanged={reload} />}
       {tab === "enquiries" && <RequestsTab settings={settings.data.settings} enquiries={enquiries.data.enquiries} brands={brands.data.brands} onChanged={() => { enquiries.reload(); reload(); }} />}
       {tab === "packages" && <PackagesTab key={settings.data.settings.updatedAt} settings={settings.data.settings} onChanged={settings.reload} />}
     </div>

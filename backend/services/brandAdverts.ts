@@ -336,10 +336,20 @@ function shown(campaign: WithBrand, now: Date) {
   const { brand, ...rest } = campaign;
   return { ...rest, brand: { _id: brand?._id ?? null, name: brand?.name ?? 'Unknown brand' }, state: campaignState(campaign, brand?.status ?? 'suspended', now) };
 }
-export async function campaigns(now = new Date()) {
-  const rows = await BrandCampaign.find().sort({ createdAt: -1 }).limit(LISTED).select('-__v -tries').populate('brand', 'name status').lean<WithBrand[]>();
+/**
+ * What deleting a campaign does (services/advertDeletion.ts): nothing is left ("erased"), it leaves the list and its
+ * payment record stays ("hidden"), or it can't be deleted yet (null: paid and not over).
+ */
+export function campaignDeletion(row: { payment?: unknown; status: string; endsAt: Date; tries?: unknown[]; history: { action: string }[] }, now: Date) {
+  if (row.payment && row.status !== 'cancelled' && row.endsAt > now) return null;
+  // Campaigns saved before online payment existed have no tries.
+  return row.payment || row.tries?.length || row.history.some((event) => event.action === 'payment-confirmed') ? 'hidden' as const : 'erased' as const;
+}
+/** @param deleted the campaigns the Super Admin deleted that are kept for their payment record, instead of the others. */
+export async function campaigns(deleted = false, now = new Date()) {
+  const rows = await BrandCampaign.find({ hiddenAt: { $exists: deleted } }).sort({ createdAt: -1 }).limit(LISTED).select('-__v -tries.url').populate('brand', 'name status').lean<WithBrand[]>();
   const totals = await totalsFor(rows.map((row) => row._id));
-  return rows.map((row) => ({ ...shown(row, now), ...(totals.get(String(row._id)) ?? { views: 0, clicks: 0 }) }));
+  return rows.map(({ tries, ...row }) => ({ ...shown(row as WithBrand, now), ...(totals.get(String(row._id)) ?? { views: 0, clicks: 0 }), deletion: campaignDeletion({ ...row, tries }, now) }));
 }
 async function oneCampaign(id: unknown) {
   const row = await BrandCampaign.findById(id).select('-__v -tries').populate('brand', 'name status').lean<WithBrand>();
@@ -391,6 +401,7 @@ async function change(id: string, admin: Admin, operation: 'brand-campaign-saved
   await transaction(async (session) => {
     const campaign = await BrandCampaign.findById(key).session(session);
     if (!campaign) throw new HttpError(404, 'Campaign not found');
+    if (campaign.hiddenAt) throw new HttpError(409, 'This campaign is deleted. Bring it back first.');
     const word = await work(campaign, session);
     await campaign.save({ session });
     const brand = await Brand.findById(campaign.brand).select('name').session(session).lean();

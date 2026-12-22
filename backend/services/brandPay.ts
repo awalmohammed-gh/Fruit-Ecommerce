@@ -44,13 +44,13 @@ async function read(code: unknown) {
   const id = readPayCode(code);
   const row = id && await BrandCampaign.findById(id).populate('brand', 'name status').lean<Row>();
   if (!row) throw new HttpError(404, GONE);
-  return row;
+  return { ...row, tries: row.tries ?? [] }; // campaigns saved before online payment existed have none
 }
 const codeOf = (body: unknown) => { bodyObject(body); return body.code; };
 
 /** What carrying on would cost and when it would start, or null when it can't be done here. */
 async function renewal(row: Row, now: Date) {
-  if (!row.payment || row.status !== 'approved' || row.brand?.status !== 'active' || !row.package || row.startsAt > now || row.endsAt.getTime() + RENEW_AFTER < now.getTime()) return null;
+  if (!row.payment || row.hiddenAt || row.status !== 'approved' || row.brand?.status !== 'active' || !row.package || row.startsAt > now || row.endsAt.getTime() + RENEW_AFTER < now.getTime()) return null;
   const pack = (await brandSettings()).packages.find((entry) => entry.key === row.package);
   return pack?.active && pack.price > 0 ? { pack, startsAt: row.endsAt > now ? row.endsAt : now } : null;
 }
@@ -138,6 +138,7 @@ export async function settleBrandPayment(reference: string, now = new Date()) {
     const wrong = found.reference !== reference || found.currency !== 'GHS' || found.amount !== Math.round(campaign.price * 100) ? `Paystack reported ${found.amount / 100} ${found.currency}, the price is ${campaign.price} GHS`
       : campaign.payment ? 'it was already paid' : campaign.status === 'cancelled' ? 'it was cancelled' : '';
     attempt.status = wrong ? 'problem' : 'paid';
+    campaign.set('hiddenAt', undefined); // money came after all, so a deleted campaign is back in the list
     if (!wrong) await markPaid(campaign, session, { method: 'paystack', reference, amount: campaign.price, receivedOn: now }, 'Paystack', now);
     await campaign.save({ session });
     await notifyAdmin('systemAlerts', wrong

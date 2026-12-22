@@ -3,14 +3,16 @@
  * and with its advert as shoppers will see it. Module: pages/admin/brands.
  * The Super Admin only says yes (ApproveDialog.tsx) or sends it back with a reason, which the business gets by email.
  * The business then pays with its private link and the advert runs by itself. Marketing can read, mark a request as
- * contacted and close it. Closing or sending back deletes its pictures, unless a campaign uses them.
+ * contacted and close it. Closing or sending back deletes its pictures, unless a campaign uses them. The Super Admin can
+ * delete a request that is done.
  * Props: settings (the packages), enquiries, brands, onChanged.
  */
 import { useState } from "react";
-import { CheckIcon, InboxIcon } from "lucide-react";
+import { CheckIcon, InboxIcon, Trash2Icon } from "lucide-react";
 import Badge, { type Tone } from "../../../components/admin/Badge";
 import { Segmented } from "../../../components/admin/Filters";
 import FormDialog, { TextField } from "../../../components/admin/FormDialog";
+import { ConfirmDialog } from "../../../components/admin/Modal";
 import Panel from "../../../components/admin/Panel";
 import { EmptyState } from "../../../components/admin/States";
 import ui from "../../../components/admin/ui.module.css";
@@ -49,17 +51,19 @@ function SendBack({ row, onClose, onChanged }: { row: Enquiry; onClose: () => vo
 export default function RequestsTab({ settings, enquiries, brands, onChanged }: { settings: BrandSettings; enquiries: Enquiry[]; brands: Brand[]; onChanged: () => void }) {
   const superAdmin = useAdminAuth().admin?.platformRole === "super-admin";
   const [show, setShow] = useState<Show>("open");
-  const [dialog, setDialog] = useState<{ kind: "approve" | "back"; row: Enquiry } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "approve" | "back" | "delete"; row: Enquiry } | null>(null);
   const [busy, setBusy] = useState("");
   const rows = enquiries.filter((row) => isOpen(row) === (show === "open"));
-  const setStatus = async (row: Enquiry, status: Enquiry["status"]) => {
+  const run = async (row: Enquiry, action: () => Promise<{ message: string }>) => {
     if (busy) return;
     setBusy(row._id);
     try {
-      toast.success((await brandsApi.setEnquiry(row._id, status)).message);
+      toast.success((await action()).message);
+      setDialog(null);
       onChanged();
     } catch (failure) { toast.error(errorMessage(failure, "Unable to update the request")); } finally { setBusy(""); }
   };
+  const setStatus = (row: Enquiry, status: Enquiry["status"]) => run(row, () => brandsApi.setEnquiry(row._id, status));
   return (
     <Panel title="Requests" description={superAdmin ? "Approve an advert and the brand is asked to pay. It then shows by itself." : "The Super Admin approves these. You can contact the business and close what isn't needed."}>
       <Segmented label="Show" value={show} onChange={setShow} options={[{ value: "open", label: "Open" }, { value: "done", label: "Done" }]} />
@@ -89,19 +93,23 @@ export default function RequestsTab({ settings, enquiries, brands, onChanged }: 
               {row.when && <div><dt>When</dt><dd>{row.when}</dd></div>}
               {row.budget && <div><dt>Budget</dt><dd>{row.budget}</dd></div>}
             </dl>
-            {row.status !== "approved" && <div className={styles.buttons}>
+            {(row.status !== "approved" || superAdmin) && <div className={styles.buttons}>
               {isOpen(row) && superAdmin && <>
                 <button type="button" className={`${ui.button} ${ui.primary} ${ui.small}`} disabled={busy === row._id} onClick={() => setDialog({ kind: "approve", row })}><CheckIcon aria-hidden="true" /> {row.design ? "Add picture and approve" : "Approve"}</button>
                 <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={busy === row._id} onClick={() => setDialog({ kind: "back", row })}>Send back</button>
               </>}
               {row.status === "new" && (row.design || !superAdmin) && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={busy === row._id} onClick={() => { void setStatus(row, "contacted"); }}>Mark as contacted</button>}
               {isOpen(row) ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} disabled={busy === row._id} onClick={() => { void setStatus(row, "closed"); }}>{row.picture || row.phonePicture ? "Close and delete pictures" : "Close"}</button>
-                : <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} disabled={busy === row._id} onClick={() => { void setStatus(row, "contacted"); }}>Open again</button>}
+                : row.status !== "approved" && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={busy === row._id} onClick={() => { void setStatus(row, "contacted"); }}>Open again</button>}
+              {!isOpen(row) && superAdmin && <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} disabled={busy === row._id} onClick={() => setDialog({ kind: "delete", row })}><Trash2Icon aria-hidden="true" /> Delete</button>}
             </div>}
           </li>
         ))}
       </ul>
       {dialog?.kind === "approve" && <ApproveDialog request={dialog.row} settings={settings} brands={brands} onClose={() => setDialog(null)} onChanged={onChanged} />}
+      <ConfirmDialog open={dialog?.kind === "delete"} title={`Delete the request from ${dialog?.row.company ?? ""}?`} confirmLabel="Delete request" busy={!!busy}
+        message={`It is erased for good with its contact details. You can't bring it back.${dialog?.row.status === "approved" ? " Its campaign and its brand stay." : ""}`}
+        onClose={() => setDialog(null)} onConfirm={() => { if (dialog) void run(dialog.row, () => brandsApi.deleteEnquiry(dialog.row._id)); }} />
       {dialog?.kind === "back" && <SendBack row={dialog.row} onClose={() => setDialog(null)} onChanged={onChanged} />}
     </Panel>
   );
