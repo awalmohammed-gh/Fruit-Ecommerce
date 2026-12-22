@@ -1,15 +1,16 @@
 /**
  * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Products, Categories (pages/Categories.tsx),
  * Vendors and Deals. The basket is in the header on phones (layout/Navbar.tsx). Module: components/navbar; rendered by the store layout.
- * Tapping the tab of the page already open goes back to its top; other tabs leave scrolling to ScrollMemory.
+ * Tapping Categories while its page is open closes it: back to the page the shopper came from, or home when they opened
+ * it directly. Tapping any other tab of the page already open goes back to its top; other tabs leave scrolling to ScrollMemory.
  * Props: path (the current address).
  */
 import {
-  HouseIcon, LayoutGridIcon, ListIcon, StoreIcon, TagIcon,
+  HouseIcon, LayoutGridIcon, ListIcon, StoreIcon, TagIcon, XIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { MouseEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { categoriesPath } from "../../utils/categoryMenu";
 import { activeMobileTab } from "./navConfig";
 import { useActiveCategory } from "./useMenuCategories";
@@ -24,16 +25,19 @@ function scrollToTop(event: MouseEvent<HTMLAnchorElement>) {
   }
 }
 
-function TabLink({ to, label, icon: Icon, current, count }: {
+function TabLink({ to, label, icon: Icon, current, count, note, onClick = scrollToTop }: {
   to: string; label: string; icon: LucideIcon; current?: boolean; count?: number;
+  /** Said after the label by screen readers. */
+  note?: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
-    <Link to={to} className="store-mobile-tab" aria-current={current ? "page" : undefined} onClick={scrollToTop}>
+    <Link to={to} className="store-mobile-tab" aria-current={current ? "page" : undefined} onClick={onClick}>
       <span className="store-mobile-tab-icon">
         <Icon aria-hidden="true" />
         {!!count && <span className="store-mobile-tab-badge" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
       </span>
       {label}
+      {note && <span className="sr-only">, {note}</span>}
       {count !== undefined && <span className="sr-only">, {count} {count === 1 ? "item" : "items"}</span>}
     </Link>
   );
@@ -41,15 +45,25 @@ function TabLink({ to, label, icon: Icon, current, count }: {
 
 export default function MobileBottomNav({ path }: { path: string }) {
   const { search } = useLocation();
+  const navigate = useNavigate();
   const active = activeMobileTab(path, search);
   // From a category's own page, Categories opens on that category.
   const category = useActiveCategory();
+  const open = path === "/categories";
+  // React Router numbers this visit's pages in the history; above 0 there is one of ours to go back to.
+  const closeCategories = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !((window.history.state as { idx?: number } | null)?.idx)) return;
+    event.preventDefault();
+    void navigate(-1);
+  };
 
   return (
     <nav aria-label="Mobile main navigation" className="store-mobile-nav">
       <TabLink to="/" label="Home" icon={HouseIcon} current={active === "home"} />
       <TabLink to="/products" label="Products" icon={LayoutGridIcon} current={active === "products"} />
-      <TabLink to={path === "/categories" ? `/categories${search}` : categoriesPath(category)} label="Categories" icon={ListIcon} current={active === "categories"} />
+      {open
+        ? <TabLink to="/" label="Categories" icon={XIcon} current note="close" onClick={closeCategories} />
+        : <TabLink to={categoriesPath(category)} label="Categories" icon={ListIcon} current={active === "categories"} />}
       <TabLink to="/vendors" label="Vendors" icon={StoreIcon} current={active === "vendors"} />
       <TabLink to="/deals" label="Deals" icon={TagIcon} current={active === "deals"} />
     </nav>
