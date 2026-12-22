@@ -57,6 +57,8 @@ export interface SellerStanding {
   quality: number | null;
   speedScore: number | null;
   readyHours: number | null;
+  /** Per cent of finished orders the store cancelled or didn't confirm in time (a response cached before 2026-12-22 leaves it out). */
+  cancellationRate?: number | null;
   rating: number;
   reviewCount: number;
   orders: number;

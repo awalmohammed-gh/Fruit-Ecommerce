@@ -160,6 +160,7 @@ test('seller scores come from the store\'s own orders, fairly', async () => {
   const reviews = { rating: 4.5, reviewCount: 10 };
   assert.equal(publicStanding(null, reviews).newSeller, true);
   const measured = publicStanding({ followers: 3, performance: { finished: 10, good: 9, timed: 8, readyHours: 3, measuredAt: new Date() } }, reviews);
+  assert.equal(measured.cancellationRate, null, 'figures saved before cancellations were counted');
   assert.deepEqual([measured.quality, measured.speedScore, measured.sellerScore, measured.followers], [90, 90, 90, 3]); // (90 + 90 + 90) / 3
 
   // Orders written directly: only the fields the scores read matter here.
@@ -193,10 +194,12 @@ test('seller scores come from the store\'s own orders, fairly', async () => {
 
   const performance = await refreshStanding(vendorId);
   assert.deepEqual([performance.finished, performance.good, performance.timed, performance.readyHours], [6, 3, 3, 3]);
+  assert.equal(performance.cancelled, 2, 'only the seller\'s own cancellations');
   assert.ok(performance.finished >= MIN_ORDERS);
   const standing = publicStanding(await VendorStanding.findById(vendorId).lean(), { rating: 4, reviewCount: 2 });
   assert.equal(standing.newSeller, false);
   assert.equal(standing.quality, 50); // 3 good of 6
+  assert.equal(standing.cancellationRate, 33); // 2 of 6; the customer's and GreenFarm's cancellations left out
   assert.equal(standing.speedScore, 90); // middle time 3 hours
   assert.equal(standing.sellerScore, Math.round((50 + 90 + 80) / 3));
 

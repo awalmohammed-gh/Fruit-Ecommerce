@@ -1399,7 +1399,7 @@
   }
   .pd-seller {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.3fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
     grid-template-areas: "label label label" "identity actions stats" "prompt prompt prompt" "scores scores scores";
     align-items: center;
     column-gap: 24px;

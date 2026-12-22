@@ -10,6 +10,9 @@ store they follow adds a product. Nothing installed. No existing index changed.
   and Products. Under them, a row for each measure: Quality (bar, percentage and a word such as "Excellent"), Customer
   rating (stars and the number of reviews) and Shipping speed ("Ready within an hour", "Ready in about 3 hours"). A
   "How is this worked out?" note opens to explain the figures in plain words.
+- **Since 2026-12-22 the card's rows are a "Seller performance" list in words** (SellerPerformance.tsx): Shipping speed,
+  Quality score, Customer rating and Cancellation rate, such as "Shipping speed: Excellent". A row with nothing to go on
+  says "Not rated yet". The store page and the seller's Home page keep the bars and figures.
 - **Store page.** The seller score and "N followers" in the cover, a Follow button, and the same score rows on the
   About tab under "How this store is doing".
 - **Signed out.** Pressing Follow goes to sign-in. After signing in the shopper comes back to the same page and the
@@ -35,6 +38,7 @@ From the store's orders placed in the last 90 days (at most the latest 2,000):
 | Quality | Of finished orders, the share delivered without a refund the seller paid. Orders the seller cancelled, or that were cancelled for not being confirmed in time, count against it. Orders the customer or GreenFarm cancelled don't count either way. | 0 to 100% |
 | Shipping speed | The middle (median) time from order placed to packed, for delivered orders. Only the seller's part, not the rider's trip. Pre-orders left out, since they wait for goods on purpose. | within 2 h = 100, 4 h = 90, 8 h = 80, 24 h = 65, 48 h = 45, longer = 25 |
 | Customer rating | The average stars of the store's product reviews (the figure already shown before). | stars × 20 |
+| Cancellation rate | Of finished orders, the share the seller cancelled or didn't confirm in time. Shown beside the others, and not part of the seller score, because Quality already counts those orders. | up to 2% Excellent, 5% Very good, 10% Good, 20% Fair, more Needs work |
 | **Seller score** | The average of the measures the store has. | 0 to 100% |
 
 **Cost.**
