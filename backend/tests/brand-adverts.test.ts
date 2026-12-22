@@ -1,7 +1,8 @@
 /**
- * Brand advertising, step 1 (services/brandAdverts.ts) against an isolated in-memory MongoDB replica set, never the real
+ * Brand advertising, steps 1 and 2 (services/brandAdverts.ts) against an isolated in-memory MongoDB replica set, never the real
  * database: the public request form with its price and its picture or GIF, brands, campaigns, who may approve, Finance's
- * confirmation, exact times, room in a place, late money, the audit log, and that nothing reaches shoppers.
+ * confirmation, exact times, room in a place, late money, the audit log, and that shoppers get only the
+ * adverts that run now.
  * Cloudinary is replaced by a stand-in where a picture is sent.
  */
 import assert from 'node:assert/strict';
@@ -370,7 +371,34 @@ test('the times start and stop an advert by themselves', () => {
     ['awaiting-payment', 'brand-suspended', 'ended', 'ended']);
 });
 
-test('nothing reaches shoppers, and every step is in the audit log', async () => {
+test('shoppers get only the adverts that run now, and only what the page draws', async () => {
+  await BrandCampaign.deleteMany({});
+  const pictures = async () => (await visitor.get('/api/content/brand-pictures').expect(200)).body.pictures as { id: string }[];
+  const ids = async () => (await pictures()).map(({ id }) => id);
+  const paid = async (reference: string, changes: object = {}) => { const id = await approved(changes); await post(finance, `${pay}/${id}/confirm`, money({ reference })).expect(200); return id; };
+  await make(); await approved(); await paid('later', { start: at(3) });
+  assert.deepEqual(await ids(), [], 'a draft, an unpaid one and one whose start has not come');
+  const first = await paid('one', { places: ['home-banner', 'category'], category: 'oils' }), second = await paid('two');
+  assert.deepEqual((await ids()).sort(), [first, second].sort());
+  const answer = await visitor.get('/api/content/brand-pictures');
+  assert.deepEqual(answer.body.pictures.find(({ id }: { id: string }) => id === first), {
+    id: first, brand: brand.name, places: ['home-banner', 'category'], category: 'oils', wideImage: picture('wide'), phoneImage: picture('phone'), alt: 'Golden Oil, two litres for less', link: 'https://goldenoil.test/offer',
+  });
+  assert.equal(answer.headers['cdn-cache-control'], 'public, max-age=60, stale-while-revalidate=60');
+  await post(marketing, `${base}/${first}/pause`).expect(200);
+  assert.deepEqual(await ids(), [second], 'a paused one leaves');
+  await post(marketing, `${base}/${first}/resume`).expect(200);
+  await BrandCampaign.updateOne({ _id: second }, { $set: { startsAt: new Date(Date.now() - 2 * DAY), endsAt: new Date(Date.now() - 1000) } });
+  assert.deepEqual(await ids(), [first], 'an ended one leaves by itself');
+  await marketing.patch(`/api/admin/marketplace/brands/${brandId}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  assert.deepEqual(await ids(), [], 'a suspended brand shows nothing');
+  await marketing.patch(`/api/admin/marketplace/brands/${brandId}/status`).set(header).send({ status: 'active' }).expect(200);
+  assert.deepEqual(await ids(), [first]);
+  await post(finance, `${pay}/${first}/undo`, { reason: 'Wrong payment' }).expect(200);
+  assert.deepEqual(await ids(), [], 'without its money it stops');
+});
+
+test('nothing leaks into the other public lists, and every step is in the audit log', async () => {
   for (const address of ['/api/content', '/api/home/sponsored', '/api/content/promotions']) {
     const text = JSON.stringify((await visitor.get(address).expect(200)).body);
     assert.ok(!/golden\s?oil|ama@|0241234567/i.test(text), address);

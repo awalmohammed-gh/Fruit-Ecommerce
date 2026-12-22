@@ -1,7 +1,7 @@
 /**
- * Brand advertising (2026-12-22, step 1 of 3: BRAND_ADVERTISING.md). Module: marketing.
- * Outside businesses pay GreenFarm to show a picture advert. This step keeps the records: enquiries, brands and
- * campaigns with their approval and payment. Nothing here is shown to shoppers yet (step 2).
+ * Brand advertising (2026-12-22, steps 1 and 2 of 3: BRAND_ADVERTISING.md). Module: marketing.
+ * Outside businesses pay GreenFarm to show a picture advert. This keeps the records: enquiries, brands and campaigns
+ * with their approval and payment, and gives the store the ones that run now (runningPictures).
  * Called by controllers/brandController.ts. Models: Brand, BrandCampaign, BrandEnquiry, PlatformOperation (audit log).
  *
  * Who does what (the routes check the permission; each step also needs the right status here):
@@ -56,6 +56,17 @@ export function campaignState(campaign: Pick<BrandCampaignFields, 'status' | 'st
   if (campaign.status === 'paused') return 'paused';
   if (!campaign.payment) return 'awaiting-payment';
   return campaign.startsAt > now ? 'scheduled' : 'running';
+}
+
+/**
+ * What shoppers get: the adverts that run at this moment, and only what the page draws. Never the price, the dates, the
+ * staff or the brand's contact details. Oldest first, so the order (and with it the turns) is steady.
+ */
+export async function runningPictures(now = new Date()) {
+  const rows = await BrandCampaign.find({ status: 'approved', payment: { $exists: true }, startsAt: { $lte: now }, endsAt: { $gt: now } })
+    .sort({ startsAt: 1, _id: 1 }).select('status payment.method startsAt endsAt places category wideImage phoneImage alt link').populate('brand', 'name status').lean<WithBrand[]>();
+  return rows.filter((row) => campaignState(row, row.brand?.status ?? 'suspended', now) === 'running')
+    .map(({ _id, brand, places, category, wideImage, phoneImage, alt, link }) => ({ id: String(_id), brand: brand!.name, places, category, wideImage, phoneImage, alt, link }));
 }
 
 // ---------- Reading the request ----------

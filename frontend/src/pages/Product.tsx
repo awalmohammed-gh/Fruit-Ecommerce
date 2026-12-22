@@ -10,6 +10,7 @@
  * (hooks/useCatalogResults.ts, hooks/useCatalogPrefetch.ts).
  * The category menu also leads here: ?subcategory=rice-grains or ?type=rice shows only that part of a category, under its
  * name. The names come from GET /product-types (useProductTypes), requested only for such an address.
+ * A category page shows one paid brand advert after its first four products (or under the message when it has none).
  * An address for one of the retired categories (e.g. /category/fruits-vegetables) leads to its main category
  * once the store no longer lists it, so saved links keep working.
  */
@@ -37,10 +38,12 @@ import {
 } from "lucide-react";
 import CatalogProductCard from "../components/card/CatalogProductCard";
 import CatalogFilters from "../components/card/CatalogFilters";
+import BrandAdvert from "../components/brands/BrandAdvert";
 import PromoBanners from "../components/landing/PromoBanner";
 import ContentLink from "../components/common/ContentLink";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
+import { useBrandPicture } from "../hooks/useBrandPicture";
 import { useCatalogResults } from "../hooks/useCatalogResults";
 import { useProductTypes } from "../hooks/useProductTypes";
 import { useStoreCategories } from "../hooks/useStoreCategories";
@@ -276,6 +279,12 @@ function Catalogue({ search }: { search: boolean }) {
           : "smooth",
       });
   };
+  const brandPicture = useBrandPicture("category", category, !search && !!selectedCategory);
+  const brandAdvert = brandPicture && (
+    <aside key="brand-advert" className="market-brand-row" aria-label="Advertisement">
+      <BrandAdvert key={brandPicture.id} advert={brandPicture} sizes="(max-width: 900px) 100vw, 60rem" />
+    </aside>
+  );
   const photo = heroImage && failedHero !== heroImage;
   const unavailableCategory =
     category &&
@@ -567,7 +576,11 @@ function Catalogue({ search }: { search: boolean }) {
               </div>
             ) : visible.length && !badBudget ? (
               <div className="market-product-grid">
-                {visible.map((product) => (
+                {visible.slice(0, 4).map((product) => (
+                  <CatalogProductCard key={product._id} product={product} />
+                ))}
+                {brandAdvert}
+                {visible.slice(4).map((product) => (
                   <CatalogProductCard key={product._id} product={product} />
                 ))}
               </div>
@@ -591,6 +604,7 @@ function Catalogue({ search }: { search: boolean }) {
                 )}
               </div>
             )}
+            {!productsLoading && !results.error && (!visible.length || badBudget) && brandAdvert}
             {!results.loading &&
               !results.error &&
               !unavailableCategory &&

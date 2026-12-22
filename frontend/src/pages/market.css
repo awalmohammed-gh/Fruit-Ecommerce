@@ -432,8 +432,13 @@
 .market-product-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* The products after a brand's advert fill the row before it, so it never leaves a gap. */
+  grid-auto-flow: row dense;
   gap: 16px;
 }
+/* A paid brand advert: a whole row of the product grid (components/brands/BrandAdvert.tsx). */
+.market-brand-row { grid-column: 1 / -1; min-width: 0; }
+.market-empty + .market-brand-row { margin-block-start: 16px; }
 .catalog-card {
   border: 1px solid var(--catalog-border);
   border-radius: 20px;

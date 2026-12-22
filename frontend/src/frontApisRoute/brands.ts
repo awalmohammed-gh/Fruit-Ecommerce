@@ -5,7 +5,8 @@
  * - Marketing: requests, brands and campaigns (/api/admin/marketplace/brand-…); approving and sending back are the
  *   Super Admin's alone, like saving the prices, and the server refuses everyone else.
  * - Finance: /api/admin/finance/brand-payments, to confirm money that has arrived.
- * Shoppers can't read any of this. Names here avoid "ad" on its own: ad blockers block addresses that contain it.
+ * - The store: brandsApi.pictures, the adverts that run now (hooks/useBrandPicture.ts).
+ * Shoppers can't read anything else here. Names here avoid "ad" on its own: ad blockers block addresses that contain it.
  */
 import { apiRequest, uploadRequest } from "./client";
 import type { FullTime } from "../utils/brandTimes";
@@ -75,7 +76,11 @@ const send = (method: "POST" | "PUT" | "PATCH", body: object = {}) => ({ method,
 const market = "/admin/marketplace", campaigns = `${market}/brand-campaigns`, payments = "/admin/finance/brand-payments";
 type Saved = { message: string };
 
+/** A running advert, as shoppers get it. */
+export interface BrandPicture { id: string; brand: string; places: BrandPlace[]; category: string; wideImage: string; phoneImage: string; alt: string; link: string }
+
 export const brandsApi = {
+  pictures: () => apiRequest<{ pictures: BrandPicture[] }>("/content/brand-pictures"),
   options: () => apiRequest<BrandOptions>("/content/brand-options"),
   enquire: (input: EnquiryInput, picture: File | null, onProgress?: (percent: number) => void) => {
     const body = new FormData();
