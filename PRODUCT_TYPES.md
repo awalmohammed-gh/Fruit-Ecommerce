@@ -106,7 +106,8 @@ Shoppers browse the same list. The header's row of links (see HEADER_NAVIGATION.
 | `backend/services/variants.ts`, `backend/models/productOptions.ts` | Packs, size names, labels, and telling options apart |
 | `frontend/src/utils/productTypes.ts` | Recognising a product, and the browser's copy of the rules |
 | `frontend/src/utils/categoryMenu.ts` | Joins the categories and product types into the menu's list |
-| `frontend/src/components/navbar/CategoryNav.tsx`, `CategoryAccordion.tsx` | The header's row of links with its drop-downs, and the menu on phones and tablets |
+| `frontend/src/components/navbar/CategoryNav.tsx`, `CategoryAccordion.tsx` | The header's row of links with its drop-downs, and the tablet menu |
+| `frontend/src/pages/Categories.tsx` | The Categories page (/categories), opened by the phone's Categories tab: a rail of categories and a picture tile per product type |
 | `frontend/src/utils/packageSizes.ts` | The sizes and measurements offered to choose from |
 | `frontend/src/utils/optionForm.ts` | What is typed, checked and sent |
 | `frontend/src/components/admin/ProductTypePicker.tsx` | The suggestion, subcategory and type fields |

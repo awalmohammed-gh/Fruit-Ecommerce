@@ -430,6 +430,13 @@ test('the shop lists one subcategory or product type, finding older listings by 
   for (const [code, { count }] of Object.entries(summary))
     assert.equal(count, (await visitor.get(`/api/products?subcategory=${code}&limit=1`).expect(200)).body.pagination.total, code);
   assert.deepEqual(summary['frozen-foods'], { count: 0 });
+  // The same for each type on the Categories page; a type without products is left out.
+  const byType = (await visitor.get('/api/product-types/summary').expect(200)).body.types as Record<string, { count: number; image: string }>;
+  for (const code of ['rice', 'maize'])
+    assert.equal(byType[code]!.count, (await visitor.get(`/api/products?type=${code}&limit=1`).expect(200)).body.pagination.total, code);
+  assert.equal(byType.rice!.image, live.image, "the photo is a product's own");
+  assert.equal(byType['frozen-vegetables'], undefined);
+  assert.equal(byType['fresh-fish'], undefined, 'nor one whose subcategory is switched off');
   await Product.updateOne({ _id: made[3]!._id }, { $set: { publicationStatus: 'draft' } });
   assert.equal((await counted())['beans-legumes']!.count, summary['beans-legumes']!.count - 1, 'a draft is not counted');
   // An administrator's own subcategory and type, with words that mean something in a pattern.

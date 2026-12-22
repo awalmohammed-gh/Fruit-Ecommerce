@@ -48,7 +48,7 @@ const Banner = () => {
     // Until the content arrives, keep the bar's space so the page doesn't jump down when it appears. Not when this
     // browser saw no bar last time (turned off, or dismissed this session): holding space for a bar that then
     // doesn't come moves the whole page up instead.
-    if (!data) return expected && !dismissed ? <AnnouncementBar announcement={{ message: 'Farm-fresh groceries delivered to your doorstep, across Ghana.', secondary: '' }} placeholder /> : null
+    if (!data) return expected && !dismissed ? <AnnouncementBar announcement={{ message: 'Fresh groceries delivered across Ghana', secondary: '' }} placeholder /> : null
     if (!announcement || !shown) return null
 
     const dismissBanner = () => {
@@ -78,7 +78,10 @@ export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false, 
   const current = items[turn]!
   const words = turn === 0 && !compact && /^Fresh groceries delivered across (Accra|Ghana)$/.test(current.text)
     ? 'Farm-fresh groceries delivered to your doorstep, across Ghana.' : current.text || ' '
-  const message = <span key={turn} className={`font-medium truncate ${rotating ? 'motion-safe:animate-fade-in' : ''}`}>{words}</span>
+  // Phones and tablets: a shorter wording of that message; on phones any message may take two lines instead of cut off with "…".
+  const message = <span key={turn} className={`font-medium max-sm:line-clamp-2 max-sm:text-balance sm:truncate ${rotating ? 'motion-safe:animate-fade-in' : ''}`}>
+    {words === current.text ? words : <><span className="lg:hidden">Fresh groceries delivered across Ghana</span><span className="max-lg:hidden">{words}</span></>}
+  </span>
   return (
         <div aria-hidden={placeholder || undefined} className="store-announcement bg-linear-to-r from-app-green via-emerald-800 to-app-green text-white text-ui-caption relative overflow-hidden"
           {...(rotating && { role: 'region', 'aria-label': 'Announcements', onMouseEnter: () => setHolding(true), onMouseLeave: () => setHolding(false),
@@ -88,7 +91,7 @@ export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false, 
               {compact ? <TruckIcon className="size-4 shrink-0" aria-hidden="true" /> : <LeafIcon className="size-4 shrink-0" aria-hidden="true" />}
               {/* A non-breaking space keeps the line height while the message loads. A message with a link opens it. */}
               {current.link && !placeholder
-                ? <ContentLink to={current.link} className="min-w-0 flex truncate underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-white rounded-sm">{message}</ContentLink>
+                ? <ContentLink to={current.link} className="min-w-0 flex underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-white rounded-sm">{message}</ContentLink>
                 : message}
             </div>
             {announcement.secondary && <>

@@ -2,7 +2,7 @@
  * Product types and subcategories: what sellers can say a product is, and how each is usually sold.
  *
  * Routes: GET /api/product-types (public, for the product forms and category menus: no counts, nothing switched off),
- * GET /api/product-types/summary (public: how many products are in each subcategory), and for administrators
+ * GET /api/product-types/summary (public: how many products are in each subcategory and type), and for administrators
  * GET/POST /api/admin/product-types, PATCH /api/admin/product-types/:code, POST /api/admin/product-types/subcategories and
  * PATCH /api/admin/product-types/subcategories/:code (routes/adminRoutes.ts).
  * Security: changes need categories:manage, like categories and selling units. Only the fields below are read; codes and
@@ -131,11 +131,11 @@ export const productTypeController = {
     catalogueCache(res);
     res.json({ subcategories: subcategories.map(({ code, name, category }) => ({ code, name, category })), types: types.map(shownType) });
   },
-  /** What the category menu shows beside each subcategory: how many products shoppers find in it. */
+  /** What the category menus and the Categories page show: how many products are in each subcategory and type, and a photo per type. */
   summary: async (_req: Request, res: Response) => {
-    const subcategories = await subcategorySummary();
+    const summary = await subcategorySummary();
     catalogueCache(res);
-    res.json({ subcategories });
+    res.json(summary);
   },
   /** Every subcategory and type, with how many listings use each type and how many have none. */
   list: async (_req: Request, res: Response) => {

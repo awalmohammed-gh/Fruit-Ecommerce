@@ -26,5 +26,5 @@ export function useProductTypes(needed = true) {
 
 export function useSubcategorySummary(needed = true) {
   const { data, loading } = useResource(needed ? "subcategory-summary" : null, summary.load);
-  return { summary: data?.subcategories ?? null, loading };
+  return { summary: data?.subcategories ?? null, types: data?.types ?? null, loading };
 }

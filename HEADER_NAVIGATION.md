@@ -130,7 +130,7 @@ Every link goes to a page that already existed. No page, category, route or pack
 - **Backend:** no file changed. There is no new endpoint, model, index or migration, and no database change.
 - **Pages and routes:** none added or changed.
 - **Other parts of the navigation:**
-  - `MobileMenu`, `CategoryAccordion` (the tablet ☰ menu and the phone Categories tab) and `MobileBottomNav` are unchanged.
+  - `MobileMenu`, `CategoryAccordion` (the tablet ☰ menu; phones have had the Categories page, `pages/Categories.tsx`, since December 2026) and `MobileBottomNav` are unchanged.
   - The home page's Shop by Category row is unchanged.
   - The search box and its phone behaviour are unchanged. The check for when the phone search box scrolls under the header measures the search field itself, so the taller search area does not affect it.
 - **Stock on the server:** the stock line is information only. The basket and checkout still check stock on the server.

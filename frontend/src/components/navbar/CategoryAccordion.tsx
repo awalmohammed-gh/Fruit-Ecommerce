@@ -1,8 +1,8 @@
 /**
- * CategoryAccordion: the categories on phones and tablets, where nothing can be hovered: each main category is a row that
+ * CategoryAccordion: the categories in the tablet menu, where nothing can be hovered: each main category is a row that
  * opens to show its subcategories, and a subcategory opens to show its products. One of each is open at a time.
- * Module: components/navbar. Used by MobileBottomNav (the phone's Categories sheet) and MobileMenu (the tablet menu),
- * which only render it once they open.
+ * Module: components/navbar. Used by MobileMenu, which only renders it once it opens. Phones have the
+ * Categories page instead (pages/Categories.tsx).
  * Props: onNavigate, called with the click when a link is followed (to close the menu).
  * State: which category and which subcategory are open; the current page's at first. Data: useCategoryMenu, the same list
  * as the desktop menu.

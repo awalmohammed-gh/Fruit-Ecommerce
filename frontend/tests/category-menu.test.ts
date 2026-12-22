@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { catalogQuery, changeCatalogFilter } from "../src/utils/catalogFilters.ts";
-import { categoryMenu, productCount, shelfPath } from "../src/utils/categoryMenu.ts";
+import { categoriesPath, categoryMenu, productCount, shelfPath, stockedFirst } from "../src/utils/categoryMenu.ts";
 import type { ProductType } from "../src/utils/productTypes.ts";
 
 const main = (slug: string, name: string) => ({ slug, name, description: "", photo: `/${slug}.jpg`, productCount: 7 });
@@ -42,6 +42,13 @@ test("each link leads to its own products", () => {
   assert.deepEqual(menu[1]!.groups.map((group) => group.path), ["/category/grains?subcategory=rice-grains", "/category/grains?subcategory=beans"]);
   assert.equal(menu[1]!.groups[0]!.items[0]!.path, "/category/grains?type=rice");
   assert.equal(shelfPath("a b", { type: "c&d" }), "/category/a%20b?type=c%26d");
+});
+
+test("the Categories page opens on a category and lists what is in stock first", () => {
+  assert.deepEqual([categoriesPath(), categoriesPath(null), categoriesPath("a&b")], ["/categories", "/categories", "/categories?show=a%26b"]);
+  const items = menu[1]!.groups[0]!.items;
+  assert.deepEqual(stockedFirst(items, { maize: { count: 2 } }).map((item) => item.name), ["Maize", "Rice"]);
+  assert.deepEqual(stockedFirst(items, null), items, "in the usual order when that isn't known");
 });
 
 test("without the product types the main categories still work", () => {

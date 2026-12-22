@@ -26,7 +26,7 @@ export function storefrontLayout(pathname: string) {
 
 export function activeMobileTab(path: string, search: string) {
   if (path === "/") return "home";
-  if (/^\/category(\/|$)/.test(path) ||
+  if (/^\/(category|categories)(\/|$)/.test(path) ||
     (path === "/products" && new URLSearchParams(search).has("category"))) return "categories";
   if (/^\/(products|search)(\/|$)/.test(path)) return "products";
   if (/^\/vendors(\/|$)/.test(path)) return "vendors";

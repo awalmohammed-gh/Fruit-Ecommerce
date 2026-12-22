@@ -26,7 +26,10 @@ export function useActiveCategory() {
   return path.toLowerCase() === "/products" ? searchParams.get("category") : null;
 }
 
-/** @param needed false until a menu is about to open. Nothing is requested before. */
+/**
+ * types: how many products each product type has, with a photo (the Categories page); null when that isn't known.
+ * @param needed false until a menu is about to open. Nothing is requested before.
+ */
 export function useCategoryMenu(needed: boolean) {
   const categories = useStoreCategories(needed), types = useProductTypes(needed), counts = useSubcategorySummary(needed);
   const slug = useActiveCategory();
@@ -42,7 +45,7 @@ export function useCategoryMenu(needed: boolean) {
   const here = menu.find((category) => category.slug === slug) ?? null;
   const group = here?.groups.find((entry) => (type ? entry.items.some((item) => item.code === type) : entry.code === searchParams.get("subcategory")));
   return {
-    menu, loading, error: categories.error, reload: categories.reload,
+    menu, types: counts.types, loading, error: categories.error, reload: categories.reload,
     /** Where the current page is, if it is in the menu: its main category, subcategory and product type. */
     here, activeSubcategory: group?.code, activeType: group && type ? type : undefined,
   };
