@@ -12,7 +12,7 @@ import {
 import type { MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { categoriesPath } from "../../utils/categoryMenu";
-import { moveCategories } from "./categoriesMotion";
+import { moveCategories, prepareCategories } from "./categoriesMotion";
 import { activeMobileTab } from "./navConfig";
 import { useActiveCategory } from "./useMenuCategories";
 import "./mobileNavigation.css";
@@ -26,13 +26,16 @@ function scrollToTop(event: MouseEvent<HTMLAnchorElement>) {
   }
 }
 
-function TabLink({ to, label, icon: Icon, current, count, note, onClick = scrollToTop }: {
+function TabLink({ to, label, icon: Icon, current, count, note, onReach, onClick = scrollToTop }: {
   to: string; label: string; icon: LucideIcon; current?: boolean; count?: number;
   /** Said after the label by screen readers. */
-  note?: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  note?: string;
+  /** A finger, pointer or the keyboard has reached the tab, just before a tap. */
+  onReach?: () => void;
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
-    <Link to={to} className="store-mobile-tab" aria-current={current ? "page" : undefined} onClick={onClick}>
+    <Link to={to} className="store-mobile-tab" aria-current={current ? "page" : undefined} onPointerDown={onReach} onFocus={onReach} onClick={onClick}>
       <span className="store-mobile-tab-icon">
         <Icon aria-hidden="true" />
         {!!count && <span className="store-mobile-tab-badge" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
@@ -67,7 +70,7 @@ export default function MobileBottomNav({ path }: { path: string }) {
       <TabLink to="/products" label="Products" icon={LayoutGridIcon} current={active === "products"} />
       {open
         ? <TabLink to="/" label="Categories" icon={XIcon} current note="close" onClick={(event) => move(event, "close", back)} />
-        : <TabLink to={to} label="Categories" icon={ListIcon} current={active === "categories"} onClick={(event) => move(event, "open", () => void navigate(to))} />}
+        : <TabLink to={to} label="Categories" icon={ListIcon} current={active === "categories"} onReach={() => void prepareCategories()} onClick={(event) => move(event, "open", () => void navigate(to))} />}
       <TabLink to="/vendors" label="Vendors" icon={StoreIcon} current={active === "vendors"} />
       <TabLink to="/deals" label="Deals" icon={TagIcon} current={active === "deals"} />
     </nav>

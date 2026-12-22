@@ -5,6 +5,10 @@
  * moves (slide below): in once it is there, out before the address changes. Visitors who ask for less motion get neither.
  */
 const LONGEST_WAIT_MS = 600;
+const LONGEST_DOWNLOAD_MS = 1000;
+let downloaded = false;
+/** Downloads the page's code (once), as soon as a finger or the keyboard reaches the tab. App.tsx also does so when idle. */
+export const prepareCategories = () => import("../../pages/Categories").then(() => { downloaded = true; }, () => { /* the page itself reports it */ });
 const page = () => document.querySelector<HTMLElement>(".cats");
 
 /** Resolves once the Categories page is there (or gone), or after a moment, so a slow page never freezes the screen. */
@@ -36,6 +40,13 @@ let moving = false;
  */
 export function moveCategories(direction: "open" | "close", go: () => void) {
   if (moving) return;
+  // Not downloaded yet (a tap just after arriving): wait with the current page still usable, not frozen mid-move.
+  if (direction === "open" && !downloaded) {
+    moving = true;
+    void Promise.race([prepareCategories(), new Promise((resolve) => setTimeout(resolve, LONGEST_DOWNLOAD_MS))])
+      .then(() => { moving = false; if (downloaded) moveCategories(direction, go); else go(); });
+    return;
+  }
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { go(); return; }
   if (!document.startViewTransition) {
     moving = true;
