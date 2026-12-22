@@ -1,7 +1,7 @@
 /**
  * The storefront home page (redesigned 2026-12-22, order changed the same day at the owner's request).
  * Feature: storefront landing page.
- * Order: the hero (unchanged) → Flash Deals → Affordable Finds → running promotion campaigns and the
+ * Order: the hero (unchanged) → What we offer (round buttons that slide) → Flash Deals → Affordable Finds → running promotion campaigns and the
  * top promo banner → Recently Viewed → Sponsored Products (paid boosts only, its own colour) → Explore our services
  * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products → Fresh
  * Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
@@ -18,6 +18,7 @@
  * Arrivals shelves (Flash Deals and More Products to Explore cover them).
  */
 import Hero from "../components/landing/Hero";
+import StoreOffers from "../components/landing/StoreOffers";
 import PromoBanners from "../components/landing/PromoBanner";
 import PartnerCallout from "../components/landing/PartnerCallout";
 import ProductShelf from "../components/landing/ProductShelf";
@@ -68,6 +69,7 @@ export default function Home() {
         <Hero />
       </div>
       <div className="home-container home-sections">
+        <StoreOffers affordable={{ min, max }} />
         {show("deals") && <ProductShelf id="deals" title="Flash Deals" detail="Sellers' own discounts, biggest first." tone="deals" variant="home-deal"
           limit={size} cacheKey={`deals:${size}`} load={() => productsApi.list({ onSale: true, stock: "in", sort: "discount", limit: size, view: "card" })}
           links={[{ to: "/deals", label: "See all deals" }]} />}
