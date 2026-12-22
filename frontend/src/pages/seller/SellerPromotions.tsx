@@ -133,7 +133,7 @@ export default function SellerPromotions() {
     { key: "was", header: "Original price", align: "right", render: ({ option }) => <span className={`${ui.num} ${ui.cellSecondary}`} style={{ textDecoration: "line-through" }}>{money(option.originalPrice ?? option.price)}</span> },
     { key: "now", header: "Sale price", align: "right", render: ({ option }) => <strong className={ui.num}>{money(option.price)}</strong> },
     { key: "discount", header: "Discount", render: ({ option }) => <Badge tone="deal" dot={false}>{option.discount}% off</Badge> },
-    { key: "saving", header: "Customer saves", align: "right", render: ({ option }) => <span className={ui.num}>{money((option.originalPrice ?? option.price) - option.price)}</span> },
+    { key: "saving", header: "Customer saves", align: "right", optional: true, render: ({ option }) => <span className={ui.num}>{money((option.originalPrice ?? option.price) - option.price)}</span> },
     { key: "stock", header: "Stock", render: ({ option }) => <StockBadge stock={option.stock} threshold={counts?.lowStockBelow ?? 10} availability={option.availability} /> },
     ...(canWrite ? [{
       key: "actions", header: "", align: "right" as const, render: (row: OptionRow<SellerProduct>) => (

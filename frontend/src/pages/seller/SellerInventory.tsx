@@ -87,7 +87,7 @@ export default function SellerInventory() {
       ),
     },
     { key: "unit", header: "Sold by the", render: ({ option }) => nameOf(option.sellingUnit) },
-    { key: "sku", header: "SKU", render: ({ option }) => option.sku ? <span className={ui.mono}>{option.sku}</span> : <span className={ui.cellSecondary}>–</span> },
+    { key: "sku", header: "SKU", optional: true, render: ({ option }) => option.sku ? <span className={ui.mono}>{option.sku}</span> : <span className={ui.cellSecondary}>–</span> },
     { key: "price", header: "Price", align: "right", render: ({ option }) => <span className={ui.num}>{money(option.price)}</span> },
     { key: "stock", header: "In stock", align: "right", render: ({ option }) => <strong className={ui.num}>{number(option.stock)}</strong> },
     { key: "status", header: "Status", render: ({ option }) => <StockBadge stock={option.stock} threshold={threshold} availability={option.availability} /> },

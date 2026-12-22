@@ -292,3 +292,11 @@ label.sc-button:focus-within { outline: 2px solid var(--sc-accent); outline-offs
   .sc-form-actions-end { flex-direction: column-reverse; align-items: stretch; }
   .sc-form-actions-end .sc-link-button { justify-content: center; }
 }
+
+/* Touch screens: "Back to marketplace" is 40px high, and the footer links get a bigger invisible tap area (the layout
+   doesn't move). */
+@media (pointer: coarse) {
+  .sc-back, .sc-header-link { min-height: 2.5rem; }
+  .sc-footer a { position: relative; }
+  .sc-footer a::after { content: ""; position: absolute; inset: -.75rem -.35rem; }
+}

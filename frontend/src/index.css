@@ -278,3 +278,10 @@ html[data-motion="unavailable"] [style*="opacity: 0"] {
 @media (prefers-reduced-motion: reduce) {
     .gf-toast, .gf-toast-leave { animation-duration: 1ms; }
 }
+
+/* gf-tap: on touch screens, a small text link or button gets a bigger invisible tap area around it (about 44px high);
+   the layout doesn't move. Used on the sign-in links (components/auth/CustomerAuthForm.tsx). */
+@media (pointer: coarse) {
+    .gf-tap { position: relative; }
+    .gf-tap::after { content: ""; position: absolute; inset: -12px -6px; }
+}

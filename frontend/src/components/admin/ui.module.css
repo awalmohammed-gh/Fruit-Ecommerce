@@ -112,7 +112,7 @@ a.mini:hover { background: var(--gf-surface-2); }
 .tabActive::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--gf-ink); }
 .tabCount { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--gf-surface-2); font-size: var(--gf-type-caption); font-weight: 600; line-height: 18px; text-align: center; color: var(--gf-text-2); font-variant-numeric: tabular-nums; }
 .segmented { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--gf-surface-2); border: 1px solid var(--gf-border-soft); }
-.segment { height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: var(--gf-type-button); font-weight: 600; color: var(--gf-muted); cursor: pointer; }
+.segment { height: var(--gf-segment-height, 30px); padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: var(--gf-type-button); font-weight: 600; color: var(--gf-muted); cursor: pointer; }
 .segment:hover { color: var(--gf-ink); }
 .segmentActive { background: var(--gf-surface); color: var(--gf-ink); box-shadow: 0 1px 2px rgba(27, 48, 34, .08); }
 
@@ -250,12 +250,29 @@ a.mini:hover { background: var(--gf-surface-2); }
 @media (max-width: 479px) {
   .statGrid { gap: 10px; }
   .stat { padding: 16px; }
-  .statValue { letter-spacing: -0.4px; }
+  /* Amounts such as GH₵1,342.00 stay on one line in a half-width card. */
+  .statValue { letter-spacing: -0.4px; font-size: clamp(1rem, 5.2vw, 1.5rem); }
   .statIcon { width: 30px; height: 30px; }
   .mini { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .spin, .skeletonCell, .modal[open] { animation: none; }
+}
+
+/* Tablets (768 to 1279 pixels): tables keep their columns but get narrower spacing, and columns marked optional are
+   left out, so the last column (Edit and other buttons) stays on screen. Phones use the stacked cards above. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .table th, .table td { padding-left: 10px; padding-right: 10px; }
+  .productCell { min-width: 170px; }
+  .table [data-optional] { display: none; }
+}
+
+/* Touch screens: switches are 40px high, and small links in tables get a bigger invisible tap area around them (the
+   layout doesn't move). */
+@media (pointer: coarse) {
+  .segment { --gf-segment-height: 40px; }
+  a.cellPrimary, .table a.cellSecondary { position: relative; }
+  a.cellPrimary::after, .table a.cellSecondary::after { content: ""; position: absolute; inset: -12px -6px; }
 }
 
 @media (min-width: 640px) { .compactTable th, .compactTable td { padding-top: 8px; padding-bottom: 8px; } }

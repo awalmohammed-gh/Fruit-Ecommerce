@@ -3,7 +3,7 @@
  * row tones (warning/danger) and a stacked layout on small screens.
  * Module: components/admin (reused by pages/admin/* and pages/seller/*).
  * Props: label (accessible name), columns, rows (null while loading), rowKey, loading, error, onRetry, empty
- * (empty-state copy), rowTone, tall, skeletonRows, className, stack.
+ * (empty-state copy), rowTone, tall, skeletonRows, className, stack. A column marked optional is left out on tablets.
  * Hooks: useOptionalAdminPreferences, so the admin's "compact" density applies inside the admin area and the
  * seller workspace (which has no admin preferences) gets the default density.
  * No API calls; the parent page fetches the rows. Display only: it enforces no permissions.
@@ -22,6 +22,9 @@ export interface Column<T> {
   align?: "right";
   /** The identifying cell (product, customer…) heads each stacked card on phones. */
   primary?: boolean;
+  /** Nice to have: left out on tablet-width screens (768 to 1279 pixels) when the table is short of room. Phones (stacked
+   * cards) and wide screens still show it. */
+  optional?: boolean;
 }
 
 interface DataTableProps<T> {
@@ -57,7 +60,7 @@ export default function DataTable<T>({
   } else if (!rows) {
     body = Array.from({ length: skeletonRows }, (_, index) => (
       <tr key={index} aria-hidden="true">
-        {columns.map((column) => <td key={column.key} data-label="" data-col={column.key}><span className={ui.skeletonCell} style={{ width: column.primary ? "70%" : "55%" }} /></td>)}
+        {columns.map((column) => <td key={column.key} data-label="" data-col={column.key} data-optional={column.optional || undefined}><span className={ui.skeletonCell} style={{ width: column.primary ? "70%" : "55%" }} /></td>)}
       </tr>
     ));
   } else if (!rows.length) {
@@ -68,7 +71,7 @@ export default function DataTable<T>({
       return (
         <tr key={rowKey(row)} className={tone === "danger" ? ui.rowDanger : tone === "warning" ? ui.rowWarning : undefined}>
           {columns.map((column) => (
-            <td key={column.key} className={alignClass(column)} data-label={column.header} data-primary={column.primary || undefined} data-col={column.key}>
+            <td key={column.key} className={alignClass(column)} data-label={column.header} data-primary={column.primary || undefined} data-col={column.key} data-optional={column.optional || undefined}>
               {column.render(row)}
             </td>
           ))}
@@ -83,7 +86,7 @@ export default function DataTable<T>({
       <table className={`${ui.table} ${stack ? ui.stack : ""} ${compact ? ui.compactTable : ""}`}>
         <caption className="sr-only">{label}</caption>
         <thead>
-          <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)} data-col={column.key}>{column.header}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)} data-col={column.key} data-optional={column.optional || undefined}>{column.header}</th>)}</tr>
         </thead>
         <tbody>{body}</tbody>
       </table>

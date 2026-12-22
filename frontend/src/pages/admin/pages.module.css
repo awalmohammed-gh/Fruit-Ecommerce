@@ -155,3 +155,9 @@
 .refundLine .stepper { flex-shrink: 0; grid-template-columns: 44px 32px 44px; align-items: center; }
 .refundLine .stepper button { height: 44px; }
 .refundCount { text-align: center; font-weight: 600; color: var(--gf-ink); font-variant-numeric: tabular-nums; }
+
+/* Touch screens: small text links get a bigger invisible tap area around them; the layout doesn't move. */
+@media (pointer: coarse) {
+  .textLink, .linkCell { position: relative; }
+  .textLink::after, .linkCell::after { content: ""; position: absolute; inset: -12px -6px; }
+}

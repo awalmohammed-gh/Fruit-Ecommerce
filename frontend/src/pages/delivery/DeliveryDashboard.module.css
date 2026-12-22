@@ -29,7 +29,7 @@
 .heroLink:hover { border-color: #c9d8c0; background: #f3f7ee; }
 
 /* ---------- Today at a glance ---------- */
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(0.65rem, 1vw, 1rem); }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(0.65rem, 1vw, 1rem); margin-bottom: 1.75rem; }
 .kpi { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.6rem 0.85rem; padding: 1rem 1.1rem; border: 1px solid var(--driver-border); border-radius: 1rem; background: var(--driver-card); box-shadow: var(--driver-shadow); }
 .kpi dl { display: flex; flex-direction: column-reverse; min-width: 0; }
 .kpi dt { color: var(--driver-muted); font-size: var(--gf-type-label); line-height: 1.3; }
