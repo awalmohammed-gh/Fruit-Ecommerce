@@ -81,6 +81,10 @@
 .summaryList dt { color: var(--gf-muted); }
 .summaryList dd { margin: 0; font-weight: 600; color: var(--gf-ink); font-variant-numeric: tabular-nums; text-align: right; }
 .stack16[hidden] { display: none; }
+/* A heading between two parts of one page (Revenue: GreenFarm's money, then marketplace sales). */
+.sectionHead { margin-top: 8px; }
+.sectionHead h2 { margin: 0; color: var(--gf-ink); font-size: var(--gf-type-card); font-weight: 700; }
+.sectionHead p { margin: 4px 0 0; color: var(--gf-muted); font-size: var(--gf-type-body); }
 .actionBar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 20px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-header); backdrop-filter: blur(6px); box-shadow: 0 -8px 24px -18px rgba(27, 48, 34, .3); }
 .actionBarEnd { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 

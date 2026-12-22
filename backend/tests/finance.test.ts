@@ -19,6 +19,8 @@ import Notification from '../models/Notification.js';
 import Order from '../models/Order.js';
 import PlatformOperation from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
+import ProductBoost from '../models/ProductBoost.js';
+import StoreBoost from '../models/StoreBoost.js';
 import RiderShortage from '../models/RiderShortage.js';
 import SellerPayout from '../models/SellerPayout.js';
 import Vendor from '../models/Vendor.js';
@@ -456,4 +458,71 @@ test('the overview keeps every kind of money apart and adds up', async () => {
   assert.equal((await admin.get('/api/admin/finance/refunds').expect(200)).body.refunds.length, 3);
   const log = (await admin.get('/api/admin/audit-log').expect(200)).body.entries.map((entry: { action: string }) => entry.action);
   for (const action of ['rider-shortage-settled', 'seller-payout-paid', 'seller-correction-added', 'platform-order-refunded', 'order-refunded']) assert.ok(log.includes(action), action);
+});
+
+test('every source of GreenFarm money is counted, explained and charted', async () => {
+  const now = new Date(), boost = (status: 'active' | 'awaiting-payment', paid: boolean, extra: object) => ({
+    vendorId: lakeId, package: { name: 'One week', days: 7, price: 40 }, status, open: status === 'active' || status === 'awaiting-payment',
+    payment: paid ? { method: 'earnings' as const, paidAt: now } : { method: 'momo' as const, reference: `boost-${randomBytes(6).toString('hex')}` }, by: 'owner@lake.test', ...extra,
+  });
+  await ProductBoost.create(boost('active', true, { product: avocado, productName: 'Avocado' }));
+  // Not paid: never counted.
+  await ProductBoost.create(boost('awaiting-payment', false, { product: honey, productName: 'Honey' }));
+  await StoreBoost.create({ ...boost('active', true, { storeName: 'Lake Farm Produce' }), package: { name: 'Store week', days: 7, price: 60 } });
+
+  const view = (await admin.get('/api/admin/finance/overview?days=30').expect(200)).body;
+  const income = (await admin.get('/api/admin/finance/income?days=30').expect(200)).body;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const amount = (key: string) => income.sources.find((source: { key: string }) => source.key === key).amount as number;
+  assert.deepEqual(income.sources.map((source: { key: string }) => source.key), ['own-goods', 'commission', 'delivery', 'product-boosts', 'store-adverts']);
+  assert.deepEqual([amount('own-goods'), amount('commission'), amount('delivery'), amount('product-boosts'), amount('store-adverts')],
+    [view.ownGoods.sold, view.commission.taken, round(view.delivery.fees - view.delivery.riders), 40, 60]);
+  // The overview counts paid boosts too, and both pages agree on GreenFarm's income.
+  assert.deepEqual([view.boosts.products, view.boosts.stores], [{ amount: 40, count: 1 }, { amount: 60, count: 1 }]);
+  assert.equal(income.income.net, view.income);
+  assert.equal(income.income.refunds, round(view.ownGoods.refunded + view.commission.returned + view.delivery.refunded));
+  // Everything received is accounted for: its four parts add up to it.
+  const { received } = income;
+  assert.deepEqual([received.customers, received.boosts, received.total], [view.collected, 100, round(view.collected + 100)]);
+  assert.equal(round(received.greenfarm + received.sellers + received.riders + received.tax), received.total);
+  assert.equal(received.tax, view.tax.collected);
+
+  // The chart's columns add up to each source's total, for every period.
+  for (const days of [7, 30, 90, 365]) {
+    const shown = days === 30 ? income : (await admin.get(`/api/admin/finance/income?days=${days}`).expect(200)).body;
+    assert.equal(shown.unit, days <= 30 ? 'day' : days <= 90 ? 'week' : 'month');
+    if (days <= 30) assert.equal(shown.buckets.length, days);
+    for (const { key, amount: total } of shown.sources) assert.equal(round(shown.buckets.reduce((sum: number, bucket: { values: Record<string, number> }) => sum + bucket.values[key]!, 0)), total, `${days} ${key}`);
+    assert.equal(new Date(shown.buckets[0].start).getTime(), new Date(shown.since).getTime());
+    assert.equal(new Date(shown.buckets.at(-1).end).getTime(), new Date(shown.until).getTime());
+  }
+
+  // Each source lists the payments behind it, and they add up to its total.
+  for (const { key, amount: total, count } of income.sources) {
+    let page = 1, sum = 0, seen = 0;
+    for (;;) {
+      const list = (await admin.get(`/api/admin/finance/income/${key}?days=30&page=${page}`).expect(200)).body;
+      assert.equal(list.total, count, key);
+      sum += list.entries.reduce((all: number, entry: { amount: number }) => all + entry.amount, 0);
+      seen += list.entries.length;
+      if (page >= list.pages) break;
+      page += 1;
+    }
+    assert.deepEqual([round(sum), seen], [total, count], key);
+  }
+  const [boosted] = (await admin.get('/api/admin/finance/income/product-boosts?days=30').expect(200)).body.entries;
+  assert.deepEqual([boosted.title, boosted.from, boosted.amount], ['Avocado', 'Lake Farm Produce', 40]);
+  assert.match(boosted.detail, /One week, 7 days, paid from the seller's earnings/);
+  const [percentage] = (await admin.get('/api/admin/finance/income/commission?days=30').expect(200)).body.entries;
+  assert.match(percentage.title, /^Order #/);
+  assert.match(percentage.detail, /GreenFarm's percentage of .*'s sale of GH₵/);
+
+  await admin.get('/api/admin/finance/income?days=12').expect(400);
+  await admin.get('/api/admin/finance/income/tax').expect(404);
+  await admin.get('/api/admin/finance/income/commission?days=3').expect(400);
+  // Only staff who may see money.
+  const reporter = await operator('reports-only@greenfarm.test', ['reports:read']);
+  await reporter.get('/api/admin/finance/income').expect(403);
+  await reporter.get('/api/admin/finance/income/commission').expect(403);
+  await request(app).get('/api/admin/finance/income').expect(401);
 });

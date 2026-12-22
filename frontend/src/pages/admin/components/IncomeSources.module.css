@@ -1,0 +1,28 @@
+/* "Where GreenFarm's money comes from" on the Revenue page (IncomeSources.tsx). */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.head h2 { margin: 0; color: var(--gf-ink); font-size: var(--gf-type-card); font-weight: 700; }
+.head p { margin: 4px 0 0; color: var(--gf-muted); font-size: var(--gf-type-body); }
+/* One card per source, as many to a row as fit. */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); }
+.card button { margin-top: auto; }
+.card button[aria-pressed="true"] { border-color: var(--gf-solid); color: var(--gf-ink); }
+.cardName { display: inline-flex; align-items: center; gap: 8px; color: var(--gf-text); font-size: var(--gf-type-body); font-weight: 600; }
+.amount { color: var(--gf-ink); font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--gf-surface-2); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 3px; }
+.what { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.5; }
+.key { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: baseline; }
+.cardName .key { margin-right: 0; }
+/* Where all the money received goes: one bar, 2px between its parts. */
+.whole { display: flex; gap: 2px; height: 14px; border-radius: 7px; background: var(--gf-surface-2); overflow: hidden; }
+.whole span { flex: 1 1 0; min-width: 2px; }
+.note { display: block; margin-top: 2px; color: var(--gf-muted); font-size: var(--gf-type-caption); font-weight: 400; }
+/* Which money to show: every choice visible as a button. */
+.pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.pickButton { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; border: 1px solid var(--gf-border); border-radius: 999px; background: var(--gf-surface); color: var(--gf-text); font: inherit; font-size: var(--gf-type-caption); font-weight: 500; cursor: pointer; }
+.pickButton:hover { border-color: var(--gf-border-strong); }
+.pickButton:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.pickButton[aria-pressed="true"] { border-color: var(--gf-solid); background: var(--gf-accent-soft); color: var(--gf-ink); font-weight: 600; }
+.how { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-body); line-height: 1.6; }
+.how strong { color: var(--gf-ink); }

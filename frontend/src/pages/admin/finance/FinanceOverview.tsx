@@ -2,6 +2,7 @@
  * Money overview (/admin/finance). Module: admin, finance.
  * Keeps each kind of money apart, because most of what customers pay isn't GreenFarm's: sellers' goods, riders' part of
  * delivery and tax are only passing through. Period figures count by the day an order was paid; "Right now" is today's.
+ * Paid Product Boosts and Official Store adverts count as income too (2026-12-22); the Revenue page shows each source.
  *
  * Props: none. State: the period. Hooks: useResource. API: GET /admin/finance/overview (finance:read). Every sum comes
  * from the server; this page adds nothing up itself.
@@ -30,6 +31,7 @@ function Figures({ data }: { data: Overview }) {
     ["GreenFarm's own goods sold", money(data.ownGoods.sold)],
     ["Percentage kept from sellers", money(data.commission.taken)],
     ["Delivery fees", money(data.delivery.fees)],
+    ["Product Boosts and Official Store adverts", money(Math.round((data.boosts.products.amount + data.boosts.stores.amount) * 100) / 100)],
     ["Riders' part of delivery", minus(data.delivery.riders)],
     ["Refunds and percentages given back", minus(Math.round((data.ownGoods.refunded + data.commission.returned + data.delivery.refunded) * 100) / 100)],
   ];

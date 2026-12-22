@@ -17,6 +17,8 @@ export interface FinanceOverview {
   days: number; orders: number; collected: number; sellerGoods: number;
   ownGoods: { sold: number; refunded: number }; commission: { taken: number; returned: number };
   delivery: { fees: number; riders: number; refunded: number }; tax: { on: boolean; collected: number; refunded: number };
+  /** Paid Product Boosts and Official Store adverts, by the day they were paid. */
+  boosts: { products: { amount: number; count: number }; stores: { amount: number; count: number } };
   income: number; refunds: { count: number; total: number }; paidToSellers: { amount: number; count: number };
   now: { cashWithRiders: number; mobileMoneyToCheck: { amount: number; count: number }; shortages: number;
     sellers: { waiting: number; holding: number; ready: number; corrections: number; late: number; sending: number; total: number } };
@@ -70,8 +72,28 @@ const send = (method: string, body: unknown): RequestInit => ({ method, body: JS
 const id = encodeURIComponent;
 const base = "/admin/finance";
 
+/** Where GreenFarm's money comes from (services/income.ts), in the order the Revenue page shows them. */
+export const INCOME_SOURCES = ["own-goods", "commission", "delivery", "product-boosts", "store-adverts"] as const;
+export type IncomeSource = typeof INCOME_SOURCES[number];
+/** Every source of GreenFarm's money over a period (GET /admin/finance/income). */
+export interface Income {
+  days: number; since: string; until: string; unit: "day" | "week" | "month";
+  sources: { key: IncomeSource; amount: number; count: number }[];
+  /** The chart's columns, oldest first; the first starts on the period's first day, so they add up to the totals. */
+  buckets: { start: string; end: string; values: Record<IncomeSource, number> }[];
+  income: { gross: number; refunds: number; net: number };
+  /** Everything received and who it belongs to: greenfarm + sellers + riders + tax = total. */
+  received: { customers: number; orders: number; boosts: number; total: number; greenfarm: number; sellers: number; riders: number; tax: number };
+  refunds: { count: number; total: number; greenfarm: number; tax: number };
+}
+/** One payment behind a source: where it came from. `order` is the order's number when it came from an order. */
+export interface IncomeEntry { _id: string; at: string; amount: number; title: string; from: string; detail: string; order: string | null }
+export interface IncomeEntries { entries: IncomeEntry[]; total: number; page: number; pages: number }
+
 export const financeApi = {
   overview: (days: number) => apiRequest<FinanceOverview>(`${base}/overview${toQuery({ days })}`),
+  income: (days: number) => apiRequest<Income>(`${base}/income${toQuery({ days })}`),
+  incomeEntries: (source: IncomeSource, days: number, page: number) => apiRequest<IncomeEntries>(`${base}/income/${source}${toQuery({ days, page })}`),
   settings: () => apiRequest<{ settings: FinanceSettings }>(`${base}/settings`),
   saveSettings: (input: FinanceRules) => apiRequest<{ message: string; settings: FinanceSettings }>(`${base}/settings`, send("PUT", input)),
   agreements: () => apiRequest<AgreementProgress>(`${base}/agreements`),

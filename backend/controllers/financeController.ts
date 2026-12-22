@@ -1,6 +1,8 @@
 /**
  * GreenFarm's money for platform staff (/api/admin/finance). Module: finance.
- * - overview: what came in over a period, kept apart (goods, GreenFarm's percentage, delivery, tax), and what is owed now.
+ * - overview: what came in over a period, kept apart (goods, GreenFarm's percentage, delivery, boosts, tax), and what is owed now.
+ * - income, incomeEntries: every source of GreenFarm's money over a period, with its chart, and the payments behind one
+ *   source (services/income.ts).
  * - settings, saveSettings: tax, the rider's part of the delivery fee, the percentage's start date, opening payments.
  * - rates, products, saveRate: the percentages (normal, per category, per product and size).
  * - sellers, seller, pay, finish, correct, payouts: what each seller is owed, and paying them.
@@ -36,6 +38,7 @@ import { HttpError } from '../middleware/errors.js';
 import { noticeDay, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRule } from '../services/commission.js';
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
+import { boostIncome, INCOME_DAYS, INCOME_SOURCES, incomeEntries, incomeOver, type IncomeSource } from '../services/income.js';
 import { createNotification } from '../services/notifications.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 import { transaction } from '../services/orders.js';
@@ -185,6 +188,8 @@ export const financeController = {
       SellerPayout.aggregate<{ amount: number; count: number }>([{ $match: { open: true } }, { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }]),
       shownSettings(),
     ]);
+    // Product Boosts and Official Store adverts sellers paid for are GreenFarm's too.
+    const boosts = await boostIncome(since);
     const back = (key: 'count' | 'goods' | 'tax' | 'delivery' | 'commission' | 'total', by?: string) => roundMoney(refunds.filter((row) => !by || row._id === by).reduce((sum, row) => sum + row[key], 0));
     const money = (value: number | undefined) => roundMoney(value ?? 0);
     const owed = [...balances.values()].reduce((sum, balance) => ({
@@ -195,10 +200,10 @@ export const financeController = {
     const ownGoods = { sold: money(sales?.own), refunded: back('goods', 'greenfarm') };
     res.json({
       days, since, orders: sales?.orders ?? 0, collected: money(sales?.total),
-      sellerGoods: money(sales?.sellers), ownGoods, commission, delivery,
+      sellerGoods: money(sales?.sellers), ownGoods, commission, delivery, boosts,
       tax: { on: settings.taxEnabled, collected: money(sales?.tax), refunded: back('tax') },
-      // What is really GreenFarm's: its own goods, its percentage and its part of delivery, less refunds. Tax is not income.
-      income: roundMoney(ownGoods.sold - ownGoods.refunded + commission.taken - commission.returned + delivery.fees - delivery.riders - delivery.refunded),
+      // What is really GreenFarm's: its own goods, its percentage, its part of delivery and paid boosts, less refunds. Tax is not income.
+      income: roundMoney(ownGoods.sold - ownGoods.refunded + commission.taken - commission.returned + delivery.fees - delivery.riders - delivery.refunded + boosts.products.amount + boosts.stores.amount),
       refunds: { count: refunds.reduce((sum, row) => sum + row.count, 0), total: back('total') },
       paidToSellers: { amount: money(paidOut?.amount), count: paidOut?.count ?? 0 },
       now: {
@@ -210,6 +215,21 @@ export const financeController = {
       },
       payoutsOpen: settings.payoutsOpen, commissionStartsAt: settings.commissionStartsAt, commissionOn: settings.commissionOn,
     });
+  },
+
+  /** GET ?days=7|30|90|365: every source of GreenFarm's money over the period, column by column for the chart. */
+  income: async (req: Request, res: Response) => {
+    const days = req.query.days === undefined ? 30 : Number(req.query.days);
+    if (!(INCOME_DAYS as readonly number[]).includes(days)) throw new HttpError(400, 'Choose 7, 30, 90 or 365 days');
+    res.json(await incomeOver(days));
+  },
+  /** GET /income/:source?days=&page=: the payments behind one source, newest first, 20 to a page. */
+  incomeEntries: async (req: Request, res: Response) => {
+    const source = String(req.params.source) as IncomeSource;
+    if (!INCOME_SOURCES.includes(source)) throw new HttpError(404, 'There is no such source of money');
+    const days = req.query.days === undefined ? 30 : Number(req.query.days);
+    if (!(INCOME_DAYS as readonly number[]).includes(days)) throw new HttpError(400, 'Choose 7, 30, 90 or 365 days');
+    res.json(await incomeEntries(source, days, Math.min(pageOf(req), 500)));
   },
 
   settings: async (_req: Request, res: Response) => res.json({ settings: await shownSettings() }),
