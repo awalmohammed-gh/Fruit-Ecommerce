@@ -2,15 +2,16 @@
  * CartSummary: the basket page's summary panel (Phase 15, taken out of pages/Cart.tsx). Module: components/cart.
  *
  * Shows the subtotal for the whole basket (the server's), each seller's subtotal when there are several, the
- * savings on offer prices, a note on delivery and tax (worked out at each checkout), and, with one seller, that
- * seller's Checkout button. With several sellers the Checkout buttons sit under each seller (CartSellerGroup).
+ * savings on offer prices, a note on delivery and tax (worked out at checkout), and
+ * one "Proceed to checkout" button: since 2026-12-22 the whole basket is checked out once (pages/OneCheckout.tsx), and
+ * each seller still receives its own order.
  *
  * Props: groups (CartContext.sellerGroups), count (items in the basket), subtotal, savings, several (more than
  * one part: several sellers, or pre-orders besides goods in stock). Every amount comes from the server; nothing here is charged.
  */
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import { groupCheckoutLabel, groupCheckoutPath, groupKey, money, type CartSellerGroupData } from "./cartShared";
+import { CHECKOUT_PATH, groupKey, money, type CartSellerGroupData } from "./cartShared";
 
 interface CartSummaryProps {
   groups: CartSellerGroupData[];
@@ -22,7 +23,7 @@ interface CartSummaryProps {
 
 /** The summary panel; see the file comment. */
 export default function CartSummary({ groups, count, subtotal, savings, several }: CartSummaryProps) {
-  const only = groups.length === 1 ? groups[0] : undefined;
+
   return (
     <aside
       aria-labelledby="cart-summary-heading"
@@ -69,15 +70,15 @@ export default function CartSummary({ groups, count, subtotal, savings, several 
       )}
       <p className="text-ui-caption text-app-text-light leading-relaxed border-t border-app-green/10 pt-4">
         {several
-          ? "Check out each part of your basket with its own button. Delivery to your address, tax and stock are checked at each checkout."
+          ? "Check out once for everything. Each seller receives its own order; delivery to your address and tax are worked out at checkout."
           : "Delivery fees and tax will be calculated at checkout."}
       </p>
-      {only && (
+      {groups.length > 0 && (
         <Link
-          to={groupCheckoutPath(only)}
+          to={CHECKOUT_PATH}
           className="flex items-center justify-center gap-3 bg-app-green text-white rounded-xl px-4 py-3.5 mt-6 text-ui-button font-semibold hover:bg-app-green-light"
         >
-          {groupCheckoutLabel(only)}{" "}
+          Proceed to checkout{" "}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
       )}

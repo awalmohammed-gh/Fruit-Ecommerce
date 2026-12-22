@@ -34,6 +34,8 @@ export interface DeliveryFee {
   available: boolean;
   /** The customer's region, shown back to them. */
   toRegion: string;
+  /** Where the seller's goods are collected; null when the seller has no usable region. Never sent to the browser. */
+  fromRegion?: string | null;
 }
 
 /**
@@ -41,18 +43,19 @@ export interface DeliveryFee {
  * (two lookups by _id), so switching the fee or the tax off reaches the next cart, quote and order straight away.
  */
 export async function deliveryCharges(session: ClientSession | null = null): Promise<DeliveryCharges> {
-  const read = () => DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver').session(session).lean();
+  const read = () => DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver extraPickupFee').session(session).lean();
   // A transaction does one thing at a time.
   const [saved, finance] = session ? [await read(), await financeSettings(session)] : await Promise.all([read(), financeSettings()]);
   return {
     feeEnabled: saved?.feeEnabled ?? true, deliveryFee: saved?.deliveryFee ?? pricing.deliveryFee,
     freeDeliveryEnabled: saved?.freeDeliveryEnabled ?? true, freeDeliveryOver: saved?.freeDeliveryOver ?? pricing.freeDeliveryOver,
     taxRate: taxPercent(finance) / 100,
+    extraPickupFee: saved?.extraPickupFee ?? 0,
   };
 }
 
 /** Where this seller's orders are collected. Reads: Vendor (its private region) for independent sellers only. */
-async function pickupRegion(vendorId: Types.ObjectId, session: ClientSession | null) {
+export async function pickupRegion(vendorId: Types.ObjectId, session: ClientSession | null) {
   if (vendorId.equals(GREENFARM_VENDOR_ID)) return pricing.storeRegion;
   const vendor = await Vendor.findById(vendorId).select('administration.region').session(session).lean();
   const region = vendor?.administration?.region;
@@ -68,6 +71,6 @@ export async function deliveryFeeFor(vendorId: Types.ObjectId, toRegion: string,
   const rate = fromRegion
     ? await DeliveryRate.findOne({ fromRegion, toRegion }).select('fee active').session(session).lean()
     : null;
-  if (rate && !rate.active) return { fee: charges.deliveryFee, available: false, toRegion };
-  return { fee: rate?.fee ?? charges.deliveryFee, available: true, toRegion };
+  if (rate && !rate.active) return { fee: charges.deliveryFee, available: false, toRegion, fromRegion };
+  return { fee: rate?.fee ?? charges.deliveryFee, available: true, toRegion, fromRegion };
 }

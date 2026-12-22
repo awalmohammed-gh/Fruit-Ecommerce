@@ -1,5 +1,7 @@
 # Payment at the door and rider cash
 
+> Trips (since 2026-12-22): when one rider brings several sellers' parts of one checkout, the code and the payment cover them all; each part still records its own amount, and a typed transaction ID becomes ID, ID-2… See [ONE_CHECKOUT.md](ONE_CHECKOUT.md).
+
 GreenFarm's riders collect the money when they deliver. This records how each order was paid, who holds the cash and
 whether the office received it.
 

@@ -4,6 +4,8 @@
  * Phase 11: a checkout from several sellers placed one order per seller. Those orders sit together under the
  * checkout's number with a link to its page (/my-orders/checkout/:id), and each card says which seller it is from;
  * an independent seller's order on its own says so too. Orders placed before Phase 11 stand alone, as before.
+ * Since 2026-12-22 (one checkout for several sellers) parts brought together by one rider share a trip, so the group
+ * no longer says "delivered separately" for them.
  * Props: none. State: the active tab and the older pages loaded. Hooks: useResource (GET /api/orders).
  * Tabs: All, Processing (placed, confirmed, packed or with a rider assigned), Out for Delivery, Delivered and
  * Cancelled, each with its count, so every order is under one tab besides All. Total Spent leaves out cancelled orders.
@@ -275,7 +277,7 @@ const MyOrders = () => {
             groupOrders(filteredOrders).map((group) => group.checkoutId && group.orders.length > 1 ? (
               <section key={group.checkoutId} aria-label={`Order ${checkoutNumber(group.checkoutId)}`} className="rounded-2xl border border-app-green/15 bg-white/60 p-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1">
-                  <p className="text-ui-body text-gray-800"><span className="font-semibold">Order #{checkoutNumber(group.checkoutId)}</span> <span className="text-app-text-light">· {group.orders.length} sellers, delivered separately</span></p>
+                  <p className="text-ui-body text-gray-800"><span className="font-semibold">Order #{checkoutNumber(group.checkoutId)}</span> <span className="text-app-text-light">· {group.orders.length} sellers{group.orders.some((order) => order.trip) ? "" : ", delivered separately"}</span></p>
                   <Link to={`/my-orders/checkout/${group.checkoutId}`} className="inline-flex items-center gap-1 text-ui-button font-semibold text-app-green hover:text-app-orange">View the whole order<ChevronRightIcon className="size-4" aria-hidden="true" /></Link>
                 </div>
                 {/* In the order they were placed, as on the checkout page. */}

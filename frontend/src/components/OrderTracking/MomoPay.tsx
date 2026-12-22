@@ -11,13 +11,14 @@
  * after paying here before the change (?momo=<reference> in the address) is checked once.
  * The server decides everything again; this only shows what it says (order.momo).
  * Props: order, onChanged (reload the order).
+ * An order travelling with other sellers' parts of the same checkout is paid once for all of them (dueAtDoor).
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BanknoteIcon, LoaderCircleIcon, RefreshCwIcon, ShieldCheckIcon, SmartphoneIcon } from "lucide-react";
 import toast, { errorMessage } from "../toast/toast";
 import { ordersApi, type MomoState } from "../../frontApisRoute/orders";
-import { networkName } from "../../utils/doorPayment";
+import { dueAtDoor, networkName } from "../../utils/doorPayment";
 import type { Order } from "../../types";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
@@ -70,7 +71,7 @@ export function MomoPay({ order, onChanged }: { order: Order; onChanged: () => v
       className={`scroll-mt-24 rounded-2xl p-5 shadow-sm ${momo.pending ? "bg-green-50 border-2 border-app-green ring-4 ring-green-100" : "bg-white border border-app-border/50"}`}>
       <h3 id="momo-pay-title" className={`mb-2 flex items-center gap-2 ${momo.pending ? "text-ui-section font-semibold text-gray-900" : "text-ui-card text-gray-700"}`}>
         <SmartphoneIcon className={`${momo.pending ? "size-5" : "size-4"} text-app-green`} aria-hidden="true" />
-        {momo.pending ? <>Approve {money(order.total)} on your phone</> : <>Paying {money(order.total)} at your door</>}
+        {momo.pending ? <>Approve {money(dueAtDoor(order))} on your phone</> : <>Paying {money(dueAtDoor(order))} at your door</>}
       </h3>
 
       {momo.pending ? <>

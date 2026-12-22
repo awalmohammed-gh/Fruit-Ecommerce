@@ -12,7 +12,7 @@ import type { DoorPayment, MobileMoney, PaymentWay } from "../utils/doorPayment"
 import type { RiderBadgeCounts } from "../utils/navBadges";
 import type { ActionList, TaskStatus } from "../utils/actionCenter";
 import type { ChangeMarks } from "../utils/liveChanges";
-import type { DeliveryHistoryEntry, DeliveryStatus, Order, OrderAddress, OrderStatus, PickupPoint, TransportType } from "../types";
+import type { DeliveryHistoryEntry, DeliveryStatus, Order, OrderAddress, OrderStatus, PickupPoint, TransportType, TripSummary } from "../types";
 
 export type IdType = "ghana-card" | "passport" | "voter-id" | "drivers-license";
 export type Availability = "full-time" | "weekdays" | "weekends" | "evenings" | "flexible";
@@ -93,6 +93,12 @@ export interface PartnerDelivery {
     address: { line1: string; line2: string; city: string; region: string; digitalAddress: string; landmark: string };
     /** Phase 11: where to collect an independent seller's order, while it is the partner's current delivery. Null for GreenFarm's own. */
     pickup?: PickupPoint | null;
+    /**
+     * One checkout for several sellers (since 2026-12-22), while it is the partner's current delivery: the parts of the
+     * customer's order the partner collects from each seller and delivers together, with one code and one payment
+     * (`due`, for all of them). Null: the order travels alone.
+     */
+    trip?: TripSummary | null;
   } | null;
 }
 /** What the rider is told after a mobile money request or code: "code" means the customer's network sent a one-time code. */

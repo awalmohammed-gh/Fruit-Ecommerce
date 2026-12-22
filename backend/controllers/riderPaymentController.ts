@@ -270,7 +270,7 @@ export const riderPaymentController = {
         throw new HttpError(403, 'Someone else has to complete your own delivery');
       // Paid on the order page (services/paystack.ts): nothing to record but who completed it and why.
       if (order.payment?.provider === 'paystack') order.set({ 'payment.itemsChecked': true, 'payment.withoutCode': { reason, by: req.admin.email } });
-      else if (await momoPending(order._id, session)) throw momoPendingError();
+      else if (await momoPending(order._id, session, order.trip)) throw momoPendingError();
       else await recordPayment(order, paid, partner, session, { reason, by: req.admin.email });
       record(assignment, 'Delivered', 'management', 'Completed by GreenFarm after phoning the customer');
       order.deliveryStatus = 'Delivered';

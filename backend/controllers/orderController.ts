@@ -35,6 +35,8 @@ import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { riderPayments } from "../services/riderPayments.js";
 import { doorRequestFor, paystackOn } from "../services/paystack.js";
+import { presentOneCheckout } from "../services/oneCheckout.js";
+import { tripSummaries } from "../services/trips.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
@@ -98,7 +100,9 @@ export const orderController = {
     // Estimates only (the server prices every order), so a minute-old copy after an administrator's change is fine.
     const [charges, { mobileMoney }] = await Promise.all([deliveryCharges(), riderPayments()]);
     sharedCache(res, 60);
-    res.json({ pricing: { ...pricing, ...charges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct },
+    // The charge for each extra seller is shown in the checkout quote (services/oneCheckout.ts), not here.
+    const { extraPickupFee: _extra, ...shownCharges } = charges;
+    res.json({ pricing: { ...pricing, ...shownCharges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct },
       // Whether riders take mobile money too: a request to the customer's phone (Paystack), or GreenFarm's own number.
       payments: { mobileMoney: !!mobileMoney || paystackOn() } });
   },
@@ -147,14 +151,15 @@ export const orderController = {
     res.status(201).json(placedAnswer(placed));
   },
   /**
-   * One of the customer's receipts from Phase 11's combined checkout, with every seller order in it. Kept so those
-   * orders stay readable; new checkouts have no receipt. Another customer's receipt looks like one that doesn't exist.
+   * One of the customer's receipts, with every seller order in it: from the one checkout for several sellers (since
+   * 2026-12-22, services/oneCheckout.ts) or from Phase 11's combined checkout. `checkout` is the receipt asked for;
+   * `now` and `preorder` are the in-stock and pre-order receipts of the same checkout (one may be null). Another
+   * customer's receipt looks like one that doesn't exist.
    */
   checkout: async (req: Request, res: Response) => {
-    const parent = await CustomerOrder.findOne({ _id: validate.id(req.params.id, "Checkout ID"), user: req.user._id });
-    if (!parent) throw new HttpError(404, "Order not found");
-    const orders = await withPartner(Order.find({ parentOrderId: parent._id, user: req.user._id }).sort({ _id: 1 }).select("+deliveryOtp"));
-    res.json({ checkout: presentCheckout(parent, orders) });
+    const found = await presentOneCheckout(req.user._id, validate.id(req.params.id, "Checkout ID"));
+    if (!found) throw new HttpError(404, "Order not found");
+    res.json(found);
   },
   /**
    * Cancels every seller order in the customer's checkout that can still be cancelled (Order Placed or Confirmed),
@@ -234,12 +239,15 @@ export const orderController = {
     if (!order) throw new HttpError(404, "Order not found");
     // GreenFarm's mobile money number, while a rider has the order: customers pay this number, never the rider's own.
     const unpaid = order.fulfilment !== "pickup" && !order.isPaid && OTP_VISIBLE_STATUSES.includes(order.status as OrderStatus);
-    const [payTo, door] = unpaid ? await Promise.all([riderPayments().then((settings) => settings.mobileMoney), doorRequestFor(order._id)]) : [null, null];
+    // An order in a trip (services/trips.ts): the other sellers' parts travelling with it, and what is due for all.
+    const [payTo, door, trips] = await Promise.all([unpaid ? riderPayments().then((settings) => settings.mobileMoney) : null,
+      unpaid ? doorRequestFor(order._id, order.trip) : null, tripSummaries([order], req.user._id)]);
+    const trip = order.trip ? trips.get(String(order.trip)) ?? null : null;
     // Mobile money at the door (services/paystack.ts): nothing is paid on this page. `online` says the rider can send a
     // request to the customer's phone; `request` is the one waiting for their approval (masked number and network).
     const momo = unpaid && door ? { online: paystackOn(), pending: door.pending,
       request: door.request && { phone: door.request.phone, network: door.request.network, needsCode: door.request.needsCode } } : null;
-    res.json({ order: { ...present(order, "customer"), ...(payTo && { payTo }), ...(momo && { momo }) } });
+    res.json({ order: { ...present(order, "customer"), ...(payTo && { payTo }), ...(momo && { momo }), ...(trip && { tripSummary: trip }) } });
   },
   /**
    * POST /api/orders/:id/cancel: the customer cancels their own order while it is Order Placed or Confirmed. In one

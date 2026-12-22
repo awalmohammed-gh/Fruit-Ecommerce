@@ -217,12 +217,15 @@ function customerNotice(order: OrderDocument, status: string, details: OrderUpda
  * The customer's email about it (services/orderEmails.ts) goes out once the transaction has committed.
  * For an independent seller's order the seller's team is told too (notifyVendorOrder), unless `seller` is false:
  * the seller made the change themselves.
+ * `customer` false leaves out the customer's notice, and `customerEmail` false their email (it follows `customer`
+ * unless given): one checkout tells the customer once per receipt, and a trip's other parts once for the whole trip
+ * (services/oneCheckout.ts, services/trips.ts).
  */
 export async function notifyOrder(order: OrderDocument, status: string, session: ClientSession, admin: boolean | 'automatic' = false,
-  details: OrderUpdateDetails = {}, { seller = true }: { seller?: boolean } = {}) {
-  queueOrderEmail(order, status, session, details);
+  details: OrderUpdateDetails = {}, { seller = true, customer = true, customerEmail = customer }: { seller?: boolean; customer?: boolean; customerEmail?: boolean } = {}) {
+  if (customerEmail) queueOrderEmail(order, status, session, details);
   if (seller) await notifyVendorOrder(order, status, session);
-  await createNotification({
+  if (customer) await createNotification({
     audience: 'individual', recipient: String(order.user), recipientAccount: 'customer', type: 'order',
     ...customerNotice(order, status, details),
     link: `/my-orders/${order._id}`,

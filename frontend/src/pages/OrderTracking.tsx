@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { OrderOTP } from "../components/OrderTracking/OrderOTP";
 import { MomoPay } from "../components/OrderTracking/MomoPay";
+import TripNote from "../components/OrderTracking/TripNote";
 import LiveMap from "../components/OrderTracking/LiveMap";
 import { OrderTimeLine } from "../components/OrderTracking/OrderTimeLine";
 import { PreorderStatus } from "../components/OrderTracking/PreorderStatus";
@@ -205,6 +206,9 @@ const OrderTracking = () => {
 
             {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
             <RiderChoice key={`${order.fulfilment}:${order.pickup?.riderName ?? ""}`} order={order} onChange={(next) => update(() => ({ order: next }))} />
+
+            {/* Other sellers' parts of the same checkout coming with this one: one rider, one code, one payment */}
+            {order.tripSummary && <TripNote order={order} trip={order.tripSummary} />}
 
             {/* How paying at the door works (it moves to the top while a request waits), then the code */}
             {!requestWaiting && <MomoPay order={order} onChanged={reload} />}

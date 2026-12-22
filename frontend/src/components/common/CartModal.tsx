@@ -8,6 +8,8 @@
  * left out. With one seller the drawer estimates delivery and tax as before.
  * Vendor checkout: each seller is checked out separately, so the button opens the only seller's checkout
  * (/checkout/<slug>), or with several sellers the basket page, where each seller has its own Checkout button.
+ * Since 2026-12-22 the button opens the one checkout for the whole basket (/checkout, pages/OneCheckout.tsx), and
+ * each seller still receives its own order.
  * Pre-orders are a part of their own (utils/sellerGroups.ts): marked, and checked out separately.
  */
 import { useNavigate } from "react-router-dom";
@@ -19,7 +21,7 @@ import { sizedImage } from "../../utils/links";
 import { lineKey } from "../../utils/sellingOptions";
 import { shortExpected } from "../../utils/preorders";
 import { taxLabel } from "../../utils/commission";
-import { groupCheckoutLabel, groupCheckoutPath, groupKey } from "../cart/cartShared";
+import { CHECKOUT_PATH, groupKey } from "../cart/cartShared";
 import {
   ArrowRightIcon,
   MinusIcon,
@@ -289,11 +291,11 @@ const CartModal = () => {
               <button
                 onClick={() => {
                   setIsCartOpen(false);
-                  navigate(several || !sellerGroups[0] ? "/cart" : groupCheckoutPath(sellerGroups[0]));
+                  navigate(CHECKOUT_PATH);
                 }}
                 className="w-full py-3.5 bg-app-orange text-white font-semibold rounded-xl hover:bg-orange-600 transition-all duration-300 flex-center gap-2 active:scale-[0.98] shadow-lg hover:shadow-xl group"
               >
-                {several || !sellerGroups[0] ? "Choose what to check out" : groupCheckoutLabel(sellerGroups[0])}
+                Proceed to checkout
                 <ArrowRightIcon className="size-4 group-hover:translate-x-1 transition-transform duration-300" />
               </button>
             </div>

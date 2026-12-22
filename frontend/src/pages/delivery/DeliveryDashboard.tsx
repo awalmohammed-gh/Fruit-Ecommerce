@@ -7,6 +7,8 @@
  * Below the day's numbers, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): the rider's own deliveries to
  * accept and on the road, ones finished in the last days, and missing hand-in cash (GET /api/delivery/attention). It asks
  * again whenever the deliveries above change (accepting one moves it at once).
+ * A part of a trip (one checkout for several sellers, since 2026-12-22) says so, and the amount to collect is the
+ * trip's, taken once.
  */
 import { Link } from "react-router-dom";
 import {
@@ -20,6 +22,8 @@ import { ErrorCard } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
 import { deliveryApi, type DeliverySummary, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
+import { tripDue } from "../../utils/doorPayment";
+import { tripStepLabel } from "../../utils/oneCheckout";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import { usePartner } from "./DeliveryLayout";
 import styles from "./DeliveryDashboard.module.css";
@@ -62,6 +66,8 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
   const items = order?.items.reduce((count, item) => count + item.quantity, 0) ?? 0;
   const street = order ? [order.address.line1, order.address.line2].filter(Boolean).join(", ") : "";
   const area = order ? [order.address.city, order.address.region].filter(Boolean).join(", ") : "";
+  // One checkout for several sellers (since 2026-12-22): this part travels with others, collected once at the door.
+  const trip = order?.trip && order.trip.parts.length > 1 ? order.trip : null;
 
   return (
     <article className={styles.activeCard} aria-labelledby="active-recipient">
@@ -74,6 +80,7 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
           </p>
           <h3 id="active-recipient">{order?.recipient.name ?? "Delivery"}</h3>
           {order && <p className={styles.address}><MapPin aria-hidden="true" /><span>{street}{area && <>, {area}</>}{order.address.digitalAddress && <span className={styles.gps}>GPS {order.address.digitalAddress}</span>}</span></p>}
+          {trip && order && <p className={styles.tripLine}>{tripStepLabel(Math.max(0, trip.parts.findIndex((part) => part._id === order._id)), trip.parts.length)}: {trip.parts.map((part) => part.seller).join(", ")}</p>}
         </div>
         <span className={styles.pill} data-tone={deliveryTone(status)}>{deliveryStatusLabel(status)}</span>
       </header>
@@ -99,7 +106,7 @@ function ActiveDelivery({ delivery, actions, location, position, total }: {
         </div>}
         <div>
           <dt><Banknote aria-hidden="true" />Payment</dt>
-          <dd data-paid={order.isPaid}>{order.isPaid ? (order.payment?.provider === "paystack" ? "Paid by mobile money: no cash" : "Paid") : <>Collect <strong>{cedis(order.total)}</strong></>}</dd>
+          <dd data-paid={order.isPaid}>{order.isPaid ? (order.payment?.provider === "paystack" ? "Paid by mobile money: no cash" : "Paid") : trip ? <>Collect <strong>{cedis(tripDue(order.total, trip))}</strong> once, for all {trip.parts.length} parts</> : <>Collect <strong>{cedis(order.total)}</strong></>}</dd>
         </div>
         <div>
           <dt><ShoppingBag aria-hidden="true" />Items</dt>

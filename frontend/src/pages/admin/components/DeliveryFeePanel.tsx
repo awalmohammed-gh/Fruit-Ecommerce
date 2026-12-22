@@ -7,6 +7,8 @@
  * amounts and records who changed them. New quotes and orders use the change at once; placed orders keep their fee.
  * Turning the fee off makes delivery free on every order, whatever a route's own rate says; the amounts are kept for
  * when it is turned on again.
+ * One checkout for several sellers (since 2026-12-22): when one rider collects from several sellers in one delivery,
+ * the route's fee is charged once and the "charge for each extra seller" for every other seller (0: none).
  */
 import { useState, type FormEvent } from "react";
 import { LoaderCircleIcon, SaveIcon } from "lucide-react";
@@ -21,7 +23,7 @@ import styles from "../pages.module.css";
 
 /** One state of the charges in a sentence, for the summary and the history. */
 const describe = (charges: DeliveryCharges) => !charges.feeEnabled ? "Delivery fee off (free on every order)"
-  : `${money(charges.deliveryFee)} fee, ${charges.freeDeliveryEnabled ? `free over ${money(charges.freeDeliveryOver)}` : "no free-delivery level"}`;
+  : `${money(charges.deliveryFee)} fee, ${charges.freeDeliveryEnabled ? `free over ${money(charges.freeDeliveryOver)}` : "no free-delivery level"}${charges.extraPickupFee ? `, ${money(charges.extraPickupFee)} for each extra seller` : ""}`;
 /** An amount as typed, or null when it isn't cedis with at most two decimals. */
 const amount = (text: string, max: number) => {
   const value = Number(text);
@@ -33,18 +35,20 @@ export default function DeliveryFeePanel({ settings, canWrite, onSaved }: { sett
   const [fee, setFee] = useState(String(settings.deliveryFee));
   const [freeDeliveryEnabled, setFreeDeliveryEnabled] = useState(settings.freeDeliveryEnabled);
   const [over, setOver] = useState(String(settings.freeDeliveryOver));
+  const [extra, setExtra] = useState(String(settings.extraPickupFee ?? 0));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const deliveryFee = amount(fee, 1000), freeDeliveryOver = amount(over, 100_000);
-  const changed = feeEnabled !== settings.feeEnabled || freeDeliveryEnabled !== settings.freeDeliveryEnabled || deliveryFee !== settings.deliveryFee || freeDeliveryOver !== settings.freeDeliveryOver;
+  const deliveryFee = amount(fee, 1000), freeDeliveryOver = amount(over, 100_000), extraPickupFee = amount(extra, 1000);
+  const changed = feeEnabled !== settings.feeEnabled || freeDeliveryEnabled !== settings.freeDeliveryEnabled || deliveryFee !== settings.deliveryFee || freeDeliveryOver !== settings.freeDeliveryOver
+    || extraPickupFee !== (settings.extraPickupFee ?? 0);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || !changed || deliveryFee === null || freeDeliveryOver === null) return;
+    if (saving || !changed || deliveryFee === null || freeDeliveryOver === null || extraPickupFee === null) return;
     setSaving(true);
     setError("");
     try {
-      const { message } = await deliveryRatesApi.saveSettings({ feeEnabled, deliveryFee, freeDeliveryEnabled, freeDeliveryOver });
+      const { message } = await deliveryRatesApi.saveSettings({ feeEnabled, deliveryFee, freeDeliveryEnabled, freeDeliveryOver, extraPickupFee });
       toast.success(message);
       onSaved();
     } catch (failure) {
@@ -55,7 +59,7 @@ export default function DeliveryFeePanel({ settings, canWrite, onSaved }: { sett
   };
 
   return (
-    <Panel id="delivery-fee" title="Delivery fee" description="What customers pay for each seller's order, anywhere in Ghana. A route with its own rate below uses that rate instead of the standard fee."
+    <Panel id="delivery-fee" title="Delivery fee" description="What customers pay for delivery, anywhere in Ghana. A route with its own rate below uses that rate instead of the standard fee."
       actions={<Badge tone={settings.feeEnabled ? "success" : "neutral"}>{settings.feeEnabled ? "Fee on" : "Fee off: delivery is free"}</Badge>}>
       <form onSubmit={save} className={styles.stack16}>
         <fieldset disabled={!canWrite || saving} className={styles.stack16} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
@@ -64,7 +68,7 @@ export default function DeliveryFeePanel({ settings, canWrite, onSaved }: { sett
             <input type="checkbox" role="switch" className={ui.switch} checked={feeEnabled} onChange={(event) => setFeeEnabled(event.target.checked)} />
           </label>
           <label className={ui.switchRow}>
-            <span className={ui.cellStack}><span className={ui.cellPrimary}>Free delivery on larger orders</span><span className={ui.cellSecondary}>On: a seller's order above the amount below is delivered free</span></span>
+            <span className={ui.cellStack}><span className={ui.cellPrimary}>Free delivery on larger orders</span><span className={ui.cellSecondary}>On: an order above the amount below is delivered free</span></span>
             <input type="checkbox" role="switch" className={ui.switch} checked={freeDeliveryEnabled} disabled={!feeEnabled} onChange={(event) => setFreeDeliveryEnabled(event.target.checked)} />
           </label>
           <div className={ui.formGrid}>
@@ -80,13 +84,20 @@ export default function DeliveryFeePanel({ settings, canWrite, onSaved }: { sett
               <div className={ui.affix}><span className={ui.affixText}>GHS</span>
                 <input id="delivery-over" className={`${ui.input} ${ui.num}`} type="number" min={0} max={100000} step="0.01" inputMode="decimal" value={over} disabled={!feeEnabled || !freeDeliveryEnabled} onChange={(event) => setOver(event.target.value)} aria-invalid={freeDeliveryOver === null || undefined} aria-describedby="delivery-over-hint" />
               </div>
-              <span id="delivery-over-hint" className={ui.hint}>Counted for each seller's order, before delivery and tax.</span>
+              <span id="delivery-over-hint" className={ui.hint}>Counted on everything in stock the customer checks out at once (on each seller's order for a single seller's checkout), before delivery and tax.</span>
+            </div>
+            <div className={ui.field}>
+              <label className={ui.label} htmlFor="extra-pickup-fee">Charge for each extra seller</label>
+              <div className={ui.affix}><span className={ui.affixText}>GHS</span>
+                <input id="extra-pickup-fee" className={`${ui.input} ${ui.num}`} type="number" min={0} max={1000} step="0.01" inputMode="decimal" value={extra} disabled={!feeEnabled} onChange={(event) => setExtra(event.target.value)} aria-invalid={extraPickupFee === null || undefined} aria-describedby="extra-pickup-fee-hint" />
+              </div>
+              <span id="extra-pickup-fee-hint" className={ui.hint}>When one rider collects from several sellers for one customer, the route fee is charged once, and this amount for every other seller. 0: no extra charge.</span>
             </div>
           </div>
         </fieldset>
         {error && <Notice tone="error">{error}</Notice>}
         {canWrite && <div className={styles.inlineStatus}>
-          <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!changed || saving || deliveryFee === null || freeDeliveryOver === null}>
+          <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!changed || saving || deliveryFee === null || freeDeliveryOver === null || extraPickupFee === null}>
             {saving ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <SaveIcon aria-hidden="true" />} {saving ? "Saving…" : "Save delivery fee"}
           </button>
           <span className={ui.hint}>Applies to new orders straight away. Orders already placed keep their fee.</span>

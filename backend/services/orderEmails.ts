@@ -2,7 +2,7 @@
  * Delivers order status emails after commit, including seller-originated cancellations. Each seller order has its
  * own receipt, naming the seller when it isn't GreenFarm (vendor checkout). A pre-order's receipt says when it is expected.
  */
-import type { ClientSession } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import User from '../models/User.js';
 import type { OrderDocument } from '../models/Order.js';
 import { orderLimits } from '../config/orderLimits.js';
@@ -38,7 +38,8 @@ export function useOrderEmails(config: Pick<AppConfig, 'email' | 'siteUrl' | 'se
   settings = { email: config.email, siteUrl: config.siteUrl, production: config.secureCookies };
 }
 
-type Queued = { order: OrderDocument; status: string; details?: OrderUpdateDetails };
+// `path`: where the email's link goes, when not the order's own page (a checkout's receipt page).
+type Queued = { order: OrderDocument; status: string; details?: OrderUpdateDetails; path?: string };
 const queues = new WeakMap<ClientSession, Queued[]>();
 
 /** A fresh queue for each attempt of a transaction. */
@@ -53,13 +54,33 @@ export function queueOrderEmail(order: OrderDocument, status: string, session: C
   queues.get(session)?.push({ order, status, ...(details && { details: { ...details } }) });
 }
 
+/**
+ * One checkout's order email (services/oneCheckout.ts): one receipt for every seller's part placed under `receipt`,
+ * instead of one email per seller. It lists every item, the receipt's totals and number, and links to the checkout's
+ * page. A pre-order receipt says when the last of its goods is expected.
+ */
+export function queueCheckoutEmail(receipt: { _id: Types.ObjectId; kind?: string | null; subtotal: number; deliveryFee: number; tax: number; total: number },
+  orders: OrderDocument[], session: ClientSession) {
+  const first = orders[0];
+  if (!settings.email || !first) return;
+  const latest = orders.map((order) => order.preorder).filter((terms) => !!terms)
+    .sort((a, b) => (b!.expectedTo ?? b!.expectedFrom).getTime() - (a!.expectedTo ?? a!.expectedFrom).getTime())[0];
+  // Only what send() reads for a receipt.
+  const combined = {
+    _id: receipt._id, number: String(receipt._id).slice(-8).toUpperCase(), customer: first.customer, shippingAddress: first.shippingAddress,
+    items: orders.flatMap((order) => order.items), subtotal: receipt.subtotal, deliveryFee: receipt.deliveryFee, tax: receipt.tax, total: receipt.total,
+    ...(latest && { preorder: latest }),
+  } as unknown as OrderDocument;
+  queues.get(session)?.push({ order: combined, status: receipt.kind === 'preorder' ? 'Pre-ordered' : 'Order Placed', path: `/my-orders/checkout/${receipt._id}` });
+}
+
 /** After the commit: sends what the transaction queued. */
 export function sendOrderEmails(session: ClientSession) {
   const queued = queues.get(session) ?? [];
   queues.delete(session);
   const email = settings.email;
   if (!email) return;
-  for (const item of queued) inBackground(`Order email (${item.status})`, () => send(email, item.order, item.status, item.details));
+  for (const item of queued) inBackground(`Order email (${item.status})`, () => send(email, item.order, item.status, item.details, item.path));
 }
 
 // Delivery steps and order statuses that send an update. "Picked Up" is the moment an order goes out for delivery
@@ -91,11 +112,11 @@ const PAID: Record<string, (order: OrderDocument) => PaymentReceiptEvent> = {
   'Payment Corrected': () => 'corrected',
 };
 
-async function send(email: EmailSettings, order: OrderDocument, status: string, details?: OrderUpdateDetails) {
+async function send(email: EmailSettings, order: OrderDocument, status: string, details?: OrderUpdateDetails, path?: string) {
   const customer = order.customer;
   if (!customer?.email) return;
   const name = customer.name.trim().split(/\s+/)[0] ?? '';
-  const link = storefrontLink(settings.siteUrl, settings.production, `/my-orders/${order._id}`);
+  const link = storefrontLink(settings.siteUrl, settings.production, path ?? `/my-orders/${order._id}`);
   const number = String(order.number);
   const bought = {
     items: order.items.map(({ name: item, unit, price, quantity }) => ({ name: item, unit, price, quantity })),

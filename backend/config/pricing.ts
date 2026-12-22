@@ -23,7 +23,9 @@ export const roundMoney = (value: number) => Math.round(value * 100) / 100;
 /** The delivery charges in force (models/DeliverySettings.ts): the fee and the free-delivery level, each on or off. */
 export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; freeDeliveryEnabled: boolean; freeDeliveryOver: number;
   /** The tax in force as a fraction (0.1 is 10%), 0 while administrators have it switched off (models/FinanceSettings.ts). */
-  taxRate: number }
+  taxRate: number;
+  /** Added to a trip's fee for each seller after the first (models/DeliverySettings.ts); 0 when not set. */
+  extraPickupFee?: number }
 
 /**
  * One order's totals from its subtotal. `fee` is the order's delivery rate (services/deliveryFees.ts); left out, the

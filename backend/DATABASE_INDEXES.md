@@ -269,6 +269,10 @@ Three partial indexes on `orders`, covering only delivered orders or orders with
 
 Three indexes on the new `pushsubscriptions` collection: `{ endpoint: 1, accountType: 1 }` (unique: one record per device and account type, and the lookup every settings request makes), `{ accountType: 1, accountId: 1, updatedAt: -1 }` (the devices of the accounts a notice goes to, and broadcasts newest first, capped at 5,000) and `{ expiresAt: 1 }` with `expireAfterSeconds: 0` (MongoDB removes a device not seen for 120 days). Sending a notice reads one batch per account type, never one query per device. No existing collection gained an index. They have not been measured on a large collection. See [PUSH_NOTIFICATIONS.md](../PUSH_NOTIFICATIONS.md).
 
+## One checkout for several sellers
+
+Two partial indexes, covering only documents in a trip (several sellers' parts of one checkout brought by one rider): `orders { trip: 1 }` (the parts of a trip: assigning a rider, the rider's steps, the customer's and rider's trip summaries) and `momopayments { trip: 1, state: 1 }` (a mobile money request waiting for a trip, and the tries counted per trip). Orders outside a trip, which is every order placed before 2026-12-22, are not in them. No existing index changed. They have not been measured on a large collection. See [ONE_CHECKOUT.md](../ONE_CHECKOUT.md).
+
 ## Checklist for a new query
 
 1. **Start from the request.** What does it filter on, what order does it want, how many rows does it return?

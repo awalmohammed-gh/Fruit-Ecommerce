@@ -24,7 +24,7 @@ import * as validate from '../middleware/validate.js';
 import { recordOperation } from '../models/PlatformOperation.js';
 
 const FIELDS = ['fromRegion', 'toRegion', 'fee', 'active'];
-const SETTINGS = ['feeEnabled', 'deliveryFee', 'freeDeliveryEnabled', 'freeDeliveryOver'] as const;
+const SETTINGS = ['feeEnabled', 'deliveryFee', 'freeDeliveryEnabled', 'freeDeliveryOver', 'extraPickupFee'] as const;
 
 /** An amount in cedis with at most two decimals. @throws 400 */
 function cedis(value: unknown, max: number, what: string) {
@@ -67,7 +67,9 @@ export const deliveryRateController = {
   },
   /**
    * PUT: changes the charges that apply everywhere. Body: { feeEnabled, deliveryFee, freeDeliveryEnabled,
-   * freeDeliveryOver }, all required. New quotes and orders use them at once; placed orders keep their fee.
+   * freeDeliveryOver }, all required, and extraPickupFee (what a trip costs for each seller after the first; left out,
+   * it stays as it is, so a page opened before it existed can still save). New quotes and orders use them at once;
+   * placed orders keep their fee.
    * @returns 200 { message, settings }. 400 for a bad amount or an extra field; 409 when someone else saved meanwhile.
    * Writes: DeliverySettings (one document), with a history entry, and the operations log.
    */
@@ -77,11 +79,12 @@ export const deliveryRateController = {
     const { feeEnabled, freeDeliveryEnabled } = req.body;
     if (typeof feeEnabled !== 'boolean') throw new HttpError(400, 'Choose whether customers pay for delivery');
     if (typeof freeDeliveryEnabled !== 'boolean') throw new HttpError(400, 'Choose whether larger orders are delivered free');
+    const current = await deliveryCharges();
     const values = {
       feeEnabled, deliveryFee: cedis(req.body.deliveryFee, MAX_DELIVERY_RATE, 'a delivery fee'),
       freeDeliveryEnabled, freeDeliveryOver: cedis(req.body.freeDeliveryOver, MAX_FREE_DELIVERY_OVER, 'a free-delivery level'),
+      extraPickupFee: req.body.extraPickupFee === undefined ? current.extraPickupFee ?? 0 : cedis(req.body.extraPickupFee, MAX_DELIVERY_RATE, 'a charge for each extra seller'),
     };
-    const current = await deliveryCharges();
     if (SETTINGS.every((key) => current[key] === values[key])) return void res.json({ message: 'Nothing changed', settings: await shownSettings() });
     const by = req.admin.email;
     const settings = await DeliverySettings.findById('delivery') ?? new DeliverySettings({ _id: 'delivery', ...values, updatedBy: by });
@@ -95,7 +98,7 @@ export const deliveryRateController = {
       throw error;
     });
     await recordOperation(req.admin, 'delivery-settings-saved', { kind: 'delivery-settings', id: 'delivery',
-      label: `Fee ${values.deliveryFee}, free delivery ${freeDeliveryEnabled ? `over ${values.freeDeliveryOver}` : 'off'}` }, feeEnabled ? 'fee on' : 'fee off');
+      label: `Fee ${values.deliveryFee}, extra seller ${values.extraPickupFee}, free delivery ${freeDeliveryEnabled ? `over ${values.freeDeliveryOver}` : 'off'}` }, feeEnabled ? 'fee on' : 'fee off');
     res.json({ message: feeEnabled ? 'Delivery charges updated' : 'Delivery is now free on every order', settings: await shownSettings() });
   },
   /**

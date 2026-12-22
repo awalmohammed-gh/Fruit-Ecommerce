@@ -55,7 +55,7 @@ export function momoController(config: AppConfig) {
     /** POST /api/orders/:id/momo/check: asks Paystack about the open request or payment. Only reads; never pays. */
     check: async (req: Request, res: Response) => {
       const order = await ownOrder(req);
-      const state = order.isPaid ? 'paid' : await settleOpenPayment(order._id) ?? 'none';
+      const state = order.isPaid ? 'paid' : await settleOpenPayment(order._id, order.trip) ?? 'none';
       res.json({ state, message: STATE_MESSAGE[state] ?? '' });
     },
     /**
@@ -91,9 +91,9 @@ export function momoController(config: AppConfig) {
       // The rider's own delivery: still open, or just finished by the payment itself (then it says so).
       const assignment = await DeliveryAssignment.findOne({ _id: validate.id(req.params.id, 'Delivery ID'), deliveryPartner: req.deliveryPartner._id }).select('order active status');
       if (!assignment || (!assignment.active && assignment.status !== 'Delivered')) throw new HttpError(404, 'Delivery not found');
-      const order = await Order.findById(assignment.order).select('isPaid payment.provider');
+      const order = await Order.findById(assignment.order).select('isPaid payment.provider trip');
       if (!order) throw new HttpError(404, 'Order not found');
-      const state = order.isPaid ? 'paid' : assignment.active ? await settleOpenPayment(order._id) ?? 'none' : 'none';
+      const state = order.isPaid ? 'paid' : assignment.active ? await settleOpenPayment(order._id, order.trip) ?? 'none' : 'none';
       const delivered = state === 'paid' && (assignment.status === 'Delivered' || (await DeliveryAssignment.findById(assignment._id).select('status'))?.status === 'Delivered');
       const message = state === 'paid' ? (order.isPaid && order.payment?.provider !== 'paystack' ? 'This order is already paid.'
         : delivered ? 'Paid by mobile money and delivered. Do not take cash: hand over the items.' : 'Paid by mobile money. Do not take cash: check the delivery code, then hand over the items.')

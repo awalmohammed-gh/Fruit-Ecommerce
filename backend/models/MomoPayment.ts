@@ -51,11 +51,17 @@ const schema = new mongoose.Schema({
     status: { type: String, maxlength: 40 }, id: Number, paidAt: Date, channel: { type: String, maxlength: 40 },
   }, { _id: false }), default: undefined },
   note: { type: String, maxlength: 300, default: '' },
+  // A trip (services/trips.ts): one request for every part the rider brought. `order` is then the trip's first part
+  // still due when the request was sent, `orders` every part it pays for, and `amount` their totals added up.
+  trip: { type: mongoose.Schema.Types.ObjectId, immutable: true },
+  orders: { type: [mongoose.Schema.Types.ObjectId], default: undefined, immutable: true },
 }, { timestamps: true });
 
 schema.index({ reference: 1 }, { unique: true });
 schema.index({ order: 1, createdAt: -1 }); // also counts an order's door tries
 schema.index({ order: 1 }, { unique: true, partialFilterExpression: { state: 'pending' }, name: 'one_pending_per_order' });
+// A trip's requests: the one waiting, and the tries counted against the trip.
+schema.index({ trip: 1, state: 1 }, { partialFilterExpression: { trip: { $type: 'objectId' } } });
 
 export type MomoPaymentDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('MomoPayment', schema);

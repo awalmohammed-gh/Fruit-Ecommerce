@@ -77,6 +77,8 @@
 .nowrap { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
 .activeTitle h3 { margin-top: 0.3rem; color: var(--driver-ink); font-size: var(--gf-type-section); font-weight: var(--gf-weight-page); line-height: 1.2; letter-spacing: -0.01em; }
 .address { display: flex; align-items: flex-start; gap: 0.45rem; margin-top: 0.4rem; color: var(--driver-muted); line-height: 1.45; }
+/* A part of a trip (one checkout for several sellers): collect from each seller, deliver together. */
+.tripLine { margin-top: 0.5rem; padding: 0.35rem 0.65rem; border-radius: 0.6rem; background: #fef3c7; color: #78350f; font-size: var(--gf-type-caption); font-weight: 600; }
 .address svg { width: 1.05rem; height: 1.05rem; margin-top: 0.15rem; flex: none; color: var(--driver-orange); }
 .gps { display: block; margin-top: 0.1rem; font-size: var(--gf-type-caption); font-variant-numeric: tabular-nums; }
 

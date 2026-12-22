@@ -6,6 +6,9 @@
  * Phase 12: the order's status follows the rider's progress through setStatus with the 'rider' actor (and 'admin'
  * when staff assign), so ORDER_TRANSITIONS (models/Order.ts) checks every move; a failed or declined delivery goes
  * back to Packed for staff to assign again.
+ * Trips (since 2026-12-22, services/trips.ts): the parts of one checkout collected in the same region go to one rider
+ * together. Assigning any part assigns every part still on its way, once every seller has confirmed theirs; the rider
+ * is told once, and the customer once (by the trip's lead part). The rider's view of a part carries the whole trip.
  */
 import type { ClientSession, Types } from "mongoose";
 import Vendor from "../models/Vendor.js";
@@ -18,6 +21,7 @@ import { paystackOn, type doorRequestFor } from "./paystack.js";
 import { setStatus } from "./orders.js";
 import { createNotification, notifyOrder } from "./notifications.js";
 import type { MobileMoney } from "./riderPayments.js";
+import { openParts, type TripSummary } from "./trips.js";
 
 type Actor = "management" | "partner";
 
@@ -41,9 +45,10 @@ export function record(assignment: AssignmentDocument, status: DeliveryStatus, b
  * Paid on the order page after the rider checked the customer's code at the door: the delivery finishes by itself, so the
  * rider doesn't tap again. Runs in the payment's transaction (services/paystack.ts). Nothing happens when the code wasn't
  * checked yet, or the rider who checked it no longer has the order.
+ * `quiet`: one of a trip's other parts, whose customer is told by the trip's lead (their receipt email still goes).
  * @returns whether the delivery finished.
  */
-export async function finishPaidDelivery(order: OrderDocument, session: ClientSession) {
+export async function finishPaidDelivery(order: OrderDocument, session: ClientSession, quiet = false) {
   if (!order.assignment || !order.deliveryPartner) return false;
   const assignment = await DeliveryAssignment.findById(order.assignment).session(session);
   if (!assignment?.active || assignment.status !== "On The Way" || !assignment.codeCheckedAt || !assignment.deliveryPartner.equals(order.deliveryPartner))
@@ -53,7 +58,7 @@ export async function finishPaidDelivery(order: OrderDocument, session: ClientSe
   syncOrder(order, assignment, "Delivered: the customer gave their code and paid by mobile money");
   await assignment.save({ session });
   await order.save({ session });
-  await notifyOrder(order, "Delivered", session, true);
+  await notifyOrder(order, "Delivered", session, true, {}, quiet ? { customer: false, customerEmail: true } : {});
   return true;
 }
 
@@ -73,7 +78,11 @@ export function syncOrder(order: OrderDocument, assignment: AssignmentDocument, 
   }
 }
 
-/** Assigns or reassigns an order. Runs inside the caller's transaction. */
+/**
+ * Assigns or reassigns an order. Runs inside the caller's transaction. An order in a trip takes the whole trip with it:
+ * every part still on its way goes to the same rider at once, and only once every seller has confirmed their part
+ * (a rider can't leave a part behind). Returns the asked-for order's result.
+ */
 export async function assignOrder(orderId: string, partnerId: string, notes: string, assignedBy: string, session: ClientSession) {
   const partner = await DeliveryPartner.findOne({ _id: partnerId, applicationStatus: "Approved", accountActivated: true, isActive: true }).session(session);
   if (!partner) throw new HttpError(400, "Choose an approved partner who has activated their account");
@@ -83,7 +92,29 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   if (!READY_FOR_DELIVERY.includes(order.status as OrderStatus)) throw new HttpError(409, "Confirm the order before assigning a delivery partner");
   if (order.fulfilment === "pickup")
     throw new HttpError(409, `The customer's own rider${order.pickup?.riderName ? `, ${order.pickup.riderName},` : ""} is collecting this order. Ask the customer to switch back to delivery first.`);
+  if (!order.trip) return assignPart(order, partner, notes, assignedBy, session);
 
+  const parts = (await openParts(order.trip, session)).map((part) => part._id.equals(order._id) ? order : part);
+  const waiting = parts.find((part) => !READY_FOR_DELIVERY.includes(part.status as OrderStatus));
+  if (waiting) throw new HttpError(409, `${waiting.vendorSnapshot?.name ?? "A seller"} hasn't confirmed their part of this order (#${waiting.number}) yet. One rider collects every part, so assign the rider once every seller has confirmed.`);
+  // Parts already with this rider stay as they are; the rest join them.
+  const mine = new Set((await DeliveryAssignment.find({ order: { $in: parts.map((part) => part._id) }, active: true, deliveryPartner: partner._id }).select("order").session(session).lean()).map((open) => String(open.order)));
+  const moving = parts.filter((part) => !mine.has(String(part._id)));
+  if (!moving.length) throw new HttpError(409, `This delivery is already assigned to ${partner.fullName}`);
+  let result: Awaited<ReturnType<typeof assignPart>> | null = null;
+  for (const [index, part] of moving.entries()) {
+    const done = await assignPart(part, partner, notes, assignedBy, session, { lead: index === 0, parts: parts.length });
+    if (part._id.equals(order._id)) result = done;
+  }
+  return result ?? { order, assignment: (await DeliveryAssignment.findOne({ order: order._id, active: true }).session(session))!, partner };
+}
+
+/**
+ * Gives one order to `partner`, closing any current assignment, and tells the customer and the rider. For a trip's part,
+ * `lead` says whether this is the part that tells the customer and the rider (once for the whole trip of `parts`).
+ */
+async function assignPart(order: OrderDocument, partner: DeliveryPartnerDocument, notes: string, assignedBy: string, session: ClientSession,
+  trip: { lead: boolean; parts: number } | null = null) {
   const current = await DeliveryAssignment.findOne({ order: order._id, active: true }).session(session);
   if (current && String(current.deliveryPartner) === String(partner._id)) throw new HttpError(409, `This delivery is already assigned to ${partner.fullName}`);
   if (current) {
@@ -106,10 +137,12 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   if (order.status === "Assigned") order.statusHistory.push({ status: "Assigned", note, timestamp: new Date() });
   else setStatus(order, "Assigned", note, "admin");
   await order.save({ session });
-  await notifyOrder(order, "Assigned", session, false, { rider: partner.fullName, transport: transportWords(partner.transportType) });
-  await createNotification({
+  const tell = !trip || trip.lead;
+  await notifyOrder(order, "Assigned", session, false, { rider: partner.fullName, transport: transportWords(partner.transportType) }, { customer: tell });
+  if (tell) await createNotification({
     audience: "individual", recipient: String(partner._id), recipientAccount: "partner", type: "order",
-    title: "Delivery assigned", message: `You have been assigned order #${order.number}.`,
+    title: "Delivery assigned",
+    message: trip ? `You have been assigned order #${order.number} and its other parts: collect from ${trip.parts} sellers, then deliver them together.` : `You have been assigned order #${order.number}.`,
     link: `/delivery-partner/deliveries/${assignment!._id}`,
   }, session);
   if (current) await createNotification({
@@ -183,7 +216,7 @@ type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" 
  * `mobileMoney` is GreenFarm's account the customer may pay to; null when only cash is taken.
  */
 export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null, mobileMoney: MobileMoney | null = null,
-  momoPending = false, door: Awaited<ReturnType<typeof doorRequestFor>> | null = null) {
+  momoPending = false, door: Awaited<ReturnType<typeof doorRequestFor>> | null = null, trip: TripSummary | null = null) {
   const current = assignment.active && order?.assignment?.equals(assignment._id) && order.deliveryPartner?.equals(assignment.deliveryPartner);
   const address = current ? order?.shippingAddress : undefined;
   return {
@@ -213,6 +246,9 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
         digitalAddress: address?.digitalAddress ?? "", landmark: address?.landmark ?? "",
       },
       pickup: current ? pickup : null,
+      // A trip (services/trips.ts): every part the rider collects and delivers with this one, and what the customer
+      // pays for all of them at once (`due`).
+      trip: current && trip ? trip : null,
     } : null,
   };
 }

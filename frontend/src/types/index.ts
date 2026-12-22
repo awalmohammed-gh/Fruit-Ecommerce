@@ -185,6 +185,20 @@ export interface OrderPreorder {
     changes?: { at: string; name: string; from: string; to?: string | null; reason?: string }[];
 }
 
+/**
+ * The parts of one checkout that one rider brings together (backend/services/trips.ts): the checkout's number, each
+ * part (its seller, status, whether it is paid, total and items), the total of the parts not cancelled, and what is
+ * still to pay for them. The customer gives one code and pays `due` once.
+ */
+export interface TripSummary {
+    number: string;
+    checkout: string | null;
+    parts: { _id: string; number: string; seller: string; status: OrderStatus; deliveryStatus: string | null; isPaid: boolean; total: number;
+        items: { name: string; unit: string; quantity: number }[] }[];
+    total: number;
+    due: number;
+}
+
 export interface Order {
     _id: string;
     number: string;
@@ -193,6 +207,13 @@ export interface Order {
     cancelCode?: "customer" | "seller" | "greenfarm" | "automatic";
     /** The checkout this order was placed in (Phase 11); orders placed before then have none. */
     parentOrderId?: string | null;
+    /**
+     * One checkout for several sellers (since 2026-12-22): the trip this order travels in with other sellers' parts of
+     * the same checkout. One rider brings them together, with one code and one payment. None: it travels alone.
+     */
+    trip?: string | null;
+    /** Customer's order page only: the parts travelling together, and what is still to pay for all of them. */
+    tripSummary?: TripSummary;
     /** The seller who sold this order, as it was when the order was placed (Phase 11). None means GreenFarm. */
     vendorSnapshot?: { name: string; slug: string } | null;
     /** Admin view only: where a rider collects an independent seller's order; null for GreenFarm's own. */

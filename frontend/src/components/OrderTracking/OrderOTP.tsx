@@ -4,11 +4,12 @@
  * taking any money) and where to pay by mobile money, when GreenFarm
  * takes it (order.payTo), with a button that copies the number. Module: components/OrderTracking. Props: order.
  * The server only includes the code while a partner is on the way, or while the customer's own rider is due to collect, so nothing shows otherwise.
+ * An order travelling with other sellers' parts of the same checkout shares their code and is paid once (dueAtDoor).
  */
 import { CopyIcon, KeyRoundIcon } from 'lucide-react'
 import toast from '../toast/toast'
 import type { Order } from '../../types'
-import { payIn } from '../../utils/doorPayment'
+import { dueAtDoor, payIn } from '../../utils/doorPayment'
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" })
 
@@ -41,8 +42,8 @@ export const OrderOTP = ({ order }: { order: Order }) => {
                 <li>Check your items while the rider waits.</li>
                 <li>Give the rider this code. Something wrong? Keep the code and tell the rider.</li>
                 {order.isPaid ? <li>Paid. Don't pay the rider anything.</li>
-                : order.momo?.online ? <li>Pay {money(order.total)} in cash, or by mobile money: the rider sends a request to your phone and you approve it with your PIN.</li>
-                : <li>Pay {money(order.total)} {payIn(!!order.payTo)}.{order.payTo && <> For mobile money, pay GreenFarm's number, not the rider's: <strong className="text-white">{order.payTo.network} <span className="whitespace-nowrap">{order.payTo.number}</span>, {order.payTo.name}</strong>. <CopyNumber number={order.payTo.number} /></>}</li>}
+                : order.momo?.online ? <li>Pay {money(dueAtDoor(order))} in cash, or by mobile money: the rider sends a request to your phone and you approve it with your PIN.</li>
+                : <li>Pay {money(dueAtDoor(order))} {payIn(!!order.payTo)}.{order.payTo && <> For mobile money, pay GreenFarm's number, not the rider's: <strong className="text-white">{order.payTo.network} <span className="whitespace-nowrap">{order.payTo.number}</span>, {order.payTo.name}</strong>. <CopyNumber number={order.payTo.number} /></>}</li>}
             </ol>}
             <div className="flex gap-2 mt-2">
                 {order.deliveryOtp.split("").map((digit, i) => (
