@@ -1,0 +1,91 @@
+/**
+ * CampaignDialog: one campaign in full (both pictures, where, days, price, payment, history) with the steps that are
+ * possible now. Module: pages/admin/brands. Used by CampaignsTab, so nobody approves an advert without seeing it.
+ * Steps by status: draft (edit, send for approval, cancel); waiting (approve or send back: Super Admin only; take back);
+ * approved (pause, take back to change, cancel); paused (resume, take back, cancel). The server checks each again.
+ * Props: campaign, superAdmin, onEdit, onClose, onChanged.
+ */
+import { useState } from "react";
+import { CheckIcon } from "lucide-react";
+import Badge from "../../../components/admin/Badge";
+import FormDialog, { TextField } from "../../../components/admin/FormDialog";
+import Modal from "../../../components/admin/Modal";
+import { Notice } from "../../../components/admin/States";
+import ui from "../../../components/admin/ui.module.css";
+import { brandsApi, CAMPAIGN_STATE, methodName, placeName, type Campaign, type CampaignStep } from "../../../frontApisRoute/brands";
+import { useSubmit } from "../../../hooks/useSubmit";
+import { useCategories } from "../lib/useCategories";
+import { campaignDays, day } from "../lib/brandDays";
+import { date, money } from "../lib/format";
+import pages from "../pages.module.css";
+import AdvertPreview from "./AdvertPreview";
+import styles from "./brands.module.css";
+
+const HISTORY: Record<string, string> = {
+  created: "Created", edited: "Changed", submitted: "Sent for approval", approved: "Approved", "sent-back": "Sent back", reopened: "Taken back to draft",
+  paused: "Paused", resumed: "Resumed", cancelled: "Cancelled", "payment-confirmed": "Payment confirmed", "payment-undone": "Payment confirmation undone",
+};
+const STEP_LABEL: Record<CampaignStep, string> = { submit: "Send for approval", approve: "Approve", reopen: "Take back to change", pause: "Pause", resume: "Resume" };
+const STEPS: Record<Campaign["status"], CampaignStep[]> = { draft: ["submit"], submitted: ["reopen", "approve"], approved: ["reopen", "pause"], paused: ["reopen", "resume"], cancelled: [] };
+interface CampaignDialogProps { campaign: Campaign; superAdmin: boolean; onEdit: () => void; onClose: () => void; onChanged: () => void }
+
+export default function CampaignDialog({ campaign, superAdmin, onEdit, onClose, onChanged }: CampaignDialogProps) {
+  const [asking, setAsking] = useState<"send-back" | "cancel" | null>(null);
+  const [reason, setReason] = useState("");
+  const { busy, error, submit } = useSubmit("Unable to change the campaign");
+  const { options } = useCategories();
+  const done = () => { onChanged(); onClose(); };
+  const state = CAMPAIGN_STATE[campaign.state];
+
+  if (asking) {
+    const back = asking === "send-back";
+    return (
+      <FormDialog danger={!back} title={back ? `Send back ${campaign.name}?` : `Cancel ${campaign.name}?`} submitLabel={back ? "Send back" : "Cancel campaign"} busy={busy} error={error} disabled={reason.trim().length < 5}
+        description={back ? "It goes back to draft so it can be changed." : `It stops for good and can't be opened again.${campaign.payment ? " The payment stays on record; if money should go back to the brand, arrange that separately." : ""}`}
+        onClose={() => setAsking(null)} onSubmit={() => { void submit(() => (back ? brandsApi.sendBack : brandsApi.cancel)(campaign._id, reason.trim()), done); }}>
+        <TextField label="Reason" value={reason} onChange={setReason} max={300} lines={3} disabled={busy} autoFocus hint="5 to 300 characters. Staff see it in the campaign's history." />
+      </FormDialog>
+    );
+  }
+
+  const ended = campaign.state === "ended";
+  const steps = STEPS[campaign.status].filter((step) => (step !== "approve" || (superAdmin && !ended)) && !(ended && (step === "pause" || step === "resume")));
+  const category = campaign.category ? options.find((option) => option.value === campaign.category)?.label ?? campaign.category : "every category";
+  return (
+    <Modal open wide busy={busy} onClose={onClose} title={campaign.name} description={campaign.brand.name}
+      footer={campaign.status === "cancelled" ? undefined : <>
+        <button type="button" className={`${ui.button} ${ui.ghost}`} disabled={busy} onClick={() => setAsking("cancel")}>Cancel campaign</button>
+        {campaign.status === "draft" && <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={onEdit}>Edit</button>}
+        {campaign.status === "submitted" && superAdmin && <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={() => setAsking("send-back")}>Send back</button>}
+        {steps.map((step) => (
+          <button key={step} type="button" className={`${ui.button} ${step === "reopen" || step === "pause" ? ui.secondary : ui.primary}`} disabled={busy} onClick={() => { void submit(() => brandsApi.step(campaign._id, step), done); }}>
+            {step === "approve" && <CheckIcon aria-hidden="true" />}{STEP_LABEL[step]}
+          </button>
+        ))}
+      </>}>
+      <div className={pages.stack16}>
+        <div><Badge tone={state.tone}>{state.label}</Badge></div>
+        {error && <Notice tone="error">{error}</Notice>}
+        {campaign.status === "submitted" && !superAdmin && <Notice tone="info">Waiting for the Super Admin to approve it.</Notice>}
+        {campaign.state === "awaiting-payment" && <Notice tone="info">Approved. Finance confirms the money on Finance → Brand Payments; then it runs on its days.</Notice>}
+        <AdvertPreview wideImage={campaign.wideImage} phoneImage={campaign.phoneImage} alt={campaign.alt} brand={campaign.brand.name} />
+        <dl className={pages.factList}>
+          <div><dt>Where</dt><dd>{campaign.places.map((place) => place === "category" ? `${placeName(place)} (${category})` : placeName(place)).join(", ")}</dd></div>
+          <div><dt>Days</dt><dd>{campaignDays(campaign)}</dd></div>
+          <div><dt>Agreed price</dt><dd>{money(campaign.price)}</dd></div>
+          <div><dt>Payment</dt><dd>{campaign.payment ? `${methodName(campaign.payment.method)} ${campaign.payment.reference}, ${day(campaign.payment.receivedOn)}` : "Not confirmed"}</dd></div>
+          <div><dt>Leads to</dt><dd className={styles.link}>{/^https:/.test(campaign.link) ? <a href={campaign.link} target="_blank" rel="noopener noreferrer nofollow">{campaign.link}</a> : campaign.link || "Not set"}</dd></div>
+          <div><dt>Picture says</dt><dd>{campaign.alt || "Not set"}</dd></div>
+        </dl>
+        <div className={ui.field}>
+          <span className={ui.label}>History</span>
+          <ol className={styles.history}>
+            {[...campaign.history].reverse().map((event, index) => (
+              <li key={`${event.at}-${index}`}><span className={ui.cellPrimary}>{HISTORY[event.action] ?? event.action}</span><span className={ui.cellSecondary}>{date(event.at, true)} · {event.actor}</span>{event.note && <span>{event.note}</span>}</li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </Modal>
+  );
+}

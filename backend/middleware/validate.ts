@@ -509,6 +509,10 @@ export function sellerImage(
     );
   return value;
 }
+/** A picture staff uploaded here (never one linked from another website), or "" when there is none. */
+export function platformPicture(body: Body, key: string, label: string) {
+  return sellerImage(text(body, key, { max: 2048 }), label) ?? "";
+}
 // The slug is derived from the name unless one is supplied; updates can't change it.
 export function category(body: unknown, partial = false) {
   bodyObject(body);

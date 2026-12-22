@@ -8,6 +8,8 @@ export const requestLimits = {
   // Per IP address. Public, so generous: many shoppers can share one address behind a mobile carrier.
   quote: { max: 300, windowMs: 15 * MINUTE },
   search: { max: 600, windowMs: 15 * MINUTE },
+  // A business asking to advertise (public form): each one is kept and tells the admin.
+  brandEnquiry: { max: 5, windowMs: 60 * MINUTE },
   // Per signed-in customer.
   placeOrder: { max: 20, windowMs: 60 * MINUTE },
   cancelOrder: { max: 20, windowMs: 60 * MINUTE },

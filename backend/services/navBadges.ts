@@ -12,6 +12,8 @@
  *   - ordersToConfirm (orders): GreenFarm's own orders to confirm or pack. Other sellers confirm their own.
  *   - riderPayments (finance): mobile money payments a rider recorded that wait for the office's check (`toCheck`),
  *     those the office could not find (`problems`), and hand-ins with cash still missing (`missing`). The last two are urgent.
+ *   - brandAdverts (marketing): requests from brands nobody has read (`enquiries`) and, for the Super Admin, adverts
+ *     waiting for approval (`toApprove`). brandPayments (finance): approved adverts whose money is still to be confirmed.
  * - seller (one business, by the member's permissions):
  *   - orders (orders:read): orders to confirm or pack, the same as "To confirm or prepare" on the Orders page.
  *   - latePreorders (orders:read): options on pre-order whose last expected day is over with customers still waiting,
@@ -37,6 +39,7 @@ import { GREENFARM_VENDOR_ID, ownedByVendor, type vendorData } from '../config/v
 import type { AdminProfile } from '../middleware/auth.js';
 import { operatorCan } from './platformOverview.js';
 import { NEEDS_RIDER } from './staffOrders.js';
+import { brandPaymentsWaiting, brandWork } from './brandAdverts.js';
 import { someOptionLow, someOptionOut } from './variants.js';
 
 type Scope = ReturnType<typeof vendorData>;
@@ -50,20 +53,23 @@ export interface AdminBadges {
   needsRider?: number;
   ordersToConfirm?: number;
   riderPayments?: { toCheck: number; problems: number; missing: number };
+  brandAdverts?: { enquiries: number; toApprove: number };
+  brandPayments?: number;
 }
 
 /**
  * The admin sidebar's counts, only for the duties this operator holds.
  * @returns one entry per duty the operator works in; nothing for the others (not even a zero).
- * Reads: seller applications, orders and rider shortages (counts only).
+ * Reads: seller applications, orders, rider shortages, brand requests and brand campaigns (counts only).
  */
 export async function adminBadges(admin: AdminProfile): Promise<AdminBadges> {
   const vendors = operatorCan(admin, 'vendors:read', 'vendors:manage');
   const delivery = operatorCan(admin, 'delivery:read', 'delivery:write');
   const orders = operatorCan(admin, 'orders:read', 'orders:write');
   const finance = operatorCan(admin, 'finance:read', 'finance:write');
+  const marketing = operatorCan(admin, 'marketplace:manage');
   const momo = (state: 'pending' | 'problem') => Order.countDocuments({ 'payment.method': 'mobile-money', 'payment.check.state': state });
-  const [waiting, inReview, needsRider, ordersToConfirm, toCheck, problems, missing] = await Promise.all([
+  const [waiting, inReview, needsRider, ordersToConfirm, toCheck, problems, missing, brandAdverts, brandPayments] = await Promise.all([
     vendors ? SellerApplication.countDocuments({ status: 'pending' }) : null,
     vendors ? SellerApplication.countDocuments({ status: 'under_review' }) : null,
     delivery ? Order.countDocuments(NEEDS_RIDER) : null,
@@ -71,12 +77,16 @@ export async function adminBadges(admin: AdminProfile): Promise<AdminBadges> {
     finance ? momo('pending') : null,
     finance ? momo('problem') : null,
     finance ? RiderShortage.countDocuments({ left: { $gt: 0 } }) : null,
+    marketing ? brandWork(admin.platformRole === 'super-admin') : null,
+    finance ? brandPaymentsWaiting() : null,
   ]);
   return {
     ...(vendors && { vendorApplications: { waiting: waiting ?? 0, inReview: inReview ?? 0 } }),
     ...(delivery && { needsRider: needsRider ?? 0 }),
     ...(orders && { ordersToConfirm: ordersToConfirm ?? 0 }),
     ...(finance && { riderPayments: { toCheck: toCheck ?? 0, problems: problems ?? 0, missing: missing ?? 0 } }),
+    ...(finance && { brandPayments: brandPayments ?? 0 }),
+    ...(brandAdverts && { brandAdverts }),
   };
 }
 

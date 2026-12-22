@@ -35,6 +35,7 @@ const WORK: [RegExp, string][] = [
   [/^\w+ \/(account|preferences|overview)/, 'everyone'],
   [/^\w+ \/administrators/, 'owner'], [/^GET \/audit-log/, 'owner'], [/moderation-log$/, 'owner'], [/^GET \/vendors\/:vendorId\/activity/, 'owner'],
   [/^PUT \/delivery\/payment-settings/, 'owner'], [/^PUT \/finance\/(settings|rates)/, 'owner'], [/^POST \/finance\/agreements\/remind/, 'owner'],
+  [/brand-campaigns\/:id\/(approve|send-back)$/, 'owner'],
   // GreenFarm's own arrivals change stock and orders, so they need both duties.
   [/^(POST|PATCH) \/preorders\//, 'owner'],
   [/^\w+ \/(vendors\/:vendorId\/products|marketplace\/products|selling-units|product-types|uploads)/, 'products'],

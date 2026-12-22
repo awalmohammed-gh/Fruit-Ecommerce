@@ -43,6 +43,7 @@ const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Categories = lazyPage(() => import("./pages/Categories"));
 const Wishlist = lazyPage(() => import("./pages/Wishlist"));
+const PromoteBrand = lazyPage(() => import("./pages/PromoteBrand"));
 const Notifications = lazyPage(() => import("./pages/Notifications"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
@@ -95,6 +96,7 @@ const FinancePercentages = lazyPage(() => import("./pages/admin/finance/FinanceP
 const FinanceSellers = lazyPage(() => import("./pages/admin/finance/FinanceSellers"));
 const FinanceSeller = lazyPage(() => import("./pages/admin/finance/FinanceSeller"));
 const FinanceRefunds = lazyPage(() => import("./pages/admin/finance/FinanceRefunds"));
+const FinanceBrandPayments = lazyPage(() => import("./pages/admin/finance/FinanceBrandPayments"));
 const FinanceSettings = lazyPage(() => import("./pages/admin/finance/FinanceSettings"));
 const AdminDeliveryRates = lazyPage(() => import("./pages/admin/AdminDeliveryRates"));
 const AdminDeliveryApplications = lazyPage(() => import("./pages/admin/AdminDeliveryApplications"));
@@ -116,6 +118,7 @@ const AdminMarketplaceProducts = lazyPage(() => import("./pages/admin/AdminMarke
 const AdminFeatured = lazyPage(() => import("./pages/admin/AdminFeatured"));
 const AdminPromotions = lazyPage(() => import("./pages/admin/AdminPromotions"));
 const AdminBoosts = lazyPage(() => import("./pages/admin/AdminBoosts"));
+const AdminBrands = lazyPage(() => import("./pages/admin/brands/AdminBrands"));
 const AdminModerationLog = lazyPage(() => import("./pages/admin/AdminModerationLog"));
 const AdminVendorDetail = lazyPage(() => import("./pages/admin/AdminVendorDetail"));
 const AdminNotifications = lazyPage(() => import("./pages/admin/AdminNotifications"));
@@ -194,6 +197,8 @@ const App = () => {
           <Route path="promotions/:slug" element={<Promotion />} />
           <Route path="cart" element={<Cart />} />
           <Route path="wishlist" element={<Wishlist />} />
+          {/* Businesses that don't sell here ask to advertise (brand advertising). */}
+          <Route path="promote-your-brand" element={<PromoteBrand />} />
           <Route element={<CustomerRoute />}>
             {/* Vendor checkout: one seller at a time. /checkout alone forwards to the right seller or the basket. */}
             <Route path="checkout" element={<Checkout />} />
@@ -276,6 +281,7 @@ const App = () => {
             <Route path="marketplace/featured" element={<AdminFeatured />} />
             <Route path="marketplace/promotions" element={<AdminPromotions />} />
             <Route path="marketplace/boosts" element={<AdminBoosts />} />
+            <Route path="marketplace/brands" element={<AdminBrands />} />
             <Route path="marketplace/moderation-log" element={<AdminModerationLog />} />
             <Route path="orders" element={<AdminOrders />} />
             <Route path="preorders" element={<AdminPreorders />} />
@@ -299,6 +305,7 @@ const App = () => {
             <Route path="finance/sellers" element={<FinanceSellers />} />
             <Route path="finance/sellers/:vendorId" element={<FinanceSeller />} />
             <Route path="finance/refunds" element={<FinanceRefunds />} />
+            <Route path="finance/brand-payments" element={<FinanceBrandPayments />} />
             <Route path="finance/settings" element={<FinanceSettings />} />
             <Route path="delivery/assignments" element={<AdminDeliveryAssignments />} />
             <Route path="delivery-partners" element={<Navigate to="/admin/delivery/partners" replace />} />

@@ -88,6 +88,13 @@ const TITLES: Record<string, string> = {
   "preorder-arrival": "Recorded pre-ordered goods",
   "preorder-date-changed": "Changed a pre-order's expected date",
   "broadcast-sent": "Sent a broadcast notification",
+  "brand-enquiry-updated": "Updated a brand's request",
+  "brand-saved": "Added or changed a brand",
+  "brand-status-changed": "Suspended or reopened a brand",
+  "brand-campaign-saved": "Added or changed a brand's advert",
+  "brand-campaign-status": "Moved a brand's advert on",
+  "brand-payment-confirmed": "Confirmed a brand's payment",
+  "brand-payment-undone": "Undid a brand's payment",
 };
 const DOCUMENT: Record<string, string> = {
   "ghana-card": "Ghana Card", "business-certificate": "Business certificate", "id-front": "ID (front)", "id-back": "ID (back)", other: "Other document",
