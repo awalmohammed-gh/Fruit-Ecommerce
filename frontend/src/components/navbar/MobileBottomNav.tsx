@@ -12,6 +12,7 @@ import {
 import type { MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { categoriesPath } from "../../utils/categoryMenu";
+import { moveCategories } from "./categoriesMotion";
 import { activeMobileTab } from "./navConfig";
 import { useActiveCategory } from "./useMenuCategories";
 import "./mobileNavigation.css";
@@ -50,20 +51,23 @@ export default function MobileBottomNav({ path }: { path: string }) {
   // From a category's own page, Categories opens on that category.
   const category = useActiveCategory();
   const open = path === "/categories";
-  // React Router numbers this visit's pages in the history; above 0 there is one of ours to go back to.
-  const closeCategories = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !((window.history.state as { idx?: number } | null)?.idx)) return;
+  // Opens and closes with a glide (categoriesMotion.ts). A click for a new tab or window is left to the browser.
+  const move = (event: MouseEvent<HTMLAnchorElement>, direction: "open" | "close", go: () => void) => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    void navigate(-1);
+    moveCategories(direction, go);
   };
+  // React Router numbers this visit's pages in the history; above 0 there is one of ours to go back to.
+  const back = () => void ((window.history.state as { idx?: number } | null)?.idx ? navigate(-1) : navigate("/"));
+  const to = categoriesPath(category);
 
   return (
     <nav aria-label="Mobile main navigation" className="store-mobile-nav">
       <TabLink to="/" label="Home" icon={HouseIcon} current={active === "home"} />
       <TabLink to="/products" label="Products" icon={LayoutGridIcon} current={active === "products"} />
       {open
-        ? <TabLink to="/" label="Categories" icon={XIcon} current note="close" onClick={closeCategories} />
-        : <TabLink to={categoriesPath(category)} label="Categories" icon={ListIcon} current={active === "categories"} />}
+        ? <TabLink to="/" label="Categories" icon={XIcon} current note="close" onClick={(event) => move(event, "close", back)} />
+        : <TabLink to={to} label="Categories" icon={ListIcon} current={active === "categories"} onClick={(event) => move(event, "open", () => void navigate(to))} />}
       <TabLink to="/vendors" label="Vendors" icon={StoreIcon} current={active === "vendors"} />
       <TabLink to="/deals" label="Deals" icon={TagIcon} current={active === "deals"} />
     </nav>

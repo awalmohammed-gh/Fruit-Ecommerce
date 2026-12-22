@@ -61,7 +61,8 @@
 .cats-rail a[aria-current] .cats-rail-photo { box-shadow: 0 0 0 2px var(--color-app-green-lighter); }
 
 /* Inside the category */
-.cats-inside { container-type: inline-size; min-width: 0; padding: .75rem .75rem 1.5rem; animation: cats-in .22s ease-out; }
+.cats-inside { container-type: inline-size; min-width: 0; padding: .75rem .75rem 1.5rem; }
+.cats-inside.is-changed { animation: cats-in .22s ease-out; }
 @keyframes cats-in { from { opacity: 0; transform: translateY(6px); } }
 /* Sized by the space beside the rail (cqi), so the words and the whole photo fit on any screen. */
 .cats-hero {
@@ -167,6 +168,23 @@
 .cats-note { display: grid; justify-items: center; gap: .5rem; padding: 4rem 1.5rem; text-align: center; }
 .cats-note :is(a, button) { display: inline-grid; place-items: center; min-height: 2.75rem; padding-inline: 1.25rem; border-radius: 2rem; background: var(--color-app-green); color: #fff; font-size: .875rem; font-weight: 600; }
 
+/* Opening and closing from the Categories tab (components/navbar/categoriesMotion.ts). The attribute is on <html> only
+   while it moves. The page glides over the one before it; the header and the tabs are lifted out, so they stay still. */
+:root[data-categories] {
+  .cats { view-transition-name: cats; }
+  .store-navbar { view-transition-name: cats-header; }
+  .store-mobile-nav { view-transition-name: cats-tabs; }
+}
+:root[data-categories]::view-transition-group(*) { animation-duration: .36s; animation-timing-function: cubic-bezier(.22, .8, .24, 1); }
+/* In front of the moving page, which would otherwise pass over them. */
+:root[data-categories]::view-transition-group(cats-header),
+:root[data-categories]::view-transition-group(cats-tabs) { z-index: 1; }
+:root[data-categories]::view-transition-old(root),
+:root[data-categories]::view-transition-new(root) { animation-duration: .3s; }
+:root[data-categories="open"]::view-transition-new(cats) { animation: cats-up .36s cubic-bezier(.22, .8, .24, 1) both; }
+:root[data-categories="close"]::view-transition-old(cats) { animation: cats-down .28s cubic-bezier(.4, 0, .9, .6) both; }
+@keyframes cats-up { from { transform: translateY(100dvh); } }
+@keyframes cats-down { to { transform: translateY(100dvh); } }
 /* Phones: the rail already lists the categories, and the page ends at its last tile like an app's. */
 @media (width < 768px) {
   .store-shell:has(.cats) :is(.nav-row, footer) { display: none; }
@@ -190,6 +208,6 @@
   .cats-tile-picture { height: 7rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cats-inside, .cats-bone { animation: none; }
+  .cats-inside.is-changed, .cats-bone { animation: none; }
   .cats-tile { transition: none; }
 }
