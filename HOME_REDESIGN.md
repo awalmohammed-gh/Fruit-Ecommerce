@@ -297,7 +297,7 @@ See [backend/DATABASE_INDEXES.md](backend/DATABASE_INDEXES.md).
 | `backend/controllers/boostController.ts` | `kind: "store"` buys a store advert; the seller overview adds the store packages and whether the store can be advertised; the staff list shows both kinds; new public `officialStore`. |
 | `backend/routes/homeRoutes.ts` | `GET /official-store`. |
 | `backend/tests/product-boosts.test.ts` | New test: store packages, one per seller, earnings and mobile money, the home row, stopping, a store with nothing in stock. |
-| `frontend/src/components/landing/ServicesAndCategories.tsx` (new) | The services box and the main category photo tiles. |
+| `frontend/src/components/landing/ServicesAndCategories.tsx` (new) | The services box and the main category photo tiles. Restyled the same day at the owner's request: a dark green top with three service cards, then photo cards with the category name on the photo, and an All products card. |
 | `frontend/src/components/landing/OfficialStore.tsx` (new) | The paid Official Store row; hidden while none is running. |
 | `frontend/src/components/landing/ProductShelf.tsx` | A `badge` slot beside the title and the `store` colour. |
 | `frontend/src/pages/Home.tsx` | The new order; "Deals" is now "Flash Deals". |
