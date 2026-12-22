@@ -153,7 +153,7 @@ test('one size in stock, another on pre-order: the form is checked, and shoppers
   const rice = await listing('Jasmine rice', [bag(5, 120, { stock: 8 }), onPreorder(50, 900, { price: 850, note: 'From the new harvest', limit: 400, expectedTo: dayFromNow(27) })]);
   const shown = (await visitor.get(`/api/products/${rice.slug}`).expect(200)).body.product;
   const [small, large] = shown.variants;
-  assert.deepEqual([shown.price, shown.stock, shown.priceVaries, shown.preorder], [120, 1, true, undefined], 'the card shows what can be bought now');
+  assert.deepEqual([shown.price, shown.stock, shown.unitStock, shown.priceVaries, shown.preorder], [120, 8, 8, true, undefined], 'the card shows what can be bought now, never the pre-order places');
   assert.equal(small.preorder, undefined);
   assert.deepEqual([large.availability, large.stock, large.price, large.discount, large.preorder.state, large.preorder.note, large.preorder.perCustomer], ['pre-order', 0, 850, 0, 'open', 'From the new harvest', 5]);
   assert.equal(large.preorder.expectedFrom.slice(0, 10), dayFromNow(20));

@@ -100,19 +100,19 @@ test('the shop sorts and pages on the indexes without changing which listings or
   assert.deepEqual(names(everything.products), ['Open Milk', 'Open Rice', 'Open Mango', 'GreenFarm Kale', 'Legacy Yam']);
   assert.equal(everything.pagination.total, 5);
   const stock = Object.fromEntries(everything.products.map((product) => [product.name, product.stock]));
-  assert.deepEqual(stock, { 'Open Milk': 1, 'Open Rice': 0, 'Open Mango': 1, 'GreenFarm Kale': 3, 'Legacy Yam': 7 });
+  assert.deepEqual(stock, { 'Open Milk': 5, 'Open Rice': 0, 'Open Mango': 40, 'GreenFarm Kale': 3, 'Legacy Yam': 7 }, 'every seller\'s real stock (since 2026-12-22)');
 
   // Pages follow each other with no gap or repeat, and the total covers them all.
   const [first, second, third] = await Promise.all([list('limit=2&page=1'), list('limit=2&page=2'), list('limit=2&page=3')]);
   assert.deepEqual([...names(first.products), ...names(second.products), ...names(third.products)], names(everything.products));
   assert.deepEqual([first.pagination.totalPages, third.pagination.total], [3, 5]);
 
-  // Stock filters and the stock sort work on the masked stock, as before: "low" (1 to 9) includes the masked 1s.
-  assert.deepEqual(names((await list('limit=100&stock=low')).products).sort(), ['GreenFarm Kale', 'Legacy Yam', 'Open Mango', 'Open Milk']);
+  // Stock filters and the stock sort work on the real stock (since 2026-12-22): "low" is 1 to 9, so 40 mangoes aren't.
+  assert.deepEqual(names((await list('limit=100&stock=low')).products).sort(), ['GreenFarm Kale', 'Legacy Yam', 'Open Milk']);
   assert.deepEqual(names((await list('limit=100&inStock=true')).products).sort(), ['GreenFarm Kale', 'Legacy Yam', 'Open Mango', 'Open Milk']);
   assert.deepEqual(names((await list('limit=100&stock=out')).products), ['Open Rice']);
   const byStock = (await list('limit=100&sort=stock_asc')).products;
-  assert.deepEqual(byStock.map((product) => product.stock), [0, 1, 1, 3, 7]);
+  assert.deepEqual(byStock.map((product) => product.stock), [0, 3, 5, 7, 40]);
 
   // A seller location keeps only that seller's listings; the deals summary counts what the deals page shows.
   assert.deepEqual(names((await list('limit=100&location=Kumasi')).products), ['Open Milk', 'Open Rice', 'Open Mango']);

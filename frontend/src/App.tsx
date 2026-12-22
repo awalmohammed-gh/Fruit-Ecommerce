@@ -73,6 +73,7 @@ const SellerAgreements = lazyPage(() => import("./pages/seller/SellerAgreements"
 const SellerEarnings = lazyPage(() => import("./pages/seller/SellerEarnings"));
 const SellerBusinessProfile = lazyPage(() => import("./pages/seller/SellerBusinessProfile"));
 const SellerPromotions = lazyPage(() => import("./pages/seller/SellerPromotions"));
+const SellerBoosts = lazyPage(() => import("./pages/seller/SellerBoosts"));
 const SellerSettings = lazyPage(() => import("./pages/seller/SellerSettings"));
 const SellerNotifications = lazyPage(() => import("./pages/seller/SellerNotifications"));
 
@@ -109,6 +110,7 @@ const AdminSellerApplicationDetail = lazyPage(() => import("./pages/admin/AdminS
 const AdminMarketplaceProducts = lazyPage(() => import("./pages/admin/AdminMarketplaceProducts"));
 const AdminFeatured = lazyPage(() => import("./pages/admin/AdminFeatured"));
 const AdminPromotions = lazyPage(() => import("./pages/admin/AdminPromotions"));
+const AdminBoosts = lazyPage(() => import("./pages/admin/AdminBoosts"));
 const AdminModerationLog = lazyPage(() => import("./pages/admin/AdminModerationLog"));
 const AdminVendorDetail = lazyPage(() => import("./pages/admin/AdminVendorDetail"));
 const AdminNotifications = lazyPage(() => import("./pages/admin/AdminNotifications"));
@@ -247,6 +249,7 @@ const App = () => {
             <Route path="agreements" element={<SellerAgreements />} />
             <Route path="notifications" element={<SellerNotifications />} />
             <Route path="promotions" element={<SellerPromotions />} />
+            <Route path="boosts" element={<SellerBoosts />} />
             <Route path="profile" element={<SellerBusinessProfile />} />
             <Route path="settings" element={<SellerSettings />} />
             <Route path="*" element={<Navigate to="overview" replace />} />
@@ -264,6 +267,7 @@ const App = () => {
             <Route path="marketplace/products" element={<AdminMarketplaceProducts />} />
             <Route path="marketplace/featured" element={<AdminFeatured />} />
             <Route path="marketplace/promotions" element={<AdminPromotions />} />
+            <Route path="marketplace/boosts" element={<AdminBoosts />} />
             <Route path="marketplace/moderation-log" element={<AdminModerationLog />} />
             <Route path="orders" element={<AdminOrders />} />
             <Route path="preorders" element={<AdminPreorders />} />

@@ -3,6 +3,7 @@ import { bodyObject, text } from './validate.js';
 import { categorySlug } from '../models/Product.js';
 import { PLACEMENTS, type Placement } from '../models/Banner.js';
 import { fieldName } from './fieldName.js';
+import { HOME_LIMITS, HOME_SECTIONS, type HomeSection } from '../config/homeSections.js';
 
 // Checks for Admin → Settings content. Each function takes one block from the request and returns
 // the clean value that replaces it.
@@ -137,6 +138,31 @@ export function sections(value: unknown) {
     }),
     categories: heading(body.categories, 'categories'),
     popular: heading(body.popular, 'popular'),
+  };
+}
+
+/** A whole number within [min, max], or a 400 naming the setting. */
+function whole(body: Body, key: string, label: string, [min, max]: readonly [number, number]) {
+  const value = body[key];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max)
+    throw new HttpError(400, `${label} must be a whole number from ${min} to ${max}`);
+  return value;
+}
+
+/** Homepage sections (config/homeSections.ts): the low-stock level, the Affordable Finds range, row size, hidden rows. */
+export function home(value: unknown) {
+  const body = object(value, 'home');
+  const affordableMin = whole(body, 'affordableMin', 'The lowest Affordable Finds price', HOME_LIMITS.price);
+  const affordableMax = whole(body, 'affordableMax', 'The highest Affordable Finds price', HOME_LIMITS.price);
+  if (affordableMin > affordableMax) throw new HttpError(400, "The lowest Affordable Finds price can't be more than the highest");
+  const hidden = body.hidden ?? [];
+  if (!Array.isArray(hidden) || hidden.some((key) => !HOME_SECTIONS.includes(key as HomeSection)))
+    throw new HttpError(400, 'Choose sections from the list');
+  return {
+    lowStockAt: whole(body, 'lowStockAt', 'The low-stock level', HOME_LIMITS.lowStockAt),
+    affordableMin, affordableMax,
+    perSection: whole(body, 'perSection', 'Products per section', HOME_LIMITS.perSection),
+    hidden: [...new Set(hidden as HomeSection[])],
   };
 }
 

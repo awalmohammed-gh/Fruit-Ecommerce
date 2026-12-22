@@ -109,7 +109,7 @@ export const PLATFORM_PERMISSIONS: { key: string; label: string; description: st
   { key: "finance:read", label: "View finance", description: "What GreenFarm earns, percentages, sellers' money, riders' cash and refunds." },
   { key: "finance:write", label: "Pay sellers and refund", description: "Record payments to sellers, refunds and corrections, count riders' cash and check mobile money." },
   { key: "reports:read", label: "View reports", description: "The shop's total sales and revenue, and their reports." },
-  { key: "marketplace:manage", label: "Manage marketplace", description: "Store settings, homepage, featured items and promotions." },
+  { key: "marketplace:manage", label: "Manage marketplace", description: "Store settings, homepage, featured sellers, boosts and promotions." },
   { key: "notifications:broadcast", label: "Send notifications", description: "Send notices to all customers or everyone." },
   { key: "activity:read", label: "View audit logs", description: "Shows what every staff member and seller does. Best kept to yourself." },
 ];

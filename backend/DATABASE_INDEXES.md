@@ -138,7 +138,7 @@ Delivery queries start with the partner: `{ deliveryPartner, active, assignedAt 
    - Before, every request joined *every* matching listing to its seller with a `$lookup`, then sorted, then kept 12.
    - Now the open sellers' IDs are read first from the small vendor registry and go into the first `$match`. MongoDB sorts and pages on the product indexes, and only the 12 listings on the page are joined.
    - Counts and category totals (`publicListingSummary`, `countPublicProducts`) skip the join entirely.
-   - Who sees what is unchanged: the same eligibility rules, stock still masked for independent sellers, and the `low` and `restock` stock filters and the stock sort still applied to masked stock.
+   - Who sees what is unchanged: the same eligibility rules, stock still masked for independent sellers (since 2026-12-22 every seller's exact stock is shown, see [HOME_REDESIGN.md](../HOME_REDESIGN.md)), and the `low` and `restock` stock filters and the stock sort still applied to masked stock.
 2. **Admin order summary, revenue chart and platform overview sales** ([controllers/adminOrderController.ts](controllers/adminOrderController.ts), [services/platformOverview.ts](services/platformOverview.ts)):
    - Before, the summary ran `$facet` over the whole collection, and the revenue chart loaded a year of orders into the server and added them up in JavaScript.
    - Now each is one or two aggregations answered from the revenue index alone. The chart uses `$bucket`.
@@ -272,6 +272,10 @@ Three indexes on the new `pushsubscriptions` collection: `{ endpoint: 1, account
 ## One checkout for several sellers
 
 Two partial indexes, covering only documents in a trip (several sellers' parts of one checkout brought by one rider): `orders { trip: 1 }` (the parts of a trip: assigning a rider, the rider's steps, the customer's and rider's trip summaries) and `momopayments { trip: 1, state: 1 }` (a mobile money request waiting for a trip, and the tries counted per trip). Orders outside a trip, which is every order placed before 2026-12-22, are not in them. No existing index changed. They have not been measured on a large collection. See [ONE_CHECKOUT.md](../ONE_CHECKOUT.md).
+
+## Home page and Product Boosts
+
+Five indexes on the new `productboosts` collection: `{ product: 1 }` unique where `open: true` (one waiting or running boost per product), `{ status: 1, endsAt: 1 }` (the Sponsored row reads running boosts, and ended ones are closed), `{ vendorId: 1, createdAt: -1 }` (a seller's boosts), `{ createdAt: -1 }` (the staff list) and `{ payment.reference: 1 }` unique where a reference exists (one boost per Paystack payment). `boostsettings` and `recentviews` are read by `_id` only and have no other index. Popular Products uses the existing `orders { status, createdAt }` index and is cached for 10 minutes. No existing index changed. They have not been measured on a large collection. See [HOME_REDESIGN.md](../HOME_REDESIGN.md).
 
 ## Checklist for a new query
 

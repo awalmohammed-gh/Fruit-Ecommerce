@@ -77,7 +77,7 @@ export interface Product {
     stock: number;
     /** On a card with nothing in stock, or of the option chosen: its pre-order. */
     preorder?: PreorderInfo | undefined;
-    /** Browsing-only sellers expose stock availability as zero or one. */
+    /** False while a seller can't take online orders yet (browsing only). */
     checkoutAvailable?: boolean;
     seller?: { name: string; slug: string; verified?: boolean };
     isOrganic: boolean;
@@ -95,6 +95,8 @@ export interface Product {
     /** How many options are on sale, and whether their prices differ (cards then say "From"). */
     optionCount?: number;
     priceVaries?: boolean;
+    /** Cards: the stock of the option whose price and unit they show (`stock` is every option together). */
+    unitStock?: number;
     /** The options themselves: on the product page (those on sale) and in management lists (all of them). */
     variants?: ProductVariant[];
     /** What it is ("rice", "eggs"). Only sent to management pages; products from before types existed have none. */

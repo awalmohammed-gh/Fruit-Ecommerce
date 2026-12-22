@@ -9,7 +9,7 @@ The phase was built in six steps. Each step was tested, checked in a browser aga
 | 1 | Listing moderation rules and the trusted-seller switch | #11 |
 | 2 | The admin Vendors Products page and review queue | #13 |
 | 3 | Shopper reports on seller listings | #14 |
-| 4 | Featured products and sellers | #16 |
+| 4 | Featured products and sellers (featured products removed 2026-12-22, see [HOME_REDESIGN.md](HOME_REDESIGN.md)) | #16 |
 | 5 | Marketplace promotion campaigns | #21 |
 | 6 | The moderation log and this document | this change |
 
@@ -34,7 +34,7 @@ Admins renaming a business or editing its details was left out of scope.
 ### For shoppers
 
 - **Report a listing.** A "Report this listing" link on independent sellers' product pages, for signed-in customers. It takes a reason and an optional note ("Other" needs a note). There is one open report per shopper per listing, and 10 reports an hour per account.
-- **Featured products** appear as a shelf on the home page. **Featured sellers** lead the home page's vendor cards and the top of the vendor directory.
+- **Featured products** appeared as a shelf on the home page until 2026-12-22, when they were replaced by paid Product Boosts ([HOME_REDESIGN.md](HOME_REDESIGN.md)). **Featured sellers** lead the home page's vendor cards and the top of the vendor directory.
 - **Promotions.** Running campaigns appear under the home page categories and at the top of the deals page. Each campaign has its own page at `/promotions/:slug`, showing listings at the prices their sellers set.
 
 ### For admins
@@ -76,7 +76,7 @@ Admins renaming a business or editing its details was left out of scope.
 | `POST /api/admin/marketplace/products/:id/reports/dismiss` | `catalog:write` | Close a listing's open reports, with an optional note. |
 | `POST /api/products/:id/reports` | Signed-in customer | Report a listing. Rate limited. |
 | `GET`/`PUT /api/admin/marketplace/featured` | `marketplace:manage` | Read and save the featured lists. |
-| `GET /api/content/featured/products`, `/sellers` | Public | The featured items shoppers may see. |
+| `GET /api/content/featured/sellers` (`/products` removed 2026-12-22) | Public | The featured items shoppers may see. |
 | `GET`/`POST /api/admin/marketplace/promotions`, `GET`/`PATCH`/`DELETE …/:id`, `POST …/:id/publish`, `POST …/:id/end` | `marketplace:manage` | Manage campaigns. Changes are rate limited and version checked. |
 | `GET /api/content/promotions`, `/promotions/:slug` | Public | Running campaigns, and one campaign's listings. |
 | `GET /api/admin/marketplace/moderation-log?kind=&seller=&before=` | `activity:read` | The moderation log, one page at a time. |

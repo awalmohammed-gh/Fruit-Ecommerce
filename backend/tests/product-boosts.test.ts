@@ -1,0 +1,316 @@
+/**
+ * Paid Product Boosts and Sponsored Products (services/boosts.ts, controllers/boostController.ts), 2026-12-22.
+ * Paystack is a small fake server here: no real key, no real phone and no real money. Through HTTP against a temporary
+ * in-memory replica set.
+ *
+ * Covers: boosts off until the Super Admin saves packages (and only the Super Admin may); the price always from the
+ * saved package; only the owner pays; only the seller's own live, in-stock products; one boost per product and the
+ * per-seller limit; paying from earnings (only while seller payments are open, only up to what GreenFarm holds, recorded
+ * once as a "boost" deduction); paying by mobile money (the exact amount to the seller's own number, kept masked;
+ * started only when Paystack confirms, once however many notices come; one-time codes; wrong amounts held for the
+ * office; not approved in 10 minutes; cancelling); the Sponsored row (paid, running, public, in stock, nothing else);
+ * boosts ending by themselves; staff stopping one with a reason; other sellers never seeing or touching a boost.
+ */
+import assert from 'node:assert/strict';
+import { createHmac, randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import mongoose from 'mongoose';
+import request from 'supertest';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { createApp } from '../app.js';
+import { connectDatabase } from '../config/database.js';
+import Product from '../models/Product.js';
+import ProductBoost from '../models/ProductBoost.js';
+import RateLimit from '../models/RateLimit.js';
+import SellerAdjustment from '../models/SellerAdjustment.js';
+import Vendor from '../models/Vendor.js';
+import VendorMembership from '../models/VendorMembership.js';
+import { BOOST_PROMPT_MS, BOOST_REFERENCE, settleBoostPayment } from '../services/boosts.js';
+import { browser } from './agent.js';
+import { header } from './partners.js';
+
+const SECRET = `sk_test_${randomBytes(16).toString('hex')}`;
+const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
+const password = 'Test-password-123';
+
+// ---------- A fake Paystack: charge, submit_otp and verify; the seller's phone is played by the test ----------
+interface FakeTransaction { status: string; amount: number; currency: string }
+const transactions = new Map<string, FakeTransaction>();
+const charges: { email: string; amount: number; currency: string; reference: string; mobile_money: { phone: string; provider: string } }[] = [];
+let nextCharge: 'pay_offline' | 'send_otp' | 'failed' = 'pay_offline';
+const fake: Server = createServer((req, res) => {
+  const answer = (status: number, body: object) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+  if (req.headers.authorization !== `Bearer ${SECRET}`) return answer(401, { status: false, message: 'Invalid key' });
+  let raw = '';
+  req.on('data', (chunk) => { raw += chunk; });
+  req.on('end', () => {
+    if (req.method === 'POST' && req.url === '/charge') {
+      const body = JSON.parse(raw);
+      charges.push(body);
+      transactions.set(body.reference, { status: nextCharge === 'failed' ? 'failed' : 'ongoing', amount: body.amount, currency: body.currency });
+      if (nextCharge === 'failed') return answer(400, { status: false, message: 'Charge attempted', data: { reference: body.reference, status: 'failed', message: 'Not enough money in the wallet' } });
+      return answer(200, { status: true, message: 'Charge attempted', data: { reference: body.reference, status: nextCharge } });
+    }
+    if (req.method === 'POST' && req.url === '/charge/submit_otp') {
+      const body = JSON.parse(raw);
+      return answer(200, { status: true, message: 'Charge attempted', data: { reference: body.reference, status: body.otp === '123456' ? 'pay_offline' : 'send_otp' } });
+    }
+    const verify = /^\/transaction\/verify\/(.+)$/.exec(req.url ?? '');
+    if (req.method === 'GET' && verify) {
+      const reference = decodeURIComponent(verify[1]!);
+      const found = transactions.get(reference);
+      if (!found) return answer(400, { status: false, message: 'Transaction reference not found' });
+      return answer(200, { status: true, data: { ...found, reference, channel: 'mobile_money' } });
+    }
+    answer(404, { status: false, message: 'Not found' });
+  });
+});
+const paystackSays = (reference: string, change: Partial<FakeTransaction>) => transactions.set(reference, { ...transactions.get(reference)!, ...change });
+
+let app: ReturnType<typeof createApp>;
+type Agent = ReturnType<typeof browser>;
+let admin: Agent, lakeOwner: Agent, lakeManager: Agent, lakePacker: Agent, hillOwner: Agent, visitor: Agent;
+let database: MongoMemoryReplSet;
+let lakeId: mongoose.Types.ObjectId;
+const ids: Record<string, string> = {};
+const listing = { description: 'Fresh from the farm', image: 'https://example.com/item.png', unit: '1kg', category: 'vegetables-herbs', publicationStatus: 'published', moderationStatus: 'approved' } as const;
+const administration = (city: string) => ({ phone: '0201234567', address: '12 Market Road', city, region: 'Greater Accra', digitalAddress: 'GA-123-4567' });
+const packages = [{ name: 'One week', days: 7, price: 40 }, { name: 'Two weeks', days: 14, price: 70 }, { name: 'Old offer', days: 3, price: 10, active: false }];
+
+async function member(agent: Agent, name: string, mail: string, vendorId: mongoose.Types.ObjectId, role: string) {
+  const { user } = (await agent.post('/api/auth/register').set(header).send({ fullName: name, email: mail, password }).expect(201)).body;
+  await VendorMembership.create({ vendorId, userId: user._id, role, status: 'active' });
+}
+async function operator(mail: string, permissions: string[]) {
+  const agent = browser(app), temporaryPassword = 'Temporary-pass-123';
+  await admin.post('/api/admin/administrators').set(header).send({ fullName: 'Office Staff', email: mail, temporaryPassword, permissions }).expect(201);
+  await agent.post('/api/auth/admin/login').set(header).send({ email: mail, password: temporaryPassword }).expect(200);
+  await agent.patch('/api/admin/account/password').set(header).send({ currentPassword: temporaryPassword, newPassword: 'Permanent-pass-456', confirmPassword: 'Permanent-pass-456' }).expect(200);
+  return agent;
+}
+const saveBoosts = (body: object, agent = admin) => agent.put('/api/admin/marketplace/boosts/settings').set(header).send(body);
+const overview = async (agent = lakeOwner) => (await agent.get('/api/vendors/lake-farm/boosts').expect(200)).body;
+const buy = (body: object, agent = lakeOwner, slug = 'lake-farm') => agent.post(`/api/vendors/${slug}/boosts`).set(header).send(body);
+const sponsored = async () => ((await visitor.get('/api/home/sponsored').expect(200)).body.products as { _id: string; name: string }[]).map((card) => card.name).sort();
+const packageId = async (name: string) => (await overview()).packages.find((entry: { name: string }) => entry.name === name)._id as string;
+const sign = (body: string) => createHmac('sha512', SECRET).update(body).digest('hex');
+function webhook(reference: string) {
+  const body = JSON.stringify({ event: 'charge.success', data: { reference, status: 'success' } });
+  return request(app).post('/api/payments/paystack/webhook').set('Content-Type', 'application/json').set('x-paystack-signature', sign(body)).send(body).expect(200);
+}
+const momo = { method: 'momo', phone: '024 123 4567', network: 'mtn' };
+// Each test starts with no boosts and fresh request counts (sellers may try 20 payments in 15 minutes).
+const clearBoosts = () => Promise.all([ProductBoost.deleteMany({}), RateLimit.deleteMany({})]);
+
+before(async () => {
+  await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  database = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
+  await connectDatabase(database.getUri('product_boosts'));
+  app = createApp({
+    jwtSecret: randomBytes(48).toString('hex'), origins: ['https://shop.greenfarm.test'], authLimit: 10_000,
+    secureCookies: false, sameSite: 'lax', admin: adminLogin, verifySignUps: false, marketplaceCheckout: true,
+    email: { from: 'GreenFarm <orders@greenfarm.test>', transport: { name: 'memory', send: async () => {} } },
+    paystack: { secretKey: SECRET, apiUrl },
+  });
+  [admin, lakeOwner, lakeManager, lakePacker, hillOwner, visitor] = [browser(app), browser(app), browser(app), browser(app), browser(app), browser(app)];
+  await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
+  const [lake, hill] = await Vendor.create([
+    { name: 'Lake Farm', slug: 'lake-farm', status: 'approved', administration: administration('Koforidua') },
+    { name: 'Hill Farm', slug: 'hill-farm', status: 'approved', administration: administration('Accra') },
+  ]);
+  lakeId = lake!._id;
+  for (const [name, vendorId, stock, extra] of [
+    ['Kale', lake!._id, 20, {}], ['Okra', lake!._id, 15, {}], ['Garden egg', lake!._id, 9, {}], ['Pepper', lake!._id, 12, {}],
+    ['Empty basket', lake!._id, 0, {}], ['Draft yam', lake!._id, 30, { publicationStatus: 'draft' }], ['Hill tomato', hill!._id, 40, {}],
+  ] as const) ids[name] = String((await Product.create({ ...listing, name, vendorId, price: 10, stock, ...extra }))._id);
+  await member(lakeOwner, 'Esi Lake', 'esi@example.com', lake!._id, 'owner');
+  await member(lakeManager, 'Kwame Manager', 'kwame@example.com', lake!._id, 'manager');
+  await member(lakePacker, 'Kojo Packer', 'kojo@example.com', lake!._id, 'fulfilment');
+  await member(hillOwner, 'Adwoa Hill', 'adwoa@example.com', hill!._id, 'owner');
+});
+after(async () => { await mongoose.disconnect(); await database?.stop(); await new Promise((resolve) => fake.close(resolve)); });
+
+test('boosts stay off until the Super Admin saves packages, and only the Super Admin may', async () => {
+  const start = await overview();
+  assert.deepEqual([start.enabled, start.packages, start.boosts], [false, [], []]);
+  assert.equal((await buy({ productId: ids.Kale, packageId: new mongoose.Types.ObjectId().toString(), method: 'earnings' }).expect(403)).body.message, "GreenFarm isn't selling boosts right now");
+  assert.deepEqual(await sponsored(), []);
+  for (const bad of [
+    { enabled: true, maxPerSeller: 3, packages: [] }, { enabled: 'yes', maxPerSeller: 3, packages },
+    { enabled: true, maxPerSeller: 0, packages }, { enabled: true, maxPerSeller: 3, packages: [{ name: 'x', days: 1.5, price: 10 }] },
+    { enabled: true, maxPerSeller: 3, packages: [{ name: 'x', days: 7, price: 0.5 }] }, { enabled: true, maxPerSeller: 3, packages: [{ name: '', days: 7, price: 10 }] },
+    { enabled: true, maxPerSeller: 3, packages: [{ name: 'x', days: 7, price: 10.555 }] },
+  ]) await saveBoosts(bad).expect(400);
+  const office = await operator('marketing@greenfarm.test', ['marketplace:manage']);
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }, office).expect(403);
+  await office.get('/api/admin/marketplace/boosts').expect(200);
+  const saved = (await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200)).body.settings;
+  assert.deepEqual([saved.enabled, saved.packages.length, saved.updatedBy], [true, 3, adminLogin.email]);
+  const now = await overview();
+  assert.deepEqual(now.packages.map((entry: { name: string }) => entry.name), ['One week', 'Two weeks'], 'inactive packages are not for sale');
+  assert.deepEqual(now.products.map((entry: { name: string }) => entry.name), ['Garden egg', 'Kale', 'Okra', 'Pepper'], 'only live, in-stock products of its own');
+  assert.equal(now.payWith.momo, true);
+  assert.equal(now.payWith.earnings, null, 'seller payments are not open yet');
+  // Who may see and buy.
+  await lakePacker.get('/api/vendors/lake-farm/boosts').expect(403);
+  await overview(lakeManager);
+  await buy({ productId: ids.Kale, packageId: await packageId('One week'), method: 'earnings' }, lakeManager).expect(403);
+  await hillOwner.get('/api/vendors/lake-farm/boosts').expect(404);
+});
+
+test('paying from earnings: only while seller payments are open, only up to what GreenFarm holds, once', async () => {
+  const week = await packageId('One week');
+  assert.match((await buy({ productId: ids.Kale, packageId: week, method: 'earnings' }).expect(409)).body.message, /isn't open yet/);
+  const finance = { taxEnabled: false, taxRate: 0, riderShare: 0, commissionStartsAt: null, payoutsOpen: true, holdDays: 2 };
+  await admin.put('/api/admin/finance/settings').set(header).send(finance).expect(200);
+  assert.equal((await overview()).payWith.earnings, 0);
+  assert.match((await buy({ productId: ids.Kale, packageId: week, method: 'earnings' }).expect(409)).body.message, /holds GH₵0.00/);
+  // GreenFarm owes Lake Farm 100 (a correction staff made), so 40 can be taken from it.
+  await SellerAdjustment.create({ vendorId: lakeId, kind: 'correction', amount: 100, note: 'Money owed', by: adminLogin.email });
+  // The price the request names is ignored: it always comes from the package.
+  const before = Date.now();
+  const paid = (await buy({ productId: ids.Kale, packageId: week, method: 'earnings', price: 1, amount: 1 }).expect(201)).body;
+  assert.equal(paid.state, 'active');
+  assert.match(paid.message, /Paid from your earnings\. Kale is now in Sponsored Products/);
+  const boost = await ProductBoost.findById(paid.boost._id).lean();
+  assert.deepEqual([boost!.status, boost!.open, boost!.package.price, boost!.payment.method], ['active', true, 40, 'earnings']);
+  assert.ok(Math.abs(boost!.endsAt!.getTime() - before - 7 * 86_400_000) < 60_000, 'seven days from now');
+  const deduction = await SellerAdjustment.findById(boost!.payment.adjustment).lean();
+  assert.deepEqual([deduction!.kind, deduction!.amount, String(deduction!.boost)], ['boost', -40, String(boost!._id)]);
+  assert.equal((await overview()).payWith.earnings, 60);
+  assert.deepEqual(await sponsored(), ['Kale']);
+  // Notified, as a money notice, to members who may see the catalogue.
+  const notice = (await lakeOwner.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.find((row: { title: string }) => row.title === 'Boost started');
+  assert.match(notice.message, /GH₵40\.00 was taken from your earnings/);
+  // One per product, and never more than GreenFarm holds.
+  assert.match((await buy({ productId: ids.Kale, packageId: week, method: 'earnings' }).expect(409)).body.message, /already has a boost/);
+  const twoWeeks = await packageId('Two weeks');
+  assert.match((await buy({ productId: ids.Okra, packageId: twoWeeks, method: 'earnings' }).expect(409)).body.message, /holds GH₵60\.00 of your earnings, less than GH₵70\.00/);
+  // Two at the same moment for the same product: one boost, one deduction.
+  const answers = await Promise.all([1, 2].map(() => buy({ productId: ids.Okra, packageId: week, method: 'earnings' })));
+  assert.deepEqual(answers.map((answer) => answer.status).sort(), [201, 409]);
+  assert.equal(await SellerAdjustment.countDocuments({ kind: 'boost' }), 2);
+  assert.equal((await overview()).payWith.earnings, 20);
+});
+
+test('only the seller\'s own live, in-stock products, and at most the per-seller limit', async () => {
+  await RateLimit.deleteMany({});
+  const week = await packageId('One week');
+  for (const name of ['Empty basket', 'Draft yam', 'Hill tomato'])
+    assert.match((await buy({ productId: ids[name], packageId: week, method: 'momo', phone: '0241234567', network: 'mtn' }).expect(409)).body.message, /out of stock|live in the store/);
+  await buy({ productId: 'nope', packageId: week, method: 'earnings' }).expect(400);
+  await buy({ productId: ids['Garden egg'], packageId: 'nope', method: 'earnings' }).expect(400);
+  await buy({ productId: ids['Garden egg'], packageId: week, method: 'cash' }).expect(400);
+  await buy({ productId: ids['Garden egg'], packageId: week, method: 'momo', phone: '12', network: 'mtn' }).expect(400);
+  await buy({ productId: ids['Garden egg'], packageId: week, method: 'momo', phone: '0241234567', network: 'xyz' }).expect(400);
+  // Kale and Okra are running: a third is allowed, a fourth is not (limit 3).
+  assert.equal((await buy({ productId: ids['Garden egg'], packageId: week, ...momo }).expect(201)).body.state, 'pending');
+  assert.match((await buy({ productId: ids.Pepper, packageId: week, ...momo }).expect(409)).body.message, /3 boosts running or waiting/);
+  await clearBoosts();
+});
+
+test('mobile money: the exact price to the seller\'s own number, started only when Paystack confirms, once', async () => {
+  const week = await packageId('One week');
+  charges.length = 0;
+  const sent = (await buy({ productId: ids.Pepper, packageId: week, ...momo }).expect(201)).body;
+  assert.equal(sent.state, 'pending');
+  assert.match(sent.message, /Approve the request on 024•••••67 with your mobile money PIN/);
+  const [charge] = charges;
+  assert.deepEqual([charge!.amount, charge!.currency, charge!.email, charge!.mobile_money], [4000, 'GHS', 'esi@example.com', { phone: '0241234567', provider: 'mtn' }]);
+  assert.match(charge!.reference, BOOST_REFERENCE);
+  const waiting = await ProductBoost.findById(sent.boost._id).lean();
+  assert.deepEqual([waiting!.status, waiting!.payment.phone, waiting!.startsAt], ['awaiting-payment', '024•••••67', null], 'only the masked number is kept');
+  assert.deepEqual(await sponsored(), [], 'not shown before it is paid');
+  // Asking again before the seller approves changes nothing.
+  assert.equal((await lakeOwner.post(`/api/vendors/lake-farm/boosts/${sent.boost._id}/check`).set(header).send({}).expect(200)).body.state, 'awaiting-payment');
+  // Another seller can't see, check or cancel it.
+  await hillOwner.post(`/api/vendors/hill-farm/boosts/${sent.boost._id}/check`).set(header).send({}).expect(404);
+  paystackSays(charge!.reference, { status: 'success' });
+  await webhook(charge!.reference);
+  await webhook(charge!.reference);
+  const started = await ProductBoost.findById(sent.boost._id).lean();
+  assert.equal(started!.status, 'active');
+  assert.ok(started!.payment.paidAt && started!.endsAt!.getTime() - started!.startsAt!.getTime() === 7 * 86_400_000);
+  assert.deepEqual(await sponsored(), ['Pepper']);
+  const notices = (await lakeOwner.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.filter((row: { message: string }) => /Paid GH₵40\.00 by mobile money/.test(row.message));
+  assert.equal(notices.length, 1, 'told once, however many notices Paystack sends');
+  await clearBoosts();
+});
+
+test('mobile money: one-time codes, wrong amounts, refusals, lapsed prompts and cancelling', async () => {
+  const week = await packageId('One week');
+  // Telecel first sends a one-time code.
+  nextCharge = 'send_otp';
+  const coded = (await buy({ productId: ids.Kale, packageId: week, method: 'momo', phone: '0201234567', network: 'vod' }).expect(201)).body;
+  assert.equal(coded.state, 'code');
+  await lakeOwner.post(`/api/vendors/lake-farm/boosts/${coded.boost._id}/code`).set(header).send({ code: 'abc' }).expect(400);
+  assert.equal((await lakeOwner.post(`/api/vendors/lake-farm/boosts/${coded.boost._id}/code`).set(header).send({ code: '123 456' }).expect(200)).body.state, 'pending');
+  // Paystack reports less money than asked: held for the office, never shown.
+  const reference = coded.boost.payment.reference;
+  paystackSays(reference, { status: 'success', amount: 100 });
+  await webhook(reference);
+  const odd = await ProductBoost.findById(coded.boost._id).lean();
+  assert.deepEqual([odd!.status, odd!.open], ['problem', undefined]);
+  assert.deepEqual(await sponsored(), []);
+  const office = (await admin.get('/api/admin/notifications').expect(200)).body.notifications.find((row: { title: string }) => row.title === 'Boost payment to check');
+  assert.ok(office, 'the office is told');
+  // A refused charge leaves nothing open.
+  nextCharge = 'failed';
+  const refused = (await buy({ productId: ids.Kale, packageId: week, ...momo }).expect(200)).body;
+  assert.equal(refused.state, 'failed');
+  assert.match(refused.message, /Not enough money in the wallet/);
+  // Not approved within 10 minutes: failed, and the product is free for a new boost.
+  nextCharge = 'pay_offline';
+  const slow = (await buy({ productId: ids.Kale, packageId: week, ...momo }).expect(201)).body;
+  assert.equal(await settleBoostPayment(slow.boost.payment.reference, new Date(Date.now() + BOOST_PROMPT_MS + 1000)), 'failed');
+  assert.equal((await ProductBoost.findById(slow.boost._id).lean())!.open, undefined);
+  // Cancelled by the seller before paying.
+  const cancelled = (await buy({ productId: ids.Kale, packageId: week, ...momo }).expect(201)).body;
+  assert.equal((await lakeOwner.post(`/api/vendors/lake-farm/boosts/${cancelled.boost._id}/cancel`).set(header).send({}).expect(200)).body.state, 'cancelled');
+  await lakeOwner.post(`/api/vendors/lake-farm/boosts/${cancelled.boost._id}/cancel`).set(header).send({}).expect(409);
+  // Money arriving after the cancel still starts it (the seller paid), when nothing else runs for the product.
+  paystackSays(cancelled.boost.payment.reference, { status: 'success' });
+  await webhook(cancelled.boost.payment.reference);
+  assert.equal((await ProductBoost.findById(cancelled.boost._id).lean())!.status, 'active');
+  await clearBoosts();
+});
+
+test('the Sponsored row: running, public and in stock only; boosts end by themselves; staff can stop one', async () => {
+  const week = await packageId('One week');
+  const paid = async (name: string) => {
+    const sent = (await buy({ productId: ids[name], packageId: week, ...momo }).expect(201)).body;
+    paystackSays(sent.boost.payment.reference, { status: 'success' });
+    await webhook(sent.boost.payment.reference);
+    return sent.boost._id as string;
+  };
+  const kale = await paid('Kale');
+  const okra = await paid('Okra');
+  const pepper = await paid('Pepper');
+  assert.deepEqual(await sponsored(), ['Kale', 'Okra', 'Pepper']);
+  // Sold out: left out until it is back in stock.
+  await Product.updateOne({ _id: ids.Okra }, { stock: 0 });
+  assert.deepEqual(await sponsored(), ['Kale', 'Pepper']);
+  await Product.updateOne({ _id: ids.Okra }, { stock: 15 });
+  // Its days are over: gone from the row, and "ended" when the seller next looks.
+  await ProductBoost.updateOne({ _id: kale }, { endsAt: new Date(Date.now() - 1000) });
+  assert.deepEqual(await sponsored(), ['Okra', 'Pepper']);
+  const mine = (await overview()).boosts as { _id: string; status: string }[];
+  assert.equal(mine.find((boost) => boost._id === kale)!.status, 'ended');
+  // Staff stop one, with a reason the seller reads.
+  await admin.post(`/api/admin/marketplace/boosts/${pepper}/stop`).set(header).send({ reason: 'no' }).expect(400);
+  await admin.post(`/api/admin/marketplace/boosts/${pepper}/stop`).set(header).send({ reason: 'The photo shows a different product' }).expect(200);
+  await admin.post(`/api/admin/marketplace/boosts/${pepper}/stop`).set(header).send({ reason: 'The photo shows a different product' }).expect(409);
+  assert.deepEqual(await sponsored(), ['Okra']);
+  const stopped = (await lakeOwner.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.find((row: { title: string }) => row.title === 'Boost stopped');
+  assert.match(stopped.message, /The photo shows a different product/);
+  const list = (await admin.get('/api/admin/marketplace/boosts?status=active').expect(200)).body;
+  assert.deepEqual(list.boosts.map((boost: { _id: string }) => boost._id), [okra]);
+  assert.equal(list.boosts[0].vendorId.name, 'Lake Farm');
+  // Boosts off: running ones keep running, new ones can't be bought.
+  await saveBoosts({ enabled: false, maxPerSeller: 3, packages }).expect(200);
+  assert.deepEqual(await sponsored(), ['Okra']);
+  await buy({ productId: ids['Garden egg'], packageId: week, ...momo }).expect(403);
+});

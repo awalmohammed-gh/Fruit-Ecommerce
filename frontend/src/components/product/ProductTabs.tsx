@@ -1,7 +1,7 @@
 /**
  * The product page's information tabs. Feature: storefront (product page redesign). Used by pages/ProductPage.tsx.
- * Props: product (as it reads with the chosen selling option), options (every option on sale), its category name, whether its seller takes online orders (checkoutAvailable) and whether its stock
- * count may be shown (exact). Replaces the earlier collapsible panels; the same information is kept:
+ * Props: product (as it reads with the chosen selling option), options (every option on sale), its category name and whether its seller takes online orders (checkoutAvailable).
+ * The real stock is shown for every seller. Replaces the earlier collapsible panels; the same information is kept:
  * - Description (only when the seller wrote one): "About this product" and, when the description lists several points, "Key benefits".
  * - Specifications: category, unit, organic, availability, seller, and the storage instructions when there are any.
  * - Delivery & Returns: the delivery fee and free-delivery threshold (loaded when the tab is first opened) and the
@@ -33,7 +33,7 @@ const allTabs: { key: TabKey; label: string }[] = [
 ];
 
 /** Description, Specifications and Delivery & Returns, with a Reviews link that scrolls to the reviews section. */
-export default function ProductTabs({ product, options, categoryName, checkoutAvailable, exact }: { product: Product; options: ProductVariant[]; categoryName: string; checkoutAvailable: boolean; exact: boolean }) {
+export default function ProductTabs({ product, options, categoryName, checkoutAvailable }: { product: Product; options: ProductVariant[]; categoryName: string; checkoutAvailable: boolean }) {
   const tabs = product.description.trim() ? allTabs : allTabs.filter((tab) => tab.key !== "description");
   const [chosen, setActive] = useState<TabKey>("description");
   const active = tabs.some((tab) => tab.key === chosen) ? chosen : tabs[0]!.key;
@@ -97,7 +97,7 @@ export default function ProductTabs({ product, options, categoryName, checkoutAv
               <div><dt>Category</dt><dd>{categoryName}</dd></div>
               <div><dt>{options.length > 1 ? "Sold as" : "Unit"}</dt><dd>{options.length > 1 ? options.map((option) => option.label).join(", ") : product.unit}</dd></div>
               <div><dt>Organic</dt><dd>{product.isOrganic ? "Yes" : "No"}</dd></div>
-              <div><dt>Availability</dt><dd>{available ? checkoutAvailable && exact ? `${product.stock} in stock` : "In stock" : product.preorder ? `${preorderClosedText(product.preorder) ?? "Pre-order"}, expected ${expectedText(product.preorder)}` : "Out of stock"}</dd></div>
+              <div><dt>Availability</dt><dd>{available ? `${product.stock} in stock` : product.preorder ? `${preorderClosedText(product.preorder) ?? "Pre-order"}, expected ${expectedText(product.preorder)}` : "Out of stock"}</dd></div>
               {product.seller && <div><dt>Sold by</dt><dd>{product.seller.name}</dd></div>}
             </dl>
             {product.storage && <div className="pd-storage"><h3>Storage instructions</h3><p className="whitespace-pre-line">{product.storage}</p></div>}

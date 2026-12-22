@@ -19,8 +19,7 @@
  * Security: the cart owner is the signed-in customer (customerAuth); the X-Cart-Owner check in routes/cartRoutes.ts
  * catches a shared cookie switching accounts. Nothing about price, stock or seller is stored or accepted from the
  * client: listings are re-read from the public catalogue on every answer, so an unpublished listing or a closed
- * seller simply drops out. An independent seller's exact stock stays private: lines show at most
- * orderLimits.maxPerProduct, the most one customer may buy.
+ * seller simply drops out. Lines show stock up to orderLimits.maxPerProduct, the most one customer may buy.
  */
 import mongoose from 'mongoose';
 import type { Request, Response } from 'express';
@@ -153,7 +152,7 @@ export const cartController = {
     const productId = id(req.body.productId, 'productId').toLowerCase();
     const [product] = await publicListings({ ...buyable(), _id: new mongoose.Types.ObjectId(productId) });
     if (!product) throw new HttpError(404, 'Product not found');
-    // The real stock, not the public projection's masked figure for independent sellers.
+    // The stored options, read directly (the stock code and pre-order counts aren't in the public projection).
     const stored = (await realOptions([product._id])).get(productId);
     if (!stored) throw new HttpError(404, 'Product not found');
     const options = activeOptions(stored);

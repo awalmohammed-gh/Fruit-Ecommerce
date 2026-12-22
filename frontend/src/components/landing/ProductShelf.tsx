@@ -1,18 +1,20 @@
 /**
- * A titled row of product cards on the home page, with a "see all" link. Feature: storefront landing page.
- * Used by the home page's featured products, new arrivals, popular products and deals.
- * Props: id (cache key), title and optional headingDetail, query (sent to the public product list) or, instead,
- * load (another public source, such as the featured products: Phase 10 step 4) with limit, the seeAll link, and
- * kind ("popular", "deals", "newest" or "featured", which sets the layout and ordering).
- * Loads its products only when it comes near the viewport (useNearViewport), to keep the first page load light.
- * Shows placeholder cards while loading, a retry message on error, and an empty message when nothing matches;
- * a deals or featured shelf with nothing to show is hidden entirely.
+ * One titled row of product cards on the home page (2026-12-22 redesign): Sponsored Products, Affordable Finds, Popular
+ * Products, Deals, the category rows and Recently Viewed all use it. Feature: storefront landing page.
+ *
+ * Props: id (also the cache key, unless `cacheKey` is given), title and optional detail; load (where the cards come
+ * from: one request, at most `limit` cards); links ("See all" pages); tone (the row's background: sponsored, deals or
+ * plain); sponsored (marks every card "Sponsored", only for paid boosts); variant (the card's look); action (a button
+ * beside the links, such as Clear); eager (load at once instead of when the row comes near the screen).
+ *
+ * The row slides sideways: six cards across on desktops, five on laptops, four on tablets and a little over two on
+ * phones, which swipe it (arrow buttons on wider screens). It loads only when it comes near the screen, so the first
+ * view stays fast. A row with nothing to show is left out entirely; one that couldn't load says so, with Try again.
  */
-import type { ReactNode } from "react";
-import { ArrowRight, Flame, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import ProductCard from "../card/ProductCard";
-import { productsApi, type ProductQuery } from "../../frontApisRoute/products";
 import { useNearViewport } from "../../hooks/useNearViewport";
 import { useResource } from "../../hooks/useResource";
 import type { Product } from "../../types";
@@ -20,77 +22,73 @@ import type { Product } from "../../types";
 interface ProductShelfProps {
   id: string;
   title: string;
-  headingDetail?: ReactNode;
-  /** Asks the public product list. Leave out when load is given. */
-  query?: ProductQuery & { limit: number };
-  /** Another public source of product cards, used instead of query and shown in the order it returns. */
-  load?: () => Promise<{ products: Product[] }>;
-  /** How many cards to show (and placeholders while loading) when load is used. */
-  limit?: number;
-  seeAll: { to: string; label: string };
-  kind: "popular" | "deals" | "newest" | "featured";
+  detail?: ReactNode;
+  load: () => Promise<{ products: Product[] }>;
+  /** The resource key, when the same row can show different lists (Recently Viewed, signed in or not). */
+  cacheKey?: string;
+  limit: number;
+  links?: { to: string; label: string }[];
+  tone?: "plain" | "sponsored" | "deals";
+  sponsored?: boolean;
+  variant?: "home" | "home-deal" | "home-new";
+  action?: ReactNode;
+  eager?: boolean;
 }
 
-const POPULAR_LIMIT = 12;
-
-// Rotate through departments while preserving the ranking within each one.
-function popularSelection(products: Product[]) {
-  const byCategory = new Map<string, Product[]>();
-  for (const product of products) {
-    const group = byCategory.get(product.category);
-    if (group) group.push(product);
-    else byCategory.set(product.category, [product]);
-  }
-  const picks: Product[] = [];
-  const limit = Math.min(products.length, POPULAR_LIMIT);
-  for (let rank = 0; picks.length < limit; rank++) {
-    for (const group of byCategory.values()) {
-      const product = group[rank];
-      if (product) picks.push(product);
-      if (picks.length === limit) break;
-    }
-  }
-  return picks;
-}
-
-export default function ProductShelf({ id, title, headingDetail, query, load, limit, seeAll, kind }: ProductShelfProps) {
+export default function ProductShelf({ id, title, detail, load, cacheKey, limit, links = [], tone = "plain", sponsored = false, variant = "home", action, eager = false }: ProductShelfProps) {
   const { ref, near } = useNearViewport(true, { margin: "600px 0px" });
-  const { data, error, reload } = useResource(near ? `home-products:${id}` : null,
-    () => (load ? load() : productsApi.list({ ...query, view: "card" })));
-  const maxProducts = kind === "popular" ? POPULAR_LIMIT : query?.limit ?? limit ?? 8;
-  const products = data && (kind === "popular" ? popularSelection(data.products) : data.products.slice(0, maxProducts));
-  if ((kind === "deals" || kind === "featured") && products?.length === 0) return null;
+  const { data, error, reload } = useResource(eager || near ? `home-row:${cacheKey ?? id}` : null, load);
+  const row = useRef<HTMLUListElement>(null);
+  const [ends, setEnds] = useState({ back: false, forward: false });
+  const products = data?.products.slice(0, limit);
 
+  // Shows each arrow only when there is more to see that way: on scroll and whenever the row changes size.
+  useEffect(() => {
+    const list = row.current;
+    if (!list) return;
+    const measure = () => setEnds({ back: list.scrollLeft > 4, forward: list.scrollLeft + list.clientWidth < list.scrollWidth - 4 });
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    list.addEventListener("scroll", measure, { passive: true });
+    return () => { observer.disconnect(); list.removeEventListener("scroll", measure); };
+  }, [products?.length]);
+
+  const slide = (direction: 1 | -1) => {
+    const list = row.current;
+    if (!list) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollBy({ left: direction * list.clientWidth * 0.9, behavior: smooth ? "smooth" : "auto" });
+  };
+
+  // Nothing to show: the row is left out (the placeholder keeps its place until the answer comes).
+  if (products && !products.length) return null;
   const headingId = `${id}-heading`;
-  const gridId = `${id}-products`;
   return (
-    <section ref={ref} id={id} className={`home-${kind}`} aria-labelledby={headingId}>
+    <section ref={ref} id={id} className="home-shelf" data-tone={tone} aria-labelledby={headingId}>
       <div className="home-section-heading">
         <div>
-          <h2 id={headingId}>{title}{kind === "deals" && <Flame className="home-deal-flame" aria-hidden="true" />}{kind === "featured" && <Sparkles className="home-featured-icon" aria-hidden="true" />}</h2>
-          {headingDetail && <p className="home-section-detail">{headingDetail}</p>}
+          <h2 id={headingId}>{title}</h2>
+          {detail && <p className="home-section-detail">{detail}</p>}
         </div>
-        <Link to={seeAll.to} className="home-section-link">
-          {seeAll.label} <ArrowRight aria-hidden="true" />
-        </Link>
+        {(links.length > 0 || action) && <div className="home-section-links">
+          {action}
+          {links.map((link) => (
+            <Link key={link.to} to={link.to} className="home-section-link">{link.label} <ArrowRight aria-hidden="true" /></Link>
+          ))}
+        </div>}
       </div>
       {error && !data ? (
         <p className="home-catalog-status" role="alert">We couldn't load these products. <button type="button" onClick={reload}>Try again</button></p>
-      ) : products?.length === 0 ? (
-        <p className="home-catalog-status">Fresh picks are on their way. <Link to="/products">Explore the shop</Link></p>
       ) : (
-        // Columns per screen size are set in home.css (Flash Sales, New Arrivals and deals show one full row).
-        <ul id={gridId} className="home-product-grid">
-          {products
-            ? products.map((product) => (
-              <li key={product._id}>
-                <ProductCard product={product} variant={kind === "deals" ? "home-deal" : kind === "newest" ? "home-new" : "home"} />
-              </li>
-            ))
-            : Array.from({ length: maxProducts }, (_, index) => (
-              <li key={index} className="home-product-placeholder" aria-hidden="true" />
-            ))}
-        </ul>
+        <div className="home-shelf-slider">
+          {ends.back && <button type="button" className="home-shelf-slide home-shelf-slide-back" onClick={() => slide(-1)} aria-label={`Show earlier products in ${title}`}><ChevronLeft aria-hidden="true" /></button>}
+          <ul ref={row} className="home-shelf-row" aria-busy={!products || undefined}>
+            {products
+              ? products.map((product) => <li key={product._id}><ProductCard product={product} variant={variant} sponsored={sponsored} /></li>)
+              : Array.from({ length: Math.min(limit, 6) }, (_, index) => <li key={index} className="home-product-placeholder" aria-hidden="true" />)}
+          </ul>
+          {ends.forward && <button type="button" className="home-shelf-slide home-shelf-slide-forward" onClick={() => slide(1)} aria-label={`Show more products in ${title}`}><ChevronRight aria-hidden="true" /></button>}
+        </div>
       )}
     </section>
   );

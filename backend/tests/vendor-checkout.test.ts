@@ -130,10 +130,10 @@ before(async () => {
 });
 after(async () => { await mongoose.disconnect(); await database?.stop(); });
 
-test('independent listings can be bought, and their exact stock stays private in public reads', async () => {
+test('independent listings can be bought, and their real stock is public (since 2026-12-22)', async () => {
   const { product } = (await visitor.get(`/api/products/${avocado}`).expect(200)).body;
   assert.equal(product.checkoutAvailable, true);
-  assert.equal(product.stock, 1, 'the public figure for an independent seller is still masked');
+  assert.equal(product.stock, 30, "the seller's real stock");
   assert.equal(product.vendorId, undefined);
   assert.equal((await visitor.get(`/api/products/${yam}`).expect(200)).body.product.stock, 10, "GreenFarm's own stock is public as before");
 });

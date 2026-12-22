@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkoutNumber, checkoutStartPath, groupCartItems, groupOrders, isGreenFarmOrder, receiptSummary, sellerName, withLineChanged } from "../src/utils/sellerGroups.ts";
-import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../src/utils/orderLimits.ts";
+import { MAX_PER_PRODUCT, maxQuantity } from "../src/utils/orderLimits.ts";
 
 const lake = { name: "Lake Farm", slug: "lake-farm" };
 const greenFarm = { name: "GreenFarm", slug: "greenfarm" };
@@ -47,13 +47,10 @@ test("seller labels and checkout numbers", () => {
   assert.equal(checkoutNumber("6650c1f2a9d3e4b5c6d7e8f9"), "C6D7E8F9");
 });
 
-test("quantity limits use the cart's real figure, and don't trust an independent seller's masked stock", () => {
-  assert.equal(exactStock({ seller: greenFarm }), true);
-  assert.equal(exactStock({}), true);
-  assert.equal(exactStock({ seller: lake }), false);
+test("quantity limits use the cart's real figure, and every seller's stock is real (since 2026-12-22)", () => {
   assert.equal(maxQuantity({ stock: 7, seller: greenFarm }), 7);
   assert.equal(maxQuantity({ stock: 70 }), MAX_PER_PRODUCT);
-  assert.equal(maxQuantity({ stock: 1, seller: lake }), MAX_PER_PRODUCT, "1 only means in stock");
+  assert.equal(maxQuantity({ stock: 1, seller: lake }), 1, "an independent seller's figure is its real stock");
   assert.equal(maxQuantity({ stock: 0, seller: lake }), 0);
   assert.equal(maxQuantity({ stock: 1, seller: lake }, { maxQuantity: 4 }), 4, "the cart line's real figure wins");
   assert.equal(maxQuantity({ stock: 9, seller: greenFarm }, { maxQuantity: 0 }), 0);

@@ -146,6 +146,8 @@ const verify = (reference: string) =>
   paystackCall<PaystackTransaction>(
     `/transaction/verify/${encodeURIComponent(reference)}`,
   );
+/** What Paystack says about one transaction; null when it doesn't know the reference. Also used by services/boosts.ts. */
+export const verifyTransaction = verify;
 
 /**
  * Whether a notice really came from Paystack: its x-paystack-signature header is the HMAC-SHA512 of the body exactly as
@@ -227,13 +229,13 @@ export function cannotChargeAtDoor(
 const WAITING = "A payment request is already waiting for the customer. Ask them to approve it on their phone, or cancel it first.";
 /** What the rider is told after a request or a code: "code" means the customer's network sent them a one-time code. */
 export type DoorAnswer = { state: "paid" | "pending" | "code" | "failed" | "problem"; message: string };
-interface ChargeData { status?: string; reference?: string; display_text?: string; message?: string; gateway_response?: string }
+export interface ChargeData { status?: string; reference?: string; display_text?: string; message?: string; gateway_response?: string }
 
 /**
  * One call to Paystack's charge API. Unlike paystackCall, a refused charge (a wrong number, not enough money) is an
  * answer, not an error: Paystack sends what happened in data. Only an unreachable or broken Paystack throws.
  */
-async function chargeCall(path: string, body: unknown) {
+export async function chargeCall(path: string, body: unknown) {
   if (!settings) throw new HttpError(503, NOT_SET_UP);
   let response: Response;
   try {

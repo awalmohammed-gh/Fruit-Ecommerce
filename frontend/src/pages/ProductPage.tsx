@@ -19,12 +19,16 @@
  * what the customer agrees to, and "Pre-order now" opens the seller's pre-order checkout.
  * The quantity picker, Add to cart and Buy now appear only when the seller can take online orders (checkoutAvailable);
  * otherwise a note explains that online checkout is unavailable.
- * Phase 11: independent sellers' listings can be bought once marketplace checkout is on. Their public stock only says
- * in stock or not, so stock counts and "Only N left" show for GreenFarm's own listings; the quantity limit comes from
- * the cart line when the product is in the cart (utils/orderLimits.ts maxQuantity).
+ * Phase 11: independent sellers' listings can be bought once marketplace checkout is on. Since 2026-12-22 every
+ * listing shows its real stock ("18 in stock", "Only 3 left" at or below the admin's level); the quantity limit comes
+ * from the cart line when the product is in the cart (utils/orderLimits.ts maxQuantity).
+ * Recently Viewed (2026-12-22): a page open for 1.5 seconds is remembered (utils/recentlyViewed.ts): on the account
+ * when signed in, otherwise in this browser only.
  */
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { useCustomerAuth } from "../context/CustomerAuthContext";
+import { recordView } from "../utils/recentlyViewed";
 import { useEffect, useRef, useState } from "react";
 import type { Product } from "../types";
 import { productsApi } from "../frontApisRoute/products";
@@ -46,7 +50,9 @@ import { ease, fadeUp, revealOnScroll, stagger } from "../components/common/moti
 import { categoryPath, productPath } from "../utils/links";
 import { NotFoundView } from "./NotFound";
 import ReportListing from "../components/product/ReportListing";
-import { MAX_PER_PRODUCT, exactStock, maxQuantity } from "../utils/orderLimits";
+import { MAX_PER_PRODUCT, maxQuantity } from "../utils/orderLimits";
+import { useSiteContent } from "../hooks/useSiteContent";
+import { homeSettings } from "../utils/homeSections";
 import { checkoutPath as checkoutAddress, preorderClosedText } from "../utils/preorders";
 
 const MotionLink = m.create(Link);
@@ -64,6 +70,12 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
   const startReview = params.get("review") === "1";
   const navigate = useNavigate();
   const { items, addToCart, updateQuantity, removeFromCart, setIsCartOpen } = useCart();
+  const signedIn = !!useCustomerAuth().user;
+  // Remembered for Recently Viewed once the shopper has stayed a moment (a quick bounce doesn't count).
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void recordView(listing._id, signedIn).catch(() => undefined); }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [listing._id, signedIn]);
   const [quantity, setQuantity] = useState(1);
   // Set once when the page opens, then only by the shopper.
   const [optionId, setOptionId] = useState(() => params.get("option") ?? startingOption(activeOptions(listing))?._id);
@@ -79,9 +91,9 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
   // Its goods still have to come: pre-ordered instead of bought, and only while the pre-order is open.
   const preorder = option && product.stock <= 0 ? product.preorder : undefined;
   const available = product.stock > 0 || preorder?.state === "open";
-  // An independent seller's public stock only says in stock or not (Phase 11), so counts are shown for GreenFarm's own.
-  const exact = exactStock(product);
-  const lowStock = checkoutAvailable && exact && product.stock > 0 && product.stock < 10;
+  // Every seller's real stock is shown (since 2026-12-22); "Only 3 left" at or below the admin's low-stock level.
+  const { lowStockAt } = homeSettings(useSiteContent().data?.home);
+  const lowStock = product.stock > 0 && product.stock <= lowStockAt;
   const limit = maxQuantity(product, cartItem);
   // The quantity picked for one option may be more than another has.
   const displayQuantity = cartItem?.quantity ?? Math.max(1, Math.min(quantity, limit));
@@ -146,14 +158,14 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
             {onSale && <span className="pd-save">Save {currency(product.originalPrice - product.price)} ({product.discount}%)</span>}
           </m.div>
           {several && <m.div variants={fadeUp}>
-            <VariantPicker options={options} chosen={option?._id} onChoose={setOptionId} exact={checkoutAvailable && exact} />
+            <VariantPicker options={options} chosen={option?._id} onChoose={setOptionId} lowStockAt={lowStockAt} />
           </m.div>}
           <m.div variants={fadeUp} aria-live="polite">
             {preorder ? <PreorderTerms preorder={preorder} seller={product.seller?.name ?? "GreenFarm"} />
               : !option ? <p className="pd-stock low" role="status"><CircleAlert aria-hidden="true" />The option you picked is no longer sold. Choose another one.</p>
               : !available ? <p className="pd-stock out"><CircleX aria-hidden="true" />{several ? `${product.unit} is out of stock` : "Currently out of stock"}</p>
               : lowStock ? <p className="pd-stock low"><CircleAlert aria-hidden="true" />Only {product.stock} left. Order soon</p>
-              : <p className="pd-stock in"><CircleCheck aria-hidden="true" />{checkoutAvailable && exact ? `In stock (${product.stock} available)` : "In stock"}</p>}
+              : <p className="pd-stock in"><CircleCheck aria-hidden="true" />In stock ({product.stock} available)</p>}
           </m.div>
 
           {checkoutAvailable ? <m.div variants={fadeUp} className="pd-purchase">
@@ -181,7 +193,7 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
       </div>
 
       <m.div {...revealOnScroll} variants={fadeUp}>
-        <ProductTabs product={option ? product : listing} options={options} categoryName={categoryName} checkoutAvailable={checkoutAvailable} exact={exact} />
+        <ProductTabs product={option ? product : listing} options={options} categoryName={categoryName} checkoutAvailable={checkoutAvailable} />
       </m.div>
 
       <m.div {...revealOnScroll} variants={fadeUp} id="product-reviews" className="pd-reviews">

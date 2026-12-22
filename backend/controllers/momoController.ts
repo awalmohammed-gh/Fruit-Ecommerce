@@ -15,6 +15,7 @@ import Order from '../models/Order.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { securityLog } from '../services/securityLog.js';
+import { BOOST_REFERENCE, settleBoostPayment } from '../services/boosts.js';
 import { cancelDoorRequest, chargeAtDoor, isMomoNetwork, momoPhone, settleOpenPayment, settlePayment, signedByPaystack, submitDoorCode } from '../services/paystack.js';
 import type { AppConfig } from '../types.js';
 
@@ -118,6 +119,8 @@ export async function paystackWebhook(req: Request, res: Response) {
   let event: { event?: unknown; data?: { reference?: unknown } };
   try { event = JSON.parse(body.toString('utf8')); } catch { throw new HttpError(400, 'Invalid body'); }
   const reference = event?.data?.reference;
-  if (event?.event === 'charge.success' && typeof reference === 'string' && /^GF-[A-Z0-9]{1,20}-[A-F0-9]{10}$/.test(reference)) await settlePayment(reference);
+  // Boost payments (GF-BST…) belong to a seller's Product Boost; every other GF- reference to an order.
+  if (event?.event === 'charge.success' && typeof reference === 'string' && /^GF-[A-Z0-9]{1,20}-[A-F0-9]{10}$/.test(reference))
+    await (BOOST_REFERENCE.test(reference) ? settleBoostPayment(reference) : settlePayment(reference));
   res.sendStatus(200);
 }

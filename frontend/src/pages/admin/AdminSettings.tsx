@@ -34,7 +34,7 @@ const SECTIONS: Section[] = [
   { id: "hero", label: "Homepage hero", icon: ImageIcon, description: "Shape the first thing shoppers see. Edit your hero image, message and links." },
   { id: "banners", label: "Promotions", icon: TagIcon, description: "Create and schedule banners for the homepage and product pages." },
   { id: "ads", label: "Announcements", icon: MegaphoneIcon, description: "Manage your announcement bar, delivery partner invitation and deals section." },
-  { id: "homepage", label: "Homepage sections", icon: LayoutTemplateIcon, description: "Refine store highlights and the headings throughout your homepage." },
+  { id: "homepage", label: "Homepage sections", icon: LayoutTemplateIcon, description: "Store highlights, headings, and which product rows the homepage shows." },
   { id: "seo", label: "Search & sharing", icon: SearchIcon, description: "Control how your store appears on Google and when links are shared." },
 ];
 const SECTION_GROUPS = [

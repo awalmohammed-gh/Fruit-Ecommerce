@@ -1,5 +1,5 @@
 /**
- * "Vendors on GreenFarm" on the home page: four seller cards (GreenFarm's own store included) with their photo,
+ * "Shop by Vendor" on the home page: four seller cards (GreenFarm's own store included) with their photo,
  * rating, location, product count and a link to each shop. Feature: storefront landing page. Not reusable.
  * Props: none. Hooks: useNearViewport (loads only when the section is near the screen) and useResource
  * (GET /api/vendors?view=home, which returns at most four sellers with their catalogue totals).
@@ -63,7 +63,7 @@ export default function VendorDiscovery() {
         <div className="home-vendor-heading">
           <ShieldCheck aria-hidden="true" />
           <div>
-            <h2 id="home-sellers-heading">Vendors on GreenFarm</h2>
+            <h2 id="home-sellers-heading">Shop by Vendor</h2>
             <p className="home-section-detail">Discover the local businesses behind the products.</p>
           </div>
         </div>

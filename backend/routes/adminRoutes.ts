@@ -2,8 +2,9 @@
  * Platform-only administration, including vendor approval and membership grants, and (Phase 10) the marketplace
  * listings page and review queue: /marketplace/products is read-only with catalog:read or catalog:write, and decisions
  * on a seller's listing go through /vendors/:vendorId/products/:id/moderation with catalog:write. Shopper reports on a
- * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3). The featured products and
- * sellers (/marketplace/featured, Phase 10 step 4) are read and saved with marketplace:manage, and so are the
+ * listing are read with catalog:read and dismissed with catalog:write (Phase 10 step 3). The featured
+ * sellers (/marketplace/featured, Phase 10 step 4) and the paid Product Boosts (/marketplace/boosts; packages by the
+ * Super Admin only) are read and saved with marketplace:manage, and so are the
  * promotion campaigns (/marketplace/promotions, Phase 10 step 5), whose changes are also rate limited per account.
  * The moderation log (/marketplace/moderation-log, Phase 10 step 6) is read-only and needs activity:read.
  * Phase 14 (platform administration): /overview gives any operator the dashboard figures their permissions cover;
@@ -32,6 +33,7 @@ import { moderationLogController as moderationLog } from '../controllers/moderat
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
 import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner } from '../middleware/platformAuth.js';
+import { adminBoostController as adminBoosts } from '../controllers/boostController.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 import { riderPaymentController as riderPayments } from '../controllers/riderPaymentController.js';
@@ -172,9 +174,13 @@ export function adminRoutes(config: AppConfig) {
   router.get('/banners', marketplace, content.banners); router.post('/banners', marketplace, content.createBanner);
   router.put('/banners/:id', marketplace, content.updateBanner);
   router.patch('/banners/:id/status', marketplace, content.setBannerActive); router.delete('/banners/:id', marketplace, content.removeBanner);
-  // Featured products and sellers on the home page and the vendor directory; each save records who made it.
+  // Featured sellers on the home page and the vendor directory; each save records who made it.
   router.get('/marketplace/featured', marketplace, featured.get);
   router.put('/marketplace/featured', marketplace, vendorChanges, featured.save);
+  // Product Boosts (paid Sponsored Products): staff see and stop them; only the Super Admin sets packages and prices.
+  router.get('/marketplace/boosts', marketplace, adminBoosts.list);
+  router.put('/marketplace/boosts/settings', requireSuperAdmin, vendorChanges, adminBoosts.saveSettings);
+  router.post('/marketplace/boosts/:id/stop', marketplace, vendorChanges, adminBoosts.stop);
   // Phase 10 step 5: promotion campaigns over sellers' own discounts. Prices are never changed here.
   const campaignChanges = perAccount('admin-campaign-change', { max: 60, windowMs: 60_000 });
   router.get('/marketplace/promotions', marketplace, promotions.list);

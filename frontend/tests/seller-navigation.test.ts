@@ -19,13 +19,13 @@ const paths = (seller: Parameters<typeof visibleSellerNavigation>[0]) =>
 
 test('the sidebar follows the member\'s permissions and the business status', () => {
   const owner = ['catalog:read', 'catalog:write', 'orders:read', 'orders:write', 'analytics:read', 'settings:read', 'settings:write', 'activity:read', 'members:invite', 'earnings:read', 'payouts:write'];
-  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'orders', 'preorders', 'analytics', 'earnings', 'profile', 'agreements', 'settings']);
-  assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read', 'catalog:write'] }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'agreements']);
+  assert.deepEqual(paths({ status: 'approved', permissions: owner }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'boosts', 'orders', 'preorders', 'analytics', 'earnings', 'profile', 'agreements', 'settings']);
+  assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read', 'catalog:write'] }), ['overview', 'notifications', 'products', 'products/new', 'inventory', 'promotions', 'boosts', 'agreements']);
   // Settings opens with either of its sections: the stock setting (settings:read) or the team (members:invite).
   assert.deepEqual(paths({ status: 'approved', permissions: ['settings:read'] }), ['overview', 'notifications', 'agreements', 'settings']);
   assert.deepEqual(paths({ status: 'approved', permissions: ['members:invite'] }), ['overview', 'notifications', 'agreements', 'settings']);
   // Reading the catalogue without editing it: no Add product.
-  assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read'] }), ['overview', 'notifications', 'products', 'inventory', 'agreements']);
+  assert.deepEqual(paths({ status: 'approved', permissions: ['catalog:read'] }), ['overview', 'notifications', 'products', 'inventory', 'boosts', 'agreements']);
   assert.deepEqual(paths({ status: 'approved', permissions: ['orders:read'] }), ['overview', 'notifications', 'orders', 'preorders', 'agreements']);
   // Under review or rejected: nothing but the overview, whatever the role.
   assert.deepEqual(paths({ status: 'pending', permissions: owner }), ['overview']);

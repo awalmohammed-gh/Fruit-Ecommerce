@@ -8,6 +8,7 @@
  */
 import mongoose, { type InferSchemaType } from 'mongoose';
 import { SEO_DEFAULTS } from '../config/siteDefaults.js';
+import { HOME_DEFAULTS, HOME_LIMITS, HOME_SECTIONS } from '../config/homeSections.js';
 
 const text = (maxlength: number) => ({ type: String, trim: true, default: '', maxlength });
 
@@ -71,6 +72,15 @@ const schema = new mongoose.Schema({
     categories: { type: sectionHeading, default: () => ({}) },
     popular: { type: sectionHeading, default: () => ({}) },
   },
+  // The home page's product sections (config/homeSections.ts): the low-stock level product cards use everywhere, the
+  // Affordable Finds price range, how many products a row shows, and the rows the admin switched off.
+  home: {
+    lowStockAt: { type: Number, min: HOME_LIMITS.lowStockAt[0], max: HOME_LIMITS.lowStockAt[1], default: HOME_DEFAULTS.lowStockAt },
+    affordableMin: { type: Number, min: HOME_LIMITS.price[0], max: HOME_LIMITS.price[1], default: HOME_DEFAULTS.affordableMin },
+    affordableMax: { type: Number, min: HOME_LIMITS.price[0], max: HOME_LIMITS.price[1], default: HOME_DEFAULTS.affordableMax },
+    perSection: { type: Number, min: HOME_LIMITS.perSection[0], max: HOME_LIMITS.perSection[1], default: HOME_DEFAULTS.perSection },
+    hidden: { type: [{ type: String, enum: HOME_SECTIONS }], default: [] },
+  },
   ads: {
     partner: { type: advert, default: () => ({}) },
     newsletter: { type: advert, default: () => ({}) },
@@ -84,9 +94,11 @@ const schema = new mongoose.Schema({
     // The browser tab icon. Empty: the storefront's built-in /favicon.png.
     favicon: { type: String, trim: true, default: '', maxlength: 2048 },
   },
-  // Featured products and sellers, in the order shoppers see them (Admin → Featured). Items that stop being public
-  // stay listed here but are left out of what shoppers get. updatedAt guards against two admins saving at once.
+  // Featured sellers, in the order shoppers see them (Admin → Featured). Sellers that stop being public stay listed
+  // here but are left out of what shoppers get. updatedAt guards against two admins saving at once.
   featured: {
+    // No longer used since 2026-12-22 (paid Sponsored Products replaced featured products). Kept so the saved list
+    // stays in the database as it was; nothing reads or writes it.
     products: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }], default: [] },
     sellers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' }], default: [] },
     updatedBy: { type: String, default: '' },
@@ -96,6 +108,6 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, toJSON: { versionKey: false } });
 
 export type SiteContent = InferSchemaType<typeof schema>;
-export const CONTENT_BLOCKS = ['store', 'announcement', 'hero', 'sections', 'ads', 'seo'] as const;
+export const CONTENT_BLOCKS = ['store', 'announcement', 'hero', 'sections', 'home', 'ads', 'seo'] as const;
 export type ContentBlock = typeof CONTENT_BLOCKS[number];
 export default mongoose.model('SiteContent', schema);

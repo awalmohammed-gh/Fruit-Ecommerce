@@ -268,9 +268,9 @@ test('stock typed over a figure that changed since the form opened is refused; l
   assert.deepEqual(full.variants.map((entry) => [entry.label, entry.stock]), [['1kg', 2], ['10kg bag', 4]]);
 });
 
-test("shoppers see the options on sale, never a SKU, a switched-off option or an independent seller's stock figures", async () => {
+test("shoppers see the options on sale with their own stock, never a SKU or a switched-off option", async () => {
   const { product } = (await visitor.get(`/api/products/${rice.slug}`).expect(200)).body;
-  assert.deepEqual(product.variants.map((entry: Option) => [entry.label, entry.price, entry.stock]), [['25kg bag', 520, 1], ['5kg bag', 110, 1], ['Olonka', 45, 1]]);
+  assert.deepEqual(product.variants.map((entry: Option) => [entry.label, entry.price, entry.stock]), [['25kg bag', 520, 4], ['5kg bag', 110, 10], ['Olonka', 45, 8]]);
   assert.ok(!JSON.stringify(product).includes('RICE-'));
   assert.deepEqual([product.optionCount, product.priceVaries, product.price], [3, true, 45]);
   const cards = (await visitor.get('/api/products?view=card').expect(200)).body.products as (Shown & { optionCount: number })[];
@@ -380,7 +380,7 @@ test('many customers racing for the last units: none oversold, the other option 
   assert.deepEqual(pair.map((result) => result.status).sort(), [201, 409]);
   assert.deepEqual((await stored(eggs._id)).map((entry) => entry.stock), [0, 2]);
   const sold = (await visitor.get(`/api/products/${eggs._id}`).expect(200)).body.product.variants as Option[];
-  assert.deepEqual(sold.map((entry) => entry.stock), [0, 1], 'the sold-out option is still listed, as sold out');
+  assert.deepEqual(sold.map((entry) => entry.stock), [0, 2], 'the sold-out option is still listed, as sold out; the other keeps its real stock');
   // Orders nobody confirms are cancelled by the server, and each tray goes back on the tray option.
   const orders = await Order.find({ 'items.product': eggs._id }).select('_id').lean();
   await Order.collection.updateMany({ _id: { $in: orders.map((entry) => entry._id) } }, { $set: { createdAt: new Date(Date.now() - 30 * 3_600_000) } });

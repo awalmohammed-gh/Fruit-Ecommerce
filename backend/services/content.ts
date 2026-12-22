@@ -34,7 +34,7 @@ type Content = Awaited<ReturnType<typeof siteContent>>;
 // What shoppers may see: inactive slides, ads and the announcement are left out.
 export function publicContent(content: Content) {
   // Every block always exists (the schema gives each one a default), hence the '!'.
-  const { store, announcement, hero, sections, ads, seo } = content;
+  const { store, announcement, hero, sections, home, ads, seo } = content;
   const slides = hero!.mode === 'single'
     ? (hero!.single?.active ? [hero!.single] : [])
     : hero!.slides.filter((slide) => slide.active);
@@ -43,6 +43,7 @@ export function publicContent(content: Content) {
     announcement: announcement!.active ? announcement : null,
     hero: { autoplaySeconds: hero!.autoplaySeconds, slides },
     sections,
+    home,
     ads: { partner: ads!.partner?.active ? ads!.partner : null, newsletter: ads!.newsletter?.active ? ads!.newsletter : null },
     seo,
   };
