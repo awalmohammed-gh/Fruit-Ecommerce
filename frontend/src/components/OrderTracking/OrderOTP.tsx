@@ -41,7 +41,7 @@ export const OrderOTP = ({ order }: { order: Order }) => {
                 <li>Check your items while the rider waits.</li>
                 <li>Give the rider this code. Something wrong? Keep the code and tell the rider.</li>
                 {order.isPaid ? <li>Paid. Don't pay the rider anything.</li>
-                : order.momo?.canPay || order.momo?.pending ? <li>Pay {money(order.total)} in cash, or by mobile money above.</li>
+                : order.momo?.online ? <li>Pay {money(order.total)} in cash, or by mobile money: the rider sends a request to your phone and you approve it with your PIN.</li>
                 : <li>Pay {money(order.total)} {payIn(!!order.payTo)}.{order.payTo && <> For mobile money, pay GreenFarm's number, not the rider's: <strong className="text-white">{order.payTo.network} <span className="whitespace-nowrap">{order.payTo.number}</span>, {order.payTo.name}</strong>. <CopyNumber number={order.payTo.number} /></>}</li>}
             </ol>}
             <div className="flex gap-2 mt-2">

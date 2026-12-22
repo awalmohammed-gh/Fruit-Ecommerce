@@ -34,7 +34,7 @@ import { deliveryCharges } from "../services/deliveryFees.js";
 import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { sharedCache } from "../middleware/cache.js";
 import { riderPayments } from "../services/riderPayments.js";
-import { cannotPayOnline, momoPending, paystackOn } from "../services/paystack.js";
+import { doorRequestFor, paystackOn } from "../services/paystack.js";
 import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
@@ -99,8 +99,8 @@ export const orderController = {
     const [charges, { mobileMoney }] = await Promise.all([deliveryCharges(), riderPayments()]);
     sharedCache(res, 60);
     res.json({ pricing: { ...pricing, ...charges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct },
-      // Whether riders take mobile money too. The number itself is only on the customer's own order.
-      payments: { mobileMoney: !!mobileMoney } });
+      // Whether riders take mobile money too: a request to the customer's phone (Paystack), or GreenFarm's own number.
+      payments: { mobileMoney: !!mobileMoney || paystackOn() } });
   },
   /**
    * Current prices and stock for a cart, before the customer commits: the flat totals the storefront always read,
@@ -234,10 +234,11 @@ export const orderController = {
     if (!order) throw new HttpError(404, "Order not found");
     // GreenFarm's mobile money number, while a rider has the order: customers pay this number, never the rider's own.
     const unpaid = order.fulfilment !== "pickup" && !order.isPaid && OTP_VISIBLE_STATUSES.includes(order.status as OrderStatus);
-    const [payTo, pending] = unpaid ? await Promise.all([riderPayments().then((settings) => settings.mobileMoney), momoPending(order._id)]) : [null, false];
-    // Paying by mobile money on this page (services/paystack.ts): offered once the rider has arrived; pending while a
-    // payment is open on Paystack.
-    const momo = unpaid ? { online: paystackOn(), canPay: paystackOn() && !cannotPayOnline(order), pending } : null;
+    const [payTo, door] = unpaid ? await Promise.all([riderPayments().then((settings) => settings.mobileMoney), doorRequestFor(order._id)]) : [null, null];
+    // Mobile money at the door (services/paystack.ts): nothing is paid on this page. `online` says the rider can send a
+    // request to the customer's phone; `request` is the one waiting for their approval (masked number and network).
+    const momo = unpaid && door ? { online: paystackOn(), pending: door.pending,
+      request: door.request && { phone: door.request.phone, network: door.request.network, needsCode: door.request.needsCode } } : null;
     res.json({ order: { ...present(order, "customer"), ...(payTo && { payTo }), ...(momo && { momo }) } });
   },
   /**

@@ -163,7 +163,8 @@ test('confirmed, rider assigned, on its way and delivered each send one email; t
   const [, , onTheWay] = await emails(3);
   assert.equal(onTheWay!.subject, `Your GreenFarm order #${order.number} is on its way`);
   assert.match(onTheWay!.text, new RegExp(`have GH₵${order.total.toFixed(2)} ready`));
-  assert.match(onTheWay!.text, /delivery code, which you can find on your order page/);
+  assert.match(onTheWay!.text, /give the rider your delivery code from your order page, then pay\./);
+  assert.doesNotMatch(onTheWay!.text, /request to your phone/, 'without Paystack, no mobile money request is promised');
   const otp = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp as string;
   assert.equal(onTheWay!.text.includes(otp) || onTheWay!.html.includes(otp), false, 'the delivery code itself is never emailed');
 

@@ -10,6 +10,7 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { inBackground } from './background.js';
 import { expectedText } from '../models/preorderOptions.js';
 import { riderPayments } from './riderPayments.js';
+import { paystackOn } from './paystack.js';
 import { sendEmail, storefrontLink, type EmailSettings } from './email.js';
 import { orderPlacedEmail, orderUpdateEmail, paymentReceiptEmail, type OrderUpdate, type OrderUpdateDetails, type PaymentReceiptEvent } from './emailTemplates.js';
 import { receiptOf } from './receipts.js';
@@ -122,6 +123,6 @@ async function send(email: EmailSettings, order: OrderDocument, status: string, 
   return sendEmail(email, orderUpdateEmail({
     to: customer.email, name, number, update: UPDATES[status]!(order), total: order.total, link, confirmWithinHours: orderLimits.confirmWithinHours,
     ownRider: !order.vendorId || order.vendorId.equals(GREENFARM_VENDOR_ID),
-    details: { ...details, mobileMoney: !!mobileMoney, ...(status === 'Cancelled' && order.preorder && { note: order.cancelReason }) },
+    details: { ...details, mobileMoney: !!mobileMoney || paystackOn(), momoRequest: paystackOn(), ...(status === 'Cancelled' && order.preorder && { note: order.cancelReason }) },
   }));
 }

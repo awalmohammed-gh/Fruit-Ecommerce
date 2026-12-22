@@ -287,7 +287,7 @@ export type OrderUpdate = 'confirmed' | 'rider-assigned' | 'no-rider' | 'on-the-
 
 /** Details some updates name: the GreenFarm rider (rider-assigned), GreenFarm's note (no-rider), the customer's own rider (collected, on the receipt),
  * a pre-order's new expected date (preorder-new-date, with the seller's reason as the note) or why it wasn't supplied (note). */
-export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean;
+export interface OrderUpdateDetails { rider?: string; transport?: string; note?: string; collector?: string; expected?: string; /** Riders take mobile money too. */ mobileMoney?: boolean; /** By a request the rider sends to the customer's phone (Paystack). */ momoRequest?: boolean;
   /** What a customer got back, in words (refunded). */ refund?: string; }
 
 interface OrderUpdateEmail {
@@ -323,7 +323,7 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
           : 'We will assign a rider as soon as one is free, and they will collect your order from the seller and bring it to you.'] };
     case 'on-the-way': return { subject: `Your GreenFarm order #${number} is on its way`, heading: 'Your order is on its way', button: 'See your delivery code',
       lines: [`A GreenFarm rider has picked up your order #${number} and is on the way to you.`,
-        `Please have ${total} ready, as you pay ${payWords(details.mobileMoney)} when it arrives. Check your items first, then pay, and only then give the rider your delivery code, which you can find on your order page.`] };
+        `Please have ${total} ready, as you pay ${payWords(details.mobileMoney)} when it arrives. Check your items, give the rider your delivery code from your order page, then pay.${details.momoRequest ? ' For mobile money, the rider sends a request to your phone and you approve it with your PIN.' : ''}`] };
     case 'delivered': return { subject: `Your GreenFarm order #${number} was delivered`, heading: 'Your order was delivered', button: 'View your order',
       // Cash sends the payment receipt instead, so this is mobile money the office hasn't found yet.
       lines: [`Your order #${number} has been delivered. We are checking your mobile money payment of ${total}, and will email your receipt when it is confirmed.`,

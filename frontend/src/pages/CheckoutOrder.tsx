@@ -125,7 +125,7 @@ export default function CheckoutOrder() {
                 <span className={`px-3 py-1 text-ui-caption font-semibold rounded-full ${statusColors[order.status] || "bg-gray-100 text-gray-700"}`}>{orderStatusLabel(order)}</span>
               </div>
               {riderAtDoor(order) && <Link to={`/my-orders/${order._id}`} className="mb-4 flex items-center gap-2 rounded-xl bg-green-50 border border-app-green px-3 py-2 text-ui-body font-semibold text-green-900 hover:bg-green-100">
-                <SmartphoneIcon className="size-4 shrink-0 text-app-green" aria-hidden="true" />Your rider is at your door. Tap here to pay.
+                <SmartphoneIcon className="size-4 shrink-0 text-app-green" aria-hidden="true" />Your rider is at your door. Tap here for your delivery code.
               </Link>}
               <div className="flex items-center gap-2 mb-4">
                 {order.items.slice(0, 5).map((item) => <img key={`${item.product}:${item.variant ?? ""}`} src={sizedImage(item.image, 128)} alt={item.name} width={56} height={56} loading="lazy" decoding="async" className="size-14 rounded-xl object-cover border border-app-border/50" />)}

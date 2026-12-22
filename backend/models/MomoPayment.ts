@@ -1,5 +1,8 @@
 /**
- * One try by a customer to pay an order by mobile money through Paystack (services/paystack.ts). Module: delivery.
+ * One try to take an order's payment by mobile money through Paystack (services/paystack.ts). Module: delivery.
+ * Since 2026-12-22 every new try is started by the rider at the door (via "door"): the rider types the customer's
+ * number and network, and the customer approves Paystack's prompt with their PIN on their own phone. Tries made on the
+ * customer's order page before then (via "page", or no via) are still settled the same way; no new ones can start.
  * The order's own `payment` is written only once Paystack says the money arrived; this record keeps every try, also
  * those that failed or were cancelled, so the office can follow what happened.
  *
@@ -26,8 +29,16 @@ const schema = new mongoose.Schema({
   // Ours, sent to Paystack, and used as the order's payment reference once paid.
   reference: { type: String, required: true, maxlength: 40, immutable: true },
   state: { type: String, enum: MOMO_PAYMENT_STATES, default: 'pending' },
-  // Paystack's page for this payment, so a second tap opens the same one.
+  // Paystack's page for this payment, so a second tap opens the same one (order-page tries only).
   authorizationUrl: { type: String, maxlength: 500, default: '' },
+  // Who started it: "door" (the rider, at the customer's door) or "page" (the customer's order page, before 2026-12-22).
+  via: { type: String, enum: ['page', 'door'], default: 'page', immutable: true },
+  // Door tries: the customer's number, masked (024•••••67; the full number is sent to Paystack only), and the network
+  // (Paystack's provider code: mtn, vod for Telecel, atl for AirtelTigo).
+  phone: { type: String, maxlength: 20, default: '', immutable: true },
+  network: { type: String, enum: ['', 'mtn', 'vod', 'atl'], default: '', immutable: true },
+  // What Paystack asked to show while the customer approves (its display_text), for the rider's screen.
+  display: { type: String, maxlength: 300, default: '' },
   // The customer's name and the items bought, copied from the order when the try starts.
   customerName: { type: String, maxlength: 120, default: '', immutable: true },
   items: { type: [new mongoose.Schema({
@@ -43,7 +54,7 @@ const schema = new mongoose.Schema({
 }, { timestamps: true });
 
 schema.index({ reference: 1 }, { unique: true });
-schema.index({ order: 1, createdAt: -1 });
+schema.index({ order: 1, createdAt: -1 }); // also counts an order's door tries
 schema.index({ order: 1 }, { unique: true, partialFilterExpression: { state: 'pending' }, name: 'one_pending_per_order' });
 
 export type MomoPaymentDocument = HydratedDocument<InferSchemaType<typeof schema>>;

@@ -2,8 +2,8 @@ import { Link } from "react-router-dom";
 /**
  * A delivery partner's delivery card and its actions (the dashboard and delivery lists). Phase 11: an independent
  * seller's order says where to collect it ("Collect from") above the customer's address.
- * Mobile money on the customer's order page (only when GreenFarm has Paystack switched on) is chosen in DeliverDialog;
- * MomoStatus then says whether that money is on its way or paid, with "Check payment".
+ * Mobile money at the door (only when GreenFarm has Paystack switched on) is asked for in DeliverDialog; MomoStatus then
+ * says whether the request is waiting for the customer or paid, with "Check payment".
  */
 import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon, RefreshCwIcon, SmartphoneIcon, StoreIcon } from "lucide-react";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
@@ -15,7 +15,7 @@ import type { useDeliveryActions } from "./useDeliveryActions";
 type Actions = Pick<ReturnType<typeof useDeliveryActions>, "working" | "next" | "checkPayment" | "decline" | "fail">;
 
 /**
- * Mobile money the customer pays on their order page: paid (take no cash), or being paid right now (wait, then check).
+ * Mobile money through Paystack: paid (take no cash), or a request waiting for the customer (wait, then check).
  * Nothing otherwise.
  */
 export function MomoStatus({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
@@ -31,7 +31,7 @@ export function MomoStatus({ delivery, actions }: { delivery: PartnerDelivery; a
   return (
     <div role="status" className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-ui-body text-amber-900 space-y-2">
       <p className="flex items-start gap-2"><SmartphoneIcon className="size-5 shrink-0" aria-hidden="true" />
-        <span><strong>The customer is paying by mobile money.</strong> Wait for them to approve it on their phone. Don't take cash meanwhile.</span></p>
+        <span><strong>A mobile money request is waiting.</strong> Wait for the customer to approve it on their phone, or open Delivered to cancel it. Don't take cash meanwhile.</span></p>
       <button type="button" onClick={() => { void actions.checkPayment(delivery); }} disabled={busy}
         className="w-full min-h-11 rounded-xl bg-white border border-amber-300 text-ui-button font-semibold text-amber-900 flex-center gap-2 disabled:opacity-60">
         <RefreshCwIcon className={`size-4 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />Check payment

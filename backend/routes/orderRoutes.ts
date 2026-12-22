@@ -18,9 +18,9 @@ export function orderRoutes(config: AppConfig) {
   // The customer's own rider collecting the order instead of a GreenFarm rider, and going back to delivery.
   router.put('/:id/pickup', auth, perAccount('order-pickup', limits.orderPickup), controller.choosePickup);
   router.delete('/:id/pickup', auth, perAccount('order-pickup', limits.orderPickup), controller.cancelPickup);
-  // Paying by mobile money once the rider has arrived (services/paystack.ts); each call asks Paystack.
+  // Customers pay at the door (services/paystack.ts): the order page only checks. Paying or cancelling here answers 410.
   const momoLimit = perAccount('momo', limits.momo);
-  router.post('/:id/momo', auth, momoLimit, momo.pay); router.post('/:id/momo/check', auth, momoLimit, momo.check);
-  router.post('/:id/momo/cancel', auth, momoLimit, momo.cancel);
+  router.post('/:id/momo', auth, momoLimit, momo.payAtDoor); router.post('/:id/momo/check', auth, momoLimit, momo.check);
+  router.post('/:id/momo/cancel', auth, momoLimit, momo.payAtDoor);
   return router;
 }

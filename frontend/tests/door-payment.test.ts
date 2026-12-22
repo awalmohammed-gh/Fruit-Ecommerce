@@ -1,7 +1,7 @@
 /** Payment at the door: the words customers, riders and staff see, the transaction ID and the cash count checks. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { awaitingPayment, cleanReference, handInProblem, isPaymentPage, isReference, paidOnline, payIn, paymentText, riderAtDoor } from "../src/utils/doorPayment.ts";
+import { awaitingPayment, cleanReference, guessNetwork, handInProblem, isReference, momoPhone, networkName, paidOnline, payIn, paymentText, riderAtDoor } from "../src/utils/doorPayment.ts";
 
 test("says how an order was paid, and nothing invented for older orders", () => {
   assert.equal(paymentText({ isPaid: false }), "Pay on delivery");
@@ -13,7 +13,7 @@ test("says how an order was paid, and nothing invented for older orders", () => 
   assert.equal(paymentText({ isPaid: true, payment: null }), "Paid");
 });
 
-test("knows when the customer paid on their order page, and when the rider is waiting for the money", () => {
+test("knows when Paystack confirmed the money, and when the rider is waiting for it", () => {
   assert.equal(paidOnline({ isPaid: true, payment: { provider: "paystack" } }), true);
   assert.equal(paidOnline({ isPaid: true, payment: {} }), false, "typed by the rider");
   assert.equal(paidOnline({ isPaid: false, payment: { provider: "paystack" } }), false);
@@ -24,8 +24,6 @@ test("knows when the customer paid on their order page, and when the rider is wa
   assert.equal(awaitingPayment({ status: "On The Way", order: order("2026-12-20T10:00:00Z", true) }), false, "already paid");
   assert.equal(awaitingPayment({ status: "Delivered", order: order("2026-12-20T10:00:00Z") }), false);
   assert.equal(awaitingPayment({ status: "On The Way", order: null }), false);
-  assert.equal(isPaymentPage("https://checkout.paystack.com/abc"), true);
-  for (const bad of ["http://checkout.paystack.com/abc", "javascript:alert(1)", "not a url", ""]) assert.equal(isPaymentPage(bad), false, bad);
 });
 
 test("tells the customer to pay only while the rider is at the door with an unpaid delivery", () => {
@@ -57,4 +55,14 @@ test("a hand-in needs an amount, and a reason only when the cash differs", () =>
   assert.match(handInProblem("90", 100, " "), /short/);
   assert.match(handInProblem("110", 100, ""), /over/);
   assert.equal(handInProblem("90", 100, "Gave wrong change"), "");
+});
+
+test("the rider's mobile money form: Ghana numbers in any usual form, and the network they most likely belong to", () => {
+  assert.equal(momoPhone("024 123 4567"), "0241234567");
+  assert.equal(momoPhone("+233 24 123 4567"), "0241234567");
+  assert.equal(momoPhone("233-50-123-4567"), "0501234567");
+  for (const wrong of ["", "12345", "0311234567", "02412345678", "+44 20 1234 5678"]) assert.equal(momoPhone(wrong), "", wrong);
+  assert.deepEqual(["0241234567", "0551234987", "0201234567", "0501234567", "0271234567", "0571234567", "0291234567", ""].map(guessNetwork),
+    ["mtn", "mtn", "vod", "vod", "atl", "atl", null, null]);
+  assert.deepEqual(["mtn", "vod", "atl", "", "orange"].map(networkName), ["MTN", "Telecel", "AirtelTigo", "", ""]);
 });

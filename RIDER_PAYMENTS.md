@@ -13,6 +13,25 @@ whether the office received it.
    your items and paid."
 4. The order becomes Delivered and Paid in one step. Nothing is saved if any part is missing or the code is wrong.
 
+### Mobile money through Paystack (when a Paystack key is set)
+
+Customers never pay on their order page (since 2026-12-22): it has no Pay button, and the server refuses such a payment
+(410). The rider asks for the money at the door instead (`backend/services/paystack.ts`, `DeliverDialog.tsx`):
+
+1. The rider checks the customer's code first. Payment opens only after that.
+2. **Mobile money**: the customer's number is already filled in from the delivery address; the rider can change it, picks
+   the network (MTN, Telecel or AirtelTigo, all shown as buttons) and taps **Send payment request**. The amount is always
+   the order total, worked out on the server.
+3. The customer's phone shows their network's prompt and they approve it with their PIN. Some networks first send a
+   one-time code, which the customer reads to the rider and the rider types in. The order page shows the request (masked
+   number, network) and says never to tell anyone the PIN, not even the rider.
+4. When Paystack confirms the money (webhook or **Check payment**), the order becomes Delivered and Paid by itself.
+
+Limits: one request at a time, at most 3 per order, and a request not approved within 10 minutes lapses. While a request
+waits the rider can't record cash; **Cancel request** frees it. If the customer approves after paying cash anyway, the order
+is marked paid twice and the office is told to refund. Only the masked number (024•••••67) is stored. Without a Paystack
+key, mobile money works as described above (GreenFarm's number and a transaction ID).
+
 Customer refuses or can't pay: no code is given, and the rider reports a failed delivery as before.
 Customer can't give the code: the office phones them and finishes the delivery from the order window ("Customer can't
 give the code"). The reason is kept in the audit log with the administrator's name.

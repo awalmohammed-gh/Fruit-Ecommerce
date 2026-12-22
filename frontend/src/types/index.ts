@@ -223,10 +223,12 @@ export interface Order {
     /** When the rider said they are at the door; null before that and after a change of rider. */
     riderArrivedAt?: string | null;
     /**
-     * Customer only, while a rider has the unpaid order: paying by mobile money on this page through Paystack.
-     * online: GreenFarm takes it; canPay: the rider has arrived, so the Pay button works; pending: a payment is open.
+     * Customer only, while a rider has the unpaid order: mobile money at the door through Paystack. Nothing is paid on
+     * the order page. online: the rider can send a request to the customer's phone; pending: a request is waiting for
+     * their approval; request: its number (masked, 024•••••67), network (mtn, vod, atl) and whether a one-time code
+     * comes first.
      */
-    momo?: { online: boolean; canPay: boolean; pending: boolean };
+    momo?: { online: boolean; pending: boolean; request: { phone: string; network: string; needsCode: boolean } | null };
     /** Phase 12, from the server: unpaid, paid (cash collected) or void (cancelled before any payment). */
     paymentStatus?: "unpaid" | "paid" | "void";
     /** Admin order detail only (Phase 12): the current status and the steps staff may choose next, from the server. */
