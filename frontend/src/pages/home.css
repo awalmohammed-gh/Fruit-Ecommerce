@@ -255,17 +255,13 @@
 .home-offer:hover .home-offer-name { text-decoration: underline; text-underline-offset: .15em; }
 .home-offer:focus-visible { outline: 2px solid #e96500; outline-offset: -2px; border-radius: .75rem; }
 .home-offers .home-shelf-slide { top: 2.75rem; }
-.home-offers-pause { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--home-line); border-radius: 50%; background: white; color: var(--home-green); }
-.home-offers-pause::after { content: ""; position: absolute; inset: -.4rem; }
-.home-offers-pause svg { width: .9rem; height: .9rem; }
-.home-offers-pause:hover { background: #f2f3ed; }
 @media (max-width: 767px) {
   /* Four and a half to a row, so the next one peeks in and shows there is more. */
   .home-offers-row > li { flex-basis: clamp(4.4rem, 20.5vw, 5.5rem); }
   .home-offer-round { width: 4rem; height: 4rem; }
   .home-offer-round svg { width: 1.6rem; height: 1.6rem; }
 }
-@media (prefers-reduced-motion: reduce) { .home-offer-round { transition: none; } .home-offers-pause { display: none; } }
+@media (prefers-reduced-motion: reduce) { .home-offer-round { transition: none; } }
 
 /* Explore our services, with the main categories as photo cards (ServicesAndCategories.tsx): one box, dark green on top
    for the services, white below for the categories. The service cards overlap the edge between the two. */
