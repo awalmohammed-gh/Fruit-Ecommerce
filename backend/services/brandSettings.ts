@@ -1,15 +1,15 @@
 /**
- * Prices, times and room for brand adverts (2026-12-22). Module: brand advertising (BRAND_ADVERTISING.md).
- * Called by services/brandAdverts.ts and controllers/brandController.ts.
- * - brandSettings / saveBrandSettings: a day's price and the room in each place (Super Admin saves, routes/adminRoutes.ts);
- * - priceFor: what a number of days costs;
+ * Packages, times and room for brand adverts (2026-12-22). Module: brand advertising (BRAND_ADVERTISING.md).
+ * Called by services/brandAdverts.ts, brandPay.ts and controllers/brandController.ts.
+ * - brandSettings / saveBrandSettings: the packages, the design fee and the room in each place (Super Admin saves);
+ * - priceFor: what a package costs, with GreenFarm's design if it is asked for;
  * - times: a start (date and time in Accra, UTC all year) and a number of days give the exact end, so they always agree;
  * - fullTimes / checkRoom: when a place already has as many adverts as it has room for;
- * - requestOptions: what the public request page may know (prices and full times, never whose adverts they are).
+ * - requestOptions: what the public request page may know (packages and full times, never whose adverts they are).
  */
 import type { ClientSession, Types } from 'mongoose';
 import BrandCampaign, { BRAND_CAMPAIGN_LIMITS as LIMITS, BRAND_PLACES } from '../models/BrandCampaign.js';
-import BrandSettings, { BRAND_ROOM, MAX_DAY_PRICE } from '../models/BrandSettings.js';
+import BrandSettings, { BRAND_ROOM, MAX_PACKAGE_PRICE, USUAL_PACKAGES, type BrandPackage } from '../models/BrandSettings.js';
 import { recordOperation } from '../models/PlatformOperation.js';
 import { HttpError } from '../middleware/errors.js';
 import { bodyObject } from '../middleware/validate.js';
@@ -26,22 +26,38 @@ const perPlace = (value: (place: BrandPlace) => number) => Object.fromEntries(BR
 export async function brandSettings(session?: ClientSession) {
   const saved = await BrandSettings.findById('brands').session(session ?? null).lean();
   return {
-    prices: perPlace((place) => Number(saved?.prices?.[place] ?? 0)), room: perPlace((place) => Number(saved?.room?.[place] ?? BRAND_ROOM.usual)),
+    packages: USUAL_PACKAGES.map((usual): BrandPackage => {
+      const own = saved?.packages?.find((entry) => entry.key === usual.key);
+      return own ? { key: usual.key, name: own.name, places: [...own.places], days: own.days, price: own.price, active: own.active } : usual;
+    }),
+    designFee: Number(saved?.designFee ?? 0), room: perPlace((place) => Number(saved?.room?.[place] ?? BRAND_ROOM.usual)),
     updatedBy: saved?.updatedBy ?? '', updatedAt: saved?.updatedAt ?? null,
   };
 }
 
 export async function saveBrandSettings(body: unknown, admin: { _id: string; email: string }) {
   bodyObject(body);
-  const { prices, room } = body as { prices?: unknown; room?: unknown };
-  bodyObject(prices); bodyObject(room);
+  const { packages, designFee, room } = body as { packages?: unknown; designFee?: unknown; room?: unknown };
+  if (!Array.isArray(packages)) throw new HttpError(400, 'Send the packages');
+  bodyObject(room);
+  const price = (value: unknown, label: string) => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_PACKAGE_PRICE || Math.round(value * 100) / 100 !== value)
+      throw new HttpError(400, `${label} must be from GH₵0 to GH₵${MAX_PACKAGE_PRICE.toLocaleString('en-GH')}, with at most two decimal places`);
+    return value;
+  };
   const fields = {
-    prices: perPlace((place) => {
-      const value = prices[place];
-      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_DAY_PRICE || Math.round(value * 100) / 100 !== value)
-        throw new HttpError(400, `A day's price must be from GH₵0 to GH₵${MAX_DAY_PRICE.toLocaleString('en-GH')}, with at most two decimal places`);
-      return value;
+    packages: USUAL_PACKAGES.map(({ key, name: usual }): BrandPackage => {
+      const raw: unknown = packages.find((entry: unknown) => (entry as { key?: unknown } | null)?.key === key);
+      if (!raw || typeof raw !== 'object') throw new HttpError(400, `The ${usual} package is missing`);
+      const entry = raw as Record<string, unknown>, name = typeof entry.name === 'string' ? entry.name.trim() : '';
+      if (!name || name.length > 40) throw new HttpError(400, `${usual}: give it a name of at most 40 characters`);
+      const places = Array.isArray(entry.places) ? BRAND_PLACES.filter((place) => (entry.places as unknown[]).includes(place)) : [];
+      if (!places.length) throw new HttpError(400, `${name}: choose at least one place`);
+      const { days } = entry;
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > LIMITS.days) throw new HttpError(400, `${name}: choose from 1 to ${LIMITS.days} days`);
+      return { key, name, places, days, price: price(entry.price, `${name}: the price`), active: entry.active !== false };
     }),
+    designFee: price(designFee, 'The design fee'),
     room: perPlace((place) => {
       const value = room[place];
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > BRAND_ROOM.max) throw new HttpError(400, `The number of adverts at the same time must be from 1 to ${BRAND_ROOM.max}`);
@@ -49,12 +65,13 @@ export async function saveBrandSettings(body: unknown, admin: { _id: string; ema
     }),
   };
   await BrandSettings.findByIdAndUpdate('brands', { $set: { ...fields, updatedBy: admin.email } }, { upsert: true, runValidators: true });
-  await recordOperation(admin, 'brand-prices-saved', { kind: 'brand', id: 'prices', label: 'Brand advert prices' });
+  await recordOperation(admin, 'brand-prices-saved', { kind: 'brand', id: 'prices', label: 'Brand advert packages' });
   return brandSettings();
 }
 
-/** What the days cost, or null while the place has no price. */
-export const priceFor = (dayPrice: number, days: number) => dayPrice > 0 ? Math.round(dayPrice * days * 100) / 100 : null;
+/** What a package costs, with GreenFarm's design if asked for; null while one of the two has no price. */
+export const priceFor = (packagePrice: number, design: boolean, designFee: number) =>
+  packagePrice > 0 && (!design || designFee > 0) ? Math.round((packagePrice + (design ? designFee : 0)) * 100) / 100 : null;
 
 /** A start ("2027-01-05T08:00", Accra time) and a number of days, as the exact first and last moment. */
 export function times(body: Record<string, unknown>) {
@@ -66,9 +83,12 @@ export function times(body: Record<string, unknown>) {
 }
 
 type Booked = { startsAt: Date; endsAt: Date; category: string };
-/** Adverts that hold a turn in a place: waiting for approval, approved or paused, and not over. */
+/** Adverts that hold a turn in a place: waiting for approval, approved or paused, not over, and not left unpaid too long. */
 async function booked(place: BrandPlace, from: Date, except?: Types.ObjectId, session?: ClientSession) {
-  return BrandCampaign.find({ places: place, status: { $in: ['submitted', 'approved', 'paused'] }, endsAt: { $gt: from }, ...(except && { _id: { $ne: except } }) })
+  return BrandCampaign.find({
+    places: place, status: { $in: ['submitted', 'approved', 'paused'] }, endsAt: { $gt: from }, ...(except && { _id: { $ne: except } }),
+    $or: [{ payment: { $exists: true } }, { payBy: { $exists: false } }, { payBy: { $gt: new Date() } }],
+  })
     .select('startsAt endsAt category').session(session ?? null).lean<Booked[]>();
 }
 /** The stretches of time in which at least `room` of these adverts overlap. */
@@ -106,10 +126,14 @@ export async function checkRoom(advert: { _id: Types.ObjectId; places: BrandPlac
 
 /** For the public request page. Categories aren't asked for there, so only adverts on every category count as full. */
 export async function requestOptions(now = new Date()) {
-  const { prices, room } = await brandSettings();
-  const places = await Promise.all(BRAND_PLACES.map(async (place) => ({
-    place, dayPrice: prices[place] || null,
-    full: fullTimes((await booked(place, now)).filter((row) => place !== 'category' || !row.category), room[place]),
-  })));
-  return { places, leadDays: LEAD_DAYS, aheadDays: AHEAD_DAYS, maxDays: LIMITS.days };
+  const { packages, designFee, room } = await brandSettings();
+  const full = Object.fromEntries(await Promise.all(BRAND_PLACES.map(async (place) =>
+    [place, fullTimes((await booked(place, now)).filter((row) => place !== 'category' || !row.category), room[place])] as const))) as Record<BrandPlace, ReturnType<typeof fullTimes>>;
+  return {
+    // A package is full when any of its places is.
+    packages: packages.filter((entry) => entry.active).map(({ key, name, places, days, price }) => ({
+      key, name, places, days, price: price || null, full: places.flatMap((place) => full[place]).sort((one, two) => one.from.getTime() - two.from.getTime()),
+    })),
+    designFee: designFee || null, leadDays: LEAD_DAYS, aheadDays: AHEAD_DAYS,
+  };
 }

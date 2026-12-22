@@ -1,7 +1,7 @@
 /**
  * The Campaigns tab of Admin → Brand Adverts: every campaign with its picture, days, price and state. Opening one shows
  * it in full with its next steps (CampaignDialog.tsx). Module: pages/admin/brands.
- * Props: settings (the day prices), campaigns (newest first), brands, onChanged. The filter is kept in the address (?show=submitted, which the
+ * Props: settings (the packages), campaigns (newest first), brands, onChanged. The filter is kept in the address (?show=submitted, which the
  * sidebar badge and the "needs your approval" notice open).
  */
 import { useState } from "react";
@@ -27,7 +27,7 @@ const SHOW: { value: Show; label: string }[] = [
   { value: "", label: "All" }, { value: "submitted", label: "To\u00a0approve" }, { value: "awaiting-payment", label: "To\u00a0be\u00a0paid" },
   { value: "scheduled", label: "Scheduled" }, { value: "running", label: "Running" }, { value: "over", label: "Ended\u00a0or\u00a0cancelled" },
 ];
-const OVER: CampaignState[] = ["ended", "cancelled"];
+const OVER: CampaignState[] = ["ended", "cancelled"], UNPAID: CampaignState[] = ["awaiting-payment", "unpaid"];
 
 export default function CampaignsTab({ settings, campaigns, brands, onChanged }: { settings: BrandSettings; campaigns: Campaign[]; brands: Brand[]; onChanged: () => void }) {
   const superAdmin = useAdminAuth().admin?.platformRole === "super-admin";
@@ -35,7 +35,7 @@ export default function CampaignsTab({ settings, campaigns, brands, onChanged }:
   const show = SHOW.find((entry) => entry.value === params.get("show"))?.value ?? "";
   const [open, setOpen] = useState<string | null>(null);
   const [form, setForm] = useState<Campaign | "new" | null>(null);
-  const rows = campaigns.filter((row) => !show || (show === "over" ? OVER.includes(row.state) : row.state === show));
+  const rows = campaigns.filter((row) => !show || (show === "over" ? OVER.includes(row.state) : show === "awaiting-payment" ? UNPAID.includes(row.state) : row.state === show));
   const opened = campaigns.find((row) => row._id === open);
   const canAdd = brands.some((brand) => brand.status === "active");
   const columns: Column<Campaign>[] = [
@@ -51,7 +51,7 @@ export default function CampaignsTab({ settings, campaigns, brands, onChanged }:
     { key: "actions", header: "", align: "right", render: (row) => <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} aria-label={`Open ${row.name}`} onClick={() => setOpen(row._id)}>Open</button> },
   ];
   return (
-    <Panel flush title="Campaigns" description="Draft, then the Super Admin's approval, then Finance's confirmation of the money."
+    <Panel flush title="Campaigns" description="Approved requests appear here by themselves. Use New campaign only for an advert agreed another way."
       actions={<button type="button" className={`${ui.button} ${ui.primary}`} disabled={!canAdd} title={canAdd ? undefined : "Add a brand first"} onClick={() => setForm("new")}><PlusIcon aria-hidden="true" /> New campaign</button>}>
       <Toolbar><Segmented label="Show" value={show} onChange={(next) => setParams(next ? { show: next } : {}, { replace: true })} options={SHOW} /></Toolbar>
       <DataTable label="Campaigns" columns={columns} rows={rows} rowKey={(row) => row._id}

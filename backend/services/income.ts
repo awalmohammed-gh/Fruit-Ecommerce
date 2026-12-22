@@ -152,7 +152,7 @@ export async function incomeOver(days: number, now = new Date()) {
   };
 }
 
-const BRAND_WAY = { bank: 'bank transfer', 'mobile-money': 'mobile money', cheque: 'cheque', cash: 'cash' } as const;
+const BRAND_WAY = { bank: 'bank transfer', 'mobile-money': 'mobile money', cheque: 'cheque', cash: 'cash', paystack: 'Paystack' } as const;
 const paidWay = (method?: string | null) => (method === 'mobile-money' || method === 'momo' ? 'mobile money' : method === 'earnings' ? "the seller's earnings" : method === 'cash' ? 'cash' : null);
 
 /**

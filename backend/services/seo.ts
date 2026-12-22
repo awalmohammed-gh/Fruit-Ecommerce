@@ -232,9 +232,10 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     image: socialImage!,
   };
 
+  if (path === '/promote-your-brand/pay') return { title: named('Your advert'), description: defaultDescription!, canonical: null, robots: 'noindex,nofollow' };
   if (path === '/promote-your-brand') return {
     title: named('Advertise your brand'),
-    description: `Show your brand to people who shop for food on ${siteName}. Tell us what you want to promote and we will contact you.`,
+    description: `Show your brand to people who shop for food on ${siteName}. Choose a package and send us your picture.`,
     canonical: '/promote-your-brand',
     image: socialImage!,
   };

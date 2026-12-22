@@ -5,6 +5,7 @@ import { openDatabase, prepareDatabase } from "./config/database.js";
 import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
 import { sweepPreorders } from "./services/preorderFulfilment.js";
+import { remindBrands } from "./services/brandPay.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 
@@ -59,6 +60,9 @@ server.use(async (req, res, next) => {
       // Pre-orders: finishes interrupted updates and reports dates that passed (services/preorderFulfilment.ts).
       .then(() => sweepPreorders())
       .catch(() => console.error("Unable to check pre-orders"))
+      // Brands whose advert ends within three days are told once how to renew it.
+      .then(() => remindBrands())
+      .catch(() => console.error("Unable to remind brands"))
       // Documents stored while no malware scanner was available are scanned once one is configured.
       .then(() => scanPendingDocuments())
       .catch(() => console.error("Unable to scan pending documents")));

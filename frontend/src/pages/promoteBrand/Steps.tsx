@@ -1,15 +1,16 @@
 /**
- * The three steps of the brand request page: where, which days, and the picture with the business's details.
+ * The three steps of the brand request page: the package, the picture, and the start with the business's details.
  * Module: promoteBrand. Used by PromoteBrand.tsx, which holds the answers. Each step only shows boxes and reports
  * changes; form.ts says what is wrong with them.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ImagePlusIcon, Trash2Icon } from "lucide-react";
-import { BRAND_PLACES, WIDE_PICTURE, type BrandOptions, type BrandPlace } from "../../frontApisRoute/brands";
+import BrandPicture from "../../components/brands/BrandPicture";
+import { BRAND_PLACES, PHONE_PICTURE, placeName, WIDE_PICTURE, type BrandOptions, type BrandPlace } from "../../frontApisRoute/brands";
 import { useUploadRule } from "../../hooks/useUploadRule";
 import { cedis, dayFromNow, endOf, moment, startOf } from "../../utils/brandTimes";
 import { acceptOf, limitLabel, uploadProblem } from "../../utils/uploadRules";
-import type { Answers, Key, Problems } from "./form";
+import { packageOf, type Answers, type Key, type Pictures, type Problems } from "./form";
 import styles from "./PromoteBrand.module.css";
 
 export interface StepProps { form: Answers; problems: Problems; busy: boolean; options: BrandOptions | null; change: (key: Key, value: string) => void }
@@ -27,21 +28,23 @@ function Field({ name, label, optional, hint, problem, children }: FieldProps) {
   );
 }
 
-/** A tiny page with the place filled in, so nobody has to imagine it. */
-function PlaceSketch({ place }: { place: BrandPlace }) {
-  const rows = place === "home-banner" ? [["on", 6, 16], ["", 26, 8], ["", 38, 8]] as const : place === "home-row" ? [["", 6, 12], ["on", 22, 12], ["", 38, 8]] as const : [["", 6, 5], ["on", 15, 11], ["", 30, 16]] as const;
+/** A tiny page with the package's places filled in, so nobody has to imagine them. */
+function PlaceSketch({ places }: { places: BrandPlace[] }) {
+  const on = (place: BrandPlace) => places.includes(place) ? styles.sketchOn : styles.sketchOff;
+  const home = places.some((place) => place !== "category");
   return (
     <svg className={styles.sketch} viewBox="0 0 68 52" aria-hidden="true">
       <rect x="1" y="1" width="66" height="50" rx="7" className={styles.sketchPage} />
-      {rows.map(([on, y, height]) => <rect key={y} x="7" y={y} width="54" height={height} rx="2.5" className={on ? styles.sketchOn : styles.sketchOff} />)}
+      {home ? <><rect x="7" y="6" width="54" height="15" rx="2.5" className={on("home-banner")} /><rect x="7" y="24" width="54" height="5" rx="2.5" className={styles.sketchOff} /><rect x="7" y="32" width="54" height="8" rx="2.5" className={on("home-row")} /><rect x="7" y="43" width="54" height="4" rx="2" className={styles.sketchOff} /></>
+        : <>{[7, 26, 45].map((x) => <rect key={x} x={x} y="6" width="16" height="12" rx="2.5" className={styles.sketchOff} />)}<rect x="7" y="22" width="54" height="10" rx="2.5" className={on("category")} />{[7, 26, 45].map((x) => <rect key={x} x={x} y="36" width="16" height="11" rx="2.5" className={styles.sketchOff} />)}</>}
     </svg>
   );
 }
 
-export function PlaceStep({ form, problems, busy, options, change }: StepProps) {
-  const choice = (value: BrandPlace | "unsure", title: string, detail: string, price: ReactNode, art: ReactNode) => (
-    <label key={value} className={`${styles.place} ${form.place === value ? styles.chosen : ""}`}>
-      <input type="radio" name="place" id={`brand-place-${value}`} value={value} checked={form.place === value} disabled={busy} onChange={() => change("place", value)} aria-describedby={problems.place ? "brand-place-note" : undefined} />
+export function PackageStep({ form, problems, busy, options, change }: StepProps) {
+  const choice = (value: Answers["package"], title: string, detail: string, price: ReactNode, art: ReactNode) => (
+    <label key={value} className={`${styles.place} ${form.package === value ? styles.chosen : ""}`}>
+      <input type="radio" name="package" value={value} checked={form.package === value} disabled={busy} onChange={() => change("package", value)} aria-describedby={problems.package ? "brand-package-note" : undefined} />
       {art}
       <span className={styles.placeText}><strong>{title}</strong><span>{detail}</span></span>
       <span className={styles.price}>{price}</span>
@@ -49,61 +52,21 @@ export function PlaceStep({ form, problems, busy, options, change }: StepProps) 
   );
   return (
     <>
-      <fieldset className={styles.places} id="brand-place" tabIndex={-1}>
-        <legend className={styles.srOnly}>Where do you want it?</legend>
-        {BRAND_PLACES.map(({ value, label, hint }) => {
-          const dayPrice = options?.places.find((entry) => entry.place === value)?.dayPrice;
-          return choice(value, label, hint, dayPrice ? <><strong>{cedis(dayPrice)}</strong> a day</> : options ? "We send you the price" : "", <PlaceSketch place={value} />);
-        })}
-        {choice("unsure", "Not sure, choose for me", "Tell us your budget and we find the best place for it.", "Your budget", <span className={`${styles.sketch} ${styles.question}`} aria-hidden="true">?</span>)}
+      <fieldset className={styles.places} id="brand-package" tabIndex={-1}>
+        <legend className={styles.srOnly}>Which package?</legend>
+        {options?.packages.map(({ key, name, places, days, price }) => choice(key, `${name}, ${days} days`,
+          places.length === BRAND_PLACES.length ? "In all three places: the home page banner, between its rows, and the category pages." : places.map((place) => places.length > 1 ? placeName(place) : BRAND_PLACES.find((entry) => entry.value === place)!.hint).join(", "),
+          price ? <strong>{cedis(price)}</strong> : "We send you the price", <PlaceSketch places={places} />))}
+        {choice("unsure", "Help me choose", "We look at your advert and choose the best package. You see the price before you pay.", "", <span className={`${styles.sketch} ${styles.question}`} aria-hidden="true">?</span>)}
       </fieldset>
-      {problems.place && <p id="brand-place-note" className={styles.problem} role="alert">{problems.place}</p>}
-      {form.place === "unsure" && (
-        <Field name="budget" label="Your budget" problem={problems.budget} hint="For all the days together.">
-          {(props) => <input {...props} value={form.budget} disabled={busy} maxLength={60} placeholder="About GH₵1,000" onChange={(event) => change("budget", event.target.value)} />}
-        </Field>
-      )}
+      {problems.package && <p id="brand-package-note" className={styles.problem} role="alert">{problems.package}</p>}
     </>
   );
 }
 
-const USUAL_DAYS = ["3", "7", "14", "30"];
-export function DaysStep({ form, problems, busy, options, change }: StepProps) {
-  const [own, setOwn] = useState(!USUAL_DAYS.includes(form.days));
-  const start = startOf(form.day, form.time), end = endOf(start, Number(form.days));
-  return (
-    <>
-      <fieldset className={styles.group} disabled={busy}>
-        <legend>How many days?</legend>
-        <div className={styles.chips}>
-          {USUAL_DAYS.map((days) => (
-            <label key={days} className={`${styles.chip} ${!own && form.days === days ? styles.chosen : ""}`}>
-              <input type="radio" name="days" checked={!own && form.days === days} onChange={() => { setOwn(false); change("days", days); }} />{days} days
-            </label>
-          ))}
-          <label className={`${styles.chip} ${own ? styles.chosen : ""}`}><input type="radio" name="days" checked={own} onChange={() => { setOwn(true); change("days", ""); }} />Other</label>
-        </div>
-      </fieldset>
-      {own && (
-        <Field name="days" label="Number of days" problem={problems.days}>
-          {(props) => <input {...props} className={`${styles.box} ${styles.short}`} value={form.days} disabled={busy} inputMode="numeric" maxLength={3} autoFocus onChange={(event) => change("days", event.target.value.replace(/\D/g, ""))} />}
-        </Field>
-      )}
-      <div className={styles.pair}>
-        <Field name="day" label="Starts on" problem={problems.day}>
-          {(props) => <input {...props} type="date" value={form.day} disabled={busy} min={dayFromNow(options?.leadDays ?? 2)} max={dayFromNow(options?.aheadDays ?? 365)} onChange={(event) => change("day", event.target.value)} />}
-        </Field>
-        <Field name="time" label="At" problem={problems.time} hint="Ghana time">
-          {(props) => <input {...props} type="time" value={form.time} disabled={busy} onChange={(event) => change("time", event.target.value)} />}
-        </Field>
-      </div>
-      <p className={styles.ends} aria-live="polite">{end ? <>It ends by itself on <strong>{moment(end)}</strong>.</> : "Choose a start and you see here when it ends."}</p>
-    </>
-  );
-}
-
-/** One picture or GIF, chosen here and sent with the request. It is only checked for type and size here. */
-function PictureField({ file, busy, onChange }: { file: File | null; busy: boolean; onChange: (file: File | null) => void }) {
+interface PictureFieldProps { id: string; label: string; hint: string; phone?: boolean; plain?: boolean; brand: string; file: File | null; busy: boolean; onChange: (file: File | null) => void }
+/** One picture or GIF, shown as shoppers will see it (plain: only to work from). It is only checked for type and size here. */
+function PictureField({ id, label, hint, phone, plain, brand, file, busy, onChange }: PictureFieldProps) {
   const rule = useUploadRule("brand-picture");
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
@@ -116,12 +79,12 @@ function PictureField({ file, busy, onChange }: { file: File | null; busy: boole
     if (!wrong) onChange(next);
   };
   return (
-    <div className={styles.field} role="group" aria-labelledby="brand-picture-label">
-      <span id="brand-picture-label" className={styles.label}>Your picture or GIF<span className={styles.optional}> (optional)</span></span>
+    <div className={styles.field} role="group" aria-labelledby={`${id}-label`}>
+      <span id={`${id}-label`} className={styles.label}>{label}</span>
       <input ref={input} type="file" accept={acceptOf(rule)} hidden onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ""; }} />
       {file ? (
-        <div className={styles.picture}>
-          <img src={preview} alt="The picture you chose" />
+        <div className={`${styles.picture} ${phone ? styles.phone : ""}`}>
+          {plain ? <img src={preview} alt="The picture you chose" /> : <BrandPicture src={preview} alt="Your advert as shoppers will see it" brand={brand} phone={!!phone} />}
           <div className={styles.pictureRow}>
             <span className={styles.fileName}>{file.name}</span>
             <button type="button" className={styles.quiet} disabled={busy} onClick={() => input.current?.click()}>Change</button>
@@ -129,31 +92,63 @@ function PictureField({ file, busy, onChange }: { file: File | null; busy: boole
           </div>
         </div>
       ) : (
-        <button type="button" className={styles.drop} disabled={busy} aria-describedby="brand-picture-note" onClick={() => input.current?.click()}
+        <button type="button" id={id} className={styles.drop} disabled={busy} aria-describedby={`${id}-note`} onClick={() => input.current?.click()}
           onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); choose(event.dataTransfer.files[0]); }}>
           <ImagePlusIcon aria-hidden="true" /><span><strong>Choose a picture or GIF</strong>{limitLabel(rule)}</span>
         </button>
       )}
-      <p id="brand-picture-note" className={problem ? styles.problem : styles.hint} role={problem ? "alert" : undefined}>
-        {problem || `A wide picture works best, about ${WIDE_PICTURE.width} × ${WIDE_PICTURE.height}. You can also send it later.`}
-      </p>
+      <p id={`${id}-note`} className={problem ? styles.problem : styles.hint} role={problem ? "alert" : undefined}>{problem || hint}</p>
     </div>
   );
 }
 
-export function DetailsStep({ form, problems, busy, change, file, onFile }: StepProps & { file: File | null; onFile: (file: File | null) => void }) {
-  const text = (key: Key) => ({ value: form[key], disabled: busy, onChange: (event: { target: { value: string } }) => change(key, event.target.value) });
+const size = ({ width, height }: { width: number; height: number }) => `${width} × ${height}`;
+export function PictureStep({ form, problems, busy, options, change, pictures, onPictures }: StepProps & { pictures: Pictures; onPictures: (pictures: Partial<Pictures>) => void }) {
+  const design = form.design === "yes", shared = { busy, brand: form.company.trim() || "Your brand" };
+  const who = (value: Answers["design"], title: string, detail: string) => (
+    <label className={`${styles.place} ${styles.who} ${form.design === value ? styles.chosen : ""}`}>
+      <input type="radio" name="design" checked={form.design === value} disabled={busy} onChange={() => change("design", value)} />
+      <span className={styles.placeText}><strong>{title}</strong><span>{detail}</span></span>
+    </label>
+  );
   return (
     <>
-      <PictureField file={file} busy={busy} onChange={onFile} />
-      <Field name="message" label="What do you want to promote?" problem={problems.message}>{(props) => <textarea {...props} {...text("message")} rows={3} maxLength={1500} placeholder="Our new cooking oil, two litres for less" />}</Field>
+      <fieldset className={styles.places}>
+        <legend className={styles.srOnly}>Who makes the picture?</legend>
+        {who("no", "I have my picture", "It is shown just as you send it.")}
+        {who("yes", "GreenFarm should design it for me", options?.designFee ? `We make it for ${cedis(options.designFee)} more.` : "We send you the price for this.")}
+      </fieldset>
+      {design ? (
+        <PictureField {...shared} plain id="brand-picture" label="Your logo or a product photo (optional)" hint="We use it to design your advert." file={pictures.wide} onChange={(wide) => onPictures({ wide, phone: null })} />
+      ) : <>
+        <PictureField {...shared} id="brand-picture" label="For computers and tablets" hint={`A wide picture, about ${size(WIDE_PICTURE)}.`} file={pictures.wide} onChange={(wide) => onPictures({ wide })} />
+        <PictureField {...shared} phone id="brand-phone-picture" label="For phones" hint={`About ${size(PHONE_PICTURE)}. If you have only one picture, we fit it to both without cutting it.`} file={pictures.phone} onChange={(phone) => onPictures({ phone })} />
+      </>}
+      {problems.picture && <p className={styles.problem} role="alert">{problems.picture}</p>}
+      <Field name="message" label="What do you want to promote?" problem={problems.message}>{(props) => <textarea {...props} value={form.message} disabled={busy} rows={3} maxLength={1500} placeholder="Our new cooking oil, two litres for less" onChange={(event) => change("message", event.target.value)} />}</Field>
+      <Field name="website" label="Your website or page" optional hint="Shoppers who tap your advert go here. It can be Facebook, Instagram or WhatsApp too.">{(props) => <input {...props} value={form.website} disabled={busy} inputMode="url" maxLength={290} autoComplete="url" placeholder="yourcompany.com" onChange={(event) => change("website", event.target.value)} />}</Field>
+    </>
+  );
+}
+
+export function DetailsStep({ form, problems, busy, options, change }: StepProps) {
+  const text = (key: Key) => ({ value: form[key], disabled: busy, onChange: (event: { target: { value: string } }) => change(key, event.target.value) });
+  const pack = packageOf(form, options), end = pack && endOf(startOf(form.day, form.time), pack.days);
+  return (
+    <>
+      <div className={styles.pair}>
+        <Field name="day" label="Starts on" problem={problems.day}>
+          {(props) => <input {...props} {...text("day")} type="date" min={dayFromNow(options?.leadDays ?? 2)} max={dayFromNow(options?.aheadDays ?? 365)} />}
+        </Field>
+        <Field name="time" label="At" problem={problems.time} hint="Ghana time">{(props) => <input {...props} {...text("time")} type="time" />}</Field>
+      </div>
+      {pack && <p className={styles.ends} aria-live="polite">{end ? <>It ends by itself on <strong>{moment(end)}</strong>.</> : "Choose a start and you see here when it ends."}</p>}
       <div className={styles.pair}>
         <Field name="company" label="Company or brand" problem={problems.company}>{(props) => <input {...props} {...text("company")} maxLength={100} autoComplete="organization" />}</Field>
         <Field name="contactName" label="Your name" problem={problems.contactName}>{(props) => <input {...props} {...text("contactName")} maxLength={80} autoComplete="name" />}</Field>
         <Field name="phone" label="Phone" problem={problems.phone}>{(props) => <input {...props} {...text("phone")} type="tel" maxLength={25} autoComplete="tel" placeholder="024 123 4567" />}</Field>
-        <Field name="email" label="Email" problem={problems.email}>{(props) => <input {...props} {...text("email")} type="email" maxLength={254} autoComplete="email" placeholder="you@company.com" />}</Field>
+        <Field name="email" label="Email" hint="We send your private payment link here." problem={problems.email}>{(props) => <input {...props} {...text("email")} type="email" maxLength={254} autoComplete="email" placeholder="you@company.com" />}</Field>
       </div>
-      <Field name="website" label="Website" optional hint="Shoppers who tap your picture go here.">{(props) => <input {...props} {...text("website")} inputMode="url" maxLength={290} autoComplete="url" placeholder="yourcompany.com" />}</Field>
       {/* Off the screen, out of the Tab order and hidden from screen readers: only programs fill it in. */}
       <div aria-hidden="true" className={styles.away}><label>Fax<input tabIndex={-1} autoComplete="off" value={form.fax} onChange={(event) => change("fax", event.target.value)} /></label></div>
     </>

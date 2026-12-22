@@ -83,7 +83,7 @@ export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminSta
     ["brandAdverts", view(brands && brands.toApprove + brands.enquiries, false, () => [
       brands?.toApprove ? `${plural(brands.toApprove, "brand advert")} to approve` : "", brands?.enquiries ? `${plural(brands.enquiries, "new request")} from brands` : "",
     ].filter(Boolean).join(", "), `/admin/marketplace/brands?${brands?.toApprove ? "show=submitted" : "tab=enquiries"}`)],
-    ["brandPayments", view(counts?.brandPayments, false, (n) => `${plural(n, "brand payment")} to confirm`, "/admin/finance/brand-payments")],
+    ["brandPayments", view(counts?.brandPayments, false, (n) => `${plural(n, "brand payment")} not in yet`, "/admin/finance/brand-payments")],
   ];
   return Object.fromEntries(entries.filter(([, badge]) => badge)) as Partial<Record<AdminBadgeKey, BadgeView>>;
 }

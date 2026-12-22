@@ -186,9 +186,11 @@ export function adminRoutes(config: AppConfig) {
   router.get('/marketplace/boosts', marketplace, adminBoosts.list);
   router.put('/marketplace/boosts/settings', requireSuperAdmin, vendorChanges, adminBoosts.saveSettings);
   router.post('/marketplace/boosts/:id/stop', marketplace, vendorChanges, adminBoosts.stop);
-  // Brand advertising: marketing prepares; only the Super Admin approves or sends back; Finance confirms the money (above).
+  // Brand advertising: only the Super Admin approves or sends back; money is confirmed by Paystack or Finance (above).
   const brandChanges = [marketplace, perAccount('admin-brand-change', { max: 60, windowMs: 60_000 })];
   router.get('/marketplace/brand-enquiries', marketplace, brands.enquiries); router.patch('/marketplace/brand-enquiries/:id', brandChanges, brands.setEnquiry);
+  router.post('/marketplace/brand-enquiries/:id/approve', requireAdvertApproval, brandChanges, brands.approveEnquiry);
+  router.post('/marketplace/brand-enquiries/:id/send-back', requireAdvertApproval, brandChanges, brands.sendBackEnquiry);
   router.get('/marketplace/brand-settings', marketplace, brands.settings); router.put('/marketplace/brand-settings', requireAdvertApproval, brandChanges, brands.saveSettings);
   router.get('/marketplace/brands', marketplace, brands.brands); router.post('/marketplace/brands', brandChanges, brands.createBrand);
   router.put('/marketplace/brands/:id', brandChanges, brands.updateBrand); router.patch('/marketplace/brands/:id/status', brandChanges, brands.setBrandStatus);
@@ -199,7 +201,7 @@ export function adminRoutes(config: AppConfig) {
   router.post('/marketplace/brand-campaigns/:id/send-back', requireAdvertApproval, brandChanges, brands.sendBack);
   router.post('/marketplace/brand-campaigns/:id/submit', brandChanges, brands.submit); router.post('/marketplace/brand-campaigns/:id/reopen', brandChanges, brands.reopen);
   router.post('/marketplace/brand-campaigns/:id/pause', brandChanges, brands.pause); router.post('/marketplace/brand-campaigns/:id/resume', brandChanges, brands.resume);
-  router.post('/marketplace/brand-campaigns/:id/move', brandChanges, brands.move);
+  router.post('/marketplace/brand-campaigns/:id/move', brandChanges, brands.move); router.post('/marketplace/brand-campaigns/:id/pay-link', brandChanges, brands.payLink);
   router.post('/marketplace/brand-campaigns/:id/cancel', brandChanges, brands.cancel);
   // Phase 10 step 5: promotion campaigns over sellers' own discounts. Prices are never changed here.
   const campaignChanges = perAccount('admin-campaign-change', { max: 60, windowMs: 60_000 });

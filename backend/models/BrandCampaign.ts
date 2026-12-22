@@ -10,7 +10,8 @@
  * - approved: may run once it is paid and its days have come;
  * - paused: approved, but held back for now;
  * - cancelled: for good.
- * `payment` is there only once Finance has confirmed the money. The price can't change while it is.
+ * `payment` is there only once the money is confirmed: by Paystack (services/brandPay.ts) or by Finance. The price can't
+ * change while it is. Approved and not paid by `payBy`: its place is free for others (it may still pay if there is room).
  * `history` keeps who did what and when, newest last.
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
@@ -20,17 +21,29 @@ import { categorySlug } from './Product.js';
 export const BRAND_PLACES = ['home-banner', 'home-row', 'category'] as const;
 export const CAMPAIGN_STATUSES = ['draft', 'submitted', 'approved', 'paused', 'cancelled'] as const;
 export const PAYMENT_METHODS = ['bank', 'mobile-money', 'cheque', 'cash'] as const;
-export const HISTORY_ACTIONS = ['created', 'edited', 'submitted', 'approved', 'sent-back', 'reopened', 'paused', 'resumed', 'cancelled', 'moved', 'payment-confirmed', 'payment-undone'] as const;
+export const HISTORY_ACTIONS = ['created', 'edited', 'submitted', 'approved', 'sent-back', 'reopened', 'paused', 'resumed', 'cancelled', 'moved', 'link-sent', 'renewed', 'payment-confirmed', 'payment-undone'] as const;
+/** Online payments a brand may start for one campaign. */
+export const MAX_PAY_TRIES = 20;
 export const BRAND_CAMPAIGN_LIMITS = { name: 80, alt: 160, link: 500, days: 366, price: 1_000_000, history: 100, note: 300, reference: 80 } as const;
 
 const paymentSchema = new mongoose.Schema({
-  method: { type: String, enum: PAYMENT_METHODS, required: true },
+  // "paystack": paid online and confirmed by Paystack itself; the others by Finance.
+  method: { type: String, enum: [...PAYMENT_METHODS, 'paystack'] as const, required: true },
   // The bank's, mobile money's or cheque's own number; for cash, GreenFarm's receipt number.
   reference: { type: String, required: true, trim: true, maxlength: BRAND_CAMPAIGN_LIMITS.reference },
   amount: { type: Number, required: true, min: 1 },
   receivedOn: { type: Date, required: true },
   confirmedBy: { type: String, required: true, maxlength: 254 },
   confirmedAt: { type: Date, required: true },
+}, { _id: false });
+
+/** One online payment the brand started. The price is checked again when the money arrives. */
+const trySchema = new mongoose.Schema({
+  reference: { type: String, required: true, maxlength: 60 },
+  // Paystack's own payment page for it.
+  url: { type: String, default: '', maxlength: 500 },
+  status: { type: String, enum: ['open', 'paid', 'failed', 'problem'], default: 'open', required: true },
+  at: { type: Date, required: true },
 }, { _id: false });
 
 const historySchema = new mongoose.Schema({
@@ -59,6 +72,16 @@ const schema = new mongoose.Schema({
   price: { type: Number, required: true, min: 1, max: BRAND_CAMPAIGN_LIMITS.price },
   status: { type: String, enum: CAMPAIGN_STATUSES, default: 'draft', required: true },
   payment: { type: paymentSchema, default: undefined },
+  // The package it was sold as; empty for one agreed by hand.
+  package: { type: String, default: '', maxlength: 20 },
+  packageName: { type: String, default: '', maxlength: 40 },
+  // Who gets the emails about this advert; without it, the brand's own contact. Private, like the brand's.
+  contact: { type: new mongoose.Schema({ name: { type: String, maxlength: 80 }, email: { type: String, maxlength: 254 } }, { _id: false }), default: undefined },
+  payBy: Date,
+  tries: { type: [trySchema], default: [] },
+  // The advert this one carries on from, and when the brand was told that this one is about to end.
+  renews: { type: mongoose.Schema.Types.ObjectId, ref: 'BrandCampaign' },
+  remindedAt: Date,
   history: { type: [historySchema], default: [] },
   createdBy: { type: String, required: true, maxlength: 254, immutable: true },
   approvedBy: { type: String, default: '', maxlength: 254 },
@@ -70,6 +93,9 @@ schema.index({ brand: 1, createdAt: -1 });
 schema.index({ status: 1, endsAt: 1 });
 // One payment can pay for one campaign only.
 schema.index({ 'payment.method': 1, 'payment.reference': 1 }, { unique: true, partialFilterExpression: { 'payment.reference': { $type: 'string' } } });
+schema.index({ 'tries.reference': 1 }, { sparse: true });
+// An advert is carried on once; the next renewal is of the new one.
+schema.index({ renews: 1 }, { unique: true, partialFilterExpression: { renews: { $type: 'objectId' } } });
 
 export type BrandCampaignFields = InferSchemaType<typeof schema>;
 export type BrandCampaignDocument = HydratedDocument<BrandCampaignFields>;
