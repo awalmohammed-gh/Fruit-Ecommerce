@@ -1,17 +1,18 @@
 /**
- * "Explore our services" and the main categories, in one box on the home page (2026-12-22). Feature: storefront
- * landing page. Not reusable outside the home page.
- * Top: three services, each a link: become a seller (/sell), become a delivery partner (/delivery-partner/apply),
- * advertise with us (/sell#advertise, which explains Product Boosts and Official Store adverts).
- * Below: GreenFarm's main categories as photo tiles,
- * each opening its category page.
+ * "Explore our services" and the main categories, in one box on the home page (2026-12-22, restyled the same day).
+ * Feature: storefront landing page. Not reusable outside the home page.
+ * Top, on dark green: three services, each a link: become a seller (/sell), become a delivery partner
+ * (/delivery-partner/apply), advertise with us (/sell#advertise, which explains Product Boosts and Official Store adverts).
+ * Below: GreenFarm's main categories as photo cards with the name on the photo, each opening its category page, then
+ * "All products". The number of products shows on wider screens, for categories that have some.
  * Props: none. Hooks: useStoreCategories (the shared category list).
- * The tiles show at once from the built-in list, so the box never jumps while the store's list loads.
+ * The cards show at once from the built-in list, so the box never jumps while the store's list loads.
  */
 import { Link } from "react-router-dom";
-import { ArrowRight, Bike, Megaphone, ShoppingBasket, Store, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bike, Fish, Megaphone, ShoppingBasket, Store, type LucideIcon } from "lucide-react";
 import { useStoreCategories } from "../../hooks/useStoreCategories";
 import { mainCategorySlugs, storefrontCategories } from "../../utils/categoryPhotos";
+import { categoriesPath, productCount } from "../../utils/categoryMenu";
 import { responsiveImage } from "../../utils/links";
 
 const SERVICES: { icon: LucideIcon; title: string; text: string; to: string; action: string }[] = [
@@ -26,36 +27,53 @@ export default function ServicesAndCategories() {
 
   return (
     <section id="services" className="home-services" aria-labelledby="services-heading">
-      <h2 id="services-heading" className="home-services-title">Explore our services</h2>
-      <ul className="home-services-list">
-        {SERVICES.map(({ icon: Icon, title, text, to, action }) => (
-          <li key={title}>
-            <Link to={to} className="home-service">
-              <span className="home-service-icon"><Icon aria-hidden="true" /></span>
-              <span className="home-service-text">
-                <strong>{title}</strong>
-                <span>{text}</span>
-                <span className="home-service-action">{action} <ArrowRight aria-hidden="true" /></span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <h3 className="home-services-subtitle">Our main categories</h3>
-      <ul className="home-category-tiles">
-        {categories.map((category) => (
-          <li key={category.slug}>
-            <Link to={`/category/${encodeURIComponent(category.slug)}`} className="home-category-tile">
-              <span className="home-category-tile-photo">
+      <div className="home-services-top">
+        <h2 id="services-heading">Explore our services</h2>
+        <p className="home-services-lead">Sell, deliver or advertise: grow with GreenFarm.</p>
+        <ul className="home-services-list">
+          {SERVICES.map(({ icon: Icon, title, text, to, action }) => (
+            <li key={title}>
+              <Link to={to} className="home-service">
+                <span className="home-service-icon"><Icon aria-hidden="true" /></span>
+                <span className="home-service-text">
+                  <strong>{title}</strong>
+                  <span>{text}</span>
+                </span>
+                <span className="home-service-action"><span>{action}</span> <ArrowRight aria-hidden="true" /></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="home-services-categories">
+        <div className="home-section-heading">
+          <h3 className="home-services-subtitle">Our main categories</h3>
+          <Link to={categoriesPath()} className="home-section-link" aria-label="View all categories">View all <ArrowRight aria-hidden="true" /></Link>
+        </div>
+        <ul className="home-category-tiles">
+          {categories.map((category) => {
+            // Until the category gets a photo (Admin → Categories, or its first product).
+            const NoPhoto = category.slug === "fish-seafood" ? Fish : ShoppingBasket;
+            return <li key={category.slug}>
+              <Link to={`/category/${encodeURIComponent(category.slug)}`} className="home-category-tile">
                 {category.photo
-                  ? <img {...responsiveImage(category.photo, 320, "(max-width: 767px) 30vw, 10rem")} alt="" loading="lazy" decoding="async" width="160" height="120" />
-                  : <ShoppingBasket aria-hidden="true" />}
-              </span>
-              <span className="home-category-tile-name">{category.name}</span>
+                  ? <img {...responsiveImage(category.photo, 480, "(max-width: 767px) 30vw, (max-width: 1023px) 23vw, 12rem")} alt="" loading="lazy" decoding="async" width="240" height="240" />
+                  : <NoPhoto className="home-category-tile-icon" aria-hidden="true" />}
+                <span className="home-category-tile-name">
+                  <strong>{category.name}</strong>
+                  {category.productCount > 0 && <span>{productCount(category.productCount)}</span>}
+                </span>
+              </Link>
+            </li>;
+          })}
+          <li>
+            <Link to="/products" className="home-category-tile is-all">
+              <ShoppingBasket className="home-category-tile-icon" aria-hidden="true" />
+              <span className="home-category-tile-name"><strong>All products</strong><span>See everything</span></span>
             </Link>
           </li>
-        ))}
-      </ul>
+        </ul>
+      </div>
     </section>
   );
 }
