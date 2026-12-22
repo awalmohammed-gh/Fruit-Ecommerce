@@ -1,21 +1,9 @@
 /**
- * Small pieces of storefront content and lookups kept in code: the hero picture and text, the delivery partner sign-in
+ * Small pieces of storefront content and lookups kept in code: the delivery partner sign-in
  * image, the app promotion text and the order status colours. Module: shared assets.
  * The old footerData (template placeholders, used only by the Help page) was removed; store contact details come from
  * Admin → Settings through useStoreContact (hooks/useSiteContent.ts).
  */
-// WebP copy of hero_image.jpg (60 KB instead of 103 KB); the original stays beside it.
-import hero_bg from "./optimized/hero_image-736.webp";
-
-export const assets = {
-    hero_bg,
-};
-
-export const heroSectionData = {
-    description: "Fresh, organic groceries delivered from local farms to your doorstep. Quality you can taste, convenience you deserve.",
-    hero_image: hero_bg,
-};
-
 export const deliveryPartnerLoginImage = "https://images.unsplash.com/photo-1610832958506-aa56368176cf?w=200";
 
 export const appPromoBannerData = {

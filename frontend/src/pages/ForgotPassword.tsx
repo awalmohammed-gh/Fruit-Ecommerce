@@ -46,7 +46,7 @@ export default function ForgotPassword() {
 
   return (
     <AuthPageShell
-      panelTitle={<>Forgot your <span className="text-green-300">password?</span></>}
+      panelTitle={<>Forgot your <span className="text-green-700">password?</span></>}
       panelText="It happens. We'll email you a secure link to choose a new one."
     >
       {sentMessage ? (

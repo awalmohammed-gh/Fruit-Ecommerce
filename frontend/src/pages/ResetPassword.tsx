@@ -141,7 +141,7 @@ export default function ResetPassword() {
 
   return (
     <AuthPageShell
-      panelTitle={<>Choose a new <span className="text-green-300">password</span></>}
+      panelTitle={<>Choose a new <span className="text-green-700">password</span></>}
       panelText="Pick something you haven't used here before, and keep it to yourself."
     >
       {status.step === "checking" && (
