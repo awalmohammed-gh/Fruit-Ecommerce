@@ -1,19 +1,21 @@
 /**
- * The home page's product sections and their settings (Admin → Settings → Homepage sections). Mirrors
+ * The home page's sections (in the order shoppers see them) and their settings (Admin → Settings → Homepage sections). Mirrors
  * backend/config/homeSections.ts: the server validates and stores them; these defaults are used until the settings
  * arrive, so a card never waits for them.
  */
 export const HOME_SECTIONS = [
-  { key: "sponsored", label: "Sponsored Products" },
+  { key: "deals", label: "Flash Deals" },
   { key: "affordable", label: "Affordable Finds" },
+  { key: "recent", label: "Recently Viewed" },
+  { key: "sponsored", label: "Sponsored Products" },
+  { key: "services", label: "Explore our services and main categories" },
+  { key: "officialStore", label: "Official Store (paid adverts)" },
   { key: "popular", label: "Popular Products" },
-  { key: "deals", label: "Deals" },
   { key: "vegetables", label: "Fresh Vegetables & Herbs" },
   { key: "grains", label: "Rice, Grains & Foodstuffs" },
   { key: "fruits", label: "Fresh Fruits" },
   { key: "meatFish", label: "Meat, Fish & Seafood" },
   { key: "vendors", label: "Shop by Vendor" },
-  { key: "recent", label: "Recently Viewed" },
   { key: "explore", label: "More Products to Explore" },
 ] as const;
 export type HomeSection = typeof HOME_SECTIONS[number]["key"];

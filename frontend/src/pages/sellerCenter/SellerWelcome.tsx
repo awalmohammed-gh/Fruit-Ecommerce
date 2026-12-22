@@ -2,7 +2,8 @@
  * Seller Center welcome page (/sell): the landing page for businesses thinking about selling on GreenFarm.
  * Module: seller onboarding (Seller Center, Phase A). Rendered inside layout/SellerCenterLayout.tsx.
  * Sections: hero with "Start selling" and "Sign in", how the marketplace works, the benefits of selling, what an
- * applicant needs, the four steps of "How it works", and a closing call to action with a link back to the store.
+ * applicant needs, the four steps of "How it works", "Advertise with us" (#advertise, linked from the home page's
+ * services box: Product Boosts and Official Store adverts), and a closing call to action with a link back to the store.
  * Props: none. Hooks: useCustomerAuth only, so a signed-in visitor sees "Your businesses" instead of "Sign in".
  * No API calls, so the page has no loading or error states of its own.
  * Wording is kept to what the marketplace really does today: no promises about fees, payouts or approval times.
@@ -13,7 +14,7 @@
 import { Link } from "react-router-dom";
 import {
   ArrowRightIcon, BadgeCheckIcon, BarChart3Icon, ClipboardCheckIcon, LayoutDashboardIcon, MapPinIcon, PackageIcon,
-  PhoneIcon, ShieldCheckIcon, StoreIcon, UserRoundIcon, UsersIcon, type LucideIcon,
+  MegaphoneIcon, PhoneIcon, ShieldCheckIcon, StoreIcon, UserRoundIcon, UsersIcon, WalletIcon, type LucideIcon,
 } from "lucide-react";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { responsiveImage } from "../../utils/links";
@@ -37,6 +38,13 @@ const needs: { icon: LucideIcon; text: string }[] = [
   { icon: PhoneIcon, text: "A business phone, WhatsApp number and email" },
   { icon: MapPinIcon, text: "Your business location in Ghana and where orders are picked up" },
   { icon: ClipboardCheckIcon, text: "The owner's ID, and a registration certificate if the business is a registered company, partnership or cooperative" },
+];
+
+// Advertising (2026-12-22): bought on the Boosts page of the seller dashboard (pages/seller/SellerBoosts.tsx).
+const advertising: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: MegaphoneIcon, title: "Sponsored Products", text: "Show one of your products in Sponsored Products on the home page, marked Sponsored, for the days you choose." },
+  { icon: StoreIcon, title: "Your Official Store row", text: "Give your whole store its own row on the home page, with your name, logo and products in stock." },
+  { icon: WalletIcon, title: "You choose how to pay", text: "Pay by mobile money, or from earnings GreenFarm holds for you. The price is fixed and shown before you pay." },
 ];
 
 const steps = [
@@ -136,6 +144,27 @@ export default function SellerWelcome() {
             </ul>
             <Link to="/sell/apply" className="sc-button sc-button-primary sc-button-block">Start your application</Link>
           </aside>
+        </div>
+      </section>
+
+      <section className="sc-section sc-section-tint" id="advertise" aria-labelledby="sc-advertise-heading">
+        <div className="sc-section-head">
+          <p className="sc-kicker">Advertise with us</p>
+          <h2 id="sc-advertise-heading">Grow your brand on the GreenFarm home page</h2>
+        </div>
+        <ul className="sc-grid-3">
+          {advertising.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="sc-card">
+              <span className="sc-card-icon"><Icon aria-hidden="true" /></span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="sc-actions sc-actions-center">
+          <Link to={user ? "/seller" : "/sell/apply"} className="sc-button sc-button-primary">
+            {user ? "Go to your businesses" : "Start selling to advertise"} <ArrowRightIcon aria-hidden="true" />
+          </Link>
         </div>
       </section>
 

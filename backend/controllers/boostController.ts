@@ -1,19 +1,22 @@
 /**
- * Product Boosts (paid Sponsored Products, 2026-12-22). Module: promotions. The rules are in services/boosts.ts.
+ * Paid adverts (2026-12-22): Product Boosts (Sponsored Products) and Official Store adverts (the "<Store> Official
+ * Store" row). Module: promotions. The rules are in services/boosts.ts.
  * Seller (/api/vendors/:slug/boosts, routes/vendorRoutes.ts):
  * - GET (catalog:read): the packages on sale, the seller's boosts, the products that can be boosted, and which ways of
  *   paying are open (mobile money set up; earnings held and seller payments open).
- * - POST (payouts:write, the owner, while selling): buy. Body { productId, packageId, method: momo|earnings, phone,
- *   network }. The price always comes from the saved package.
+ * - POST (payouts:write, the owner, while selling): buy. Body { kind?: "store", productId (a Product Boost only),
+ *   packageId, method: momo|earnings, phone, network }. The price always comes from the saved package.
  * - POST /:id/code (one-time code), /:id/check (has the payment arrived), /:id/cancel (stop a waiting request).
  * Staff (/api/admin/marketplace/boosts, routes/adminRoutes.ts): the list and stopping a boost (marketplace:manage); the packages
  * and prices (Super Admin only).
- * Public (/api/home/sponsored, routes/homeRoutes.ts): the Sponsored Products row.
+ * Public (routes/homeRoutes.ts): /api/home/sponsored (the Sponsored Products row) and /api/home/official-store (one paid
+ * store and its products).
  * Security: the business always comes from vendorAuth, never from the request; a boost is looked up with its vendorId.
  * The full phone number is sent to Paystack only and never stored or returned.
  */
 import type { Request, Response } from 'express';
 import ProductBoost, { BOOST_STATUSES } from '../models/ProductBoost.js';
+import StoreBoost from '../models/StoreBoost.js';
 import BoostSettings from '../models/BoostSettings.js';
 import Product, { listingAvailability } from '../models/Product.js';
 import { ownedByVendor } from '../config/vendorOwnership.js';
@@ -24,17 +27,19 @@ import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { isMomoNetwork, momoPhone, paystackOn } from '../services/paystack.js';
 import { rowSize } from '../services/homeDiscovery.js';
 import {
-  boostSettings, buyBoost, cancelBoost, cleanSettings, earningsForBoosts, sellerBoosts, settleBoostPayment,
-  sponsoredCards, stopBoost, submitBoostCode,
+  boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, kindOf, officialStore,
+  sellerBoosts, settleBoostPayment, sponsoredCards, stopBoost, submitBoostCode,
 } from '../services/boosts.js';
 
-/** One of this seller's boosts, or 404 (another seller's boost is never found). */
+/** One of this seller's adverts (a boost or a store advert), or 404 (another seller's is never found). */
 async function ownBoost(req: Request) {
   const { id: vendorId } = authorizedVendor(req);
-  const boost = await ProductBoost.findOne({ _id: validate.id(req.params.id, 'Boost ID'), vendorId });
+  const boost = await findAdvert({ _id: validate.id(req.params.id, 'Boost ID'), vendorId });
   if (!boost) throw new HttpError(404, 'Boost not found');
   return boost;
 }
+/** An advert for a response, with which kind it is. */
+const shown = <T extends { storeName?: string | null }>(advert: T) => ({ ...advert, kind: kindOf(advert) });
 
 const STATE_MESSAGE: Record<string, string> = {
   active: 'Paid. Your boost is running.',
@@ -48,13 +53,17 @@ export const sellerBoostController = {
   overview: async (req: Request, res: Response) => {
     const { id: vendorId } = authorizedVendor(req);
     const [settings, boosts, earnings] = await Promise.all([boostSettings(), sellerBoosts(vendorId), earningsForBoosts(vendorId)]);
-    const busy = new Set(boosts.filter((boost) => boost.open).map((boost) => String(boost.product)));
+    const busy = new Set(boosts.filter((boost) => boost.open && boost.kind === 'product').map((boost) => String('product' in boost ? boost.product : '')));
     const products = await Product.find({ ...ownedByVendor(vendorId), ...listingAvailability(vendorId), stock: { $gt: 0 } })
       .select('name image price unit stock').sort({ name: 1 }).limit(200).lean();
+    const forSale = (list: typeof settings.packages) => list.filter((entry) => entry.active !== false).map(({ _id, name, days, price }) => ({ _id, name, days, price }));
     res.json({
       enabled: settings.enabled,
       maxPerSeller: settings.maxPerSeller,
-      packages: settings.packages.filter((entry) => entry.active !== false).map(({ _id, name, days, price }) => ({ _id, name, days, price })),
+      packages: forSale(settings.packages),
+      storePackages: forSale(settings.storePackages),
+      // An Official Store advert needs a live product in stock, and only one can be running or waiting at a time.
+      store: { advertised: boosts.some((boost) => boost.open && boost.kind === 'store'), hasProducts: products.length > 0 },
       payWith: { momo: paystackOn(), earnings },
       products: products.map((product) => ({ ...product, boosted: busy.has(String(product._id)) })),
       boosts,
@@ -67,11 +76,11 @@ export const sellerBoostController = {
     const phone = momo ? momoPhone(req.body.phone) : null;
     if (momo && !phone) throw new HttpError(400, 'Type the mobile money number to charge: 10 digits, like 024 123 4567.');
     if (momo && !isMomoNetwork(req.body.network)) throw new HttpError(400, 'Choose the network: MTN, Telecel or AirtelTigo.');
-    const answer = await buyBoost({
-      vendorId, by: req.user.email, email: req.user.email,
-      productId: req.body.productId, packageId: req.body.packageId, method: req.body.method,
+    const input = {
+      vendorId, by: req.user.email, email: req.user.email, packageId: req.body.packageId, method: req.body.method,
       phone, network: momo && isMomoNetwork(req.body.network) ? req.body.network : null,
-    });
+    };
+    const answer = req.body.kind === 'store' ? await buyStoreAd(input) : await buyBoost({ ...input, productId: req.body.productId });
     res.status(answer.state === 'failed' ? 200 : 201).json(answer);
   },
   code: async (req: Request, res: Response) => {
@@ -82,7 +91,8 @@ export const sellerBoostController = {
   check: async (req: Request, res: Response) => {
     const boost = await ownBoost(req);
     const state = boost.payment.reference && boost.status === 'awaiting-payment' ? await settleBoostPayment(boost.payment.reference) ?? boost.status : boost.status;
-    res.json({ state, message: STATE_MESSAGE[state] ?? '', boost: await ProductBoost.findById(boost._id).lean() });
+    const fresh = await findAdvert({ _id: boost._id });
+    res.json({ state, message: STATE_MESSAGE[state] ?? '', boost: fresh && shown(fresh.toObject()) });
   },
   cancel: async (req: Request, res: Response) => {
     const state = (await cancelBoost(await ownBoost(req))) ?? 'cancelled';
@@ -91,14 +101,20 @@ export const sellerBoostController = {
 };
 
 export const adminBoostController = {
-  /** GET /api/admin/marketplace/boosts?status=: the settings and the latest 100 boosts, with the seller's name. */
+  /**
+   * GET /api/admin/marketplace/boosts?status=: the settings and the latest 100 adverts of both kinds, newest first,
+   * with the seller's name.
+   */
   list: async (req: Request, res: Response) => {
     const status = BOOST_STATUSES.find((entry) => entry === req.query.status) ?? null;
-    const [settings, boosts] = await Promise.all([
+    const filter = status ? { status } : {};
+    const [settings, boosts, stores] = await Promise.all([
       boostSettings(),
-      ProductBoost.find(status ? { status } : {}).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
+      ProductBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
+      StoreBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
     ]);
-    res.json({ settings, boosts, payWith: { momo: paystackOn() } });
+    const adverts = [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 100);
+    res.json({ settings, boosts: adverts, payWith: { momo: paystackOn() } });
   },
   /** PUT /api/admin/marketplace/boosts/settings (Super Admin): packages, prices, on/off and the per-seller limit. */
   saveSettings: async (req: Request, res: Response) => {
@@ -125,6 +141,15 @@ export const sponsoredController = {
     const products = await sponsoredCards(rowSize(req.query.limit));
     sharedCache(res, 30, 30);
     res.json({ products });
+  },
+  /**
+   * GET /api/home/official-store?limit=: one store with a paid Official Store advert running now ({ name, slug, logo })
+   * and its public, in-stock products; { store: null, products: [] } while none is running. Cached like Sponsored.
+   */
+  officialStore: async (req: Request, res: Response) => {
+    const answer = await officialStore(rowSize(req.query.limit));
+    sharedCache(res, 30, 30);
+    res.json(answer);
   },
 };
 

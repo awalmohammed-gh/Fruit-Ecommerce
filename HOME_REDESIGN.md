@@ -1,9 +1,13 @@
-# Home page redesign, exact stock and paid Product Boosts
+# Home page redesign, exact stock, paid Product Boosts and Official Store adverts
 
 Since 2026-12-22. The home page is rebuilt as a row of product sections that load as the shopper scrolls. Every product
 card now shows the seller's exact stock. The old "featured products" shelf, which staff filled by hand and which looked
 like advertising, is deleted. Its place is taken by **Sponsored Products**: products whose seller paid for a **Product
 Boost**. The hero banner is unchanged.
+
+Later the same day, at the owner's request, the order changed (Flash Deals and Affordable Finds near the top), an
+"Explore our services" box with the main categories was added, and sellers can pay for an **Official Store advert**:
+their whole store in its own row on the home page.
 
 ## What shoppers see
 
@@ -12,20 +16,22 @@ The home page, top to bottom (`frontend/src/pages/Home.tsx`):
 | # | Section | Where the products come from |
 | --- | --- | --- |
 | 1 | Hero banner | Unchanged. |
-| 2 | Shop by Category | The 11 main categories, unchanged. |
-| – | Promotions | Admin campaigns, unchanged (shown only when a campaign is running). |
-| 3 | Sponsored Products | Paid, running boosts on public, in-stock products (`GET /api/home/sponsored`). |
+| 2 | Shop by Category | The 11 main categories as small round photos, unchanged. |
+| 3 | Flash Deals | Products on sale and in stock, biggest discount first (the existing product list). Red background. |
 | 4 | Affordable Finds | In stock and priced inside the admin's range, starting at GH₵5–50 (`GET /api/home/affordable`). |
-| 5 | Popular Products | Most units on **delivered** orders in the last 30 days, at most 3 per seller first, then the best rated (`GET /api/home/popular`). |
-| – | Home top banner | Admin promo banner, unchanged. |
-| 6 | Deals | Products on sale and in stock, biggest discount first (the existing product list). |
-| 7–10 | Vegetables, Grains, Fruits, Meat/Fish/Seafood | Best rated, in stock, in those categories (the existing product list). |
+| – | Promotions, home top banner | Admin campaigns and promo banner, unchanged (shown only when set). |
+| 5 | Recently Viewed | The shopper's own last 20 products, with a Clear button. |
+| 6 | Sponsored Products | Paid, running boosts on public, in-stock products (`GET /api/home/sponsored`). Gold background, "Sponsored" on every card. |
+| 7 | Explore our services | Three links: Become a seller (`/sell`), Become a delivery partner (`/delivery-partner/apply`), Advertise with us and grow your brand (`/sell#advertise`). Below them, the 11 main categories as larger photo tiles. |
+| 8 | "<Store> Official Store" | One store with a paid Official Store advert running now: its name, logo, "Official Store" and "Sponsored" labels, its public in-stock products (best rated first) and Visit store (`GET /api/home/official-store`). Green background. Hidden while no store has paid. |
+| 9 | Popular Products | Most units on **delivered** orders in the last 30 days, at most 3 per seller first, then the best rated (`GET /api/home/popular`). |
+| 10–12 | Vegetables, Grains, Fruits | Best rated, in stock, in those categories (the existing product list). |
 | – | Home middle banner | Admin promo banner, unchanged. |
-| 11 | Shop by Vendor | The seller cards, featured sellers first (renamed from "Shop by vendor"). |
-| – | Become a seller callout | Unchanged. |
-| 12 | Recently Viewed | The shopper's own last 20 products, with a Clear button. |
+| 13 | Meat, Fish & Seafood | As above, both categories in one row. |
+| 14 | Shop by Vendor | The seller cards, featured sellers first. |
+| – | Become a delivery partner banner | Unchanged. Kept for now; the owner decides whether to remove it now that the services box links to the same page. |
 | – | Home bottom banner | Admin promo banner, unchanged. |
-| 13 | More Products to Explore | All public in-stock products, newest first, one row's worth at a time with a Load more button (at most 96, then a link to the full shop). |
+| 15 | More Products to Explore | All public in-stock products, newest first, one row's worth at a time with a Load more button (at most 96, then a link to the full shop). |
 
 - Each row slides sideways (arrow buttons on wide screens, a swipe on phones). A row loads only when it comes near
   the screen, and a row with nothing to show is left out completely.
@@ -106,6 +112,23 @@ environment variable is needed. The Paystack secret key stays on the server.
 
 Notices about boosts use the seller's money notification type, so a phone's lock screen shows only a general line.
 
+## Official Store adverts
+
+The same Boosts pages, the same two ways to pay and the same rules as Product Boosts, for a whole store:
+
+- **Packages:** the Super Admin keeps a second list, "Official Store packages" (name, days 1–60, price), next to the
+  Product Boost packages. The same switch turns both on and off.
+- **Buying:** on Seller → Boosts, the owner presses **Advertise my store**. The form has no product step: how long,
+  how to pay, then the network and number for mobile money. The store needs at least one live product in stock and
+  must be open for orders. Only **one** advert per store can be waiting or running at a time.
+- **Paying:** mobile money (Paystack, exact amount, started only when Paystack confirms) or from earnings (a
+  negative "Store advert" correction on the Earnings page). Everything in "What can go wrong" above applies the same.
+- **On the home page:** one paid store at a time. When several stores have paid, they take turns every 10 minutes. A
+  store whose products are all sold out is skipped. The row is labelled Sponsored and Official Store.
+- **Staff:** the Boosts list shows both kinds ("Product Boost" or "Official Store advert") and either can be stopped.
+- **Seller welcome page:** `/sell#advertise` explains Sponsored Products and the Official Store row, for the
+  services box's "Advertise with us" link.
+
 ## Featured products deleted, featured sellers kept
 
 - The admin page is now **Admin → Marketing → Featured Sellers** and lists sellers only, with a note pointing to Boosts.
@@ -119,7 +142,7 @@ Notices about boosts use the seller's money notification type, so a phone's lock
 
 | Setting | Starts at | Limits |
 | --- | --- | --- |
-| Show or hide each of the 11 product sections | All shown | – |
+| Show or hide each of the 13 sections (including the services box and the Official Store row) | All shown | – |
 | Products in each row | 12 | 4–24 |
 | "Only N left" from | 5 | 1–100 |
 | Affordable Finds price range | GH₵5 to GH₵50 | 0–100,000; the lowest can't be above the highest |
@@ -135,12 +158,13 @@ saved are kept.
 | `GET /api/home/popular?limit=` | Public | Popular Products cards. |
 | `GET /api/home/products?ids=` | Public | Current cards for up to 20 product IDs, in the order asked (guest Recently Viewed). |
 | `GET /api/home/sponsored?limit=` | Public | Sponsored cards. |
+| `GET /api/home/official-store?limit=` | Public | `{ store: { name, slug, logo } \| null, products }`: one paid store and its cards (30-second cache). |
 | `GET /api/home/recent` | Signed-in customer | Their own Recently Viewed cards. |
 | `POST /api/home/recent` `{ ids }` | Signed-in customer | Adds viewed products (240 requests per 15 minutes). Answers 204. |
 | `DELETE /api/home/recent` | Signed-in customer | Clears their list. Answers 204. |
 | `GET /api/products?category=a,b` | Public | The product list now accepts up to 5 categories at once (used by Meat/Fish/Seafood). |
 | `GET /api/vendor/boosts` | Seller team | The packages, the seller's boosts and what can be paid from earnings. |
-| `POST /api/vendor/boosts` | Owner / payouts | Buy a boost: `{ product, package, method, phone?, network? }`. 20 per 15 minutes. |
+| `POST /api/vendor/boosts` | Owner / payouts | Buy a boost: `{ productId, packageId, method, phone?, network? }`, or an Official Store advert with `kind: "store"` and no product. 20 per 15 minutes. |
 | `POST /api/vendor/boosts/:id/code` | Owner / payouts | The Paystack code, when asked for. |
 | `POST /api/vendor/boosts/:id/check` | Owner / payouts | Asks Paystack now. |
 | `POST /api/vendor/boosts/:id/cancel` | Owner / payouts | Cancels a boost still waiting for payment. |
@@ -150,15 +174,16 @@ saved are kept.
 
 ## Database
 
-Three new collections, all listed in `prepareDatabase` so their indexes are built when the server starts:
+Four new collections, all listed in `prepareDatabase` so their indexes are built when the server starts:
 
 | Collection | What | Indexes |
 | --- | --- | --- |
-| `boostsettings` | One document (`_id: "boost"`): the switch, the packages and the limit per seller. | None beyond `_id`. |
+| `boostsettings` | One document (`_id: "boost"`): the switch, the two lists of packages and the limit per seller. | None beyond `_id`. |
 | `productboosts` | One document per boost bought. | `{ product: 1 }` unique where `open: true` (one waiting or running boost per product); `{ status: 1, endsAt: 1 }` (running boosts, and closing ended ones); `{ vendorId: 1, createdAt: -1 }` (a seller's boosts); `{ createdAt: -1 }` (the staff list); `{ payment.reference: 1 }` unique where a reference exists (one boost per Paystack payment). |
+| `storeboosts` | One document per Official Store advert bought (its own collection, so the Product Boost indexes are untouched). | `{ vendorId: 1 }` unique where `open: true` (one waiting or running advert per store); `{ status: 1, endsAt: 1 }` (the Official Store row); `{ vendorId: 1, createdAt: -1 }` (a seller's adverts); `{ createdAt: -1 }` (the staff list); `{ payment.reference: 1 }` unique where a reference exists. |
 | `recentviews` | One document per signed-in customer (`_id` = the customer), with up to 20 products. | None beyond `_id`. |
 
-Changed: `selleradjustments.kind` accepts `boost` and the new field `boost` points to the boost it paid for.
+Changed: `selleradjustments.kind` accepts `boost`, and the new fields `boost` or `storeBoost` point to what it paid for.
 `sitecontents` gains the `home` block. **No existing index or document is changed or deleted.** No migration runs.
 See [backend/DATABASE_INDEXES.md](backend/DATABASE_INDEXES.md).
 
@@ -258,6 +283,30 @@ See [backend/DATABASE_INDEXES.md](backend/DATABASE_INDEXES.md).
 | `utils/orderLimits.ts` | The masked-stock helper is removed. |
 | `tests/seller-groups.test.ts`, `tests/seller-navigation.test.ts` | Expect exact stock and the Boosts menu item. |
 
+### Changed again the same day (new order, services box, Official Store adverts)
+
+| File | Change |
+| --- | --- |
+| `backend/models/StoreBoost.ts` (new) | One Official Store advert: seller, store name, package copy, status, `open`, dates, payment, note. Five indexes, above. |
+| `backend/models/ProductBoost.ts` | The package and payment parts are now named schemas (`boostPackageSchema`, `boostPaymentSchema`) that StoreBoost uses too. Fields and indexes unchanged. |
+| `backend/models/BoostSettings.ts` | New `storePackages` list (at most 8). |
+| `backend/models/SellerAdjustment.ts` | New `storeBoost` field. |
+| `backend/config/database.ts` | Lists `StoreBoost` in `prepareDatabase`. |
+| `backend/config/homeSections.ts`, `frontend/src/utils/homeSections.ts` | New order; new sections `services` and `officialStore`. |
+| `backend/services/boosts.ts` | Both kinds of advert are bought, paid, settled, cancelled and stopped by the same code (`kindOf`, `findAdvert`, `advertName`); new `buyStoreAd` and `officialStore`; store packages checked in `cleanSettings`. Product Boost rules and messages unchanged. |
+| `backend/controllers/boostController.ts` | `kind: "store"` buys a store advert; the seller overview adds the store packages and whether the store can be advertised; the staff list shows both kinds; new public `officialStore`. |
+| `backend/routes/homeRoutes.ts` | `GET /official-store`. |
+| `backend/tests/product-boosts.test.ts` | New test: store packages, one per seller, earnings and mobile money, the home row, stopping, a store with nothing in stock. |
+| `frontend/src/components/landing/ServicesAndCategories.tsx` (new) | The services box and the main category photo tiles. |
+| `frontend/src/components/landing/OfficialStore.tsx` (new) | The paid Official Store row; hidden while none is running. |
+| `frontend/src/components/landing/ProductShelf.tsx` | A `badge` slot beside the title and the `store` colour. |
+| `frontend/src/pages/Home.tsx` | The new order; "Deals" is now "Flash Deals". |
+| `frontend/src/pages/home.css` | Row colours (Flash Deals red, Sponsored gold, Official Store green), labels, the services box and category tiles; section links stay on one line. |
+| `frontend/src/frontApisRoute/boosts.ts` | Types for both kinds, store packages, `officialStore` request, `advertName`. |
+| `frontend/src/pages/seller/SellerBoosts.tsx` | "Advertise my store" with the same form, without the product step; both kinds in the table. |
+| `frontend/src/pages/admin/AdminBoosts.tsx` | The Official Store package list next to the Product Boost list; both kinds in the table. |
+| `frontend/src/pages/sellerCenter/SellerWelcome.tsx` | New "Advertise with us" section (`#advertise`). |
+
 ### Front end — deleted
 
 `components/landing/PopularProduct.tsx`, `components/landing/DealsShelf.tsx` and `components/landing/CategoryAisles.tsx`,
@@ -265,16 +314,20 @@ replaced by `ProductShelf`.
 
 ## Tests run before merging
 
-- Back end: type check clean; **440 of 440 tests passed** (`npx tsx --test tests/*.test.ts`).
+- Back end: type check clean; **441 of 441 tests passed** (`npx tsx --test tests/*.test.ts`), after the second change.
 - Front end: type check and lint clean; **220 of 220 tests passed**; the production build succeeded. The build warns
   that one file is over 500 kB (about 523 kB); this was not compared with the previous build.
 - Browser walk-through against a temporary in-memory database and a fake Paystack, at desktop, tablet and phone
   widths: the section order, Sponsored only on the paid product, the removed blocks gone, exact stock, guest Recently
   Viewed and Clear, the seller Boosts form (no drop-down lists), and the staff Boosts, Featured Sellers and Homepage
-  sections pages. No page errors.
+  sections pages. After the second change it also checked: the new order, the row colours, the three service links
+  and 11 category tiles, the Official Store row (name, labels, only that store's in-stock products, Visit store),
+  Recently Viewed after the banners and before Sponsored, the seller's store form (no product step, no drop-downs,
+  price on the Pay button) and the store packages on the staff page. All passed, no page errors.
 
 ## Open points
 
 - Sellers' exact stock is now public. Sellers should be told, and the seller agreement may need a line about it.
-- Boost refunds are done by hand.
+- Boost and store advert refunds are done by hand.
+- The "Become a delivery partner" banner is still on the home page; the owner decides whether to remove it.
 - The old featured product IDs remain in `SiteContent.featured.products` until a cleanup is approved.

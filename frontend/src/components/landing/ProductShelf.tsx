@@ -3,8 +3,8 @@
  * Products, Deals, the category rows and Recently Viewed all use it. Feature: storefront landing page.
  *
  * Props: id (also the cache key, unless `cacheKey` is given), title and optional detail; load (where the cards come
- * from: one request, at most `limit` cards); links ("See all" pages); tone (the row's background: sponsored, deals or
- * plain); sponsored (marks every card "Sponsored", only for paid boosts); variant (the card's look); action (a button
+ * from: one request, at most `limit` cards); links ("See all" pages); tone (the row's background: sponsored, deals,
+ * store (the paid Official Store row) or plain); badge (labels beside the title, such as Sponsored); sponsored (marks every card "Sponsored", only for paid boosts); variant (the card's look); action (a button
  * beside the links, such as Clear); eager (load at once instead of when the row comes near the screen).
  *
  * The row slides sideways: six cards across on desktops, five on laptops, four on tablets and a little over two on
@@ -28,14 +28,15 @@ interface ProductShelfProps {
   cacheKey?: string;
   limit: number;
   links?: { to: string; label: string }[];
-  tone?: "plain" | "sponsored" | "deals";
+  tone?: "plain" | "sponsored" | "deals" | "store";
+  badge?: ReactNode;
   sponsored?: boolean;
   variant?: "home" | "home-deal" | "home-new";
   action?: ReactNode;
   eager?: boolean;
 }
 
-export default function ProductShelf({ id, title, detail, load, cacheKey, limit, links = [], tone = "plain", sponsored = false, variant = "home", action, eager = false }: ProductShelfProps) {
+export default function ProductShelf({ id, title, detail, load, cacheKey, limit, links = [], tone = "plain", badge, sponsored = false, variant = "home", action, eager = false }: ProductShelfProps) {
   const { ref, near } = useNearViewport(true, { margin: "600px 0px" });
   const { data, error, reload } = useResource(eager || near ? `home-row:${cacheKey ?? id}` : null, load);
   const row = useRef<HTMLUListElement>(null);
@@ -67,7 +68,7 @@ export default function ProductShelf({ id, title, detail, load, cacheKey, limit,
     <section ref={ref} id={id} className="home-shelf" data-tone={tone} aria-labelledby={headingId}>
       <div className="home-section-heading">
         <div>
-          <h2 id={headingId}>{title}</h2>
+          {badge ? <div className="home-section-title"><h2 id={headingId}>{title}</h2>{badge}</div> : <h2 id={headingId}>{title}</h2>}
           {detail && <p className="home-section-detail">{detail}</p>}
         </div>
         {(links.length > 0 || action) && <div className="home-section-links">

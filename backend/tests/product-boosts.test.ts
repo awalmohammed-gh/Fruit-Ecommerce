@@ -10,6 +10,9 @@
  * started only when Paystack confirms, once however many notices come; one-time codes; wrong amounts held for the
  * office; not approved in 10 minutes; cancelling); the Sponsored row (paid, running, public, in stock, nothing else);
  * boosts ending by themselves; staff stopping one with a reason; other sellers never seeing or touching a boost.
+ * Official Store adverts (the same payments, models/StoreBoost.ts): their own packages, one per seller, from earnings
+ * and by mobile money, the home page's Official Store row (public, in-stock products only), stopping, and a store with
+ * nothing in stock unable to buy one.
  */
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -313,4 +316,59 @@ test('the Sponsored row: running, public and in stock only; boosts end by themse
   await saveBoosts({ enabled: false, maxPerSeller: 3, packages }).expect(200);
   assert.deepEqual(await sponsored(), ['Okra']);
   await buy({ productId: ids['Garden egg'], packageId: week, ...momo }).expect(403);
+});
+
+test('Official Store adverts: their own packages, one per seller, paid like boosts, and the home page row', async () => {
+  await RateLimit.deleteMany({});
+  const officialRow = async () => (await visitor.get('/api/home/official-store').expect(200)).body as { store: { name: string; slug: string } | null; products: { name: string }[] };
+  assert.deepEqual(await officialRow(), { store: null, products: [] }, 'nothing while no store has paid');
+  // Store packages are checked like product packages, and only the Super Admin saves them.
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages, storePackages: [{ name: 'Store', days: 0, price: 10 }] }).expect(400);
+  const storePackages = [{ name: 'Store day', days: 1, price: 15 }, { name: 'Store week', days: 7, price: 100 }];
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages, storePackages }).expect(200);
+  const start = await overview();
+  assert.deepEqual(start.storePackages.map((entry: { name: string }) => entry.name), ['Store day', 'Store week']);
+  assert.deepEqual(start.store, { advertised: false, hasProducts: true });
+  const storeId = (name: string) => start.storePackages.find((entry: { name: string }) => entry.name === name)._id as string;
+  // A product package can't buy a store advert, and only the owner buys.
+  await buy({ kind: 'store', packageId: await packageId('One week'), method: 'earnings' }).expect(400);
+  await buy({ kind: 'store', packageId: storeId('Store day'), method: 'earnings' }, lakeManager).expect(403);
+  // From earnings (Lake Farm still has GH₵20 held): started at once, recorded once against the advert.
+  const paid = (await buy({ kind: 'store', packageId: storeId('Store day'), method: 'earnings', price: 1 }).expect(201)).body;
+  assert.equal(paid.state, 'active');
+  assert.match(paid.message, /Your store is now in its own Official Store row on the home page/);
+  const deduction = await SellerAdjustment.findOne({ storeBoost: paid.boost._id }).lean();
+  assert.deepEqual([deduction!.kind, deduction!.amount], ['boost', -15]);
+  const row = await officialRow();
+  assert.deepEqual(row.store && [row.store.name, row.store.slug], ['Lake Farm', 'lake-farm']);
+  assert.deepEqual(row.products.map((card) => card.name).sort(), ['Garden egg', 'Kale', 'Okra', 'Pepper'], 'only its public, in-stock products');
+  // One per seller.
+  assert.match((await buy({ kind: 'store', packageId: storeId('Store week'), ...momo }).expect(409)).body.message, /already has an advert/);
+  assert.equal((await overview()).store.advertised, true);
+  // Staff see it among the adverts and can stop it; the row empties and the seller is told.
+  const listed = (await admin.get('/api/admin/marketplace/boosts?status=active').expect(200)).body.boosts.find((advert: { _id: string }) => advert._id === paid.boost._id);
+  assert.deepEqual([listed.kind, listed.storeName, listed.vendorId.name], ['store', 'Lake Farm', 'Lake Farm']);
+  await admin.post(`/api/admin/marketplace/boosts/${paid.boost._id}/stop`).set(header).send({ reason: 'Wrong logo on the store' }).expect(200);
+  assert.deepEqual(await officialRow(), { store: null, products: [] });
+  const stopped = (await lakeOwner.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.find((notice: { message: string }) => /your Official Store advert: Wrong logo/.test(notice.message));
+  assert.ok(stopped);
+  // By mobile money: the exact price, started only when Paystack confirms; another seller can't touch it.
+  charges.length = 0;
+  const sent = (await buy({ kind: 'store', packageId: storeId('Store week'), ...momo }).expect(201)).body;
+  assert.equal(sent.state, 'pending');
+  assert.deepEqual([charges[0]!.amount, BOOST_REFERENCE.test(charges[0]!.reference)], [10_000, true]);
+  assert.deepEqual(await officialRow(), { store: null, products: [] }, 'not shown before it is paid');
+  await hillOwner.post(`/api/vendors/hill-farm/boosts/${sent.boost._id}/check`).set(header).send({}).expect(404);
+  paystackSays(sent.boost.payment.reference, { status: 'success' });
+  await webhook(sent.boost.payment.reference);
+  await webhook(sent.boost.payment.reference);
+  assert.equal((await lakeOwner.post(`/api/vendors/lake-farm/boosts/${sent.boost._id}/check`).set(header).send({}).expect(200)).body.boost.kind, 'store');
+  assert.equal((await officialRow()).store?.name, 'Lake Farm');
+  const mine = (await overview()).boosts as { _id: string; kind: string; status: string }[];
+  assert.deepEqual(mine.filter((advert) => advert.kind === 'store').map((advert) => advert.status), ['active', 'stopped']);
+  // Sold out everywhere: the row is left out, and a store with nothing in stock can't buy one.
+  await Product.updateMany({ vendorId: lakeId }, { $set: { stock: 0 } });
+  assert.deepEqual(await officialRow(), { store: null, products: [] });
+  await Product.updateMany({ _id: ids['Hill tomato'] }, { $set: { stock: 0 } });
+  assert.match((await buy({ kind: 'store', packageId: storeId('Store day'), ...momo }, hillOwner, 'hill-farm').expect(409)).body.message, /at least one live product in stock/);
 });

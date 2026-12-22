@@ -19,6 +19,7 @@ import DeliverySettings from "../models/DeliverySettings.js";
 import BoostSettings from "../models/BoostSettings.js";
 import ProductBoost from "../models/ProductBoost.js";
 import RecentView from "../models/RecentView.js";
+import StoreBoost from "../models/StoreBoost.js";
 import RiderHandIn from "../models/RiderHandIn.js";
 import MomoPayment from "../models/MomoPayment.js";
 import RiderPaymentSettings from "../models/RiderPaymentSettings.js";
@@ -175,6 +176,7 @@ export async function prepareDatabase() {
       BoostSettings,
       ProductBoost,
       RecentView,
+      StoreBoost,
       RiderHandIn,
       MomoPayment,
       RiderPaymentSettings,
