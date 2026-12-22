@@ -21,16 +21,16 @@ export function paymentText(order: { isPaid: boolean; payment?: { method: Paymen
   return order.payment ? (order.payment.method === "cash" ? "Paid in cash" : "Paid by mobile money") : "Paid";
 }
 
-/** Paid on the customer's order page and confirmed by Paystack: the rider takes no cash. */
+/** Paid by mobile money and confirmed by Paystack (asked for at the door): the rider takes no cash. */
 export const paidOnline = (order: { isPaid: boolean; payment?: { provider?: string } | null } | null | undefined) =>
   !!order?.isPaid && order.payment?.provider === "paystack";
 /** The rider is at the door and the money isn't in yet: the rider's pages then refresh every few seconds. */
 export const awaitingPayment = (delivery: { status: string; order: { isPaid: boolean; arrivedAt?: string | null } | null }) =>
   delivery.status === "On The Way" && !!delivery.order?.arrivedAt && !delivery.order.isPaid;
-/** The customer's view: the rider has said they are at the door and the order isn't paid, so it can be paid now. */
+/** The customer's view: the rider is at the door and the order isn't paid yet (they pay the rider there, never on the page). */
 export const riderAtDoor = (order: { isPaid: boolean; status: string; fulfilment?: string; riderArrivedAt?: string | null }) =>
   !order.isPaid && order.status === "Out for Delivery" && order.fulfilment !== "pickup" && !!order.riderArrivedAt;
-/** Brings the order page's pay card into view and onto its first button (from the Payment box, or when the rider arrives). */
+/** Brings the order page's payment card into view (from the Payment box, or when a mobile money request arrives). */
 export function showPayCard() {
   const card = document.getElementById("momo-pay");
   if (!card) return;
@@ -38,10 +38,25 @@ export function showPayCard() {
   card.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
   card.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus({ preventScroll: true });
 }
-/** Only Paystack's own secure page is opened for a payment. */
-export const isPaymentPage = (url: string) => {
-  try { return new URL(url).protocol === "https:"; } catch { return false; }
-};
+/** The networks the rider can send a mobile money request through, by Paystack's code (as the server checks them). */
+export const MOMO_NETWORKS = [
+  { code: "mtn", name: "MTN" },
+  { code: "vod", name: "Telecel" },
+  { code: "atl", name: "AirtelTigo" },
+] as const;
+export type MomoNetwork = (typeof MOMO_NETWORKS)[number]["code"];
+export const networkName = (code: string) => MOMO_NETWORKS.find((network) => network.code === code)?.name ?? "";
+/** A Ghana mobile number as 0XXXXXXXXX, from "024 123 4567" or "+233 24 123 4567"; "" when it isn't one. */
+export function momoPhone(text: string) {
+  const digits = text.replace(/[\s\-().]/g, "");
+  const local = /^\+?233\d{9}$/.test(digits) ? `0${digits.slice(-9)}` : digits;
+  return /^0[25]\d{8}$/.test(local) ? local : "";
+}
+// The usual first three digits of each network's numbers. Numbers can move network, so the rider confirms it.
+const PREFIXES: Record<MomoNetwork, string[]> = { mtn: ["024", "025", "053", "054", "055", "059"], vod: ["020", "050"], atl: ["026", "027", "056", "057"] };
+/** The network a number most likely belongs to, or null. */
+export const guessNetwork = (phone: string): MomoNetwork | null =>
+  (Object.keys(PREFIXES) as MomoNetwork[]).find((network) => PREFIXES[network].includes(phone.slice(0, 3))) ?? null;
 
 /** The transaction ID the way the server stores it: capitals, no spaces. */
 export const cleanReference = (text: string) => text.replace(/\s+/g, "").toUpperCase();

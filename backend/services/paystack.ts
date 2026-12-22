@@ -1,21 +1,26 @@
 /**
- * Mobile money on the customer's order page, through Paystack. Module: delivery.
- * Used by controllers/momoController.ts (paying, checking, cancelling, Paystack's notices), controllers/deliveryController.ts
- * and riderPaymentController.ts (completing a delivery), controllers/orderController.ts (what the customer's page shows).
- * Dependencies: models/MomoPayment.ts, models/Order.ts, services/riderPayments.ts (notifyPayment), Paystack's API.
+ * Mobile money at the customer's door, through Paystack. Module: delivery.
+ * Used by controllers/momoController.ts (the rider's request, code, check and cancel; Paystack's notices),
+ * controllers/deliveryController.ts and riderPaymentController.ts (completing a delivery), controllers/orderController.ts
+ * (what the customer's page shows). Dependencies: models/MomoPayment.ts, models/Order.ts, services/riderPayments.ts
+ * (notifyPayment), Paystack's charge, submit_otp and verify APIs.
  *
- * How it goes: the rider taps "I've arrived"; the customer's order page then offers cash or mobile money. Mobile money
- * opens Paystack's own page (mobile money only), where the customer approves the payment on their phone. Paystack tells
- * GreenFarm (the webhook), and GreenFarm asks Paystack again before believing it (verify). Only then is the order paid:
- * the customer gets the receipt, and the rider is told not to take cash.
+ * How it goes (since 2026-12-22): customers never pay on their order page. At the door, once the customer's code is
+ * checked, the rider types the customer's mobile money number and network; Paystack charges that number for the order's
+ * exact total, and the customer approves the prompt on their own phone with their PIN (chargeAtDoor). Some networks
+ * first send the customer a one-time code, which the rider types in (submitDoorCode). Paystack tells GreenFarm (the
+ * webhook), and GreenFarm asks Paystack again before believing it (verify). Only then is the order paid: the customer
+ * gets the receipt, the delivery finishes by itself, and the rider is told not to take cash.
+ * Payments customers started on their order page before then are still checked and recorded the same way.
  *
  * Rules:
- * - The secret key stays on the server. The browser only ever gets Paystack's page address.
+ * - The secret key stays on the server. The rider's page never sees it, nor the customer's full number once sent.
  * - Nothing a browser or a notice says is trusted: the payment is always read back from Paystack, and the amount,
  *   currency and reference must be what GreenFarm asked for.
  * - Recording is done once, in a transaction, however many notices or checks arrive (Paystack can send a notice twice).
- * - While a payment is pending the rider can't record cash or a typed mobile money payment, so nobody pays twice.
- *   The customer can cancel it and pay cash; a check also releases it once Paystack says it failed or was left unfinished.
+ * - While a request is pending the rider can't record cash or a typed mobile money payment, so nobody pays twice.
+ *   The rider can cancel it and take cash; a check also releases it once Paystack says it failed, or after
+ *   DOOR_PROMPT_MS without approval.
  * - Money that arrives for an order already paid or cancelled is never added to it: the office is told, to refund it.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -25,6 +30,7 @@ import MomoPayment, {
   type MomoPaymentDocument,
 } from "../models/MomoPayment.js";
 import Order, { type OrderDocument } from "../models/Order.js";
+import type { AssignmentDocument } from "../models/DeliveryAssignment.js";
 import { HttpError } from "../middleware/errors.js";
 import { roundMoney } from "../config/pricing.js";
 import { createNotification, notifyAdmin } from "./notifications.js";
@@ -36,8 +42,9 @@ import type { AppConfig } from "../types.js";
 
 type Settings = NonNullable<AppConfig["paystack"]>;
 const PAYSTACK_API = "https://api.paystack.co";
-// A payment left unfinished this long stops holding up the rider: Paystack's page has been open for 15 minutes.
+// An order-page payment (before 2026-12-22) left unfinished this long stops holding up the rider.
 export const UNFINISHED_AFTER_MS = 15 * 60_000;
+const NOT_SET_UP = "Mobile money through GreenFarm isn't set up. Take the payment in cash.";
 
 /**
  * The secret key from PAYSTACK_SECRET_KEY, or TEST_SECRET_KEY (the name used while trying Paystack's test mode). A
@@ -53,7 +60,7 @@ export function paystackFromEnv(): Settings | null {
   if (!secretKey) return null;
   if (!/^sk_(test|live)_[A-Za-z0-9]+$/.test(secretKey)) {
     console.warn(
-      "The Paystack secret key (PAYSTACK_SECRET_KEY or TEST_SECRET_KEY) should start with sk_test_ or sk_live_. Mobile money on the order page is off until it does.",
+      "The Paystack secret key (PAYSTACK_SECRET_KEY or TEST_SECRET_KEY) should start with sk_test_ or sk_live_. Mobile money at the door is off until it does.",
     );
     return null;
   }
@@ -65,14 +72,14 @@ let settings: Settings | null = null;
 export function usePaystack(value: Settings | null) {
   settings = value;
 }
-/** Whether customers can pay by mobile money on their order page. */
+/** Whether riders can ask for mobile money at the door through Paystack. */
 export const paystackOn = () => settings !== null;
 
 class PaystackUnavailable extends HttpError {
   constructor(reason: string) {
     super(
       502,
-      "Mobile money payment isn't working right now. Try again in a minute, or pay the rider in cash.",
+      "Mobile money isn't working right now. Try again in a minute, or pay in cash.",
       {},
       `Paystack: ${reason}`.slice(0, 300),
     );
@@ -85,10 +92,7 @@ async function paystackCall<T>(
   init: { method?: string; body?: unknown } = {},
 ): Promise<T | null> {
   if (!settings)
-    throw new HttpError(
-      503,
-      "Paying by mobile money here isn't available. Pay the rider in cash.",
-    );
+    throw new HttpError(503, NOT_SET_UP);
   let response: Response;
   try {
     response = await fetch(`${settings.apiUrl ?? PAYSTACK_API}${path}`, {
@@ -151,7 +155,7 @@ export function signedByPaystack(body: Buffer, signature: string | undefined) {
   return timingSafeEqual(expected, Buffer.from(signature, "hex"));
 }
 
-/** Whether the order has a mobile money payment still open on Paystack (so the rider must not take cash). */
+/** Whether the order has a mobile money request still open on Paystack (so the rider must not take cash). */
 export const momoPending = (
   orderId: Id,
   session: ClientSession | null = null,
@@ -173,67 +177,114 @@ export async function momoPendingFor(orderIds: Id[]) {
 export const momoPendingError = () =>
   new HttpError(
     409,
-    'The customer is paying by mobile money on their order page. Tap "Check payment", or ask them to cancel it there before you take cash.',
+    'A mobile money request is waiting for the customer to approve. Tap "Check payment", or cancel the request before you take cash.',
   );
 
-/** Why the customer can't pay by mobile money on their order page right now; null when they can. */
-export function cannotPayOnline(
-  order: Pick<
-    OrderDocument,
-    | "isPaid"
-    | "status"
-    | "fulfilment"
-    | "deliveryStatus"
-    | "riderArrivedAt"
-    | "deliveryPartner"
-  >,
+const money = (amount: number) => `GH₵${amount.toFixed(2)}`;
+
+/** The networks Paystack charges in Ghana, by its provider code. */
+export const MOMO_NETWORKS = { mtn: "MTN", vod: "Telecel", atl: "AirtelTigo" } as const;
+export type MomoNetwork = keyof typeof MOMO_NETWORKS;
+export const isMomoNetwork = (value: unknown): value is MomoNetwork => typeof value === "string" && Object.hasOwn(MOMO_NETWORKS, value);
+// Requests a rider may send for one order (declined, failed and cancelled ones count), so a customer is never flooded.
+export const DOOR_TRIES = 3;
+// A door request not approved in this time stops holding up the rider: the prompt on the customer's phone is long gone.
+export const DOOR_PROMPT_MS = 10 * 60_000;
+
+/** A Ghana mobile number as 0XXXXXXXXX, from "024 123 4567", "+233 24 123 4567" or "233241234567"; null otherwise. */
+export function momoPhone(raw: unknown) {
+  if (typeof raw !== "string") return null;
+  const digits = raw.replace(/[\s\-().]/g, "");
+  const local = /^\+?233\d{9}$/.test(digits) ? `0${digits.slice(-9)}` : digits;
+  return /^0[25]\d{8}$/.test(local) ? local : null;
+}
+// The usual first three digits of each network's numbers. Numbers can move network, so the rider confirms it.
+const PREFIXES: Record<MomoNetwork, string[]> = { mtn: ["024", "025", "053", "054", "055", "059"], vod: ["020", "050"], atl: ["026", "027", "056", "057"] };
+export const guessNetwork = (phone: string) => (Object.keys(PREFIXES) as MomoNetwork[]).find((network) => PREFIXES[network].includes(phone.slice(0, 3))) ?? null;
+/** What is kept and shown of a number: 024•••••67. */
+export const maskPhone = (phone: string) => `${phone.slice(0, 3)}•••••${phone.slice(-2)}`;
+
+/** Why the rider can't ask for mobile money on this delivery right now; null when they can. */
+export function cannotChargeAtDoor(
+  order: Pick<OrderDocument, "isPaid" | "status" | "fulfilment" | "assignment" | "deliveryPartner">,
+  assignment: Pick<AssignmentDocument, "_id" | "active" | "status" | "codeCheckedAt" | "deliveryPartner">,
 ) {
   if (order.isPaid) return "This order is already paid";
   if (order.status === "Cancelled") return "This order was cancelled";
-  if (order.fulfilment === "pickup")
-    return "Orders collected by your own rider are paid at the GreenFarm counter";
-  if (
-    order.status !== "Out for Delivery" ||
-    order.deliveryStatus !== "On The Way" ||
-    !order.deliveryPartner ||
-    !order.riderArrivedAt
-  )
-    return "You can pay here once your rider has arrived with your order";
+  if (order.fulfilment === "pickup") return "Orders collected by the customer's own rider are paid at the GreenFarm counter";
+  if (!assignment.active || assignment.status !== "On The Way" || order.status !== "Out for Delivery"
+    || !order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner))
+    return "Start the delivery before asking for payment";
+  if (!assignment.codeCheckedAt) return "Check the customer's delivery code first, then ask for mobile money.";
   return null;
 }
 
+const WAITING = "A payment request is already waiting for the customer. Ask them to approve it on their phone, or cancel it first.";
+/** What the rider is told after a request or a code: "code" means the customer's network sent them a one-time code. */
+export type DoorAnswer = { state: "paid" | "pending" | "code" | "failed" | "problem"; message: string };
+interface ChargeData { status?: string; reference?: string; display_text?: string; message?: string; gateway_response?: string }
+
 /**
- * Starts a payment for the customer's order, or returns the one already open. Paystack's page offers mobile money only,
- * and comes back to the order page when the customer is done.
- * Writes: a MomoPayment (pending), then Paystack's page address on it. Calls Paystack once (none for a second tap).
- * @throws 409 when the order can't be paid here (see cannotPayOnline); 502 when Paystack doesn't answer.
+ * One call to Paystack's charge API. Unlike paystackCall, a refused charge (a wrong number, not enough money) is an
+ * answer, not an error: Paystack sends what happened in data. Only an unreachable or broken Paystack throws.
  */
-export async function startPayment(order: OrderDocument, siteUrl: string) {
-  if (!settings)
-    throw new HttpError(
-      503,
-      "Paying by mobile money here isn't available. Pay the rider in cash.",
-    );
-  const reason = cannotPayOnline(order);
-  if (reason) throw new HttpError(409, reason);
-  const open = await MomoPayment.findOne({
-    order: order._id,
-    state: "pending",
-  });
-  if (open?.authorizationUrl) return open;
-  // Another tap is opening this payment on Paystack right now (or did, and its answer was lost).
-  const opening = () =>
-    new HttpError(
-      409,
-      "Your payment is being opened. Wait a moment, then tap Pay again.",
-    );
-  if (open) {
-    if (Date.now() - open.createdAt.getTime() < 30_000) throw opening();
-    await MomoPayment.updateOne(
-      { _id: open._id, state: "pending", authorizationUrl: "" },
-      { state: "failed", note: "Paystack could not start the payment" },
-    );
+async function chargeCall(path: string, body: unknown) {
+  if (!settings) throw new HttpError(503, NOT_SET_UP);
+  let response: Response;
+  try {
+    response = await fetch(`${settings.apiUrl ?? PAYSTACK_API}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${settings.secretKey}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    throw new PaystackUnavailable((error as Error).name === "TimeoutError" ? "no answer in 30 seconds" : "could not be reached");
   }
+  const answer = (await response.json().catch(() => null)) as { status?: boolean; message?: string; data?: ChargeData } | null;
+  if (!answer || response.status >= 500 || response.status === 401 || response.status === 403)
+    throw new PaystackUnavailable(`${response.status} ${answer?.message ?? ""}`);
+  const data = answer.data && typeof answer.data === "object" ? answer.data : null;
+  const said = String(data?.gateway_response || data?.message || answer.message || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  return { data, said };
+}
+
+/** Saves what Paystack said about a door request and turns it into what the rider is told. */
+async function afterCharge(attempt: MomoPaymentDocument, data: ChargeData | null, said: string): Promise<DoorAnswer> {
+  const status = data?.status ?? "failed";
+  if (status === "success") {
+    // Paid at once (rare): read back from Paystack and recorded like any other payment.
+    const state = await settlePayment(attempt.reference);
+    if (state === "paid") return { state: "paid", message: "Paid by mobile money. Do not take cash: hand over the items." };
+    if (state === "problem") return { state: "problem", message: "GreenFarm is checking this payment. Call GreenFarm before you hand over the items." };
+    return { state: "pending", message: "Waiting for Paystack to confirm the payment." };
+  }
+  const display = String(data?.display_text ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  if (["failed", "declined", "abandoned", "reversed"].includes(status)) {
+    await MomoPayment.updateOne({ _id: attempt._id, state: "pending" }, { state: "failed", paystack: { status }, note: `Paystack: ${said || status}`.slice(0, 300) });
+    return { state: "failed", message: `The payment didn't go through${said ? `: ${said}` : "."} Check the number and network and try again, or take cash.` };
+  }
+  await MomoPayment.updateOne({ _id: attempt._id, state: "pending" }, { "paystack.status": status.slice(0, 40), display });
+  if (status === "send_otp")
+    return { state: "code", message: "Request sent. The customer's network sent them a one-time code: ask for it and type it in." };
+  return { state: "pending", message: "Sent. Ask the customer to approve it on their phone with their mobile money PIN." };
+}
+
+/**
+ * The rider asks for mobile money at the door: Paystack charges the customer's number for the order's exact total, and
+ * the customer approves the prompt on their own phone with their PIN (some networks first send a one-time code, which
+ * the rider types in: submitDoorCode). The amount always comes from the order, never from the rider. Only the rider who
+ * has the delivery, once the customer's code was checked, one request at a time, at most DOOR_TRIES per order.
+ * Writes: a MomoPayment (via "door", the number masked), the rider's arrival on the order, a notice to the customer.
+ * @throws 409 when it can't be asked now; 503 without Paystack; 502 when Paystack can't be reached (nothing is left open).
+ */
+export async function chargeAtDoor(order: OrderDocument, assignment: AssignmentDocument, phone: string, network: MomoNetwork): Promise<DoorAnswer> {
+  if (!settings) throw new HttpError(503, NOT_SET_UP);
+  const reason = cannotChargeAtDoor(order, assignment);
+  if (reason) throw new HttpError(409, reason);
+  if (await momoPending(order._id)) throw new HttpError(409, WAITING);
+  if (await MomoPayment.countDocuments({ order: order._id, via: "door" }) >= DOOR_TRIES)
+    throw new HttpError(409, `${DOOR_TRIES} payment requests were already sent for this order. Take cash, or call GreenFarm.`);
   const amount = roundMoney(order.total);
   const number = String(order.number);
   // Who pays and for what: kept on the try, and shown on Paystack's dashboard next to the payment.
@@ -250,32 +301,23 @@ export async function startPayment(order: OrderDocument, siteUrl: string) {
   let attempt: MomoPaymentDocument;
   try {
     attempt = await MomoPayment.create({
-      order: order._id,
-      user: order.user,
-      number,
-      amount,
-      pesewas: Math.round(amount * 100),
+      order: order._id, user: order.user, number, amount, pesewas: Math.round(amount * 100),
       reference: `GF-${number}-${randomBytes(5).toString("hex").toUpperCase()}`,
-      partner: order.deliveryPartner ?? null,
-      customerName,
-      items,
+      partner: assignment.deliveryPartner, customerName, items,
+      via: "door", phone: maskPhone(phone), network,
     });
   } catch (error) {
-    // Two taps at the same moment: the second waits for the first one's payment page.
-    throw (error as { code?: number }).code === 11000 ? opening() : error;
+    // Two taps at the same moment: the second finds the first one's request.
+    throw (error as { code?: number }).code === 11000 ? new HttpError(409, WAITING) : error;
   }
-  const started = await paystackCall<{
-    authorization_url: string;
-    reference: string;
-  }>("/transaction/initialize", {
-    method: "POST",
-    body: {
+  let answer: Awaited<ReturnType<typeof chargeCall>>;
+  try {
+    answer = await chargeCall("/charge", {
       email: order.customer?.email ?? "",
       amount: attempt.pesewas,
       currency: "GHS",
       reference: attempt.reference,
-      channels: ["mobile_money"],
-      callback_url: `${siteUrl}/my-orders/${order._id}?momo=${encodeURIComponent(attempt.reference)}`,
+      mobile_money: { phone, provider: network },
       metadata: {
         orderId: String(order._id),
         orderNumber: number,
@@ -286,37 +328,55 @@ export async function startPayment(order: OrderDocument, siteUrl: string) {
           { display_name: "Customer", variable_name: "customer_name", value: customerName },
           { display_name: "Order", variable_name: "order_number", value: `#${number}` },
           { display_name: "Items", variable_name: "items", value: bought.length > 500 ? `${bought.slice(0, 499)}…` : bought },
+          { display_name: "Asked for by", variable_name: "collected_by", value: "Rider at the door" },
         ],
-        cancel_action: `${siteUrl}/my-orders/${order._id}`,
       },
-    },
-  }).catch(async (error: unknown) => {
-    // Nothing was opened on Paystack, so nothing holds up the rider.
-    await MomoPayment.updateOne(
-      { _id: attempt._id, state: "pending" },
-      { state: "failed", note: "Paystack could not start the payment" },
-    );
+    });
+  } catch (error) {
+    // Paystack wasn't reached: nothing was asked of the customer, so nothing holds up the rider.
+    await MomoPayment.updateOne({ _id: attempt._id, state: "pending" }, { state: "failed", note: "Paystack could not be reached" });
     throw error;
-  });
-  if (
-    !started?.authorization_url ||
-    !/^https:\/\//.test(started.authorization_url)
-  ) {
-    await MomoPayment.updateOne(
-      { _id: attempt._id, state: "pending" },
-      { state: "failed", note: "Paystack gave no payment page" },
-    );
-    throw new PaystackUnavailable("no authorization_url");
   }
-  attempt.authorizationUrl = started.authorization_url;
-  await MomoPayment.updateOne(
-    { _id: attempt._id },
-    { authorizationUrl: started.authorization_url },
-  );
-  return attempt;
+  const result = await afterCharge(attempt, answer.data, answer.said);
+  if (result.state === "pending" || result.state === "code") {
+    await Order.updateOne({ _id: order._id, riderArrivedAt: null }, { riderArrivedAt: new Date() });
+    const networkName = MOMO_NETWORKS[network];
+    await createNotification({
+      audience: "individual", recipient: String(order.user), recipientAccount: "customer", type: "payment",
+      title: "Approve the payment on your phone",
+      message: result.state === "code"
+        ? `Your rider asked for ${money(amount)} by mobile money for order #${number}. ${networkName} sent a one-time code to ${maskPhone(phone)}: read it to your rider, then approve the payment on your phone if asked. Never tell anyone your PIN, not even the rider.`
+        : `Your rider sent a mobile money request of ${money(amount)} for order #${number} to ${maskPhone(phone)} (${networkName}). Approve it in your phone's own prompt with your PIN. Never tell anyone your PIN, not even the rider.`,
+      link: `/my-orders/${order._id}`,
+    });
+  }
+  return result;
 }
 
-const money = (amount: number) => `GH₵${amount.toFixed(2)}`;
+/** The one-time code the customer's network sent them, typed by the rider. Only for a request waiting for one. */
+export async function submitDoorCode(order: OrderDocument, code: string): Promise<DoorAnswer> {
+  if (!settings) throw new HttpError(503, NOT_SET_UP);
+  if (!/^\d{4,8}$/.test(code)) throw new HttpError(400, "Type the code the customer received: numbers only.");
+  const open = await MomoPayment.findOne({ order: order._id, state: "pending", via: "door" });
+  if (!open || open.paystack?.status !== "send_otp") throw new HttpError(409, "No payment is waiting for a code. Check the payment, or send a new request.");
+  const answer = await chargeCall("/charge/submit_otp", { otp: code, reference: open.reference });
+  return afterCharge(open, answer.data, answer.said);
+}
+
+/** What the rider's page shows about mobile money on this order: the request waiting, if any, and the tries left. */
+export async function doorRequestFor(orderId: Id) {
+  const [open, tries] = await Promise.all([
+    MomoPayment.findOne({ order: orderId, state: "pending" }).select("via phone network display paystack.status").lean(),
+    MomoPayment.countDocuments({ order: orderId, via: "door" }),
+  ]);
+  return {
+    pending: Boolean(open),
+    request: open ? { phone: open.phone ?? "", network: open.network ?? "", needsCode: open.paystack?.status === "send_otp", display: open.display ?? "" } : null,
+    triesLeft: Math.max(0, DOOR_TRIES - tries),
+  };
+}
+
+
 
 /**
  * Records the money on the order, in the caller's transaction: Paystack has confirmed exactly what was asked for. The
@@ -411,7 +471,8 @@ async function recordPaystack(
  * notice or from a "Check payment" tap: once paid, nothing changes again.
  * - Paystack says success with the right amount and currency: the order is paid (recordPaystack).
  * - Success with anything else: marked "problem" and the office is told; the order stays unpaid.
- * - Failed or reversed, or left unfinished for 15 minutes: marked failed, and the rider can take cash.
+ * - Failed or reversed, or not approved in time (a door request: 10 minutes; an order-page payment: 15): marked
+ *   failed, and the rider can take cash.
  * - Still going: stays pending.
  * A payment the customer cancelled is still recorded if the money arrives after all (it is refunded if they paid cash).
  * @returns null when GreenFarm has no payment with this reference.
@@ -458,9 +519,10 @@ export async function settlePayment(reference: string, now = new Date()) {
     });
   }
   if (attempt.state !== "pending") return attempt.state;
-  const unfinished =
-    ["abandoned", "missing"].includes(status) &&
-    now.getTime() - attempt.createdAt.getTime() >= UNFINISHED_AFTER_MS;
+  const age = now.getTime() - attempt.createdAt.getTime();
+  const unfinished = attempt.via === "door"
+    ? age >= DOOR_PROMPT_MS
+    : ["abandoned", "missing"].includes(status) && age >= UNFINISHED_AFTER_MS;
   if (["failed", "reversed"].includes(status) || unfinished) {
     await MomoPayment.updateOne(
       { _id: attempt._id, state: "pending" },
@@ -468,13 +530,15 @@ export async function settlePayment(reference: string, now = new Date()) {
         state: "failed",
         paystack: { status },
         note: unfinished
-          ? "Not finished on Paystack within 15 minutes"
+          ? attempt.via === "door" ? "Not approved within 10 minutes" : "Not finished on Paystack within 15 minutes"
           : `Paystack: ${status}`,
       },
     );
     return "failed";
   }
-  if (found && attempt.paystack?.status !== status)
+  // A request waiting for its one-time code keeps saying so while Paystack reports it as merely going on.
+  const stillCode = attempt.paystack?.status === "send_otp" && ["ongoing", "pending"].includes(status);
+  if (found && attempt.paystack?.status !== status && !stillCode)
     await MomoPayment.updateOne(
       { _id: attempt._id },
       { "paystack.status": status },
@@ -482,7 +546,7 @@ export async function settlePayment(reference: string, now = new Date()) {
   return "pending";
 }
 
-/** The customer's open payment for this order, brought up to date with Paystack. Null when there is none. */
+/** The open payment or request for this order, brought up to date with Paystack. Null when there is none. */
 export async function settleOpenPayment(orderId: Id) {
   const open = await MomoPayment.findOne({ order: orderId, state: "pending" })
     .select("reference")
@@ -491,32 +555,14 @@ export async function settleOpenPayment(orderId: Id) {
 }
 
 /**
- * The customer chose cash after all: their open payment is closed, unless Paystack already has the money (then it is
- * recorded instead). The rider is told they can take cash.
- * @returns the payment's state afterwards: "cancelled", or "paid" when the money had already arrived.
+ * The rider cancels the waiting request (the customer will pay cash, or the number was wrong), unless Paystack already
+ * has the money (then it is recorded instead). Money approved later still arrives: it is recorded if the order is
+ * unpaid, or flagged for a refund if it was paid in cash meanwhile (recordPaystack).
+ * @returns the state afterwards: "cancelled", "paid", "failed" or "none" when nothing was waiting.
  */
-export async function cancelOpenPayment(order: OrderDocument) {
+export async function cancelDoorRequest(order: OrderDocument) {
   const state = await settleOpenPayment(order._id);
-  if (state !== "pending") return state;
-  return transaction(async (session) => {
-    const closed = await MomoPayment.findOneAndUpdate(
-      { order: order._id, state: "pending" },
-      { state: "cancelled", note: "The customer chose to pay cash" },
-      { session },
-    );
-    if (closed && order.deliveryPartner && order.assignment)
-      await createNotification(
-        {
-          audience: "individual",
-          recipient: String(order.deliveryPartner),
-          recipientAccount: "partner",
-          type: "payment",
-          title: `Order #${order.number}: customer will pay cash`,
-          message: `The customer cancelled their mobile money payment. Take ${money(roundMoney(order.total))} in cash or have them pay again.`,
-          link: `/delivery-partner/deliveries/${order.assignment}`,
-        },
-        session,
-      );
-    return "cancelled" as const;
-  });
+  if (state !== "pending") return state ?? "none";
+  const closed = await MomoPayment.findOneAndUpdate({ order: order._id, state: "pending" }, { state: "cancelled", note: "The rider cancelled the request" });
+  return closed ? "cancelled" : "none";
 }

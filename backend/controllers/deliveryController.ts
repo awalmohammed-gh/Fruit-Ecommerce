@@ -11,10 +11,11 @@
  * much cash the rider still has to hand in.
  * At the door, in this order: the customer checks the items, the rider enters the customer's code (checkCode: checked at
  * once, so nobody pays the wrong rider or with a wrong code), then the customer pays. Cash: the rider finishes (deliver,
- * no code needed again). Mobile money on the order page (services/paystack.ts): the rider asks for it (arrived, only
- * after the code), the customer pays through Paystack, and the delivery finishes by itself once Paystack confirms the
- * money (services/delivery.ts finishPaidDelivery). While that payment is open the rider can't record cash. The goods are
- * handed over only once it is paid. Older pages that send the code with the payment still work.
+ * no code needed again). Mobile money (services/paystack.ts, controllers/momoController.ts): only after the code, the
+ * rider sends a request to the customer's number, the customer approves it on their phone with their PIN, and the
+ * delivery finishes by itself once Paystack confirms the money (services/delivery.ts finishPaidDelivery). Customers
+ * never pay on their order page. While a request is open the rider can't record cash. The goods are handed over only
+ * once it is paid. Older pages that send the code with the payment still work.
  * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
  * Phase 16: the dashboard summary and the history page are read through the partner's own indexes
  * (backend/DATABASE_INDEXES.md).
@@ -33,7 +34,7 @@ import { notifyAdmin, notifyOrder } from "../services/notifications.js";
 import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints, record, syncOrder } from "../services/delivery.js";
 import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, shortagesLeft, type DoorPayment } from "../services/riderPayments.js";
 import { createNotification } from "../services/notifications.js";
-import { momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
+import { doorRequestFor, momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
@@ -99,11 +100,11 @@ async function saveChange(assignment: AssignmentDocument, order: OrderDocument, 
   if (assignment.status === "Delivered" && order.payment?.provider !== "paystack") await notifyPayment(order, session);
 }
 
-/** The delivery as the partner's pages show it, with whether a mobile money payment is open. */
+/** The delivery as the partner's pages show it, with the mobile money request waiting, if any. */
 async function forPartner(assignment: AssignmentDocument, order: OrderDocument | null) {
-  const [points, { mobileMoney }, pending] = await Promise.all([pickupPoints(order ? [order] : []), riderPayments(),
-    order && assignment.active && !order.isPaid ? momoPending(order._id) : false]);
-  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, pending);
+  const [points, { mobileMoney }, door] = await Promise.all([pickupPoints(order ? [order] : []), riderPayments(),
+    order && assignment.active && !order.isPaid ? doorRequestFor(order._id) : null]);
+  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, door?.pending ?? false, door);
 }
 
 function requireStatus(assignment: AssignmentDocument, allowed: DeliveryStatus[], message: string) {
@@ -345,9 +346,9 @@ export function deliveryController(config: AppConfig) {
       res.json({ delivery: await forPartner(assignment, await Order.findById(assignment.order).select(ORDER_FIELDS)) });
     },
     /**
-     * POST: the rider is at the customer's door and the customer will pay by mobile money (the rider chose it in the
-     * delivery dialog, after the code). The customer is told, and their order page now shows "Pay with mobile money"
-     * (services/paystack.ts). Only while On The Way and once the code was checked; sending it again changes nothing.
+     * POST: the rider is at the customer's door (sent by rider pages from before 2026-12-22; the mobile money request
+     * now records the arrival itself). The customer is told how to pay at the door. Only while On The Way and once the
+     * code was checked; sending it again changes nothing.
      */
     arrived: async (req: Request, res: Response) => {
       const { assignment, order } = await transaction(async (session) => {
@@ -364,7 +365,7 @@ export function deliveryController(config: AppConfig) {
           audience: "individual", recipient: String(order.user), recipientAccount: "customer", type: "order",
           title: "Your rider has arrived",
           message: order.isPaid ? `Your rider is at your door with order #${order.number}. Check your items, then give them your delivery code.`
-            : `Your rider is at your door with order #${order.number}. Open your order page and tap "Pay with mobile money".`,
+            : `Your rider is at your door with order #${order.number}. Pay them in cash, or they will send a mobile money request to your phone for you to approve with your PIN.`,
           link: `/my-orders/${order._id}`,
         }, session);
         return { assignment, order };
@@ -460,7 +461,7 @@ export function deliveryController(config: AppConfig) {
      * take or pay for goes to fail instead.
      */
     deliver: async (req: Request, res: Response) => {
-      // Paid on the order page already: the rider sends only the checked items and the code (no payment).
+      // Paid by mobile money through Paystack already: the rider sends only the checked items and the code (no payment).
       validate.bodyObject(req.body);
       const paid: DoorPayment | null = req.body.payment === undefined && req.body.itemsChecked === true ? null : await readDoorPayment(req.body);
       const otp = Buffer.from(typeof req.body?.otp === "string" ? req.body.otp.trim() : "");

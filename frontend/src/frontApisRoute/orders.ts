@@ -55,10 +55,8 @@ export const ordersApi = {
   mine: (params: { status?: MyOrdersTab; before?: string } = {}) => apiRequest<MyOrdersPage>(`/orders${toQuery(params)}`),
   get: (id: string) => apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string) => apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
-  // Paying by mobile money once the rider has arrived: Paystack's page to open, then what Paystack says about it.
-  momoPay: (id: string) => apiRequest<{ authorizationUrl: string; reference: string }>(`/orders/${encodeURIComponent(id)}/momo`, { method: "POST" }),
+  // Customers pay at the door: this only asks whether the mobile money request the rider sent has been approved.
   momoCheck: (id: string) => apiRequest<{ state: MomoState; message: string }>(`/orders/${encodeURIComponent(id)}/momo/check`, { method: "POST" }),
-  momoCancel: (id: string) => apiRequest<{ state: MomoState; message: string }>(`/orders/${encodeURIComponent(id)}/momo/cancel`, { method: "POST" }),
   // The customer's own rider collects the order (or a different rider does); GreenFarm is told who is coming.
   choosePickup: (id: string, rider: { riderName: string; riderPhone: string }) =>
     apiRequest<{ order: Order; message: string }>(`/orders/${encodeURIComponent(id)}/pickup`, { method: "PUT", body: JSON.stringify(rider) }),

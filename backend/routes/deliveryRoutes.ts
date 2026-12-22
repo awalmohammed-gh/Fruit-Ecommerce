@@ -21,9 +21,12 @@ export function deliveryRoutes(config: AppConfig) {
   router.get('/summary', partner, controller.summary); router.get('/badges', partner, controller.badges); router.get('/changes', partner, controller.changes); router.get('/attention', partner, controller.attention); router.get('/deliveries', partner, controller.deliveries);
   router.get('/deliveries/:id', partner, controller.delivery);
   router.patch('/deliveries/:id/status', partner, changes, controller.advance);
-  // At the customer's address: the customer can now pay by mobile money on their order page.
+  // At the customer's address: an older page's "I've arrived" (the customer is told), and mobile money at the door:
+  // the rider sends the request to the customer's number, types a one-time code if the network sends one, checks or cancels.
   router.post('/deliveries/:id/arrived', partner, changes, controller.arrived);
-  router.post('/deliveries/:id/momo/check', partner, perAccount('momo', config.requestLimits.momo), momoController(config).riderCheck);
+  const momo = momoController(config); const momoLimit = perAccount('momo', config.requestLimits.momo);
+  router.post('/deliveries/:id/momo', partner, momoLimit, momo.riderCharge); router.post('/deliveries/:id/momo/code', partner, momoLimit, momo.riderCode);
+  router.post('/deliveries/:id/momo/check', partner, momoLimit, momo.riderCheck); router.post('/deliveries/:id/momo/cancel', partner, momoLimit, momo.riderCancel);
   router.post('/deliveries/:id/decline', partner, changes, controller.decline); router.post('/deliveries/:id/fail', partner, changes, controller.fail);
   // The customer's delivery code: limited per IP here, and per delivery in the controller.
   router.post('/deliveries/:id/code', perIp('delivery-code', config.authLimit), partner, controller.checkCode);

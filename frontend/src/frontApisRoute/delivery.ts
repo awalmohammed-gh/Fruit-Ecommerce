@@ -72,13 +72,17 @@ export interface PartnerDelivery {
     total: number;
     paymentMethod: "cash";
     isPaid: boolean;
-    /** How the customer paid, once paid. Null before that, and on older deliveries. provider "paystack": paid on their order page. */
+    /** How the customer paid, once paid. Null before that, and on older deliveries. provider "paystack": mobile money confirmed by Paystack. */
     payment?: { method: PaymentWay; reference: string; provider?: "paystack" } | null;
-    /** Customers can pay by mobile money on their order page, so the partner taps "I've arrived" at the door. */
+    /** The partner can send a mobile money request to the customer's phone (Paystack) at the door. */
     momoOnline?: boolean;
-    /** When the partner said they arrived (current delivery only), and whether the customer is paying by mobile money right now. */
+    /** When the partner arrived (current delivery only), and whether a mobile money request is waiting for the customer. */
     arrivedAt?: string | null;
     momoPending?: boolean;
+    /** The waiting request: masked number, network, whether the customer's one-time code is needed, Paystack's words. */
+    momoRequest?: { phone: string; network: string; needsCode: boolean; display: string } | null;
+    /** Requests left for this order (3 in all). */
+    momoTriesLeft?: number | null;
     /** The customer's code was checked at the door (current delivery only): payment comes next. */
     codeChecked?: boolean;
     /** GreenFarm's mobile money account, for the current delivery. Null: take cash only. */
@@ -91,6 +95,8 @@ export interface PartnerDelivery {
     pickup?: PickupPoint | null;
   } | null;
 }
+/** What the rider is told after a mobile money request or code: "code" means the customer's network sent a one-time code. */
+export interface DoorAnswer { state: "paid" | "pending" | "code" | "failed" | "problem"; message: string }
 export interface DeliverySummary {
   assigned: number;
   inProgress: number;
@@ -150,9 +156,12 @@ export const deliveryApi = {
   // Finishes it with how the customer paid; the code only when it wasn't checked first (older pages). No payment: paid on their order page.
   deliver: (id: string, otp: string, payment: DoorPayment | null) =>
     partnerRequest<DeliveryResult>(delivery(id, "deliver"), json("POST", { otp, itemsChecked: true, ...(payment && { payment }) })),
-  // At the customer's door: they can now pay by mobile money on their order page. Then: did that money arrive?
-  arrived: (id: string) => partnerRequest<DeliveryResult>(delivery(id, "arrived"), json("POST")),
+  // Mobile money at the door: send the request to the customer's number (the server charges the order's total), type the
+  // one-time code some networks send, ask whether it was approved, or cancel it to take cash.
+  momoCharge: (id: string, phone: string, network: string) => partnerRequest<DoorAnswer>(delivery(id, "momo"), json("POST", { phone, network })),
+  momoCode: (id: string, code: string) => partnerRequest<DoorAnswer>(delivery(id, "momo/code"), json("POST", { code })),
   momoCheck: (id: string) => partnerRequest<{ state: string; message: string }>(delivery(id, "momo/check"), json("POST")),
+  momoCancel: (id: string) => partnerRequest<{ state: string; message: string }>(delivery(id, "momo/cancel"), json("POST")),
   location: (id: string, lat: number, lng: number) => partnerRequest<{ message: string }>(delivery(id, "location"), json("PATCH", { lat, lng })),
 };
 

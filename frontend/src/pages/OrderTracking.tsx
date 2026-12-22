@@ -12,11 +12,12 @@
  * customer can cancel. Once they have, it is an ordinary order.
  * Props: none. Hooks: useParams, useLocation, useResource (the order, and its checkout when it has one), useVisiblePolling.
  * API calls: GET /api/orders/:id, GET /api/orders/checkouts/:id, POST /api/orders/:id/cancel and the rider choice calls.
- * Mobile money on this page (MomoPay, backend/services/paystack.ts): once the rider has arrived the customer can pay
- * through Paystack. While a rider is on the way with an unpaid order (or a payment is open) the page refreshes every 5
- * seconds, so the Pay button appears soon after the rider chooses mobile money at the door. It then sits at the very top
- * of the page (under the order number), the Payment box says "Pay now" with a "Pay with mobile money" button that brings
- * it into view, and if the page was already open it scrolls there by itself, once, with a short message.
+ * Paying (MomoPay, backend/services/paystack.ts): nothing is paid on this page. The customer pays the rider at the door,
+ * in cash or by mobile money: the rider sends a request to the customer's phone and the customer approves it with their
+ * PIN. While a rider is on the way with an unpaid order the page refreshes every 5 seconds, so a request shows soon after
+ * the rider sends it. MomoPay then sits at the very top of the page (under the order number), the Payment box says
+ * "Approve on your phone" with a "See the request" button that brings it into view, and if the page was already open it
+ * scrolls there by itself, once, with a short message.
  * Phase 15: Cancel asks first in a ConfirmDialog, and the order data is scoped to the order in the address, so going
  * back or forward to another order never shows (or cancels) the previous one.
  * Not reusable: one page.
@@ -75,19 +76,19 @@ const OrderTracking = () => {
   // Status, rider and live location change while the order is on its way.
   const atTheDoor = !!order?.momo?.online && order.status === "Out for Delivery";
   useVisiblePolling(reload, atTheDoor ? 5_000 : active ? 15_000 : 60_000, active || checking);
-  // The customer can pay now (the rider chose mobile money at the door), or a payment is open: the pay card goes first.
-  const payNow = !!order?.momo?.online && (order.momo.canPay || order.momo.pending);
-  // Became payable while the page was open (it refreshes by itself): bring the card into view once and say why.
-  const wasPayable = useRef<boolean | null>(null);
+  // A mobile money request from the rider is waiting for the customer's approval: that card goes first.
+  const requestWaiting = !!order?.momo?.online && order.momo.pending;
+  // A request arrived while the page was open (it refreshes by itself): bring the card into view once and say why.
+  const wasWaiting = useRef<boolean | null>(null);
   useEffect(() => {
     if (!order) return;
-    const before = wasPayable.current;
-    wasPayable.current = payNow;
-    if (before !== false || !payNow || order.momo?.pending) return;
-    toast.info("Your rider is at your door. Tap \"Pay with mobile money\", or pay the rider in cash.", { duration: 8000 });
+    const before = wasWaiting.current;
+    wasWaiting.current = requestWaiting;
+    if (before !== false || !requestWaiting) return;
+    toast.info("Your rider sent a mobile money request to your phone. Approve it with your PIN, or tell the rider you'll pay cash.", { duration: 8000 });
     // After the card has moved to the top.
     requestAnimationFrame(showPayCard);
-  }, [order, payNow]);
+  }, [order, requestWaiting]);
 
   if (!order && !result.error) {
     return <Loading />;
@@ -194,8 +195,8 @@ const OrderTracking = () => {
           </div>
         </div>
 
-        {/* The rider is at the door, or a payment is open: paying comes first, across the whole page. */}
-        {payNow && <div className="mb-6"><MomoPay order={order} onChanged={reload} /></div>}
+        {/* A mobile money request is waiting for the customer: it comes first, across the whole page. */}
+        {requestWaiting && <div className="mb-6"><MomoPay order={order} onChanged={reload} /></div>}
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Left Column - Timeline & Map */}
@@ -205,8 +206,8 @@ const OrderTracking = () => {
             {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
             <RiderChoice key={`${order.fulfilment}:${order.pickup?.riderName ?? ""}`} order={order} onChange={(next) => update(() => ({ order: next }))} />
 
-            {/* Before the rider is at the door: how paying works (it moves to the top once they are), then the code */}
-            {!payNow && <MomoPay order={order} onChanged={reload} />}
+            {/* How paying at the door works (it moves to the top while a request waits), then the code */}
+            {!requestWaiting && <MomoPay order={order} onChanged={reload} />}
             <OrderOTP order={order} />
 
             {/* Live Tracking Map: only while a GreenFarm rider brings the order */}
@@ -300,11 +301,11 @@ const OrderTracking = () => {
                       : "bg-orange-100 text-orange-700"
                   }`}
                 >
-                  {checking ? "Checking" : order.isPaid ? "Paid" : order.status === "Cancelled" ? "No payment due" : payNow ? "Pay now" : "Pay on arrival"}
+                  {checking ? "Checking" : order.isPaid ? "Paid" : order.status === "Cancelled" ? "No payment due" : requestWaiting ? "Approve on your phone" : "Pay on arrival"}
                 </span>
               </div>
-              {payNow && <button type="button" onClick={showPayCard} className="mt-3 w-full min-h-11 flex items-center justify-center gap-2 rounded-xl bg-app-green text-white text-ui-button font-semibold hover:bg-app-green-light">
-                <SmartphoneIcon className="size-4" aria-hidden="true" />{order.momo?.pending ? "See your payment" : "Pay with mobile money"}
+              {requestWaiting && <button type="button" onClick={showPayCard} className="mt-3 w-full min-h-11 flex items-center justify-center gap-2 rounded-xl bg-app-green text-white text-ui-button font-semibold hover:bg-app-green-light">
+                <SmartphoneIcon className="size-4" aria-hidden="true" />See the request
               </button>}
               {checking && <p className="mt-2 text-ui-caption text-app-text-light">GreenFarm is checking this payment. Your receipt appears here when it is confirmed.</p>}
               {order.receipt && <Link to={`/my-orders/${order._id}/receipt`} className="mt-3 min-h-11 flex items-center justify-center gap-2 rounded-xl border border-app-green text-app-green text-ui-button font-semibold hover:bg-green-50">

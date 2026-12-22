@@ -283,7 +283,7 @@ export const riderPaymentController = {
       if (!online) await notifyPayment(order, session);
       await createNotification({
         audience: 'individual', recipient: String(partner), recipientAccount: 'partner', type: 'order', title: 'Delivery completed',
-        message: `GreenFarm completed order #${order.number} for you (${cedis(order.total)}, ${online ? 'paid by mobile money on the order page' : paid.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
+        message: `GreenFarm completed order #${order.number} for you (${cedis(order.total)}, ${online ? 'paid by mobile money through Paystack' : paid.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
       }, session);
       return order;
     }).catch(rethrowUsedReference);

@@ -108,7 +108,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useMarketplaceCheckout(config.marketplaceCheckout);
   // Seller decision emails (Seller Center Phase C) are sent after the admin's status change commits.
   useSellerEmails(config);
-  // Mobile money through Paystack on the customer's order page; off without a secret key.
+  // Mobile money through Paystack, asked for by the rider at the door; off without a secret key.
   usePaystack(config.paystack);
   // Web push: the VAPID details go to web-push once, here, never per message; off without them.
   usePush(config.push);

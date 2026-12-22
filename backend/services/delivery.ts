@@ -14,7 +14,7 @@ import DeliveryAssignment, { OPEN_DELIVERY_STATUSES, type AssignmentDocument, ty
 import DeliveryPartner, { type DeliveryPartnerDocument } from "../models/DeliveryPartner.js";
 import Order, { FINAL_STATUSES, READY_FOR_DELIVERY, type OrderDocument, type OrderStatus } from "../models/Order.js";
 import { HttpError } from "../middleware/errors.js";
-import { paystackOn } from "./paystack.js";
+import { paystackOn, type doorRequestFor } from "./paystack.js";
 import { setStatus } from "./orders.js";
 import { createNotification, notifyOrder } from "./notifications.js";
 import type { MobileMoney } from "./riderPayments.js";
@@ -183,7 +183,7 @@ type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" 
  * `mobileMoney` is GreenFarm's account the customer may pay to; null when only cash is taken.
  */
 export function deliveryForPartner(assignment: AssignmentDocument, order: OrderForPartner | null, pickup: PickupPoint | null = null, mobileMoney: MobileMoney | null = null,
-  momoPending = false) {
+  momoPending = false, door: Awaited<ReturnType<typeof doorRequestFor>> | null = null) {
   const current = assignment.active && order?.assignment?.equals(assignment._id) && order.deliveryPartner?.equals(assignment.deliveryPartner);
   const address = current ? order?.shippingAddress : undefined;
   return {
@@ -191,16 +191,20 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
     notes: assignment.notes, failureReason: assignment.failureReason, history: assignment.history, updatedAt: assignment.updatedAt,
     order: order ? {
       _id: order._id, number: order.number, total: order.total, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
-      // provider "paystack": the customer paid on their order page, so there is nothing to collect.
+      // provider "paystack": paid by mobile money through Paystack (at the door, or on the order page before
+      // 2026-12-22), so there is nothing to collect.
       payment: order.payment ? { method: order.payment.method, reference: order.payment.reference ?? "", ...(order.payment.provider && { provider: order.payment.provider }) } : null,
       mobileMoney: current ? mobileMoney : null,
-      // Whether customers can pay by mobile money on their order page (then the rider says "I've arrived" first), when
-      // the rider said they arrived, and whether the customer is paying that way right now.
+      // Whether the rider can send a mobile money request to the customer's phone (Paystack), when the rider arrived,
+      // and whether a request is waiting for the customer right now.
       momoOnline: Boolean(current && paystackOn()),
       arrivedAt: current ? order.riderArrivedAt ?? null : null,
       // The customer's code was checked at the door: payment comes next.
       codeChecked: Boolean(current && assignment.codeCheckedAt),
       momoPending: Boolean(current && momoPending),
+      // The waiting request (masked number, network, whether a one-time code is needed) and the requests left.
+      momoRequest: current && door ? door.request : null,
+      momoTriesLeft: current && door ? door.triesLeft : null,
       items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
       deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
       recipient: { name: address?.fullName ?? "", phone: address?.phone ?? "" },
