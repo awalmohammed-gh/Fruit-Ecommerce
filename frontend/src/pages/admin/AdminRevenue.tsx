@@ -1,7 +1,9 @@
 /**
  * Admin "Revenue" page (/admin/revenue, reports:read): sales over time and by product, from the admin order summaries.
  * Phase 14: the figures are every seller's order totals (cancelled orders left out), so they are labelled as gross
- * marketplace sales; GreenFarm's own revenue (its store sales and its percentage) is on the dashboard overview.
+ * marketplace sales.
+ * 2026-12-22: staff who may see money (finance:read or finance:write) first see where GreenFarm's own money comes from,
+ * source by source, with charts and every payment (components/IncomeSources.tsx). Others see the sales only.
  */
 import { useMemo, useState } from "react";
 import { BanknoteIcon, CalendarDaysIcon, CalendarIcon, CalendarRangeIcon, DownloadIcon, TrendingUpIcon } from "lucide-react";
@@ -17,6 +19,9 @@ import { Segmented } from "../../components/admin/Filters";
 import { EmptyState, ErrorState } from "../../components/admin/States";
 import { adminOrdersApi, type ProductRevenue } from "../../frontApisRoute/orders";
 import { useLowStockThreshold } from "./lib/settings";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
+import IncomeSources from "./components/IncomeSources";
 import { useResource } from "../../hooks/useResource";
 import { labelBuckets, type Granularity } from "./lib/orders";
 import { downloadCsv } from "./lib/csv";
@@ -28,6 +33,8 @@ const CHART_LABEL: Record<Granularity, string> = { daily: "Daily revenue, last 1
 
 export default function AdminRevenue() {
   const threshold = useLowStockThreshold();
+  const { admin } = useAdminAuth();
+  const canMoney = adminCan(admin, "finance:read", "finance:write");
   const [granularity, setGranularity] = useState<Granularity>("monthly");
   const summary = useResource("order-summary", () => adminOrdersApi.summary());
   const revenue = useResource(`revenue:${granularity}`, () => adminOrdersApi.revenue(granularity));
@@ -72,9 +79,16 @@ export default function AdminRevenue() {
     <>
       <PageHeader
         title="Revenue"
-        description="Gross marketplace sales (every seller's orders) over time and by product. Cancelled orders are excluded. GreenFarm's own revenue is on the dashboard."
+        description={canMoney ? "Where GreenFarm's money comes from, then every seller's sales over time and by product." : "Gross marketplace sales (every seller's orders) over time and by product. Cancelled orders are excluded. GreenFarm's own revenue is on the dashboard."}
         actions={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={!rows.length}><DownloadIcon aria-hidden="true" /> Export</button>}
       />
+      {canMoney && <IncomeSources />}
+      {canMoney && (
+        <div className={styles.sectionHead}>
+          <h2>Marketplace sales</h2>
+          <p>Every seller's order totals, GreenFarm's own included, as customers placed them. Most of this money is the sellers', so it isn't GreenFarm's income.</p>
+        </div>
+      )}
       {summary.error && <ErrorState message={summary.error} onRetry={summary.reload} />}
 
       <section className={ui.statGrid} aria-label="Revenue figures">
