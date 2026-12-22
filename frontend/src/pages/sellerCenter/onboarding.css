@@ -34,6 +34,11 @@
 .ob-help-more { color: var(--sc-leaf); font-size: .85rem; font-weight: 600; }
 
 .ob-main { flex: 1; outline: none; }
+/* A field the page scrolls to (a problem after Continue) stops below the sticky header. */
+.ob-panel :is(.sc-field, fieldset, section) { scroll-margin-top: 5.5rem; }
+/* A long file name wraps; its tick and size keep their own width. */
+.ob-doc .sc-doc-file > span { min-width: 0; }
+.ob-doc-size { flex: none; font-size: inherit; }
 
 /* Wizard frame */
 .ob-page { display: grid; grid-template-columns: 17rem minmax(0, 1fr); align-items: start; gap: clamp(1.25rem, 3vw, 2.5rem); width: min(76rem, 92%); margin-inline: auto; padding-block: clamp(1.25rem, 4vw, 2.5rem) 3rem; }
@@ -214,17 +219,42 @@ p.sc-notice { margin: 0 0 1rem; }
   .ob-steps { position: static; }
   .ob-steps ol { display: none; }
   .ob-steps-compact { display: block; }
+  /* The bar shows the step number and the card shows the title, so neither appears twice (the card's number stays for screen readers). */
+  .ob-steps-compact strong { display: none; }
+  .ob-panel .sc-kicker { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ob-branding { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .ob-brand-name, .ob-brand-divider { display: none; }
+  /* The help panel lines up with the page's edges instead of its button, which would push it off the screen. */
+  .ob-help { position: static; }
+  .ob-help-panel { left: 4%; right: 4%; width: auto; }
   .ob-header-button span { display: none; }
   .ob-header-button.ob-exit { padding: 0 .75rem; }
   .ob-choice-grid-2, .ob-choice-grid-3 { grid-template-columns: minmax(0, 1fr); }
   .ob-doc { grid-template-columns: auto minmax(0, 1fr); }
-  .ob-doc-actions { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; align-items: center; gap: 1rem; }
+  .ob-doc-actions { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; align-items: center; gap: .5rem 1rem; }
   .ob-category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ob-tracker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ob-facts { grid-template-columns: minmax(0, 1fr); }
   .ob-dialog-actions .sc-button { flex: 1 1 100%; }
+}
+
+@media (max-width: 359px) {
+  .ob-category-grid { grid-template-columns: minmax(0, 1fr); }
+  .ob-doc-actions { display: flex; flex-wrap: wrap; }
+}
+
+/* Touch screens: small buttons, links and ticks get a finger-sized area (about 44px). The ones inside a line of
+   text or a chip get it as an invisible area around them, so the layout doesn't move. */
+@media (pointer: coarse) {
+  .ob-brand, .ob-header-button { min-height: 2.75rem; }
+  .ob-header-button { min-width: 2.75rem; justify-content: center; }
+  .ob-help-close { width: 2.75rem; height: 2.75rem; margin: -.6rem -.6rem 0 0; }
+  .ob-help-link, .ob-help-more, .ob-panel .sc-link-button, .ob-panel .sc-button-small, .ob-check { min-height: 2.75rem; }
+  .ob-help-more { display: flex; align-items: center; }
+  .ob-check { align-items: center; }
+  .ob-agreement-points summary { padding-block: .7rem; }
+  .ob-chip button { position: relative; }
+  .ob-chip button::after { content: ""; position: absolute; inset: -.65rem -.5rem; }
 }

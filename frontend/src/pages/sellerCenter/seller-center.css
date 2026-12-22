@@ -307,6 +307,11 @@ label.sc-button:focus-within { outline: 2px solid var(--sc-accent); outline-offs
   .sc-form-actions-end .sc-link-button { justify-content: center; }
 }
 
+/* Phones and touch screens: 16px text in fields, or iPhones zoom the page in when a field is tapped. */
+@media (max-width: 47.999rem), (pointer: coarse) {
+  .sc-input { font-size: 1rem; }
+}
+
 /* Touch screens: the header's links and buttons are at least 40px high, and the footer links get a bigger invisible tap area (the layout
    doesn't move). */
 @media (pointer: coarse) {
