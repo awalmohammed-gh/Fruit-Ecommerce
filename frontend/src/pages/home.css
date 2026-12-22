@@ -108,49 +108,6 @@
   border-color: transparent;
 }
 .home-hero-wrap .home-hero-arrows button:hover { background: #e5f3e8; }
-.home-promo {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  min-width: 0;
-  min-height: clamp(8rem, 13vw, 12rem);
-  padding: clamp(1rem, 2.5vw, 2rem);
-  border-radius: .85rem;
-  background: #fcf0dd;
-}
-.home-promo img, .home-promo::before {
-  position: absolute;
-  inset: 0;
-}
-.home-promo img { left: auto; width: 60%; height: 100%; object-fit: cover; object-position: right center; }
-.home-promo::before { content: ""; background: linear-gradient(90deg, #fcf0dd 41%, #fcf0dded 50%, #fcf0dd00 80%); }
-.home-promo > div { position: relative; max-width: 55%; }
-.home-promo p { margin-top: .25rem; font-size: var(--gf-type-body); }
-.home-promo a {
-  display: inline-flex;
-  align-items: center;
-  gap: .3rem;
-  min-height: 40px;
-  margin-top: .45rem;
-  padding: .2rem .65rem;
-  border-radius: 99px;
-  background: var(--home-green);
-  color: white;
-  font-size: var(--gf-type-caption);
-  font-weight: 600;
-}
-.home-promo a:hover { background: #146437; }
-.home-promo a svg { flex: none; width: 1em; height: 1em; }
-.home-promo-groceries { background: #083d21; color: white; }
-.home-promo-groceries::before { background: linear-gradient(90deg, #083d21 41%, #083d21eb 50%, #083d2100 80%); }
-.home-promo-groceries a { border: 1px solid #69b87c; }
-/* Below 1024px the text reaches the photo, so the fade (::before) is drawn over the photo, behind the text.
-   Wider screens keep the photo on top: their text ends before it. */
-@media (max-width: 1023px) {
-  .home-promo img { z-index: -1; }
-}
 
 /* Shop by category: small round photos in one row that slides (swipe, scroll, or the arrow buttons). */
 .category-slider { position: relative; }
@@ -275,59 +232,99 @@
 .home-vendor-featured svg { width: 1em; height: 1em; }
 .home-vendor-shop svg { flex: none; width: 1em; height: 1em; }
 
-.home-deals, .home-newest {
-  padding: .55rem;
-  border: 1px solid var(--home-line);
+/* Product rows (2026-12-22 redesign, components/landing/ProductShelf.tsx): one row that slides sideways. Six cards
+   across on desktops, five on laptops (1024–1439px), four on tablets and a little over two on phones, which swipe it. */
+.home-section-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .1rem .9rem; }
+.home-section-clear {
+  min-height: 34px;
+  padding-inline: .25rem;
+  color: #46514c;
+  font-size: var(--gf-type-caption);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.home-section-clear:hover { color: var(--home-ink); }
+.home-shelf[data-tone="sponsored"], .home-shelf[data-tone="deals"] {
+  padding: .6rem;
+  border: 1px solid #dcebdc;
   border-radius: .75rem;
-  background: #f4f5ef;
+  background: #f3f8f1;
 }
-.home-deals { background: #fbf3ed; border-color: #f1e5db; }
-/* Featured products (Phase 10 step 4): up to eight picks, the same card size as the shelves below (six across on
-   desktops, five on laptops, four on tablets, two on phones); a second row holds any picks that don't fit. */
-.home-featured { padding: .55rem; border: 1px solid #dcebdc; border-radius: .75rem; background: #f3f8f1; }
-.home-featured .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 1439px) { .home-featured .home-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-@media (max-width: 1023px) { .home-featured .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.home-featured-icon { display: inline; width: .9em; height: .9em; margin-inline-start: .3em; color: var(--home-green); vertical-align: -.05em; }
-.home-deal-flame { display: inline; width: 1em; height: 1em; margin-inline-start: .3em; color: #db351c; fill: #ffb929; vertical-align: -.1em; }
-.home-product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
-.home-popular .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-/* Flash Sales, New Arrivals and Deals of the Week load six products and show one full row of them:
-   six on desktops, five on laptops (1024–1439px), four on tablets and two on phones. */
-.home-deals .home-product-grid, .home-newest .home-product-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 1439px) {
-  .home-deals .home-product-grid, .home-newest .home-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .home-deals .home-product-grid > li:nth-child(n+6), .home-newest .home-product-grid > li:nth-child(n+6) { display: none; }
+.home-shelf[data-tone="deals"] { border-color: #f1e5db; background: #fbf3ed; }
+.home-shelf-slider { position: relative; }
+.home-shelf-row {
+  --cards: 6;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--cards) - 1) * .55rem) / var(--cards));
+  gap: .55rem;
+  margin: 0;
+  padding: .1rem .1rem .35rem;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline proximity;
+  scrollbar-width: none;
 }
-@media (max-width: 1023px) {
-  .home-deals .home-product-grid, .home-newest .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .home-deals .home-product-grid > li:nth-child(n+5), .home-newest .home-product-grid > li:nth-child(n+5) { display: none; }
-}
-.home-product-grid > li { display: grid; min-width: 0; }
-.home-product-placeholder { min-height: 9rem; border-radius: .65rem; background: #eeeae3; }
-.home-product-grid .product-card {
-  height: 100%;
-  padding: .45rem;
-  border-color: var(--home-line);
-  border-radius: .65rem;
-  background: #fff;
-}
-.home-product-grid .product-card > a { aspect-ratio: 1.65; border-radius: .5rem; background: #f7f1e9; }
-.home-product-grid .product-card > a > img { padding: .15rem; mix-blend-mode: multiply; }
-.home-product-grid .product-card > div { padding: .4rem .125rem .125rem; min-width: 0; }
-.home-product-grid .product-card > div > a { order: -1; margin: 0 0 .2rem; }
-.home-product-grid .product-card h3 { min-height: 0; color: var(--home-ink); font-size: var(--gf-type-label); line-height: 1.2; overflow-wrap: anywhere; }
-.home-product-grid .product-card-buy { gap: .5rem; padding-top: .3rem; }
-.home-product-grid .product-card-prices { display: flex; flex-direction: column; }
-.home-product-grid .product-card-price { font-size: var(--gf-type-label); font-variant-numeric: tabular-nums; }
-.home-product-grid .product-card-original { order: -1; margin: 0 0 .2rem; }
-.home-deals .product-card-price { color: #b91c13; }
-.home-deals .product-card > a > div { justify-content: flex-end; }
-.home-deals .product-card > a > div span { color: white; background: #c42217; padding-inline: .4rem; font-size: .65rem; }
-.home-deals .product-card > a > div span:empty { display: none; }
-.home-product-new {
+.home-shelf-row::-webkit-scrollbar { display: none; }
+.home-shelf-row > li { display: grid; min-width: 0; scroll-snap-align: start; }
+@media (max-width: 1439px) { .home-shelf-row { --cards: 5; } }
+@media (max-width: 1023px) { .home-shelf-row { --cards: 4; } }
+.home-shelf-slide {
   position: absolute;
-  inset: .4rem auto auto .4rem;
+  top: 38%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--home-line);
+  border-radius: 50%;
+  background: white;
+  color: var(--home-green);
+  box-shadow: 0 2px 8px #0000001f;
+  transform: translateY(-50%);
+}
+.home-shelf-slide:hover { background: #f2f3ed; }
+.home-shelf-slide svg { width: 1.1rem; height: 1.1rem; }
+.home-shelf-slide-back { left: -.6rem; }
+.home-shelf-slide-forward { right: -.6rem; }
+
+/* More Products to Explore: a grid that grows with Load more. */
+.home-product-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .55rem; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1439px) { .home-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 1023px) { .home-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.home-product-grid > li { display: grid; min-width: 0; }
+.home-product-placeholder { min-height: 16rem; border-radius: .65rem; background: #eeeae3; }
+.home-load-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 20rem);
+  min-height: 2.6rem;
+  margin: .9rem auto 0;
+  border: 1px solid #4b9861;
+  border-radius: 99px;
+  background: #fafdf8;
+  color: var(--home-green);
+  font-size: var(--gf-type-label);
+  font-weight: 700;
+}
+.home-load-more:hover:not(:disabled) { background: #e6f3e7; }
+.home-load-more:disabled { opacity: .65; }
+
+/* The product card inside the home rows: a little tighter than on the shop pages. */
+.home-sections .product-card { height: 100%; padding: .45rem; border-color: var(--home-line); border-radius: .65rem; }
+.home-sections .product-card-photo { aspect-ratio: 1.2; border-radius: .5rem; background: #f7f1e9; }
+.home-sections .product-card-photo img { padding: .5rem; mix-blend-mode: multiply; }
+.home-sections .product-card-body { padding: .45rem .15rem .1rem; }
+.home-sections .product-card h3 { min-height: 0; color: var(--home-ink); font-size: var(--gf-type-label); line-height: 1.2; overflow-wrap: anywhere; }
+.home-sections .product-card-buy { gap: .4rem; padding-top: .45rem; }
+.home-sections .product-card-price { font-size: var(--gf-type-label); font-variant-numeric: tabular-nums; }
+.home-sections .product-card-add, .home-sections .product-card-stepper { height: 2.35rem; font-size: var(--gf-type-label); }
+.home-shelf[data-tone="deals"] .product-card-price { color: #b91c13; }
+.home-product-new {
   padding: .15rem .4rem;
   border-radius: 99px;
   background: #087534;
@@ -335,89 +332,7 @@
   font-size: .65rem;
   font-weight: 700;
 }
-.home-product-grid .product-card button { background: var(--home-green); color: white; }
-.home-product-grid .product-card button:hover:not(:disabled) { background: #146437; }
-.home-product-grid .product-card button:disabled { opacity: .6; }
-/* "Add to cart" (and the stepper that replaces it) spans the card, so the label always fits and is easy to tap. */
-.home-product-grid .product-card-add, .home-product-grid .product-card-stepper { height: 2.35rem; font-size: var(--gf-type-label); }
-.home-product-grid .product-card [role=group] button { width: 2rem; height: 2rem; }
 
-.home-aisles {
-  padding: clamp(.75rem, 1.55vw, 1.5rem);
-  border: 1px solid #e0e9db;
-  border-radius: 1rem;
-  background: #f1f5ec;
-}
-.home-aisles .home-section-link {
-  padding: .35rem .7rem;
-  border: 1px solid #b5cbb7;
-  border-radius: 999px;
-  background: #fbfdf8;
-}
-.home-aisles-grid { display: grid; gap: clamp(.45rem, 1vw, .9rem); grid-template-columns: minmax(0, 1fr); }
-.home-aisles-grid:has(> li:nth-child(2)) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.home-aisles-grid:has(> li:nth-child(4)) { grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)); }
-.home-aisles-grid:has(> li:nth-child(6)) { grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); }
-.home-aisles-grid:has(> li:nth-child(3)) > li:first-child { grid-row: span 2; }
-.home-aisles-grid:has(> li:nth-child(4)) > li:last-child:nth-child(even) { grid-column: span 2; }
-.home-aisle {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: .4rem;
-  min-width: 0;
-  min-height: clamp(7.25rem, 12vw, 10.5rem);
-  height: 100%;
-  padding: clamp(.6rem, 1.3vw, 1.15rem);
-  overflow: hidden;
-  border-radius: .75rem;
-  color: white;
-  background: #28543a;
-}
-.home-aisle > img, .home-aisle-icon, .home-aisle::after {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.home-aisle > img { z-index: -2; object-fit: cover; }
-.home-aisle::after {
-  content: "";
-  z-index: -1;
-  background: linear-gradient(180deg, transparent 12%, #08241738 40%, #082417e8 82%, #082417fa);
-}
-.home-aisle-icon {
-  z-index: -2;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at 75% 15%, #73986a, transparent 65%), #28543a;
-  color: #edfae1;
-}
-.home-aisle-icon svg { width: 2.5rem; height: 2.5rem; }
-.home-aisle-label { display: grid; min-width: 0; gap: .16rem; text-shadow: 0 1px .3rem #082417; }
-.home-aisle-name { font-size: var(--gf-type-body); font-weight: 700; line-height: 1.13; overflow-wrap: anywhere; }
-.home-aisles-grid > li:first-child .home-aisle-name { font-size: clamp(1.15rem, .8rem + 1.25vw, 1.8rem); letter-spacing: -.025em; }
-.home-aisle-count { color: #e3f0e4; font-size: var(--gf-type-caption); }
-.home-aisle-arrow {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: clamp(1.65rem, 3vw, 2.05rem);
-  aspect-ratio: 1;
-  border: 1px solid #ffffff78;
-  border-radius: 50%;
-  color: #0d4227;
-  background: #f6fcf2;
-}
-.home-aisle-arrow svg { width: 57%; height: 57%; }
-.home-aisle:hover .home-aisle-arrow, .home-aisle:focus-visible .home-aisle-arrow { background: #e3f3ae; }
-.home-aisle:focus-visible { outline: 2px solid var(--home-green); outline-offset: 3px; }
-@media (prefers-reduced-motion: no-preference) {
-  .home-aisle > img { transition: transform .28s ease-out; }
-  .home-aisle:hover > img, .home-aisle:focus-visible > img { transform: scale(1.05); }
-}
 .greenfarm-home #delivery-partner-banner {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   background: linear-gradient(105deg, #18572d, #073b21 70%);
@@ -430,42 +345,6 @@
 .greenfarm-home #delivery-partner-banner a { border-radius: 99px; background: #ffd538; color: #102318; }
 .greenfarm-home #delivery-partner-banner a:hover { background: #ffe474; }
 
-.home-seasonal {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: center;
-  overflow: hidden;
-  min-height: clamp(7.25rem, 15vw, 12rem);
-  border: 1px solid var(--home-line);
-  border-radius: 1rem;
-  background: #fbefdd;
-}
-.home-seasonal-copy { padding: clamp(.75rem, 3vw, 2rem); }
-.home-seasonal-copy p { margin-top: .25rem; font-size: var(--gf-type-body); color: var(--color-app-text-light); }
-.home-seasonal .home-section-link { color: #b54c08; }
-.home-seasonal-photo {
-  justify-self: center;
-  width: min(88%, 12rem);
-  height: auto;
-  aspect-ratio: 1;
-  margin-block: .75rem;
-  border: 3px solid #fffaf4;
-  border-radius: 50%;
-  object-fit: cover;
-  box-shadow: 0 4px 12px #6b523a26;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .home-seasonal-photo[data-revealed] {
-    animation: seasonal-photo-lift .85s cubic-bezier(.22, 1, .36, 1);
-  }
-
-  @keyframes seasonal-photo-lift {
-    from { transform: translateY(10px) scale(.94); }
-    65% { transform: translateY(-4px) scale(1.02); }
-    to { transform: translateY(0) scale(1); }
-  }
-}
 
 
 @media (max-width: 1023px) {
@@ -524,20 +403,16 @@
   .greenfarm-home #delivery-partner-banner > div:last-child { height: clamp(10rem, 46vw, 13rem); min-height: 0; }
   .greenfarm-home #delivery-partner-banner img { object-position: right 20%; }
   .greenfarm-home #delivery-partner-banner a { width: min(100%, 22rem); justify-content: center; }
-  .home-promo img { width: 65%; }
-  .home-promo > div { max-width: 70%; }
-  .home-promo::before { background: linear-gradient(90deg, #fcf0dd 40%, #fcf0ddeb 64%, #fcf0dd00); }
-  .home-promo-groceries::before { background: linear-gradient(90deg, #083d21 40%, #083d21eb 64%, #083d2100); }
   .category-row { gap: .5rem; scroll-snap-type: inline proximity; }
   .category-row > li { flex-basis: 5.6rem; scroll-snap-align: start; }
   .category-chip-photo { width: 4rem; height: 4rem; }
   /* Phones swipe the row; the arrows are for pointers. */
   .category-slide { display: none; }
-  .home-product-grid, .home-popular .home-product-grid,
-  .home-deals .home-product-grid, .home-newest .home-product-grid, .home-featured .home-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-aisles-grid:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-aisles-grid:has(> li:nth-child(3)) > li:first-child { grid-row: auto; grid-column: 1 / -1; }
-  .home-aisles-grid:has(> li:nth-child(3)) > li:first-child .home-aisle { min-height: clamp(9.5rem, 36vw, 13rem); }
+  /* Phones: a little over two cards in view, so the next one shows there is more to swipe; no arrows. */
+  .home-shelf-row { grid-auto-columns: calc((100% - .55rem) / 2.2); }
+  .home-shelf-slide { display: none; }
+  .home-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-section-heading { align-items: flex-start; }
   /* Vendors: a row the shopper swipes, one card at a time, snapping into place, with the next card peeking in at the
      screen's right edge (like the hero). No timer: it only moves when the shopper swipes or taps a dot. */
   .home-vendor-grid {

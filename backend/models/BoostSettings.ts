@@ -1,0 +1,33 @@
+/**
+ * Product Boost packages (Sponsored Products, 2026-12-22): what a seller can buy, set only by the Super Admin
+ * (controllers/boostController.ts). One document (_id "boost"). Until it is first saved boosts are off and there are
+ * no packages, so nothing changes for sellers or shoppers.
+ * - enabled: whether sellers can buy boosts now (running boosts keep running when it is switched off).
+ * - packages: fixed prices for a number of days ("7 days, GH₵40"); an inactive package can't be bought.
+ * - maxPerSeller: boosts one seller may have waiting for payment or running at the same time.
+ * A boost keeps a copy of the package it was bought with (models/ProductBoost.ts), so changing prices never changes a
+ * boost already paid for. Module: promotions.
+ */
+import mongoose, { type InferSchemaType } from 'mongoose';
+
+export const MAX_PACKAGES = 8;
+export const BOOST_LIMITS = { days: [1, 60], price: [1, 100_000], maxPerSeller: [1, 20] } as const;
+
+const twoDecimals = { validator: (value: number) => Number.isFinite(value) && Math.round(value * 100) / 100 === value, message: 'Use an amount with at most two decimal places' };
+const pack = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 40 },
+  days: { type: Number, required: true, min: BOOST_LIMITS.days[0], max: BOOST_LIMITS.days[1], validate: { validator: Number.isInteger, message: 'Use whole days' } },
+  price: { type: Number, required: true, min: BOOST_LIMITS.price[0], max: BOOST_LIMITS.price[1], validate: twoDecimals },
+  active: { type: Boolean, default: true },
+});
+
+const schema = new mongoose.Schema({
+  _id: { type: String, default: 'boost' },
+  enabled: { type: Boolean, default: false },
+  packages: { type: [pack], default: [], validate: { validator: (entries: unknown[]) => entries.length <= MAX_PACKAGES, message: `At most ${MAX_PACKAGES} packages` } },
+  maxPerSeller: { type: Number, default: 3, min: BOOST_LIMITS.maxPerSeller[0], max: BOOST_LIMITS.maxPerSeller[1], validate: Number.isInteger },
+  updatedBy: { type: String, default: '', maxlength: 254 },
+}, { timestamps: true, optimisticConcurrency: true });
+
+export type BoostSettingsFields = InferSchemaType<typeof schema>;
+export default mongoose.model('BoostSettings', schema);

@@ -3,7 +3,8 @@
  * Module: components/product; used by pages/ProductPage.tsx when a product has several selling options. Reusable.
  *
  * Props: options (those on sale, from the server), chosen (the chosen option's ID, or undefined), onChoose(id), and
- * exact (GreenFarm's own listings show how many are left; other sellers' stock only says in stock or not).
+ * lowStockAt (the admin's low-stock level). Each option shows its own stock ("18 in stock", "Only 3 left"): never
+ * the total of several sizes.
  * An option on pre-order says when its goods are expected, and can be chosen to read its terms even before it opens.
  * State: none; the page keeps the choice, so it can never change by itself. Options out of stock stay in the list,
  * labelled and disabled. Native radio buttons: arrow keys move between options and screen readers read each option's
@@ -19,10 +20,10 @@ interface VariantPickerProps {
   options: ProductVariant[];
   chosen: string | undefined;
   onChoose: (id: string) => void;
-  exact: boolean;
+  lowStockAt: number;
 }
 
-export default function VariantPicker({ options, chosen, onChoose, exact }: VariantPickerProps) {
+export default function VariantPicker({ options, chosen, onChoose, lowStockAt }: VariantPickerProps) {
   const name = useId();
   return (
     <fieldset className="pd-options">
@@ -39,7 +40,8 @@ export default function VariantPicker({ options, chosen, onChoose, exact }: Vari
               <span className="pd-option-price">{money(option.price)}{was > option.price && <> <s><span className="sr-only">was </span>{money(was)}</s></>}</span>
               {preorder ? <span className="pd-option-note">{preorderClosedText(preorder) ?? `Pre-order, ${shortExpected(preorder)}`}</span>
                 : out ? <span className="pd-option-note">{option.availability === "unavailable" ? "Not available now" : "Out of stock"}</span>
-                : exact && option.stock < 10 ? <span className="pd-option-note low">Only {option.stock} left</span> : null}
+                : option.stock <= lowStockAt ? <span className="pd-option-note low">Only {option.stock} left</span>
+                : <span className="pd-option-note">{option.stock} in stock</span>}
             </label>
           );
         })}

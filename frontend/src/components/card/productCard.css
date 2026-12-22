@@ -1,0 +1,41 @@
+/*
+ * ProductCard's own parts (components/card/ProductCard.tsx): the Sponsored and discount labels, "Sold by" and the
+ * stock line. The stock line's words say the state; the colour only repeats it (in stock green, low amber, none red,
+ * pre-order the store green). Contrast is at least 4.5:1 on white.
+ */
+.product-card-sponsored,
+.product-card-discount {
+  border-radius: 999px;
+  padding: .125rem .5rem;
+  font-size: var(--gf-type-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.product-card-sponsored { background: var(--color-app-green); color: #fff; letter-spacing: .01em; }
+.product-card-discount { margin-left: auto; background: #ffedd5; color: #9a3412; }
+
+.product-card-seller {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .25rem;
+  margin-top: .25rem;
+  font-size: var(--gf-type-caption);
+  color: var(--color-app-text-light);
+  white-space: nowrap;
+}
+
+.product-card-stock {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: var(--gf-type-caption);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.product-card-stock svg { width: .9rem; height: .9rem; flex-shrink: 0; }
+.product-card-stock[data-state="in"] { color: #166534; }
+.product-card-stock[data-state="low"] { color: #9a3412; }
+.product-card-stock[data-state="out"],
+.product-card-stock[data-state="closed"] { color: #b91c1c; }
+.product-card-stock[data-state="preorder"] { color: var(--color-app-green); }

@@ -41,8 +41,8 @@ export const DEFAULT_CONTENT = {
       { title: 'Easy shopping', description: 'Your groceries in a few clicks' },
       { title: 'Serving all of Ghana', description: 'Shop from the comfort of home' },
     ],
-    categories: { eyebrow: 'Something for every kitchen', heading: 'Shop by category', description: 'From fresh picks to the essentials you reach for every day.' },
-    popular: { eyebrow: 'Make room for your favourites', heading: 'Popular picks', description: 'Explore some of our highest-rated groceries.' },
+    categories: { eyebrow: 'Something for every kitchen', heading: 'Shop by Category', description: 'From fresh picks to the essentials you reach for every day.' },
+    popular: { eyebrow: 'Make room for your favourites', heading: 'Popular Products', description: 'What customers buy most.' },
   },
   ads: {
     partner: {

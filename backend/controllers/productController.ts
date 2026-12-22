@@ -47,7 +47,7 @@ import Category from "../models/Category.js";
 import { notifyVendor } from "../services/notifications.js";
 import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
 import { publicVendorText } from "../services/publicVendors.js";
-import { countPublicProducts, maskStock, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
+import { countPublicProducts, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
 import { closeReportsAsActioned } from "./listingReportController.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 import { pageOffset } from "../middleware/pagination.js";
@@ -149,8 +149,9 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$
 
 function catalogueFilter(req: Request) {
   const filter: QueryFilter<ProductDocument> = {};
-  const category = param(req, "category").toLowerCase();
-  if (category) filter.category = category;
+  // One category, or a few together ("meat-poultry,fish-seafood", for the home page's combined rows).
+  const categories = [...new Set(param(req, "category").toLowerCase().split(",").map((slug) => slug.trim()).filter(Boolean))].slice(0, 5);
+  if (categories.length) filter.category = categories.length === 1 ? categories[0]! : { $in: categories };
   const organic = param(req, "organic");
   if (organic === "true" || organic === "false") filter.isOrganic = organic === "true";
   if (param(req, "onSale") === "true") filter.discount = { $gt: 0 };
@@ -499,12 +500,10 @@ export const marketplaceProducts = {
     const sortBySaving = param(req, 'sort') === 'saving';
     const sort = sortBySaving ? { catalogueSaving: -1 as const, _id: 1 as const } : productSort(req);
     // Phase 16: sort and page on the product indexes first; only the page's listings are joined to their seller.
-    // Stock is masked before a stock sort, so the order never reveals an independent seller's quantities.
     const sellers = location ? publicVendorText(location) : undefined;
     const [products, total] = await Promise.all([
       publicListings<PublicProduct>(filter, param(req, 'view') === 'card' ? [{ $project: publicCardFields }] : [], sellers, [
         ...(sortBySaving ? [{ $set: { catalogueSaving: { $subtract: [{ $ifNull: ['$originalPrice', '$price'] }, '$price'] } } }] : []),
-        ...('stock' in sort ? [maskStock] : []),
         { $sort: sort }, { $skip: offset }, { $limit: limit },
       ]),
       countPublicProducts(filter, sellers),

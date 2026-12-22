@@ -1,7 +1,10 @@
 /**
  * Public product reads share one eligibility rule and one allowlist for product data.
  * checkoutAvailable is true for GreenFarm's own listings, and for every public listing once marketplace checkout is
- * switched on (Phase 11, config/marketplaceCheckout.ts). Independent sellers' stock stays masked either way.
+ * switched on (Phase 11, config/marketplaceCheckout.ts).
+ * Stock (since 2026-12-22, the owner's decision): every listing shows its real stock, the number the seller entered
+ * less what orders have taken, for GreenFarm and independent sellers alike. `unitStock` is the stock of the option
+ * whose price and unit a card shows, so a card never adds several sizes together.
  *
  * Phase 16 (query performance): which sellers are open is read first, from the small vendor registry, and goes into
  * the first $match as their IDs. MongoDB can then filter, sort and page products on the product indexes, and the
@@ -30,6 +33,8 @@ export const publicCardFields = {
   image: 1, unit: 1, stock: 1, isOrganic: 1, rating: 1, reviewCount: 1,
   // How many selling options can be chosen, and whether their prices differ ("From GH₵20").
   optionCount: 1, priceVaries: 1,
+  // The stock of the option the card shows (its unit and price), not the total of every size.
+  unitStock: 1,
   // Set when nothing is in stock but an option can be pre-ordered.
   preorder: 1,
   seller: 1, checkoutAvailable: 1,
@@ -47,7 +52,7 @@ export interface PublicPreorder {
   /** Only when few are left. */
   placesLeft?: number;
 }
-/** A selling option as shoppers see it: never its SKU, and an independent seller's stock only as 1 or 0. */
+/** A selling option as shoppers see it: never its SKU. `stock` is what can be bought now. */
 export interface PublicOption {
   _id: mongoose.Types.ObjectId; label: string; sellingUnit?: string; packageQuantity?: number; measurementUnit?: string; approximate?: boolean;
   itemCount?: number; itemUnit?: string; sizeName?: string;
@@ -59,6 +64,8 @@ export type PublicProduct = Omit<Pick<ProductDocument, keyof typeof publicDetail
   variants: PublicOption[];
   optionCount: number;
   priceVaries: boolean;
+  /** Stock of the option whose price and unit the card shows. */
+  unitStock: number;
   preorder?: PublicPreorder;
   seller: { name: string; slug: string; verified: boolean };
   checkoutAvailable: boolean;
@@ -70,10 +77,8 @@ export function productKey(key: string) {
     : { slug: key.toLowerCase() };
 }
 
-/** A missing owner is GreenFarm (legacy data). Only GreenFarm's own stock is shown as a quantity. */
+/** A missing owner is GreenFarm (legacy data). */
 const legacy = { $eq: [{ $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, GREENFARM_VENDOR_ID] };
-/** Stock as shoppers see it: GreenFarm's quantity, otherwise 1 (in stock) or 0. Sort or filter on stock only after this. */
-export const maskStock: PipelineStage.Set = { $set: { stock: { $cond: [legacy, '$stock', { $cond: [{ $gt: ['$stock', 0] }, 1, 0] }] } } };
 /** The options on sale (one implied option for a product without saved ones), joined to each public product as `onSale`. */
 const optionsOnSale: PipelineStage.Set = { $set: { onSale: { $cond: [
   { $gt: [{ $size: { $ifNull: ['$variants', []] } }, 0] },
@@ -101,28 +106,18 @@ const publicOptions = (stopped: mongoose.Types.ObjectId[], now: Date) => ({ $map
   _id: '$$option._id', label: '$$option.label', sellingUnit: '$$option.sellingUnit', packageQuantity: '$$option.packageQuantity',
   measurementUnit: '$$option.measurementUnit', approximate: '$$option.approximate', itemCount: '$$option.itemCount', itemUnit: '$$option.itemUnit', sizeName: '$$option.sizeName', price: optionPrice,
   originalPrice: { $cond: [ownPrice, optionPrice, { $ifNull: ['$$option.originalPrice', '$$option.price'] }] }, discount: { $cond: [ownPrice, 0, { $ifNull: ['$$option.discount', 0] }] },
-  stock: { $cond: [legacy, optionStock, { $cond: [{ $gt: [optionStock, 0] }, 1, 0] }] },
+  stock: optionStock,
   availability: { $ifNull: ['$$option.availability', '$$REMOVE'] }, preorder: publicPreorder(stopped, now),
 } } });
 // An array owner could otherwise match several registry rows; the schema never writes one.
 const notArray = { $not: { $type: 'array' } };
 
-/** True for stock filters that select the same listings on real and masked stock ("in stock" and "out of stock"). */
-function sameWhenMasked(stock: unknown) {
-  if (!stock || typeof stock !== 'object') return false;
-  const entries = Object.entries(stock);
-  return entries.length === 1 && ((entries[0]![0] === '$gt' || entries[0]![0] === '$lte') && entries[0]![1] === 0);
-}
-
 /**
  * The stages that keep only listings shoppers may see: published and approved (GreenFarm's legacy listings with no
  * status count as both) and owned by a seller open for orders. Reads the open sellers' IDs (Vendor, _id only),
- * optionally only those whose location matches. A stock filter is applied to masked stock, inside the indexed
- * $match when that gives the same answer and after masking when it doesn't, so independent quantities can't be
- * inferred from which listings a filter returns.
+ * optionally only those whose location matches. Every condition, stock included, is in the first (indexed) $match.
  */
 async function visibleListings(filter: ProductFilter, location?: RegExp): Promise<{ stages: PipelineStage[]; stopped: mongoose.Types.ObjectId[] }> {
-  const { stock, ...candidates } = filter;
   const open = await Vendor.find({ ...availableVendorStatus, ...(location && { location }) }).select('_id preordersSuspended.at').lean();
   const greenFarmOpen = open.some(({ _id }) => _id.equals(GREENFARM_VENDOR_ID));
   const sellers = open.flatMap(({ _id }) => (_id.equals(GREENFARM_VENDOR_ID) ? [] : [_id]));
@@ -130,10 +125,8 @@ async function visibleListings(filter: ProductFilter, location?: RegExp): Promis
     ...(greenFarmOpen ? [{ vendorId: { ...greenFarmOwnership.vendorId, ...notArray }, ...listingAvailability(GREENFARM_VENDOR_ID) }] : []),
     ...(sellers.length ? [{ vendorId: { $in: sellers, ...notArray }, publicationStatus: 'published', moderationStatus: 'approved' }] : []),
   ];
-  const pushed = stock !== undefined && sameWhenMasked(stock);
   const stages: PipelineStage[] = [
-    { $match: { $and: [candidates, pushed ? { stock } : {}, owners.length ? { $or: owners } : { _id: { $in: [] } }] } },
-    ...(stock === undefined || pushed ? [] : [maskStock, { $match: { stock } }]),
+    { $match: { $and: [filter, owners.length ? { $or: owners } : { _id: { $in: [] } }] } },
   ];
   // Sellers GreenFarm stopped from taking pre-orders, for publicPreorder.
   return { stages, stopped: open.flatMap((vendor) => (vendor.preordersSuspended ? [vendor._id] : [])) };
@@ -145,7 +138,7 @@ async function visibleListings(filter: ProductFilter, location?: RegExp): Promis
  * @param stages run on the public documents (projections and similar).
  * @param location only sellers whose location matches.
  * @param order run before the seller join on the raw listing (sort, skip, limit): they must not read seller or
- *   checkoutAvailable, and must add maskStock before reading stock. A sort here can use a product index.
+ *   checkoutAvailable. A sort here can use a product index.
  */
 export async function publicListings<T = PublicProduct>(filter: ProductFilter = {}, stages: PipelineStage[] = [], location?: RegExp, order: PipelineStage[] = []) {
   const { stages: visible, stopped } = await visibleListings(filter, location);
@@ -165,6 +158,11 @@ export async function publicListings<T = PublicProduct>(filter: ProductFilter = 
       variants: '$shown',
       optionCount: { $size: '$onSale' },
       priceVaries: { $ne: [{ $min: '$shown.price' }, { $max: '$shown.price' }] },
+      // The option the card shows has the listing's unit and price (models/productOptions.ts summaryOf).
+      unitStock: { $ifNull: [{ $first: { $map: {
+        input: { $filter: { input: '$shown', as: 'option', cond: { $and: [{ $eq: ['$$option.label', '$unit'] }, { $eq: ['$$option.price', '$price'] }] } } },
+        as: 'option', in: '$$option.stock',
+      } } }, '$stock'] },
       // The pre-order behind the card's price, when nothing is in stock: an open one first.
       preorder: { $cond: [{ $gt: ['$stock', 0] }, '$$REMOVE', { $let: {
         vars: { open: { $filter: { input: '$shown', as: 'option', cond: { $eq: ['$$option.preorder.state', 'open'] } } }, any: { $filter: { input: '$shown', as: 'option', cond: { $eq: ['$$option.availability', 'pre-order'] } } } },
@@ -172,7 +170,6 @@ export async function publicListings<T = PublicProduct>(filter: ProductFilter = 
       } }] },
       // Every listing here belongs to a seller open for orders (the join above), so with marketplace checkout on all of them can be bought.
       checkoutAvailable: marketplaceCheckout() ? { $literal: true } : legacy,
-      stock: maskStock.$set.stock,
     } },
     ...stages,
   ]);

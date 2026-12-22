@@ -129,7 +129,7 @@ test('grouped orders preserve customer and vendor ownership, listing state, and 
   const listing = await visitor.get(`/api/products/${product._id}`).expect(200).expect('Cache-Control', 'no-store');
   assert.deepEqual(listing.body.product.seller, { name: 'Lake Farm Produce', slug: 'lake-farm', verified: true });
   assert.equal(listing.body.product.checkoutAvailable, false);
-  assert.equal(listing.body.product.stock, 1);
+  assert.equal(listing.body.product.stock, 8, "an independent seller's real stock is public (since 2026-12-22)");
   assert.equal(listing.body.product.vendorId, undefined);
   assert.equal(listing.body.product.moderationStatus, undefined);
   await visitor.get('/api/products/manage/list').expect(401);

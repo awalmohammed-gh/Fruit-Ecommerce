@@ -12,11 +12,8 @@ import { preorderLimit } from "./preorders.ts";
 // Units of one product a single order may contain. Mirrors backend config/orderLimits.ts, which enforces it.
 export const MAX_PER_PRODUCT = 20;
 
-/** The slug of GreenFarm's own store: its listings show their exact stock. */
+/** The slug of GreenFarm's own store. */
 export const GREENFARM_SLUG = "greenfarm";
-
-/** Whether a listing's stock figure is exact: GreenFarm's own (and listings without seller details) are. */
-export const exactStock = (product: Pick<Product, "seller">) => !product.seller || product.seller.slug === GREENFARM_SLUG;
 
 /**
  * The most of `product` a shopper can put in one order: what's in stock, up to the per-order limit. Pass the cart
@@ -25,7 +22,7 @@ export const exactStock = (product: Pick<Product, "seller">) => !product.seller 
 export const maxQuantity = (product: Pick<Product, "stock" | "seller" | "preorder">, line?: { maxQuantity?: number } | null) => {
   if (typeof line?.maxQuantity === "number") return line.maxQuantity;
   if (product.preorder && product.stock <= 0) return preorderLimit(product.preorder);
-  if (!exactStock(product)) return product.stock > 0 ? MAX_PER_PRODUCT : 0;
+  // Every seller's stock is its real figure (since 2026-12-22).
   return Math.max(0, Math.min(product.stock, MAX_PER_PRODUCT));
 };
 

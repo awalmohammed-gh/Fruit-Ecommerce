@@ -17,6 +17,7 @@ import { orderRoutes } from './routes/orderRoutes.js';
 import { checkoutRoutes } from './routes/checkoutRoutes.js';
 import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { contentRoutes } from './routes/contentRoutes.js';
+import { homeRoutes } from './routes/homeRoutes.js';
 import { vendorRoutes } from './routes/vendorRoutes.js';
 import { sellingUnitController } from './controllers/sellingUnitController.js';
 import { productTypeController } from './controllers/productTypeController.js';
@@ -169,6 +170,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/checkout', checkoutRoutes(config));
   app.use('/api/delivery', deliveryRoutes(config));
   app.use('/api/content', contentRoutes());
+  app.use('/api/home', homeRoutes(config));
   // SEO: page metadata for the storefront, plus the sitemap, robots.txt and the app manifest at the site root.
   const seo = seoController(config);
   app.get('/api/seo', seo.meta);

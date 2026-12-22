@@ -29,6 +29,7 @@ import { vendorNotifications } from '../controllers/vendorNotificationsControlle
 import { sellerPreorders } from '../controllers/preorderController.js';
 import { sellerAgreements } from '../controllers/sellerAgreementController.js';
 import { sellerEarnings } from '../controllers/sellerEarningsController.js';
+import { sellerBoostController as boosts } from '../controllers/boostController.js';
 import type { AppConfig } from '../types.js';
 
 export function vendorRoutes(config: AppConfig) {
@@ -110,6 +111,13 @@ export function vendorRoutes(config: AppConfig) {
   // stay readable while a business is suspended: it is still owed for delivered orders.
   workspace.get('/commission', can('catalog:read'), sellerEarnings.commission);
   workspace.get('/earnings', can('earnings:read', 'history'), reports, sellerEarnings.earnings);
+  // Product Boosts (paid Sponsored Products): every member sees them; only the owner pays, and only while selling.
+  const boostPayments = perAccount('vendor-boost-payment', { max: 20, windowMs: 15 * 60_000 });
+  workspace.get('/boosts', can('catalog:read'), boosts.overview);
+  workspace.post('/boosts', can('payouts:write', 'selling'), teamChanges, boostPayments, boosts.buy);
+  workspace.post('/boosts/:id/code', can('payouts:write', 'selling'), teamChanges, boostPayments, boosts.code);
+  workspace.post('/boosts/:id/check', can('payouts:write', 'history'), teamChanges, boosts.check);
+  workspace.post('/boosts/:id/cancel', can('payouts:write', 'history'), teamChanges, boosts.cancel);
   workspace.put('/payout-details', can('payouts:write', 'history'), perAccount('vendor-payout-details', { max: 10, windowMs: 15 * 60_000 }), sellerEarnings.payoutDetails);
   // The agreements: every member may read them, only the owner (payouts:write) accepts. Open while suspended, like the money.
   workspace.get('/agreements', can(null, 'history'), sellerAgreements.list);

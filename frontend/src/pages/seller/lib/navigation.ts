@@ -11,7 +11,7 @@
  */
 import type { Seller, SellerStatus } from "../../../frontApisRoute/vendors";
 
-export type SellerIcon = "overview" | "notifications" | "products" | "add" | "inventory" | "orders" | "preorders" | "analytics" | "earnings" | "promotions" | "profile" | "agreements" | "settings";
+export type SellerIcon = "overview" | "notifications" | "products" | "add" | "inventory" | "orders" | "preorders" | "analytics" | "earnings" | "promotions" | "boosts" | "profile" | "agreements" | "settings";
 
 export interface SellerNavItem {
   /** Path under /seller/:slug/; deeper addresses (products/123) belong to the longest matching item. */
@@ -45,6 +45,8 @@ export const sellerNavigation: SellerNavSection[] = [
       { path: "products/new", label: "Add product", icon: "add", permission: "catalog:write" },
       { path: "inventory", label: "Stock", icon: "inventory", permission: "catalog:read" },
       { path: "promotions", label: "Promotions", icon: "promotions", permission: "catalog:write" },
+      // Paid Sponsored Products: every member sees them; the page lets only the owner pay.
+      { path: "boosts", label: "Boosts", icon: "boosts", permission: "catalog:read" },
     ],
   },
   {

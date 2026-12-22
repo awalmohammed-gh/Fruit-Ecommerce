@@ -13,6 +13,7 @@ const BLOCK_SAVED: Record<ContentBlock, string> = {
   announcement: 'Announcement bar updated',
   hero: 'Hero section updated successfully',
   sections: 'Homepage content updated',
+  home: 'Homepage sections updated',
   ads: 'Advertisement sections updated',
   seo: 'Search and sharing settings updated',
 };

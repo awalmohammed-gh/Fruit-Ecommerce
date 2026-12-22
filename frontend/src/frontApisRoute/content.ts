@@ -1,4 +1,5 @@
 import { apiRequest } from "./client";
+import type { HomeSettings } from "../utils/homeSections";
 
 // Storefront content managed from Admin → Settings: hero, banners, section text, ads and store details.
 
@@ -22,17 +23,17 @@ export interface HeroSettings { mode: "single" | "slider"; autoplaySeconds: numb
 
 /** The admin's full copy, inactive parts included. */
 export interface SiteContent {
-  store: StoreInfo; announcement: Announcement; hero: HeroSettings; sections: HomeSections;
+  store: StoreInfo; announcement: Announcement; hero: HeroSettings; sections: HomeSections; home: HomeSettings;
   ads: { partner: Advert; newsletter: Advert };
   seo: SeoSettings;
   updatedAt: string;
 }
-export type ContentBlock = "store" | "announcement" | "hero" | "sections" | "ads" | "seo";
+export type ContentBlock = "store" | "announcement" | "hero" | "sections" | "home" | "ads" | "seo";
 
 export const PLACEMENTS = [
-  { value: "home-top", label: "Homepage top", where: "Home page, under the store highlights" },
-  { value: "home-middle", label: "Homepage middle", where: "Home page, after Popular picks" },
-  { value: "home-bottom", label: "Homepage bottom", where: "Home page, above the deals section" },
+  { value: "home-top", label: "Homepage top", where: "Home page, after Popular Products" },
+  { value: "home-middle", label: "Homepage middle", where: "Home page, after Fresh Fruits" },
+  { value: "home-bottom", label: "Homepage bottom", where: "Home page, above More Products to Explore" },
   { value: "products", label: "Products page", where: "Top of the product list (all groceries)" },
   { value: "category", label: "Category page", where: "Top of the product list for a category" },
 ] as const;
@@ -54,6 +55,8 @@ export interface PublicContent {
   announcement: Announcement | null;
   hero: { autoplaySeconds: number; slides: HeroSlide[] };
   sections: HomeSections;
+  /** Missing until the server sends it (older deployments): use homeSettings() from utils/homeSections. */
+  home?: HomeSettings;
   ads: { partner: Advert | null; newsletter: Advert | null };
   seo: SeoSettings;
   banners: StoreBanner[];

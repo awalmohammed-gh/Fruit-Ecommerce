@@ -29,7 +29,7 @@
  * - Pre-orders are a checkout of their own (`mode`): the same steps, but places are taken instead of stock, and the
  *   customer must have accepted the dates they were shown (`expectedTerms`, compared like the total). Which lines are
  *   pre-orders is decided by the product, so a request can't buy a pre-order from stock or the other way round.
- * - Independent sellers' exact stock stays private: quotes show at most orderLimits.maxPerProduct.
+ * - Quotes show stock up to orderLimits.maxPerProduct, the most one order may hold (the product pages show it all).
  */
 import { createHash } from 'node:crypto';
 import mongoose, { type ClientSession, type Types } from 'mongoose';
@@ -135,7 +135,7 @@ export async function quoteCheckout(lines: CartLine[], session: ClientSession | 
 
 /**
  * A line as the customer sees it: without the seller's stock code, and an independent seller's stock capped at what
- * one customer may buy, so their exact stock stays private.
+ * one order may hold (the basket's stepper never needs more; product pages show the full figure).
  */
 export function shownStock<T extends { stock: number; sku?: string | undefined }>(vendorId: Types.ObjectId, { sku: _sku, ...item }: T) {
   return vendorId.equals(GREENFARM_VENDOR_ID) ? item : { ...item, stock: Math.min(item.stock, orderLimits.maxPerProduct) };

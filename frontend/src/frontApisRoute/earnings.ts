@@ -19,7 +19,8 @@ export interface SellerEarnings {
   totals: { orders: number; sales: number; commission: number; earned: number };
   balance: { waiting: Part; holding: Part; ready: Part; corrections: number; available: number; payBy: string | null; late: boolean } | null;
   orders: { _id: string; number: string; at: string; sales: number; commission: number; receive: number; state?: MoneyState }[];
-  corrections: { _id: string; kind: "refund" | "correction"; amount: number; note: string; createdAt: string }[];
+  // "boost": the seller paid for a Product Boost from money GreenFarm holds (always below zero).
+  corrections: { _id: string; kind: "refund" | "correction" | "boost"; amount: number; note: string; createdAt: string }[];
   payouts: SellerPayment[]; details: PayoutDetails | null; canChangeDetails: boolean; networks: { key: string; label: string }[];
 }
 export interface PayoutDetailsInput { method: "mobile-money" | "bank"; network?: string; bank?: string; branch?: string; number: string; name: string; password: string }
