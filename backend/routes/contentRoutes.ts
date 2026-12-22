@@ -22,6 +22,10 @@ export function contentRoutes(config: AppConfig) {
   router.get('/promotions', promotionController.running);
   router.get('/promotions/:slug', promotionController.page);
   router.get('/brand-pictures', brandController.pictures);
+  // Daily totals only, nothing about the shopper (services/brandCounts.ts).
+  const countLimit = ipLimit('brand-count', config.requestLimits.brandCount);
+  router.post('/brand-pictures/:id/seen', countLimit, brandController.count('views'));
+  router.post('/brand-pictures/:id/opened', countLimit, brandController.count('clicks'));
   router.get('/brand-options', ipLimit('brand-options', config.requestLimits.brandOptions), brandController.options);
   router.post('/brand-enquiries', ipLimit('brand-enquiry', config.requestLimits.brandEnquiry), acceptUpload('brand-picture', 'picture', 16_384), brandController.enquire);
   return router;

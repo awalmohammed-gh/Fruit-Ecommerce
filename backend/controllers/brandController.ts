@@ -4,6 +4,7 @@
  *   `details`, the answers as JSON, and an optional `picture`; a few per address an hour), and
  *   GET /api/content/brand-pictures: the adverts that run now. The CDN keeps it a minute, and at most one more while it
  *   fetches a fresh copy, so a start, a pause or an end reaches shoppers within about two minutes.
+ *   POST /api/content/brand-pictures/:id/seen and /opened add one to that day's totals (services/brandCounts.ts).
  * - Marketing (marketplace:manage): /api/admin/marketplace/brands, /brand-campaigns and /brand-enquiries; approving and
  *   sending back, and saving the prices (/brand-settings), are the Super Admin's alone (routes/adminRoutes.ts).
  * - Finance: /api/admin/finance/brand-payments.
@@ -13,6 +14,7 @@ import type { Request, Response } from 'express';
 import { sharedCache } from '../middleware/cache.js';
 import { HttpError } from '../middleware/errors.js';
 import * as service from '../services/brandAdverts.js';
+import { campaignResults, countPicture, type CountKind } from '../services/brandCounts.js';
 import { brandSettings, requestOptions, saveBrandSettings } from '../services/brandSettings.js';
 import { discardUpload, storeUpload } from '../services/uploadedFiles.js';
 import { checkUpload, UploadRejected } from '../services/uploadSecurity.js';
@@ -40,6 +42,8 @@ export const brandController = {
     sharedCache(res, 60, 60);
     res.json({ pictures });
   },
+  // The same empty answer whether it counted or not.
+  count: (kind: CountKind) => async (req: Request, res: Response) => { await countPicture(id(req), kind, req.body, req.get('user-agent')); res.status(204).end(); },
   options: async (_req: Request, res: Response) => { res.json(await requestOptions()); },
   settings: async (_req: Request, res: Response) => { res.json({ settings: await brandSettings() }); },
   saveSettings: async (req: Request, res: Response) => { res.json({ message: 'Prices saved', settings: await saveBrandSettings(req.body, req.admin) }); },
@@ -52,6 +56,7 @@ export const brandController = {
   setBrandStatus: async (req: Request, res: Response) => { res.json({ message: 'Brand updated', brand: await service.setBrandStatus(id(req), req.body, req.admin) }); },
 
   campaigns: async (_req: Request, res: Response) => { res.json({ campaigns: await service.campaigns() }); },
+  results: async (req: Request, res: Response) => { res.json(await campaignResults(id(req))); },
   createCampaign: async (req: Request, res: Response) => { res.status(201).json({ message: 'Saved as a draft', campaign: await service.createCampaign(req.body, req.admin) }); },
   updateCampaign: async (req: Request, res: Response) => { res.json({ message: 'Campaign saved', campaign: await service.updateCampaign(id(req), req.body, req.admin) }); },
   submit: async (req: Request, res: Response) => { res.json({ message: 'Sent for approval', campaign: await service.submitCampaign(id(req), req.admin) }); },

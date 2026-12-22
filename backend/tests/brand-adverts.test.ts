@@ -1,8 +1,8 @@
 /**
- * Brand advertising, steps 1 and 2 (services/brandAdverts.ts) against an isolated in-memory MongoDB replica set, never the real
+ * Brand advertising (services/brandAdverts.ts and brandCounts.ts) against an isolated in-memory MongoDB replica set, never the real
  * database: the public request form with its price and its picture or GIF, brands, campaigns, who may approve, Finance's
  * confirmation, exact times, room in a place, late money, the audit log, and that shoppers get only the
- * adverts that run now.
+ * adverts that run now, and the daily totals of views and clicks.
  * Cloudinary is replaced by a stand-in where a picture is sent.
  */
 import assert from 'node:assert/strict';
@@ -18,6 +18,7 @@ import { connectDatabase } from '../config/database.js';
 import { requestLimits } from '../config/rateLimits.js';
 import Brand from '../models/Brand.js';
 import BrandCampaign from '../models/BrandCampaign.js';
+import BrandCount from '../models/BrandCount.js';
 import BrandEnquiry from '../models/BrandEnquiry.js';
 import Category from '../models/Category.js';
 import Notification from '../models/Notification.js';
@@ -25,6 +26,7 @@ import PlatformOperation from '../models/PlatformOperation.js';
 import RateLimit from '../models/RateLimit.js';
 import UploadedFile from '../models/UploadedFile.js';
 import { campaignState } from '../services/brandAdverts.js';
+import { countPicture } from '../services/brandCounts.js';
 import { fullTimes } from '../services/brandSettings.js';
 import { browser } from './agent.js';
 import { header } from './partners.js';
@@ -396,6 +398,46 @@ test('shoppers get only the adverts that run now, and only what the page draws',
   assert.deepEqual(await ids(), [first]);
   await post(finance, `${pay}/${first}/undo`, { reason: 'Wrong payment' }).expect(200);
   assert.deepEqual(await ids(), [], 'without its money it stops');
+});
+
+test('views and clicks are daily totals, only for adverts that run, and nothing about the shopper', async () => {
+  await BrandCampaign.deleteMany({});
+  const id = await approved({ places: ['home-row', 'category'] });
+  const phone = 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile';
+  const tell = (what: string, place: unknown = 'home-row', campaign = id, agent = phone) => visitor.post(`/api/content/brand-pictures/${campaign}/${what}`).set(header).set('User-Agent', agent).send({ place });
+  await tell('seen').expect(204);
+  assert.equal(await BrandCount.countDocuments(), 0, 'not paid, so not running: the same answer, nothing counted');
+  await post(finance, `${pay}/${id}/confirm`, money({ reference: 'counted' })).expect(200);
+
+  // Twelve first views at once make one total, with none lost.
+  await Promise.all(Array.from({ length: 11 }, () => countPicture(id, 'views', { place: 'home-row' }, phone)));
+  await tell('seen').expect(204);
+  await tell('opened').expect(204); await tell('seen', 'category').expect(204);
+  for (const [place, campaign, agent] of [['home-banner'], ['home-row', id, 'Googlebot/2.1'], ['home-row', String(new mongoose.Types.ObjectId())]] as const) await tell('seen', place, campaign, agent).expect(204);
+  for (const [place, campaign] of [['sidebar'], [{ $gt: '' }], ['home-row', 'nope']] as const) await tell('seen', place, campaign).expect(400);
+  await visitor.post(`/api/content/brand-pictures/${id}/seen`).send({ place: 'home-row' }).expect(403);
+  const rows = await BrandCount.find().sort({ place: 1 }).lean();
+  assert.deepEqual(rows.map(({ place, views, clicks, day }) => [place, views, clicks, day.toISOString().slice(0, 10)]), [['category', 1, 0, onDay(0)], ['home-row', 12, 1, onDay(0)]]);
+  assert.deepEqual(Object.keys(rows[0]!).sort(), ['_id', 'campaign', 'clicks', 'day', 'place', 'views'], 'totals only');
+
+  const results = (await marketing.get(`${base}/${id}/results`).expect(200)).body;
+  assert.deepEqual(results, { total: { views: 13, clicks: 1 }, days: [{ day: onDay(0), views: 13, clicks: 1 }], places: [{ place: 'home-row', views: 12, clicks: 1 }, { place: 'category', views: 1, clicks: 0 }] });
+  const listed = (await marketing.get(base).expect(200)).body.campaigns[0];
+  assert.deepEqual([listed.views, listed.clicks], [13, 1]);
+  await finance.get(`${base}/${id}/results`).expect(403); await orders.get(`${base}/${id}/results`).expect(403); await visitor.get(`${base}/${id}/results`).expect(401);
+  await marketing.get(`${base}/nope/results`).expect(404);
+
+  // Just after the end it still counts, on the advert's last day; later, or paused, it doesn't.
+  const { endsAt } = (await BrandCampaign.findById(id).lean())!;
+  const midnight = new Date(Date.UTC(endsAt.getUTCFullYear(), endsAt.getUTCMonth(), endsAt.getUTCDate()));
+  await BrandCampaign.updateOne({ _id: id }, { $set: { endsAt: midnight } });
+  await countPicture(id, 'views', { place: 'home-row' }, phone, new Date(midnight.getTime() + 60_000));
+  await countPicture(id, 'views', { place: 'home-row' }, phone, new Date(midnight.getTime() + 6 * 60_000));
+  const last = await BrandCount.find({ campaign: id, day: { $gt: new Date(`${onDay(0)}T00:00:00Z`) } }).lean();
+  assert.deepEqual(last.map(({ day, views }) => [day.getTime(), views]), [[midnight.getTime() - DAY, 1]]);
+  await post(marketing, `${base}/${id}/pause`).expect(200);
+  await tell('seen').expect(204);
+  assert.equal((await marketing.get(`${base}/${id}/results`).expect(200)).body.total.views, 14);
 });
 
 test('nothing leaks into the other public lists, and every step is in the audit log', async () => {

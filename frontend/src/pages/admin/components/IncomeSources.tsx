@@ -5,7 +5,7 @@
  * - GreenFarm's income after refunds, what came in before them, what was given back, and all money received;
  * - one chart of the income, each column split by source (components/admin/IncomeChart.tsx);
  * - a card for each source (its own goods, the percentage from sellers, delivery fees, Product Boosts, Official Store
- *   adverts) saying what the money is, how much, its share and how many payments;
+ *   adverts, brand adverts) saying what the money is, how much, its share and how many payments;
  * - where all the money received goes (GreenFarm, sellers, riders, tax), so every cedi is accounted for;
  * - for the chosen source: what it is and how it is counted, its own chart, and every payment behind it (which order or
  *   boost, from which seller), 20 to a page.
@@ -47,7 +47,7 @@ function Received({ data }: { data: Income }) {
     { key: "tax", name: "Tax", amount: received.tax, color: "#f2a600", note: "Kept aside for the tax office. Not income." },
   ];
   return (
-    <Panel title="Where all the money received goes" description={`${money(received.customers)} from customers for ${counted(received.orders, ["order", "orders"])}, and ${money(received.boosts)} from sellers for boosts and adverts.`}>
+    <Panel title="Where all the money received goes" description={`${money(received.customers)} from customers for ${counted(received.orders, ["order", "orders"])}, ${money(received.boosts)} from sellers for boosts and adverts, and ${money(received.brands)} from brands for adverts.`}>
       <div className={pages.stack16}>
         <div className={styles.whole} role="img" aria-label={parts.map((part) => `${part.name} ${money(part.amount)}`).join(", ")}>
           {received.total > 0 && parts.filter((part) => part.amount > 0).map((part) => <span key={part.key} style={{ flexGrow: part.amount, background: part.color }} />)}
@@ -74,7 +74,8 @@ function SourcePayments({ data, source, period, onSource }: { data: Income; sour
   const info = SOURCE_INFO[source];
   const total = data.sources.find((entry) => entry.key === source);
   const columns: Column<IncomeEntry>[] = [
-    { key: "at", header: "Paid on", render: (entry) => <span className={ui.cellSecondary}>{date(entry.at, true)}</span> },
+    // A brand payment has a day, not a time.
+    { key: "at", header: "Paid on", render: (entry) => <span className={ui.cellSecondary}>{date(entry.at, source !== "brand-adverts")}</span> },
     {
       key: "what", header: "Where it came from", primary: true, render: (entry) => (
         <div className={ui.cellStack}>
@@ -83,7 +84,7 @@ function SourcePayments({ data, source, period, onSource }: { data: Income; sour
         </div>
       ),
     },
-    { key: "from", header: "Seller", render: (entry) => entry.from },
+    { key: "from", header: source === "brand-adverts" ? "Brand" : "Seller", render: (entry) => entry.from },
     { key: "amount", header: "Amount", align: "right", render: (entry) => <strong className={ui.num}>{money(entry.amount)}</strong> },
   ];
   return (
@@ -130,7 +131,7 @@ export default function IncomeSources() {
         <div className={pages.stack16} aria-busy={loading}>
           <section className={ui.statGrid} aria-label="GreenFarm's money in this period">
             <StatCard label="GreenFarm's income" icon={LeafIcon} value={money(data.income.net)} note="After refunds. Yours to keep, before your own costs" />
-            <StatCard label="Came in" icon={WalletIcon} value={money(data.income.gross)} note="From all five sources, before refunds" />
+            <StatCard label="Came in" icon={WalletIcon} value={money(data.income.gross)} note="From all six sources, before refunds" />
             <StatCard label="Given back" icon={Undo2Icon} value={money(data.income.refunds)} note={`GreenFarm's part of ${counted(data.refunds.count, ["refund", "refunds"])}`} to="/admin/finance/refunds" />
             <StatCard label="All money received" icon={BanknoteIcon} value={money(data.received.total)} note="Including sellers' money, riders' part and tax" />
           </section>

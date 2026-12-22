@@ -29,3 +29,14 @@
 .priceRow p { margin: 0 0 4px; }
 .buttons { align-items: center; }
 .sentPicture { display: block; width: min(100%, 420px); max-height: 220px; border: 1px solid var(--gf-border); border-radius: 12px; object-fit: contain; background: var(--gf-surface-2); }
+/* An advert's results (AdvertResults.tsx). */
+.results { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; }
+.resultsHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.resultsHead h3, .results p { margin: 0; }
+.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(5.5rem, 100%), 1fr)); gap: 12px; margin: 0; }
+.totals > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+.totals dt { color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.totals dd { margin: 0; color: var(--gf-ink); font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+/* The last date is wider than its column: it spills to the left, inside the box. */
+.lastDay { display: flex; justify-content: flex-end; }
+.resultTable td:not(:first-child), .resultTable th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }

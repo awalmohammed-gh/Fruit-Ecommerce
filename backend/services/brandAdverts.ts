@@ -1,5 +1,5 @@
 /**
- * Brand advertising (2026-12-22, steps 1 and 2 of 3: BRAND_ADVERTISING.md). Module: marketing.
+ * Brand advertising (2026-12-22: BRAND_ADVERTISING.md). Views and clicks: services/brandCounts.ts. Module: marketing.
  * Outside businesses pay GreenFarm to show a picture advert. This keeps the records: enquiries, brands and campaigns
  * with their approval and payment, and gives the store the ones that run now (runningPictures).
  * Called by controllers/brandController.ts. Models: Brand, BrandCampaign, BrandEnquiry, PlatformOperation (audit log).
@@ -34,6 +34,7 @@ import { HttpError } from '../middleware/errors.js';
 import { bodyObject, email, phone, platformPicture, text } from '../middleware/validate.js';
 import { notifyAdmin } from './notifications.js';
 import { transaction } from './orders.js';
+import { totalsFor } from './brandCounts.js';
 import { AHEAD_DAYS, brandSettings, checkRoom, DAY, LEAD_DAYS, priceFor, times } from './brandSettings.js';
 import { discardUpload } from './uploadedFiles.js';
 
@@ -232,7 +233,8 @@ function shown(campaign: WithBrand, now: Date) {
 }
 export async function campaigns(now = new Date()) {
   const rows = await BrandCampaign.find().sort({ createdAt: -1 }).limit(LISTED).select('-__v').populate('brand', 'name status').lean<WithBrand[]>();
-  return rows.map((row) => shown(row, now));
+  const totals = await totalsFor(rows.map((row) => row._id));
+  return rows.map((row) => ({ ...shown(row, now), ...(totals.get(String(row._id)) ?? { views: 0, clicks: 0 }) }));
 }
 async function oneCampaign(id: unknown) {
   const row = await BrandCampaign.findById(id).select('-__v').populate('brand', 'name status').lean<WithBrand>();

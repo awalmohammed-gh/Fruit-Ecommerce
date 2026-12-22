@@ -1,7 +1,7 @@
 /**
  * What each source of GreenFarm's money is, in words, with its chart colour, and the chart's column labels.
  * Module: pages/admin/lib. Used by pages/admin/components/IncomeSources.tsx and components/admin/IncomeChart.tsx.
- * The colours are the first five of the charts' categorical order, checked for colour blindness (each pair next to each
+ * The colours are the first six of the charts' categorical order, checked for colour blindness (each pair next to each
  * other in a stacked column stays apart); four are light on white, so the chart also has a legend with amounts and a
  * table view. A source keeps its colour whatever the period, so a colour always means the same money.
  */
@@ -51,6 +51,12 @@ export const SOURCE_INFO: Record<IncomeSource, SourceInfo> = {
     what: "What sellers paid to show their whole store in the Official Store row on the home page.",
     how: "Counted on the day the payment came through, by mobile money or from the seller's earnings. Unpaid adverts are not counted.",
     noun: ["advert", "adverts"], link: { to: "/admin/marketplace/boosts", label: "Boosts" },
+  },
+  "brand-adverts": {
+    name: "Brand adverts", color: "#008a17",
+    what: "What other businesses paid to show a picture advert in the store.",
+    how: "Counted on the day the money arrived, once Finance has confirmed it. Money given back to a brand isn't taken off here by itself.",
+    noun: ["advert", "adverts"], link: { to: "/admin/finance/brand-payments", label: "Brand payments" },
   },
 };
 

@@ -20,6 +20,7 @@ import { campaignDays, day } from "../lib/brandDays";
 import { date, money } from "../lib/format";
 import pages from "../pages.module.css";
 import AdvertPreview from "./AdvertPreview";
+import AdvertResults from "./AdvertResults";
 import StartFields from "./StartFields";
 import styles from "./brands.module.css";
 
@@ -65,6 +66,7 @@ export default function CampaignDialog({ campaign, superAdmin, onEdit, onClose, 
   const steps = STEPS[campaign.status].filter((step) => (step !== "approve" || (superAdmin && !ended)) && !(ended && (step === "pause" || step === "resume")));
   // Until it has run: paid and started means shoppers may have seen it.
   const movable = (campaign.status === "approved" || campaign.status === "paused") && (!campaign.payment || new Date(campaign.startsAt) > new Date());
+  const hasRun = campaign.views > 0 || (!!campaign.payment && new Date(campaign.startsAt) <= new Date());
   const category = campaign.category ? options.find((option) => option.value === campaign.category)?.label ?? campaign.category : "every category";
   return (
     <Modal open wide busy={busy} onClose={onClose} title={campaign.name} description={campaign.brand.name}
@@ -85,6 +87,7 @@ export default function CampaignDialog({ campaign, superAdmin, onEdit, onClose, 
         {campaign.status === "submitted" && !superAdmin && <Notice tone="info">Waiting for the Super Admin to approve it.</Notice>}
         {campaign.state === "awaiting-payment" && <Notice tone="info">Approved. Finance confirms the money on Finance → Brand Payments; then it runs. If the money comes after the start, it starts then and keeps all its days.</Notice>}
         <AdvertPreview wideImage={campaign.wideImage} phoneImage={campaign.phoneImage} alt={campaign.alt} brand={campaign.brand.name} />
+        {hasRun && <AdvertResults campaignId={campaign._id} />}
         <dl className={pages.factList}>
           <div><dt>Where</dt><dd>{campaign.places.map((place) => place === "category" ? `${placeName(place)} (${category})` : placeName(place)).join(", ")}</dd></div>
           <div><dt>Runs</dt><dd>{campaignDays(campaign)}</dd></div>

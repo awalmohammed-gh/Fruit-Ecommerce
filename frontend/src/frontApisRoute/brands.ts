@@ -5,7 +5,8 @@
  * - Marketing: requests, brands and campaigns (/api/admin/marketplace/brand-…); approving and sending back are the
  *   Super Admin's alone, like saving the prices, and the server refuses everyone else.
  * - Finance: /api/admin/finance/brand-payments, to confirm money that has arrived.
- * - The store: brandsApi.pictures, the adverts that run now (hooks/useBrandPicture.ts).
+ * - The store: brandsApi.pictures, the adverts that run now (hooks/useBrandPicture.ts). Views and clicks are sent by
+ *   utils/brandCounts.ts; marketing reads the totals with brandsApi.results.
  * Shoppers can't read anything else here. Names here avoid "ad" on its own: ad blockers block addresses that contain it.
  */
 import { apiRequest, uploadRequest } from "./client";
@@ -61,7 +62,10 @@ export interface PayableCampaign {
   _id: string; brand: { _id: string | null; name: string }; name: string; price: number; startsAt: string; endsAt: string; state: CampaignState; payment?: CampaignPayment;
 }
 export interface CampaignEvent { action: string; actor: string; at: string; note?: string }
-export interface Campaign extends PayableCampaign {
+/** How often an advert was seen and clicked. */
+export interface AdvertTotals { views: number; clicks: number }
+export interface AdvertResults { total: AdvertTotals; days: ({ day: string } & AdvertTotals)[]; places: ({ place: BrandPlace } & AdvertTotals)[] }
+export interface Campaign extends PayableCampaign, AdvertTotals {
   places: BrandPlace[]; category: string; wideImage: string; phoneImage: string; alt: string; link: string;
   status: "draft" | "submitted" | "approved" | "paused" | "cancelled"; history: CampaignEvent[]; approvedBy: string; createdBy: string; createdAt: string;
 }
@@ -78,6 +82,8 @@ type Saved = { message: string };
 
 /** A running advert, as shoppers get it. */
 export interface BrandPicture { id: string; brand: string; places: BrandPlace[]; category: string; wideImage: string; phoneImage: string; alt: string; link: string }
+/** One advert in one place for one page view: a new object each time, so it is counted once (utils/brandCounts.ts). */
+export interface ShownPicture extends BrandPicture { place: BrandPlace }
 
 export const brandsApi = {
   pictures: () => apiRequest<{ pictures: BrandPicture[] }>("/content/brand-pictures"),
@@ -97,7 +103,8 @@ export const brandsApi = {
   saveBrand: (id: string | null, input: BrandInput) => apiRequest<Saved & { brand: Brand }>(id ? `${market}/brands/${id}` : `${market}/brands`, send(id ? "PUT" : "POST", input)),
   setBrandStatus: (id: string, status: Brand["status"]) => apiRequest<Saved>(`${market}/brands/${id}/status`, send("PATCH", { status })),
   campaigns: () => apiRequest<{ campaigns: Campaign[] }>(campaigns),
-  saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved & { campaign: Campaign }>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
+  results: (id: string) => apiRequest<AdvertResults>(`${campaigns}/${id}/results`),
+  saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
   step: (id: string, step: CampaignStep) => apiRequest<Saved>(`${campaigns}/${id}/${step}`, send("POST")),
   sendBack: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/send-back`, send("POST", { reason })),
   move: (id: string, start: string) => apiRequest<Saved>(`${campaigns}/${id}/move`, send("POST", { start })),
