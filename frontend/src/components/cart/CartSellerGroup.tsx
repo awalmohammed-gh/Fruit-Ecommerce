@@ -6,7 +6,7 @@
  * store. With several sellers in the basket, its footer shows the seller's subtotal (the server's) and that seller's
  * subtotal. Since 2026-12-22 the whole basket is checked out once (the summary's button), and each seller still
  * receives its own order, so the group has no checkout button of its own.
- * A seller's pre-orders are a group of their own, marked "Pre-order" with a "Pre-order from <seller>" button.
+ * A seller's pre-orders are a group of their own, marked "Pre-order" with an "Order from <seller>" button.
  *
  * Props: group (from CartContext.sellerGroups), headings (show the seller heading), several (more than one seller),
  * onQuantity and onRemove (passed on to each line).

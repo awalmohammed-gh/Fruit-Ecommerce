@@ -19,8 +19,8 @@ export const money = (value: number) =>
 export const CHECKOUT_PATH = "/checkout";
 /** A group's own checkout page (links to one seller's checkout still work; the basket uses CHECKOUT_PATH). */
 export const groupCheckoutPath = (group: { seller: SellerSummary; mode: SaleMode }) => checkoutPath(group.seller.slug, group.mode);
-/** A group's button: "Checkout Lake Farm", or "Pre-order from Lake Farm". */
+/** A group's button: "Checkout Lake Farm", or "Order from Lake Farm" for a pre-order. */
 export const groupCheckoutLabel = (group: { seller: SellerSummary; mode: SaleMode }) =>
-  (group.mode === "preorder" ? `Pre-order from ${group.seller.name}` : `Checkout ${group.seller.name}`);
+  (group.mode === "preorder" ? `Order from ${group.seller.name}` : `Checkout ${group.seller.name}`);
 /** Identifies a group: a seller can have one for goods in stock and one for pre-orders. */
 export const groupKey = (group: { seller: SellerSummary; mode: SaleMode }) => `${group.seller.slug}:${group.mode}`;

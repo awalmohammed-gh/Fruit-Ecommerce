@@ -119,7 +119,7 @@ const ProductCard = ({ product, variant, sponsored = false }: ProductCardProps) 
           ) : link ? (
             <Link
               to={productPath(product)}
-              aria-label={link === "Pre-order" ? `Pre-order ${product.name}` : `Choose an option for ${product.name}`}
+              aria-label={link === "Order" ? `Order ${product.name} (pre-order)` : `Choose an option for ${product.name}`}
               className="product-card-add inline-flex h-10 w-full items-center justify-center rounded-full bg-app-green px-3 text-ui-button font-semibold text-white hover:bg-app-green-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-green/30 transition-colors"
             >
               <span className="truncate">{link}</span>
