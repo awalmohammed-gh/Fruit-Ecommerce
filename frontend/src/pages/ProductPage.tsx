@@ -41,6 +41,7 @@ import ProductGallery from "../components/product/ProductGallery";
 import ProductTabs from "../components/product/ProductTabs";
 import ProductShelves from "../components/product/ProductShelves";
 import SellerCard from "../components/product/SellerCard";
+import WishlistButton from "../components/wishlist/WishlistButton";
 import VariantPicker from "../components/product/VariantPicker";
 import PreorderTerms from "../components/product/PreorderTerms";
 import { activeOptions, startingOption, withOption } from "../utils/sellingOptions";
@@ -183,7 +184,7 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
             <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">{preorder ? "Pre-order now" : "Buy now"}</button>
             {displayQuantity >= limit && available && <p role="status" className="pd-limit">{preorder ? `Up to ${limit} per customer.` : limit >= MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${limit} available.`}</p>}
           </m.div> : <m.p variants={fadeUp} className="pd-unavailable">Online checkout is currently unavailable for this seller.</m.p>}
-
+          <m.div variants={fadeUp}><WishlistButton product={product} labelled /></m.div>
         </m.div>
 
         <m.aside className="pd-aside" aria-label="Seller" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.15, ease }}>

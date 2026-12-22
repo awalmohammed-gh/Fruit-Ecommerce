@@ -61,6 +61,8 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/my-orders(\/.*)?$/, 'My orders'],
   [/^\/my-address$/, 'Saved addresses'],
   [/^\/following$/, 'Stores you follow'],
+  [/^\/wishlist$/, 'Your wishlist'],
+  [/^\/notifications$/, 'Notifications'],
   [/^\/seller(?:\/.*)?$/, 'Seller dashboard'],
   [/^\/sell\/apply$/, 'Seller application'],
   [/^\/sell\/sign-in$/, 'Seller Center sign in'],

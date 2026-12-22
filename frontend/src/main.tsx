@@ -11,6 +11,7 @@ import './index.css'
 import App from './App.tsx'
 import { BrowserRouter } from 'react-router-dom'
 import { CartProvider } from './context/CartContext.tsx';
+import { WishlistProvider } from './context/WishlistContext.tsx';
 import { CustomerAuthProvider } from './context/CustomerAuthContext.tsx';
 import { AdminAuthProvider } from './context/AdminAuthContext.tsx';
 import { PartnerAuthProvider } from './context/PartnerAuthContext.tsx';
@@ -33,7 +34,7 @@ createRoot(document.getElementById("root")!).render(
     <PartnerAuthProvider>
       <AddressProvider>
       <CartProvider>
-        <App />
+        <WishlistProvider><App /></WishlistProvider>
       </CartProvider>
       </AddressProvider>
     </PartnerAuthProvider>

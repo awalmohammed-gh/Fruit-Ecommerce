@@ -11,6 +11,7 @@
 import { Link } from "react-router-dom";
 import { Leaf, Minus, Plus, ShoppingCart, Star, Store } from "lucide-react";
 import VendorLink from "../common/VendorLink";
+import WishlistButton from "../wishlist/WishlistButton";
 import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
 import { productPath, sizedImage } from "../../utils/links";
@@ -25,10 +26,10 @@ export default function DealProductCard({product}:{product:Product}) {
   const item = items.find(line => line.product._id === product._id);
   const { available, link, blocked, expected } = cardState(product);
   return <article className="deal-card">
-    <Link to={productPath(product)} className="deal-card-photo" aria-label={`View ${product.name}`}>
+    <div className="card-photo"><Link to={productPath(product)} className="deal-card-photo" aria-label={`View ${product.name}`}>
       <img src={sizedImage(product.image,480)} alt={product.name} loading="lazy" decoding="async" width="320" height="200" />
       <div className="deal-card-badges"><span className="deal-card-discount">-{product.discount}%</span>{product.isOrganic && <span className="deal-card-organic"><Leaf size={14} aria-hidden="true" />Organic</span>}</div>
-    </Link>
+    </Link><WishlistButton product={product} /></div>
     <div className="deal-card-content">
       <Link to={productPath(product)} className="deal-card-name"><h3>{product.name}</h3></Link>
       {product.seller && <p className="deal-card-seller"><Store aria-hidden="true" /><span>Sold by</span><VendorLink seller={product.seller} /></p>}

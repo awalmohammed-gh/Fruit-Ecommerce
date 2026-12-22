@@ -113,6 +113,8 @@ export function seoController(config: AppConfig) {
         'Disallow: /my-orders',
         'Disallow: /my-address',
         'Disallow: /following',
+        'Disallow: /wishlist',
+        'Disallow: /notifications',
         'Disallow: /seller',
         'Disallow: /delivery-partner/',
         'Allow: /delivery-partner/apply',

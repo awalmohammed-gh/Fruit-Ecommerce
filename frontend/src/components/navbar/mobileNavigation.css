@@ -103,6 +103,18 @@
     stroke-width: 1.8;
   }
 
+  /* The account menu above the tabs (UserMenu, variant "tab"). */
+  .store-account-sheet {
+    position: fixed;
+    inset: auto .75rem calc(var(--store-fixed-bottom) + .5rem) auto;
+    width: min(20rem, calc(100vw - 1.5rem));
+    /* Stops below the announcement and the search box. */
+    max-height: calc(100dvh - var(--store-fixed-bottom) - 7.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .store-account-sheet .dropdown-link { min-height: 44px; }
+
   .store-mobile-tab-badge {
     display: grid;
     place-items: center;

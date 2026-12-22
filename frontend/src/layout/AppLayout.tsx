@@ -15,6 +15,8 @@ import CartSignInDialog from "../components/auth/CartSignInDialog"
 import PageSkeleton from "../components/card/PageSkeleton"
 import Loading from "../components/card/Loading"
 import { CheckoutHeader, CheckoutBenefits } from "../components/Checkout/CheckoutChrome"
+import { useCustomerAuth } from "../context/CustomerAuthContext"
+import { useSellerLink } from "../components/navbar/useSellerLink"
 import MobileBottomNav from "../components/navbar/MobileBottomNav"
 import { navCatalogPaths, storefrontLayout } from "../components/navbar/navConfig"
 import { useCatalogPrefetch } from "../hooks/useCatalogPrefetch"
@@ -28,6 +30,9 @@ const AppLayout = ({ children }: { children?: ReactNode }) => {
   const catalog = storePath === "/products" || storePath.startsWith("/category/");
   // The navbar's category lists load in a quiet moment, and any category link as it is about to be clicked. Not on
   // sign-in and checkout pages, which have no navbar.
+  // One check of the shopper's seller status, for the header and the phone's Account tab.
+  const { user } = useCustomerAuth();
+  const selling = useSellerLink(signIn || checkout ? null : user);
   useCatalogPrefetch(signIn || checkout ? [] : navCatalogPaths);
   return (
     // Page height = banner + navbar + main + footer. On short pages main grows to fill the visible
@@ -36,7 +41,7 @@ const AppLayout = ({ children }: { children?: ReactNode }) => {
     <MotionConfig reducedMotion="user">
     <div className={`store-shell flex min-h-dvh flex-col${checkout ? " checkout-shell" : catalog ? " catalog-store" : storePath === "/deals" ? " deals-store" : ""}`}
       data-mobile-navigation={mobileNavigation || undefined} data-mobile-keyboard={keyboardOpen || undefined}>
-     {!signIn && (checkout ? <CheckoutHeader/> : <><Banner/><Navbar mobileNavigation={mobileNavigation}/></>)}
+     {!signIn && (checkout ? <CheckoutHeader/> : <><Banner/><Navbar mobileNavigation={mobileNavigation} selling={selling}/></>)}
       <main className="flex-1">
          {/* The header and footer stay while a page's code downloads the first time. */}
          <Suspense fallback={signIn ? <Loading fullScreen/> : <PageSkeleton/>}>
@@ -45,7 +50,7 @@ const AppLayout = ({ children }: { children?: ReactNode }) => {
       </main>
       {checkout && <CheckoutBenefits/>}
       {!signIn && <><Footer/><CartModal/><CartSignInDialog/></>}
-      {mobileNavigation && <MobileBottomNav path={storePath} />}
+      {mobileNavigation && <MobileBottomNav path={storePath} selling={selling} />}
     </div>
     </MotionConfig>
   )
