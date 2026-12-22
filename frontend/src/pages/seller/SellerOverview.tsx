@@ -11,6 +11,8 @@
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  * Below the figures, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): orders to confirm, being packed and
  * recently packed, late pre-orders and stock to restock, by the member's permissions (GET /api/vendors/:slug/attention).
+ * Then "How shoppers see your store": the seller score, followers and the three scores with tips for any low one
+ * (components/vendor/SellerScores.tsx), from the overview's standing.
  *
  * Module: pages/seller. Parent: SellerLayout (reads the business from useSellerWorkspace). Children: the shared
  * admin components PageHeader, StatCard, MiniStat, Panel, DataTable, OrderStatusBadge, Notice and States.
@@ -58,6 +60,9 @@ import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import GettingStarted from "./GettingStarted";
 import QuickTasks from "./QuickTasks";
 import ActionCenter from "../../components/dashboard/ActionCenter";
+import SellerScores from "../../components/vendor/SellerScores";
+import { followersText } from "../../utils/sellerStanding";
+import { vendorPath } from "../../utils/links";
 import styles from "./SellerLayout.module.css";
 
 type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
@@ -260,6 +265,21 @@ export default function SellerOverview() {
           <ActionCenter cacheKey={`seller-attention:${seller.slug}:${round}`} load={(status, limit) => sellerApi.attention(seller.slug, status, limit)}
             scope={seller.slug} base={`/seller/${encodeURIComponent(seller.slug)}`} unreadTo={path("notifications")}
             description={`What ${seller.name} needs to do, newest first, with anything late or sold out on top.`} />
+
+          {/* Following and seller scores: what shoppers see on the store's pages, with tips for any low score. */}
+          {data?.standing && (
+            <Panel
+              title="How shoppers see your store"
+              description={`${data.standing.sellerScore != null ? `${data.standing.sellerScore}% seller score` : "New seller"} · ${followersText(data.standing.followers)}`}
+              actions={
+                <Link to={vendorPath(seller.slug)} className={pages.textLink}>
+                  View your store <ArrowRightIcon aria-hidden="true" />
+                </Link>
+              }
+            >
+              <SellerScores standing={data.standing} tips />
+            </Panel>
+          )}
 
           <div className={pages.overviewGrid}>
             {(!data || data.products) && (

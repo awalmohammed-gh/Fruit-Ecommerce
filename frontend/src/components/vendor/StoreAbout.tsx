@@ -6,10 +6,12 @@
  * delivers, otherwise "Verified by GreenFarm" and the month the seller joined. Props: vendor (public profile).
  * GreenFarm's own store gets its default description, category and location where its record leaves them empty
  * (withStoreDefaults, utils/officialStore.ts).
+ * Below, "How this store is doing": its scores (SellerScores.tsx), when the profile has them.
  */
 import { BadgeCheck, CalendarDays, MapPin, Store } from "lucide-react";
 import type { PublicVendor } from "../../frontApisRoute/vendors";
 import { withStoreDefaults } from "../../utils/officialStore";
+import SellerScores from "./SellerScores";
 
 /** The About tab; see the file comment. */
 export default function StoreAbout({ vendor: saved }: { vendor: PublicVendor }) {
@@ -28,6 +30,12 @@ export default function StoreAbout({ vendor: saved }: { vendor: PublicVendor }) 
               <li><CalendarDays aria-hidden="true" />Selling on GreenFarm since {since.toLocaleDateString("en-GH", { month: "long", year: "numeric" })}</li>
             )}</>}
       </ul>
+      {vendor.standing && (
+        <div className="vendor-store-scores">
+          <h3>How this store is doing</h3>
+          <SellerScores standing={vendor.standing} />
+        </div>
+      )}
     </section>
   );
 }

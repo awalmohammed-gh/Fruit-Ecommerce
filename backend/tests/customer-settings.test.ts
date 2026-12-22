@@ -40,7 +40,7 @@ function mockUpload(context: TestContext, url = 'https://res.cloudinary.com/test
 }
 test('settings are restored from the cookie with safe defaults, and profile edits cannot target another account', async () => {
   const me = (await alice.get('/api/auth/me').expect(200)).body.user;
-  assert.deepEqual(me.preferences, { productSort: 'newest', notifications: { order: true, account: true, promotion: true, system: true } });
+  assert.deepEqual(me.preferences, { productSort: 'newest', notifications: { order: true, account: true, promotion: true, system: true, followedStores: false } });
   assert.equal(me.password, undefined);
   await alice.patch('/api/auth/profile').set(header).send({ _id: bobId, userId: bobId, email: 'forged@example.com', role: 'admin', fullName: 'Alice Updated', phone: '0241234567' }).expect(200);
   assert.equal((await User.findById(bobId))!.fullName, 'Bob Settings');

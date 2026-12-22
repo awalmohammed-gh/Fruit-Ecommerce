@@ -37,6 +37,7 @@
 import mongoose, { type ClientSession, type QueryFilter, type Types } from "mongoose";
 import type { Request, Response } from "express";
 import Product, { moderationStatuses, publicationStatuses, type ProductDocument } from "../models/Product.js";
+import { announceLater } from "../services/followers.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { removeReviewsFor } from "./reviewController.js";
@@ -378,10 +379,12 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
       });
       const product = await writeProduct(req, vendorId, 'product-created', async (session, trusted) => {
         if (req.vendorAccess) await requireCategory(input.category!, session);
-        const created = new Product({ ...input, ...(trusted && { moderationStatus: 'approved' }) });
+        // followersNotice: the store's followers hear about it the first time it is public (services/followers.ts).
+        const created = new Product({ ...input, followersNotice: 'waiting', ...(trusted && { moderationStatus: 'approved' }) });
         await applyTypeAndPricing(created, { ...(variants && { variants }), ...(productType !== undefined && { productType }) }, session);
         return created.save({ session: session ?? null });
       });
+      announceLater(product._id); // only if it is public now; otherwise when it first is
       res.status(201).json({ message: "Product added", product: withOptions(product.toJSON()) });
     },
     update: async (req: Request, res: Response) => {
@@ -416,6 +419,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         current.$where = scope;
         return current.save({ session: session ?? null });
       }, () => changes);
+      announceLater(product._id); // a new product published or approved by this save is announced once
       res.json({ message: "Product updated", product: withOptions(product.toJSON()) });
     },
     /**
@@ -580,5 +584,6 @@ export async function moderateVendorProduct(req: Request, res: Response) {
     }, session);
     return current;
   });
+  if (moderationStatus === 'approved') announceLater(product._id); // a new product's first approval tells its followers
   res.json({ product });
 }

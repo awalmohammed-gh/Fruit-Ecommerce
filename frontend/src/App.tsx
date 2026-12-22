@@ -47,6 +47,7 @@ const OrderReceipt = lazyPage(() => import("./pages/OrderReceipt"));
 // Phase 11: one checkout with every seller's order in it.
 const CheckoutOrder = lazyPage(() => import("./pages/CheckoutOrder"));
 const Addresses = lazyPage(() => import("./pages/Addresses"));
+const FollowedStores = lazyPage(() => import("./pages/FollowedStores"));
 const MyAccount = lazyPage(() => import("./pages/MyAccount"));
 const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLayout"));
 const Products = lazyPage(() => import("./pages/Product"));
@@ -200,6 +201,7 @@ const App = () => {
               <Route path="my-orders/:id" element={<OrderTracking />} />
               <Route path="my-orders/:id/receipt" element={<OrderReceipt />} />
               <Route path="my-address" element={<Addresses />} />
+              <Route path="following" element={<FollowedStores />} />
             </Route>
           </Route>
           {/* Anything else: a proper not-found page (the server marks it 404 and noindex), never a redirect home. */}

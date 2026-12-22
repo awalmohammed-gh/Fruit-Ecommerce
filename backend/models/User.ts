@@ -22,6 +22,8 @@ const notifications = new mongoose.Schema(
     account: { type: Boolean, default: true },
     promotion: { type: Boolean, default: true },
     system: { type: Boolean, default: true },
+    // New products from stores the customer follows (services/followers.ts). Off until the customer turns it on.
+    followedStores: { type: Boolean, default: false },
   },
   { _id: false },
 );

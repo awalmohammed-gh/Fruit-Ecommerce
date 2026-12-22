@@ -1,0 +1,26 @@
+/* SellerScores.tsx. Storefront colours, or the seller workspace's theme (--gf-*) where it is set. */
+.scores { display: flex; flex-direction: column; gap: 10px; font-size: var(--gf-type-caption, 0.8125rem); color: var(--gf-text, #1b2a1f); }
+.newSeller { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--gf-surface-2, #f7f3ed); line-height: 1.45; }
+.newSeller svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; color: #c98a00; }
+.rows { display: flex; flex-direction: column; gap: 9px; margin: 0; }
+.row { display: grid; grid-template-columns: minmax(7.5rem, auto) minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 4px; }
+.row dt { display: flex; align-items: center; gap: 6px; color: var(--gf-muted, #6f6a63); white-space: nowrap; }
+.row dt svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--gf-accent, #1d3a24); }
+.row dt svg[data-tone="star"] { color: #f59e0b; fill: #f59e0b; }
+.row dd { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin: 0; }
+.value { font-weight: 700; color: var(--gf-ink, #1b2a1f); font-variant-numeric: tabular-nums; }
+.word { color: var(--gf-muted, #6f6a63); }
+.bar { flex: 1 1 60px; max-width: 120px; height: 6px; border-radius: 999px; background: var(--gf-border-soft, #ece3d6); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: inherit; }
+.bar > span[data-tone="good"] { background: #2f7d4a; }
+.bar > span[data-tone="fair"] { background: #c98a00; }
+.bar > span[data-tone="poor"] { background: #c0392b; }
+.row .tip { grid-column: 1 / -1; display: block; padding: 6px 10px; border-radius: 8px; background: var(--gf-warning-bg, #fff6e5); color: var(--gf-text, #1b2a1f); line-height: 1.45; }
+.explain { border-top: 1px solid var(--gf-border-soft, #ece3d6); padding-top: 8px; }
+.explain summary { width: fit-content; min-height: 28px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--gf-accent, #1d6b3a); }
+.explain summary:focus-visible { outline: 2px solid #2f7d4a; outline-offset: 2px; border-radius: 4px; }
+.explain dl { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; line-height: 1.45; }
+.explain dt { font-weight: 600; color: var(--gf-ink, #1b2a1f); }
+.explain dd { margin: 0; color: var(--gf-muted, #6f6a63); }
+@media (pointer: coarse) { .explain summary { min-height: 44px; } }
+@media (max-width: 359px) { .row { grid-template-columns: minmax(0, 1fr); } }

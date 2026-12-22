@@ -34,6 +34,7 @@ import { notifyOrder, notifyStockChange, notifyVendorStock } from "./notificatio
 import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
 import { customerPaymentState, receiptOf } from "./receipts.js";
 import { afterCommit, runAfterCommit, startAfterCommit } from "./afterCommit.js";
+import { queueStandingRefresh } from "./vendorStanding.js";
 // These two modules use each other, but only inside functions, so the order they load in doesn't matter.
 import { catchUp } from "./preorderFulfilment.js";
 
@@ -210,6 +211,9 @@ export function setStatus(order: OrderDocument, status: OrderStatus, note: strin
     throw new HttpError(409, "This order is already paid, so it can't be cancelled. Contact GreenFarm to refund the customer first.");
   order.status = status;
   order.statusHistory.push({ status, note, timestamp: new Date() });
+  // The seller's scores (services/vendorStanding.ts) are worked out again once this change is saved.
+  const session = order.$session();
+  if ((status === "Delivered" || status === "Cancelled") && session) queueStandingRefresh(session, order.vendorId ?? GREENFARM_VENDOR_ID);
   if (status === "Delivered" && order.paymentMethod === "cash" && !order.isPaid) {
     // Cash at the counter.
     order.isPaid = true;

@@ -2,7 +2,8 @@
 import { apiRequest, uploadRequest } from "./client";
 export interface CustomerPreferences {
   productSort: 'newest' | 'rating' | 'price_asc' | 'price_desc' | 'name';
-  notifications: { order: boolean; account: boolean; promotion: boolean; system: boolean };
+  /** followedStores: new products from stores the customer follows; off until turned on (older responses leave it out). */
+  notifications: { order: boolean; account: boolean; promotion: boolean; system: boolean; followedStores?: boolean };
 }
 export interface AuthUser {
   _id: string;

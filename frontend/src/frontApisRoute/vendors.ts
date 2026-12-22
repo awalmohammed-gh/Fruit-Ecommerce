@@ -43,7 +43,24 @@ export type PublicVendor = { slug: string; name: string; verified: boolean } & P
   /** Up to three in-stock listings (directory only). */
   products?: VendorProductPreview[];
   catalogueStats?: { productCount: number; reviewCount: number; rating: number };
+  /** Profile only: followers and seller scores (backend services/vendorStanding.ts). */
+  standing?: SellerStanding;
 };
+/**
+ * A store's followers and scores. Scores are 0 to 100 and null while the store is a new seller (fewer than five
+ * finished orders in 90 days) or has nothing to measure; readyHours is the usual time from order to packed.
+ */
+export interface SellerStanding {
+  followers: number;
+  newSeller: boolean;
+  sellerScore: number | null;
+  quality: number | null;
+  speedScore: number | null;
+  readyHours: number | null;
+  rating: number;
+  reviewCount: number;
+  orders: number;
+}
 /** A category the seller lists in, with its number of public listings. */
 export interface VendorCategoryCount { slug: string; count: number }
 export interface PublicVendorProfile {
@@ -177,6 +194,8 @@ export interface SellerOverview {
   sales: { grossSales: number } | null;
   recentOrders: { _id: string; number: string; status: string; subtotal: number; itemCount: number; createdAt: string }[] | null;
   activity: SellerActivity[] | null;
+  /** Followers and seller scores, as shoppers see them (older responses leave it out). */
+  standing?: SellerStanding;
 }
 export interface SellerActivity {
   _id: string;

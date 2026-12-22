@@ -32,6 +32,8 @@ import { sellerBadges } from '../services/navBadges.js';
 import { listQuery, sellerActions } from '../services/actionCenter.js';
 import { sellerChanges } from '../services/liveChanges.js';
 import { unreadForMember } from './vendorNotificationsController.js';
+import { catalogueStats } from '../services/publicVendors.js';
+import { standingOf } from '../services/vendorStanding.js';
 
 /** Statuses of an order that is still moving: neither delivered nor cancelled. A pre-order isn't moving until its goods come. */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['Order Placed', 'Confirmed', 'Packed', 'Assigned', 'Out for Delivery'];
@@ -145,8 +147,8 @@ async function recentActivity(data: Scope) {
 export const vendorOverview = {
   /**
    * GET /api/vendors/:vendorSlug/overview. Any active member of an approved vendor may call it.
-   * @returns { products, orders, sales, recentOrders, activity }; a section is null when the member
-   *   lacks its permission.
+   * @returns { products, orders, sales, recentOrders, activity, standing }; a section is null when the member
+   *   lacks its permission. standing (followers and seller scores) is public, so every member sees it.
    * Errors: 401 when signed out, 404 when the user is not an active member or the vendor is not
    *   approved (from vendorAuth). Reads only; writes nothing.
    */
@@ -154,11 +156,13 @@ export const vendorOverview = {
     const { id, data, permissions, lowStockThreshold } = authorizedVendor(req);
     const can = (permission: (typeof permissions)[number]) => permissions.includes(permission);
     const readsOrders = can('orders:read') || can('analytics:read');
-    const [products, orders, latestOrders, activity] = await Promise.all([
+    const [products, orders, latestOrders, activity, standing] = await Promise.all([
       can('catalog:read') ? productSummary(id, data, lowStockThreshold) : null,
       readsOrders ? orderSummary(data) : null,
       can('orders:read') ? recentOrders(data) : null,
       can('activity:read') ? recentActivity(data) : null,
+      // Followers and seller scores: the same public figures shoppers see on the store's pages.
+      catalogueStats(id).then((reviews) => standingOf(id, reviews)),
     ]);
     const { grossSales, ...counts } = orders ?? { grossSales: 0 };
     res.json({
@@ -167,6 +171,7 @@ export const vendorOverview = {
       sales: orders && can('analytics:read') ? { grossSales } : null,
       recentOrders: latestOrders,
       activity,
+      standing,
     });
   },
   /**

@@ -741,13 +741,31 @@
   height: 14px;
   flex-shrink: 0;
 }
+/* Follow and Visit store side by side (components/vendor/FollowButton.tsx). */
+.pd-seller-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.pd-seller-prompt {
+  margin-top: 10px;
+}
+.pd-seller-prompt:empty {
+  display: none;
+}
+.pd-seller-scores {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pd-line);
+}
 .pd-seller-visit {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   height: 40px;
-  margin-top: 16px;
+  white-space: nowrap;
   border-radius: 30px;
   border: 1.5px solid var(--pd-green);
   color: var(--pd-green);
@@ -1382,7 +1400,7 @@
   .pd-seller {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.3fr);
-    grid-template-areas: "label label label" "identity visit stats";
+    grid-template-areas: "label label label" "identity actions stats" "prompt prompt prompt" "scores scores scores";
     align-items: center;
     column-gap: 24px;
   }
@@ -1392,9 +1410,15 @@
   .pd-seller-identity {
     grid-area: identity;
   }
-  .pd-seller-visit {
-    grid-area: visit;
+  .pd-seller-actions {
+    grid-area: actions;
     margin-top: 14px;
+  }
+  .pd-seller-prompt {
+    grid-area: prompt;
+  }
+  .pd-seller-scores {
+    grid-area: scores;
   }
   .pd-seller-stats {
     grid-area: stats;

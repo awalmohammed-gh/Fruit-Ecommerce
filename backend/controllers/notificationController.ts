@@ -38,6 +38,8 @@ export function notificationController(accountType: AccountType) {
     const mutedTypes: string[] = [];
     if (preferences?.order === false) mutedTypes.push('order', 'payment');
     for (const key of ['account', 'promotion', 'system'] as const) if (preferences?.[key] === false) mutedTypes.push(key);
+    // Off until the customer turns it on (services/followers.ts).
+    if (accountType === 'customer' && preferences?.followedStores !== true) mutedTypes.push('followed-store');
     return { ...owner, mutedTypes };
   };
   const allowed = async (req: Request) => {

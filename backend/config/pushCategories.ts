@@ -28,6 +28,9 @@ export const PUSH_CATEGORIES: readonly PushCategory[] = [
     description: 'Service announcements from GreenFarm.' },
   { key: 'promotions', account: 'customer', group: 'shopping', label: 'Offers and promotions', types: ['promotion'], optIn: true,
     description: 'Deals and offers. Off until you turn it on.' },
+  // Sent only to customers who turned on "New products from stores you follow" in their notification settings.
+  { key: 'followed-stores', account: 'customer', group: 'shopping', label: 'Stores you follow', types: ['followed-store'],
+    description: 'New products from stores you follow, when you have turned that on.' },
   { key: 'seller-orders', account: 'customer', group: 'business', label: 'Orders', types: ['vendor-order'],
     description: 'New orders and pre-orders, cancellations and deliveries.' },
   { key: 'seller-stock', account: 'customer', group: 'business', label: 'Stock', types: ['vendor-stock'],

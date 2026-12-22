@@ -43,6 +43,9 @@ const schema = new mongoose.Schema({
   moderationStatus: { type: String, enum: moderationStatuses },
   // GreenFarm's reason for the last rejection or removal; cleared on approval or resubmission. Never public.
   moderationNote: { type: String, trim: true, default: undefined, maxlength: 500 },
+  // Following stores (services/followers.ts): "waiting" on products created from 2026-12-22, "sent" once the store's
+  // followers were told the first time it was public. Older products have neither and are never announced.
+  followersNotice: { type: String, enum: ['waiting', 'sent'], default: undefined, select: false },
   name: { type: String, required: true, trim: true, maxlength: 120 },
   // Optional: a tomato needs no explanation. The pages that use it have their own words when it is empty.
   description: { type: String, default: '', trim: true, maxlength: 1000 },
