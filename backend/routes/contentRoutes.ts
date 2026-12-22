@@ -3,7 +3,7 @@
  * the featured sellers (GET /api/content/featured/sellers), which return only sellers the store already shows
  * (featured products were removed on 2026-12-22 for paid Sponsored Products, GET /api/home/sponsored), and
  * (Phase 10 step 5) the running promotion campaigns (GET /api/content/promotions and
- * /promotions/:slug). A business can ask to advertise (POST /api/content/brand-enquiries, 2026-12-22): only kept for
+ * /promotions/:slug), and the paid brand adverts that run now (GET /api/content/brand-pictures). A business can ask to advertise (POST /api/content/brand-enquiries, 2026-12-22): only kept for
  * staff to read, a few an hour from one address. Editing happens under /api/admin (routes/adminRoutes.ts).
  */
 import { Router } from 'express';
@@ -21,6 +21,7 @@ export function contentRoutes(config: AppConfig) {
   router.get('/featured/sellers', featuredController.sellers);
   router.get('/promotions', promotionController.running);
   router.get('/promotions/:slug', promotionController.page);
+  router.get('/brand-pictures', brandController.pictures);
   router.get('/brand-options', ipLimit('brand-options', config.requestLimits.brandOptions), brandController.options);
   router.post('/brand-enquiries', ipLimit('brand-enquiry', config.requestLimits.brandEnquiry), acceptUpload('brand-picture', 'picture', 16_384), brandController.enquire);
   return router;

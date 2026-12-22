@@ -1,7 +1,7 @@
 /**
  * BrandPicture: one paid advert of an outside brand, as the store will show it: the picture with the word
  * "Advertisement" in its corner, so nobody takes it for GreenFarm's own. Module: brand advertising.
- * In step 1 it is used only for the preview in Admin → Brand Adverts; the store's pages use it from step 2.
+ * Used only for the preview in Admin → Brand Adverts; the store's pages draw BrandAdvert.tsx.
  * Props: src (one of the advert's two pictures), alt (what it says), brand (the brand's name, beside the label), phone
  * (the phone shape). An empty src shows an empty box of the right shape.
  */

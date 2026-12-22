@@ -2,8 +2,8 @@
 
 Outside businesses (not sellers) pay GreenFarm to show a picture advert. Built in three steps; each needs the owner's OK.
 
-1. **Records (this step):** requests, brands, campaigns, approval and payment. Shoppers see only the request page.
-2. **Showing the adverts** in the three places, taking turns. Not built.
+1. **Records:** requests, brands, campaigns, approval and payment.
+2. **Showing the adverts** in the three places, taking turns.
 3. **Views, clicks and income report:** daily totals only, no tracking of people. Not built.
 
 ## Who does what
@@ -33,10 +33,15 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 - The payment must be exactly the agreed price, and one payment number pays for one campaign. A paid price can't change.
 - Cancelling or undoing a confirmation sends no money back; people arrange that.
 - Pictures are uploaded here (1820 × 520 and 1080 × 675): JPG, PNG, WebP or GIF, at most 4 MB on Vercel. A GIF is rebuilt
-  as a moving WebP, at most 150 frames and 40 million pixels in all. Step 2 must show a still picture to people who
-  asked their device for less movement.
+  as a moving WebP, at most 150 frames and 40 million pixels in all. People who asked their device for less movement,
+  or to save data, get the first frame only. Copies are always asked for as WebP: Cloudinary's f_auto fails for these.
 - A picture sent with a request is stored only if the request is in order, and deleted when the request is closed unless
   a campaign uses it. These pictures share one storage limit (UPLOAD_VENDOR_QUOTA_MB). No HTML, scripts or outside trackers. Links: https or a store page.
+- In the store one advert shows in each place: the second slide of the home banner, after Affordable Finds on the home
+  page, and after the first four products of a category. Adverts that share a place take turns: each page view shows
+  the next one, starting anywhere. Nothing about the shopper is kept. A picture is never cut: a blurred copy fills
+  the rest of the banner. Links to other websites open in a new tab with rel="sponsored".
+- Starting, pausing, ending and suspending reach shoppers within about two minutes (the CDN's copy).
 - GreenFarm's own banners and hero slides are separate and unchanged.
 - Every change is in the campaign's history and the audit log.
 - Addresses and class names avoid "ad": ad blockers hide those.
@@ -45,6 +50,8 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 
 - Public: `/promote-your-brand` (`frontend/src/pages/promoteBrand/`), outside the store in its own layout
   (`frontend/src/layout/BrandRequestLayout.tsx`), linked from `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
+- Store: GET `/api/content/brand-pictures`; `frontend/src/components/brands/BrandAdvert.tsx`,
+  `hooks/useBrandPicture.ts`, `utils/brandPictures.ts`; used by `Hero.tsx`, `Home.tsx` and `Product.tsx`.
 - Admin: `/admin/marketplace/brands` and `/admin/finance/brand-payments`.
 - Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
-- Tests: `backend/tests/brand-adverts.test.ts`, `frontend/tests/brand-times.test.ts`.
+- Tests: `backend/tests/brand-adverts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`.

@@ -6,17 +6,24 @@
  * Only the first photo loads at once, because it is the page's largest paint. The others load as the carousel nears
  * them (the next slide, then the one after), so they don't compete with the product pictures; moving the carousel by
  * hand loads them all. Hero reads the saved slides through useSiteContent.
+ * A paid brand advert (hooks/useBrandPicture.ts) is the second slide, never the first. It joins only while the first
+ * slide is still showing, so the banner never jumps; otherwise it waits for the next visit. The whole slide is its link,
+ * and it can still be swiped: a drag is not a click. When the admin has hidden every slide, it stands alone.
  */
-import { useEffect, useRef, useState, type PointerEvent, type TransitionEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type TransitionEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
+import BrandAdvert from "../brands/BrandAdvert";
 import ContentLink from "../common/ContentLink";
+import { useBrandPicture } from "../../hooks/useBrandPicture";
 import { useSiteContent } from "../../hooks/useSiteContent";
+import type { BrandPicture } from "../../frontApisRoute/brands";
 import { responsiveImage } from "../../utils/links";
 import type { HeroSlide } from "../../frontApisRoute/content";
 import "./hero.css";
 
 interface HeroViewProps {
   slides: HeroSlide[];
+  partner?: BrandPicture | null;
   autoplaySeconds: number;
   preview?: boolean;
   start?: number;
@@ -27,6 +34,8 @@ const DEFAULT_AUTOPLAY_SECONDS = 5;
 // wide photo (up to 2.3:1) is drawn up to about 28rem wide. On wider screens it is the banner's width, which is the
 // store's (--gf-store-width, index.css).
 const HERO_SIZES = "(max-width: 767px) 30rem, (min-width: 1786px) 96rem, (min-width: 1376px) 86vw, calc(100vw - 4rem)";
+// A brand's picture is never cut, so it is drawn no wider than the banner.
+const HERO_PARTNER_SIZES = "(max-width: 767px) 92vw, (min-width: 1786px) 96rem, calc(100vw - 4rem)";
 const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
 // How far a finger must drag a slide before letting go moves the carousel, in pixels.
 const SWIPE_DISTANCE = 48;
@@ -123,7 +132,14 @@ function resolveSlideImage(image: string) {
   return LEGACY_HERO_IMAGES.has(image) ? PREVIOUS_HERO_IMAGE : image;
 }
 
-export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }: HeroViewProps) {
+type Slide = HeroSlide & { partner?: BrandPicture };
+const partnerSlide = (partner: BrandPicture): Slide => ({
+  _id: `partner-${partner.id}`, image: "", label: "", heading: "", highlight: "", description: "", primaryText: "", primaryLink: "", secondaryText: "", secondaryLink: "", active: true, partner,
+});
+
+export function HeroView({ slides: own, partner = null, autoplaySeconds, preview = false, start = 0 }: HeroViewProps) {
+  const [joined, setJoined] = useState<BrandPicture | null>(partner);
+  const slides: Slide[] = joined ? [own[0]!, partnerSlide(joined), ...own.slice(1)] : own;
   const count = slides.length;
   const isSlider = count > 1;
   const safeStart = Math.min(Math.max(start, 0), Math.max(count - 1, 0));
@@ -132,6 +148,10 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   // Real slides sit at track positions 1..count so advancing from the last slide to the first glides forward smoothly.
   const [trackIndex, setTrackIndex] = useState(isSlider ? safeStart + 1 : 0);
   const [instant, setInstant] = useState(false);
+  if (partner && !joined && trackIndex === (isSlider ? 1 : 0)) {
+    setJoined(partner);
+    if (!isSlider) { setInstant(true); setTrackIndex(1); }
+  }
   const [tabHidden, setTabHidden] = useState(false);
   // The first slide's photo is the largest paint on the page, so the other photos wait until it has loaded
   // (or until the shopper moves the carousel). The admin preview shows every slide at once.
@@ -174,10 +194,10 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   // Decoding the <img> elements themselves reuses the copy their srcset picked: no second download.
   useEffect(() => {
     if (!primed) return;
-    section.current?.querySelectorAll<HTMLImageElement>("img.home-hero-photo").forEach((img) => {
+    section.current?.querySelectorAll<HTMLImageElement>("img.home-hero-photo, .home-hero-partner img").forEach((img) => {
       void img.decode?.().catch(() => {});
     });
-  }, [primed, reach, slides]);
+  }, [primed, reach, own, joined]);
 
   useEffect(() => {
     const onVisibility = () => setTabHidden(document.hidden);
@@ -261,10 +281,17 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
   };
 
   // Swipes: the slides follow the finger (or mouse), and letting go past SWIPE_DISTANCE moves to the next or
-  // previous slide; a shorter drag springs back. Presses on links and buttons are left alone so they still click.
+  // previous slide; a shorter drag springs back. Presses on links and buttons are left alone so they still click, except
+  // on a brand's slide, which is all link: there a drag swipes, and the click that ends it is dropped (dropDragClick).
   // Vertical scrolling stays the browser's (touch-action: pan-y), which cancels the drag.
+  const dragged = useRef(false);
+  const dropDragClick = (event: MouseEvent) => {
+    if (dragged.current) event.preventDefault();
+    dragged.current = false;
+  };
   const swipeStart = (event: PointerEvent) => {
-    if (!isSlider || (event.target as HTMLElement).closest("a, button")) return;
+    dragged.current = false;
+    if (!isSlider || (event.target as HTMLElement).closest("a:not(.home-hero-partner), button")) return;
     swipeFrom.current = event.clientX;
   };
   const swipeMove = (event: PointerEvent<HTMLElement>) => {
@@ -276,6 +303,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
       // Keep receiving the pointer's moves even when it leaves the banner.
       event.currentTarget.setPointerCapture?.(event.pointerId);
       loadAllPhotos();
+      dragged.current = true;
       setDragging(true);
     }
     setDrag(distance);
@@ -305,6 +333,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
             onPointerMove: swipeMove,
             onPointerUp: swipeEnd,
             onPointerCancel: swipeStop,
+            onClickCapture: dropDragClick,
           }
         : { "aria-labelledby": "hero-heading" })}
     >
@@ -339,6 +368,14 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
                   }
                 : {})}
             >
+              {item.partner ? (
+                <>
+                  {isActiveReal && <h1 className="sr-only">GreenFarm</h1>}
+                  {stepsFromStart(photoIndex) <= reach && (
+                    <BrandAdvert advert={item.partner} fill className="home-hero-partner" sizes={HERO_PARTNER_SIZES} onLoad={() => setNextLoaded(true)} />
+                  )}
+                </>
+              ) : <>
               {src && (isFirstPhoto || stepsFromStart(photoIndex) <= reach) && (
                 <img
                   className="home-hero-photo"
@@ -399,6 +436,7 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
                   )}
                 </div>
               </div>
+              </>}
             </div>
           );
         })}
@@ -437,11 +475,12 @@ export function HeroView({ slides, autoplaySeconds, preview = false, start = 0 }
 
 const Hero = () => {
   const { data } = useSiteContent();
+  const partner = useBrandPicture("home-banner");
   if (data?.hero.slides.length === 0) {
-    return <h1 className="sr-only">{data.seo?.defaultTitle || "GreenFarm"}</h1>;
+    return <><h1 className="sr-only">{data.seo?.defaultTitle || "GreenFarm"}</h1>{partner && <BrandAdvert advert={partner} />}</>;
   }
   const slides = !data || isFactorySingleHero(data.hero.slides) ? DEFAULT_HERO_SLIDES : data.hero.slides;
-  return <HeroView key={JSON.stringify(slides)} slides={slides} autoplaySeconds={data?.hero.autoplaySeconds || DEFAULT_AUTOPLAY_SECONDS} />;
+  return <HeroView key={JSON.stringify(slides)} slides={slides} partner={partner} autoplaySeconds={data?.hero.autoplaySeconds || DEFAULT_AUTOPLAY_SECONDS} />;
 };
 
 export default Hero;

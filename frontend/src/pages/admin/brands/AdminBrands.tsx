@@ -39,7 +39,7 @@ export default function AdminBrands() {
   return (
     <div className={pages.stack16}>
       <PageHeader title="Brand Adverts" description="Other businesses pay to show a picture on GreenFarm. An advert runs only when the Super Admin has approved it, Finance has confirmed the money and its start has come." />
-      <Notice tone="info">Adverts aren't shown to shoppers yet. You can prepare, approve and record payments now; showing them in the store is the next step.</Notice>
+      <Notice tone="info">Starting, pausing or ending an advert reaches shoppers within about two minutes. A page that is already open keeps its advert until the shopper moves on.</Notice>
       <Tabs label="Brand adverts" value={tab} onChange={(next) => setParams(next === "campaigns" ? {} : { tab: next }, { replace: true })} tabs={[
         { value: "campaigns", label: "Campaigns", count: campaigns.data.campaigns.length }, { value: "brands", label: "Brands", count: brands.data.brands.length },
         { value: "enquiries", label: unread ? "New requests" : "Requests", count: unread || enquiries.data.enquiries.length },

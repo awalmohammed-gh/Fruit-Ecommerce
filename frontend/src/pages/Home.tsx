@@ -1,7 +1,8 @@
 /**
  * The storefront home page (redesigned 2026-12-22, order changed the same day at the owner's request).
  * Feature: storefront landing page.
- * Order: the hero (unchanged) → What we offer (round buttons that slide) → Flash Deals → Affordable Finds → running promotion campaigns and the
+ * Order: the hero (with one paid brand advert as its second slide, when one runs) → What we offer (round buttons that
+ * slide) → Flash Deals → Affordable Finds → a paid brand advert (components/brands/BrandAdvert) → running promotion campaigns and the
  * top promo banner → Recently Viewed → Sponsored Products (paid boosts only, its own colour) → Explore our services
  * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products → Fresh
  * Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
@@ -28,6 +29,7 @@ import RecentlyViewed from "../components/landing/RecentlyViewed";
 import ExploreProducts from "../components/landing/ExploreProducts";
 import ServicesAndCategories from "../components/landing/ServicesAndCategories";
 import OfficialStore from "../components/landing/OfficialStore";
+import { BrandRow } from "../components/brands/BrandAdvert";
 import { useSiteContent } from "../hooks/useSiteContent";
 import { boostsApi } from "../frontApisRoute/boosts";
 import { homeApi } from "../frontApisRoute/home";
@@ -76,6 +78,7 @@ export default function Home() {
         {show("affordable") && <ProductShelf id="affordable" title="Affordable Finds" detail={`Everyday items from ${cedis(min)} to ${cedis(max)}.`}
           limit={size} cacheKey={`affordable:${size}:${min}:${max}`} load={() => homeApi.affordable(size)}
           links={[{ to: `/products?minPrice=${min}&maxPrice=${max}&stock=in&sort=price_asc`, label: "See all" }]} />}
+        <BrandRow />
         <CampaignBanners id="home-campaigns" title="Promotions" />
         <PromoBanners placement="home-top" />
         {show("recent") && <RecentlyViewed limit={size} />}

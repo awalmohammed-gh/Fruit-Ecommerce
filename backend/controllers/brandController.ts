@@ -1,13 +1,16 @@
 /**
  * HTTP handlers for brand advertising (services/brandAdverts.ts holds the rules). Module: marketing.
  * - Public: GET /api/content/brand-options (prices and full times) and POST /api/content/brand-enquiries (a form with
- *   `details`, the answers as JSON, and an optional `picture`; a few per address an hour).
+ *   `details`, the answers as JSON, and an optional `picture`; a few per address an hour), and
+ *   GET /api/content/brand-pictures: the adverts that run now. The CDN keeps it a minute, and at most one more while it
+ *   fetches a fresh copy, so a start, a pause or an end reaches shoppers within about two minutes.
  * - Marketing (marketplace:manage): /api/admin/marketplace/brands, /brand-campaigns and /brand-enquiries; approving and
  *   sending back, and saving the prices (/brand-settings), are the Super Admin's alone (routes/adminRoutes.ts).
  * - Finance: /api/admin/finance/brand-payments.
  * Who acted always comes from the signed-in session, never from the request.
  */
 import type { Request, Response } from 'express';
+import { sharedCache } from '../middleware/cache.js';
 import { HttpError } from '../middleware/errors.js';
 import * as service from '../services/brandAdverts.js';
 import { brandSettings, requestOptions, saveBrandSettings } from '../services/brandSettings.js';
@@ -31,6 +34,11 @@ export const brandController = {
       await service.keepEnquiry(fields, picture).catch(async (error: unknown) => { await discardUpload(picture?.publicId, 'public'); throw error; });
     }
     res.status(201).json({ message: 'Thank you. We have your request and will contact you.' });
+  },
+  pictures: async (_req: Request, res: Response) => {
+    const pictures = await service.runningPictures();
+    sharedCache(res, 60, 60);
+    res.json({ pictures });
   },
   options: async (_req: Request, res: Response) => { res.json(await requestOptions()); },
   settings: async (_req: Request, res: Response) => { res.json({ settings: await brandSettings() }); },
