@@ -7,7 +7,7 @@
  * options and the one the price is for); the name (two lines at most); "Sold by" the seller, linking to its store;
  * the price and the price before the discount; the stock of the option the price is for ("18 in stock",
  * "Only 3 left", "Out of stock", or the pre-order's state), as words with an icon, so it never relies on colour;
- * and the cart controls.
+ * and the cart controls. The heart in the photo's corner saves it to the wishlist (wishlist/WishlistButton.tsx).
  *
  * Props: product (a public listing: its seller, checkoutAvailable and unitStock), variant (a homepage layout hint,
  * kept for the shelves' styles) and sponsored (the Sponsored label; only the sponsored row sets it, from paid boosts).
@@ -21,6 +21,7 @@
 import { Link } from "react-router-dom";
 import { CircleAlert, CircleCheck, CircleX, Clock, Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import VendorLink from "../common/VendorLink";
+import WishlistButton from "../wishlist/WishlistButton";
 import type { Product } from "../../types";
 import { useCart } from "../../context/CartContext";
 import { useSiteContent } from "../../hooks/useSiteContent";
@@ -54,6 +55,7 @@ const ProductCard = ({ product, variant, sponsored = false }: ProductCardProps) 
 
   return (
     <article data-variant={variant} data-sponsored={sponsored || undefined} className="product-card group relative flex flex-col min-w-0 rounded-2xl border border-app-border bg-white p-2 sm:p-2.5 transition-all duration-300 hover:border-app-green/20 hover:shadow-lg hover:shadow-app-green/5 motion-safe:hover:-translate-y-0.5">
+      <div className="card-photo">
       <Link
         to={productPath(product)}
         aria-label={`View ${product.name}`}
@@ -78,6 +80,8 @@ const ProductCard = ({ product, variant, sponsored = false }: ProductCardProps) 
           )}
         </div>
       </Link>
+      <WishlistButton product={product} />
+      </div>
 
       <div className="product-card-body flex flex-col flex-1 px-1.5 pt-3 pb-1">
         <div className="product-card-meta flex items-center justify-between gap-2 text-ui-caption text-app-text-light">

@@ -49,7 +49,7 @@ The home page, top to bottom (`frontend/src/pages/Home.tsx`):
   it follows them to another device. After a guest signs in, their browser's list is added to the account the next time they open the home page or a
   product. Products that are no
   longer public are left out when the row is shown.
-- **Wishlist** does not exist in GreenFarm and is not part of this change.
+- **Wishlist** was not part of this change; it was added later (`PHONE_NAVIGATION.md`).
 
 ## Rules (all enforced on the server)
 

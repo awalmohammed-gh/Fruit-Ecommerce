@@ -77,7 +77,7 @@ never the protection. The rules below make sure the screen never shows one owner
 2. **Account changes clear the screen.** When any tab signs in or out, the auth contexts clear the user at once.
    The route guards (`CustomerRoute`, `AdminRoute`, `DeliveryLayout`) then unmount the protected pages, so they load
    afresh for the new account. The client's shared in-flight reads and the toasts are cleared too.
-3. **Per-account stores check their owner.** The cart (`CartContext`), the addresses (`AddressContext`) and the
+3. **Per-account stores check their owner.** The cart (`CartContext`), the wishlist (`WishlistContext`), the addresses (`AddressContext`) and the
    notification bell (`NotificationStore`) each check that every answer belongs to the signed-in account, and drop
    one that doesn't.
 4. **Scope data when a page can switch owner.** `useResource(key, load)` keeps the previous data while a new key

@@ -24,13 +24,14 @@ export function storefrontLayout(pathname: string) {
   return { path, auth, checkout, mobileNavigation: !auth && !checkout && !portal };
 }
 
+/** Which of the phone's bottom tabs a page belongs to; none for products, stores and deals, which are reached from the page itself. */
 export function activeMobileTab(path: string, search: string) {
   if (path === "/") return "home";
   if (/^\/(category|categories)(\/|$)/.test(path) ||
     (path === "/products" && new URLSearchParams(search).has("category"))) return "categories";
-  if (/^\/(products|search)(\/|$)/.test(path)) return "products";
-  if (/^\/vendors(\/|$)/.test(path)) return "vendors";
-  if (/^\/deals(\/|$)/.test(path)) return "deals";
+  if (path === "/cart") return "cart";
+  if (path === "/wishlist") return "wishlist";
+  if (/^\/(account|my-orders|my-address|following|notifications)(\/|$)/.test(path)) return "account";
 }
 
 // Shared open/close animation for navbar dropdown panels.

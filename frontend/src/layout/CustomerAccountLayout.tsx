@@ -7,7 +7,7 @@
  */
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BellIcon, ChevronDownIcon, ContactIcon, HeartIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, MapPinIcon, Package2Icon, SlidersHorizontalIcon, UserIcon } from 'lucide-react';
+import { BellIcon, ChevronDownIcon, ContactIcon, HeartIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, InboxIcon, MapPinIcon, Package2Icon, SlidersHorizontalIcon, StoreIcon, UserIcon } from 'lucide-react';
 import { useCustomerAuth } from '../context/CustomerAuthContext';
 import type { AuthUser } from '../frontApisRoute/auth';
 import type { FormState } from '../hooks/useSettingsForm';
@@ -28,7 +28,9 @@ const links = [
   })),
   { to: '/my-orders', label: 'My orders', icon: Package2Icon },
   { to: '/my-address', label: 'Saved addresses', icon: MapPinIcon },
-  { to: '/following', label: 'Stores you follow', icon: HeartIcon },
+  { to: '/notifications', label: 'Your notifications', icon: InboxIcon },
+  { to: '/wishlist', label: 'Wishlist', icon: HeartIcon },
+  { to: '/following', label: 'Stores you follow', icon: StoreIcon },
   { to: '/account/help', label: 'Help & support', icon: icons.help },
 ];
 

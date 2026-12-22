@@ -1343,15 +1343,15 @@
   padding: 10px 10px 12px;
   box-shadow: var(--pd-card-shadow);
 }
-.pd-shelf .product-card > a {
+.pd-shelf .product-card .card-photo > a {
   background: #fbf5ec;
   aspect-ratio: 16/9;
   border-radius: 10px;
 }
-.pd-shelf .product-card > a img {
+.pd-shelf .product-card .card-photo img {
   padding: 22px 12px 6px;
 }
-.pd-shelf .product-card > div > div:first-child {
+.pd-shelf .product-card-meta {
   display: none;
 }
 .pd-shelf .product-card h3 {
@@ -1360,7 +1360,7 @@
   font-weight: 600;
   color: var(--pd-text);
 }
-.pd-shelf .product-card > div > div:last-child {
+.pd-shelf .product-card-buy {
   padding-top: 6px;
 }
 .pd-shelf .product-card-prices {
@@ -1382,7 +1382,7 @@
   height: 38px;
 }
 /* The discount badge (the first badge; an empty placeholder when there is no discount) in solid orange. */
-.pd-shelf .product-card > a > div > span:first-child:not(:empty) {
+.pd-shelf .product-card .card-photo > a > div > span:first-child:not(:empty) {
   background: var(--pd-orange);
   color: #fff;
 }

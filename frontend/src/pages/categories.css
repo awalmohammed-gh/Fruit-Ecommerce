@@ -172,7 +172,7 @@
    while it moves. The page glides over the one before it; the header and the tabs are lifted out, so they stay still. */
 :root[data-categories] {
   .cats { view-transition-name: cats; }
-  .store-navbar { view-transition-name: cats-header; }
+  :is(.store-navbar, .nav-search-row) { view-transition-name: cats-header; }
   .store-mobile-nav { view-transition-name: cats-tabs; }
 }
 :root[data-categories]::view-transition-group(*) { animation-duration: .36s; animation-timing-function: cubic-bezier(.22, .8, .24, 1); }

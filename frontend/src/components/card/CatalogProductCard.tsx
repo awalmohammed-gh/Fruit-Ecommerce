@@ -16,6 +16,7 @@
 import { Link } from "react-router-dom";
 import { CircleAlert, CircleCheck, CircleX, Clock, Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import VendorLink from "../common/VendorLink";
+import WishlistButton from "../wishlist/WishlistButton";
 import { useCart } from "../../context/CartContext";
 import type { Product } from "../../types";
 import { maxQuantity } from "../../utils/orderLimits";
@@ -38,14 +39,14 @@ export default function CatalogProductCard({ product, showSeller = true }: { pro
   const stock = stockLabel(product.unitStock ?? product.stock, lowStockAt, product.preorder);
   const StockIcon = STOCK_ICONS[stock.state];
   return <article className={`catalog-card${muted ? " is-unavailable" : ""}`}>
-    <Link to={productPath(product)} className="catalog-card-image" aria-label={`View ${product.name}`}>
+    <div className="card-photo"><Link to={productPath(product)} className="catalog-card-image" aria-label={`View ${product.name}`}>
       <img src={sizedImage(product.image, 480)} alt={product.name} width="320" height="280" loading="lazy" decoding="async" />
       <div className="catalog-badges">
         {product.discount > 0 ? <span className="catalog-discount">-{product.discount}%</span> : <span />}
         {product.isOrganic && <span className="catalog-organic"><Leaf size={16} aria-hidden="true" /> Organic</span>}
       </div>
       {badge && <span className={`catalog-stock-label${muted ? "" : " is-preorder"}`}>{badge}</span>}
-    </Link>
+    </Link><WishlistButton product={product} /></div>
     <div className="catalog-card-content">
       <Link to={productPath(product)} className="catalog-product-name"><h2>{product.name}</h2></Link>
       {showSeller && product.seller && <VendorLink seller={product.seller} />}

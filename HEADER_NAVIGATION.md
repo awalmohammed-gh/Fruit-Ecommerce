@@ -12,7 +12,7 @@ Built 22 December 2026 on the branch `feature/nav-row`. It replaces the header's
   - The columns sit in a grid. More subcategories add more rows of columns, so the panel's height follows what the category holds: Packaged Foods (6 subcategories) is taller than Grains (3).
   - A category with only one subcategory spreads that one's product types across the columns. For example, Vegetables & Herbs shows Tomatoes, Onions, Peppers, and so on.
   - On a phone the grid becomes one column and the panel scrolls inside itself.
-- On phones the same row sits under the search box. The bottom bar (Home, Products, Categories, Vendors, Deals) and the tablet ☰ menu are unchanged.
+- On phones the same row sits under the search box. The tablet ☰ menu is unchanged. The phone bottom bar has since changed: see `PHONE_NAVIGATION.md`.
 - The product listing cards (`/products`, vendor stores, promotions) now show the same stock line as the home page cards: "18 in stock", "Only 3 left", "Out of stock", or the pre-order's state.
 
 Every link goes to a page that already existed. No page, category, route or package was added.

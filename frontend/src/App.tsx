@@ -42,6 +42,8 @@ const Checkout = lazyPage(() => import("./pages/Checkout"));
 const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Categories = lazyPage(() => import("./pages/Categories"));
+const Wishlist = lazyPage(() => import("./pages/Wishlist"));
+const Notifications = lazyPage(() => import("./pages/Notifications"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
 const OrderReceipt = lazyPage(() => import("./pages/OrderReceipt"));
@@ -191,6 +193,7 @@ const App = () => {
           <Route path="deals" element={<FlashDeals />} />
           <Route path="promotions/:slug" element={<Promotion />} />
           <Route path="cart" element={<Cart />} />
+          <Route path="wishlist" element={<Wishlist />} />
           <Route element={<CustomerRoute />}>
             {/* Vendor checkout: one seller at a time. /checkout alone forwards to the right seller or the basket. */}
             <Route path="checkout" element={<Checkout />} />
@@ -204,6 +207,7 @@ const App = () => {
               <Route path="my-orders/:id/receipt" element={<OrderReceipt />} />
               <Route path="my-address" element={<Addresses />} />
               <Route path="following" element={<FollowedStores />} />
+              <Route path="notifications" element={<Notifications />} />
             </Route>
           </Route>
           {/* Anything else: a proper not-found page (the server marks it 404 and noindex), never a redirect home.

@@ -173,7 +173,7 @@ export function isAdminEmail(config: AppConfig, email: string) {
 // answers as if it didn't exist unless the request names it (X-Admin-Entry).
 // One path segment, at least 12 characters, letters, digits and - _ ~ ! $ & ' ( ) * + , ; = : @ (no dots, so it
 // can't collide with a file such as favicon.png). Case matters. null when not set: then no address opens the form.
-const STORE_PAGES = ['forgot-password', 'reset-password', 'delivery-partner', 'my-orders', 'my-address', 'following'];
+const STORE_PAGES = ['forgot-password', 'reset-password', 'delivery-partner', 'my-orders', 'my-address', 'following', 'wishlist', 'notifications'];
 const trimSlashes = (value: string) => value.trim().replace(/^\/+|\/+$/g, '');
 export function adminLoginPath(value = '') {
   const path = trimSlashes(value);

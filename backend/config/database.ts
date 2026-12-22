@@ -31,6 +31,7 @@ import SellerPayoutDetails from "../models/SellerPayoutDetails.js";
 import SellerAdjustment from "../models/SellerAdjustment.js";
 import Refund from "../models/Refund.js";
 import VendorFollow from "../models/VendorFollow.js";
+import WishlistItem from "../models/WishlistItem.js";
 import VendorStanding from "../models/VendorStanding.js";
 import SellingUnit from "../models/SellingUnit.js";
 import ProductType from "../models/ProductType.js";
@@ -190,6 +191,7 @@ export async function prepareDatabase() {
       SellerAdjustment,
       Refund,
       VendorFollow,
+      WishlistItem,
       VendorStanding,
       SellingUnit,
       ProductType,
