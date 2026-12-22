@@ -172,9 +172,9 @@
 .nav-search-submit svg { display: none; }
 
 @media (min-width: 1024px) {
-  .nav-bar { height: auto; min-height: 62px; padding-block: .5rem; gap: clamp(.65rem, 2vw, 2rem); }
+  .nav-bar { height: auto; min-height: 68px; padding-block: .7rem; gap: clamp(.65rem, 2vw, 2rem); }
   .nav-bar > .nav-search { max-width: 34rem; margin-inline: auto; }
-  .nav-bar > .nav-search input { height: 38px; padding: 0 76px 0 14px; border-color: #d9ded8; border-radius: .75rem; }
+  .nav-bar > .nav-search input { height: 42px; padding: 0 76px 0 14px; border-color: #d9ded8; border-radius: .75rem; }
   .nav-bar > .nav-search > svg,
   .nav-bar > .nav-search kbd { display: none; }
   .nav-bar > .nav-search .nav-search-submit {
@@ -198,7 +198,7 @@
    Deals and the categories scroll sideways beside it (trackpad, swipe, or the arrows, which show only when there is
    more that way). The edges fade where links are hidden. One line, never wrapping. In the header on tablets and
    computers; on phones, under the search box. */
-.nav-row{display:flex;align-items:center;gap:.5rem;width:var(--gf-store-width);margin-inline:auto;padding-bottom:.4rem}
+.nav-row{display:flex;align-items:center;gap:.5rem;width:var(--gf-store-width);margin-inline:auto;padding-block:.15rem .6rem}
 .nav-row[data-place=phone]{display:none}
 .nav-all-products{display:inline-flex;flex:none;align-items:center;gap:.4rem;height:34px;padding:0 .8rem;border-radius:.65rem;background:#094923;color:#fff;font-size:var(--gf-type-label);font-weight:600;white-space:nowrap;transition:background .15s}
 .nav-all-products:hover,.nav-all-products.is-active{background:#0b5f2e}
@@ -260,7 +260,7 @@
 .nav-drop a:focus-visible{outline:2px solid #e96500;outline-offset:-2px}
 @media(width < 768px){
   .nav-row[data-place=bar]{display:none}
-  [data-mobile-navigation] .nav-row[data-place=phone]{display:flex;width:auto;padding:0 calc((100% - var(--gf-store-width)) / 2) .55rem;background:#fcf8f2;border-bottom:1px solid #ece2d3}
+  [data-mobile-navigation] .nav-row[data-place=phone]{display:flex;width:auto;padding:.15rem calc((100% - var(--gf-store-width)) / 2) .65rem;background:#fcf8f2;border-bottom:1px solid #ece2d3}
   /* Phones swipe the row; the arrows would only cover links. */
   .nav-track-arrow{display:none}
 }
