@@ -69,7 +69,7 @@
 .offers-featured-button:hover{background:var(--offer-yellow);border-color:var(--offer-yellow);color:#14281a;transform:translateY(-1px)}
 
 /* ---------- Today's best deals ---------- */
-.offers-selection{margin-top:72px;scroll-margin-top:100px}
+.offers-selection{margin-top:72px;scroll-margin-top:132px}
 .offers-eyebrow{font-size:var(--gf-type-caption);font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#e35a00;margin-bottom:8px;line-height:1.3}
 .offers-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:22px 0 24px}
 .offers-chips{display:flex;align-items:center;gap:8px;min-width:0;flex:1}

@@ -220,7 +220,7 @@
 .vendor-featured h2 svg { color: #167149; }
 
 /* Results */
-.vendor-results { scroll-margin-top: 7rem; }
+.vendor-results { scroll-margin-top: 8rem; }
 .vendor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.1rem, 1.9vw, 1.75rem) clamp(.85rem, 1.7vw, 1.6rem); }
 .vendor-grid > li { min-width: 0; }
 

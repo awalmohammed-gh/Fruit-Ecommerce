@@ -470,7 +470,7 @@
 }
 .catalog-results {
   min-width: 0;
-  scroll-margin-top: 110px;
+  scroll-margin-top: 128px;
 }
 .catalog-toolbar {
   display: flex;
