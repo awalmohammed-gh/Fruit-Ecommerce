@@ -113,3 +113,11 @@ export const encryptedPdf = await (async () => {
 export const brokenPdf = Buffer.from(
   "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >>\nthis is not a pdf\n%%EOF\n",
 );
+
+/** A real moving GIF: every frame another colour. */
+export async function movingGif(width: number, height: number, frames: number) {
+  const raw = Buffer.alloc(width * height * frames * 3);
+  for (let at = 0; at < raw.length; at += 3) raw[at] = Math.floor(at / 3 / (width * height)) * 37 % 256;
+  return sharp(raw, { raw: { width, height: height * frames, channels: 3, pageHeight: height } })
+    .gif({ delay: Array<number>(frames).fill(200) }).toBuffer();
+}

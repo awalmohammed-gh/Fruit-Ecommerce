@@ -14,29 +14,32 @@
  * - A campaign runs only when it is approved, paid, inside its days and its brand is active (campaignState).
  * - Only a draft can be edited. Changing an approved one takes it back to draft, so new pictures and links are always
  *   approved again. The price can't change once it is paid.
+ * - A place has room for a few adverts at a time (checkRoom), checked on submitting, approving and moving.
+ * - A brand gets every day it pays for: money confirmed after the start makes the advert start then, once.
  * - The amount received must be exactly the agreed price, and one payment (method and number) pays for one campaign.
  * - Pictures must be uploaded here (checked and rebuilt by the upload service), never linked from another website; no
  *   HTML, scripts or tracking pictures are accepted anywhere. Links are store pages or https addresses.
  * - Every change is in the campaign's own history and in the audit log.
- * Dates are whole days in Accra, which keeps UTC all year.
+ * Times are Accra times, which is UTC all year. Prices, room and times: services/brandSettings.ts.
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import Brand, { BRAND_LIMITS, BRAND_STATUSES, type BrandDocument } from '../models/Brand.js';
 import BrandCampaign, {
   BRAND_CAMPAIGN_LIMITS as LIMITS, BRAND_PLACES, PAYMENT_METHODS, type BrandCampaignDocument, type BrandCampaignFields, type HISTORY_ACTIONS,
 } from '../models/BrandCampaign.js';
-import BrandEnquiry, { ENQUIRY_LIMITS, ENQUIRY_STATUSES } from '../models/BrandEnquiry.js';
+import BrandEnquiry, { ENQUIRY_LIMITS, ENQUIRY_PLACES, ENQUIRY_STATUSES } from '../models/BrandEnquiry.js';
 import Category from '../models/Category.js';
 import { recordOperation } from '../models/PlatformOperation.js';
 import { HttpError } from '../middleware/errors.js';
 import { bodyObject, email, phone, platformPicture, text } from '../middleware/validate.js';
 import { notifyAdmin } from './notifications.js';
 import { transaction } from './orders.js';
+import { AHEAD_DAYS, brandSettings, checkRoom, DAY, LEAD_DAYS, priceFor, times } from './brandSettings.js';
+import { discardUpload } from './uploadedFiles.js';
 
 type Body = Record<string, unknown>;
 type Admin = { _id: string; email: string };
 type Action = typeof HISTORY_ACTIONS[number];
-const DAY = 86_400_000;
 /** The newest of each list that staff see. */
 const LISTED = 300;
 /** Enquiries nobody has read yet: beyond this the form is closed for a while, so it can't be used to fill the database. */
@@ -107,38 +110,60 @@ const byId = (id: string, missing: string) => {
 // ---------- Enquiries ----------
 
 /**
- * A business asks to advertise (public). It is kept and the Super Admin is told; nothing is shown or approved.
- * `fax` is a box people never see: only programs fill it in, and they get the same answer with nothing kept.
+ * Reads what a business sent (public), before its picture is even looked at. `fax` is a box people never see: only
+ * programs fill it in, and then this gives null.
+ * The price is worked out here. `price` in the request is only what the business saw (null: no price yet): if it has
+ * changed since, the business is told and nothing is sent.
  */
-export async function sendEnquiry(body: unknown) {
+export async function readEnquiry(body: unknown, now = new Date()) {
   bodyObject(body);
-  if (typeof body.fax === 'string' && body.fax.trim()) return;
+  if (typeof body.fax === 'string' && body.fax.trim()) return null;
+  const place = oneOf(body.place, ENQUIRY_PLACES, 'Choose where you want it, or let us choose');
+  const { startsAt, endsAt, days } = times(body);
+  // An hour's grace for a form that was filled in slowly.
+  if (startsAt.getTime() < now.getTime() + LEAD_DAYS * DAY - 3_600_000) throw new HttpError(400, `Choose a start at least ${LEAD_DAYS} days from now`);
+  if (startsAt.getTime() > now.getTime() + (AHEAD_DAYS + 1) * DAY) throw new HttpError(400, `Choose a start within ${AHEAD_DAYS} days`);
+  const price = place === 'unsure' ? null : priceFor((await brandSettings()).prices[place], days);
+  if (price !== (body.price ?? null)) throw new HttpError(409, 'The price has just changed. Please check the new price and send it again.');
   const fields = {
+    place, startsAt, endsAt, days, ...(price !== null && { price }),
     company: text(body, 'company', { required: true, max: BRAND_LIMITS.name }),
     contactName: text(body, 'contactName', { required: true, max: BRAND_LIMITS.contactName }),
     email: email(body), phone: phone(body, true),
     website: webAddress(body, 'website', 'Your website', BRAND_LIMITS.website),
-    places: body.places === undefined ? [] : placesOf(body.places),
-    when: text(body, 'when', { max: ENQUIRY_LIMITS.when }), budget: text(body, 'budget', { max: ENQUIRY_LIMITS.budget }),
+    budget: place === 'unsure' ? text(body, 'budget', { required: true, max: ENQUIRY_LIMITS.budget }) : '',
     message: text(body, 'message', { required: true, max: ENQUIRY_LIMITS.message }),
   };
   if (await BrandEnquiry.countDocuments({ status: 'new' }).limit(MAX_NEW_ENQUIRIES) >= MAX_NEW_ENQUIRIES)
     throw new HttpError(503, "We can't take more requests right now. Please call or email us instead.");
+  return fields;
+}
+
+/** Keeps a checked request, with its stored picture if it has one. Nothing is shown or approved: staff are only told. */
+export async function keepEnquiry(checked: NonNullable<Awaited<ReturnType<typeof readEnquiry>>>, picture?: { url?: string | undefined; publicId: string }) {
+  const fields = { ...checked, picture: picture?.url ?? '', pictureId: picture?.publicId ?? '' };
   await transaction(async (session) => {
     await BrandEnquiry.create([fields], { session });
     await notifyAdmin('systemAlerts', { title: 'A brand wants to advertise', message: `${fields.company} asked about advertising on GreenFarm.`, link: '/admin/marketplace/brands?tab=enquiries' }, session);
   });
 }
 
-export const enquiries = () => BrandEnquiry.find().sort({ createdAt: -1 }).limit(LISTED).select('-__v').lean();
+export const enquiries = () => BrandEnquiry.find().sort({ createdAt: -1 }).limit(LISTED).select('-__v -pictureId').lean();
 
+/** Closing a request deletes its picture, unless a campaign uses it. */
 export async function setEnquiryStatus(id: string, body: unknown, admin: Admin) {
   bodyObject(body);
   const status = oneOf(body.status, ENQUIRY_STATUSES, 'Choose new, contacted or closed');
-  const enquiry = await BrandEnquiry.findByIdAndUpdate(byId(id, 'Request not found'), { $set: { status, handledBy: admin.email } }, { returnDocument: 'after' }).select('-__v').lean();
+  const enquiry = await BrandEnquiry.findById(byId(id, 'Request not found'));
   if (!enquiry) throw new HttpError(404, 'Request not found');
+  const { picture, pictureId } = enquiry;
+  const unwanted = status === 'closed' && !!pictureId && !(await BrandCampaign.exists({ $or: [{ wideImage: picture }, { phoneImage: picture }] }));
+  enquiry.set({ status, handledBy: admin.email, ...(unwanted && { picture: '', pictureId: '' }) });
+  await enquiry.save();
+  if (unwanted) await discardUpload(pictureId, 'public');
   await recordOperation(admin, 'brand-enquiry-updated', { kind: 'brand', id, label: enquiry.company }, status);
-  return enquiry;
+  const { __v, pictureId: storageId, ...fields } = enquiry.toObject() as unknown as Record<string, unknown>; void __v; void storageId;
+  return fields;
 }
 
 // ---------- Brands ----------
@@ -210,10 +235,7 @@ async function campaignFields(body: unknown) {
   if (!places.length) throw new HttpError(400, 'Choose where the advert goes');
   const category = places.includes('category') ? text(body, 'category', { max: 60 }).toLowerCase() : '';
   if (category && !(await Category.exists({ slug: category }))) throw new HttpError(400, 'Choose a category from the list');
-  const startsAt = day(body, 'startDay', 'the first day');
-  const endsAt = new Date(day(body, 'endDay', 'the last day').getTime() + DAY - 1);
-  if (endsAt <= startsAt) throw new HttpError(400, "The last day can't be before the first day");
-  if (endsAt.getTime() - startsAt.getTime() > LIMITS.days * DAY) throw new HttpError(400, `An advert can run for at most ${LIMITS.days} days`);
+  const { startsAt, endsAt } = times(body);
   return {
     name: text(body, 'name', { required: true, max: LIMITS.name }), places, category, startsAt, endsAt,
     wideImage: platformPicture(body, 'wideImage', 'The wide picture'), phoneImage: platformPicture(body, 'phoneImage', 'The phone picture'),
@@ -282,7 +304,8 @@ export const submitCampaign = (id: string, admin: Admin, now = new Date()) => ch
   const missing = [[campaign.wideImage, 'the wide picture'], [campaign.phoneImage, 'the phone picture'], [campaign.alt, 'the words for the picture'], [campaign.link, 'the link']]
     .filter(([value]) => !value).map(([, label]) => label);
   if (missing.length) throw new HttpError(400, `Add ${missing.join(', ')} first`);
-  if (campaign.endsAt <= now) throw new HttpError(400, 'The last day has passed. Change the days first.');
+  if (campaign.endsAt <= now) throw new HttpError(400, 'Its time is over. Change the start first.');
+  await checkRoom(campaign, session);
   campaign.status = 'submitted';
   remember(campaign, 'submitted', admin);
   await notifyAdmin('systemAlerts', { title: 'An advert needs your approval', message: `${campaign.name} is ready for you to check.`, link: '/admin/marketplace/brands?show=submitted' }, session);
@@ -293,7 +316,8 @@ export const submitCampaign = (id: string, admin: Admin, now = new Date()) => ch
 export const approveCampaign = (id: string, admin: Admin, now = new Date()) => change(id, admin, 'brand-campaign-status', async (campaign, session) => {
   mustBe(campaign, ['submitted'], "This campaign isn't waiting for approval");
   await activeBrand(campaign.brand, session);
-  if (campaign.endsAt <= now) throw new HttpError(409, 'Its last day has passed. Send it back so the days can be changed.');
+  if (campaign.endsAt <= now) throw new HttpError(409, 'Its time is over. Send it back so the start can be changed.');
+  await checkRoom(campaign, session);
   campaign.set({ status: 'approved', approvedBy: admin.email });
   remember(campaign, 'approved', admin);
   return 'approved';
@@ -328,6 +352,23 @@ export const resumeCampaign = (id: string, admin: Admin) => change(id, admin, 'b
   remember(campaign, 'resumed', admin);
   return 'approved';
 });
+/**
+ * Another start for an approved advert that hasn't run yet, e.g. because the money comes late. The number of days, the
+ * picture and the price stay, so it isn't approved again.
+ */
+export async function moveCampaign(id: string, body: unknown, admin: Admin, now = new Date()) {
+  bodyObject(body);
+  const { startsAt } = times({ start: body.start, days: 1 });
+  if (startsAt <= now) throw new HttpError(400, 'Choose a start in the future');
+  return change(id, admin, 'brand-campaign-status', async (campaign, session) => {
+    mustBe(campaign, ['approved', 'paused'], 'Only an approved campaign can be moved. Edit a draft instead.');
+    if (campaign.payment && campaign.startsAt <= now) throw new HttpError(409, "It has already started, so it can't be moved");
+    campaign.set({ startsAt, endsAt: new Date(startsAt.getTime() + campaign.endsAt.getTime() - campaign.startsAt.getTime()) });
+    await checkRoom(campaign, session);
+    remember(campaign, 'moved', admin, `Starts ${startsAt.toISOString().slice(0, 16).replace('T', ' ')}`);
+    return 'moved';
+  });
+}
 /** For good. Money already received stays recorded: giving any back is decided and done by people. */
 export async function cancelCampaign(id: string, body: unknown, admin: Admin) {
   const reason = reasonOf(body, 'it is cancelled');
@@ -359,11 +400,17 @@ export async function confirmPayment(id: string, body: unknown, admin: Admin, no
   if (receivedOn > now) throw new HttpError(400, "The day the money arrived can't be in the future");
   if (await BrandCampaign.exists({ _id: { $ne: byId(id, 'Campaign not found') }, 'payment.method': method, 'payment.reference': reference }))
     throw new HttpError(409, 'This payment number is already used for another campaign');
-  return change(id, admin, 'brand-payment-confirmed', (campaign) => {
+  return change(id, admin, 'brand-payment-confirmed', async (campaign, session) => {
     if (campaign.payment) throw new HttpError(409, 'This campaign is already paid');
     mustBe(campaign, ['approved', 'paused'], 'Only an approved campaign can be paid');
     if (paid !== campaign.price) throw new HttpError(400, `The agreed price is GH₵${campaign.price.toFixed(2)}. Record the payment only when exactly that amount has arrived.`);
     campaign.set('payment', { method, reference, amount: paid, receivedOn, confirmedBy: admin.email, confirmedAt: now });
+    // Late money: it starts now and keeps all its days. Only the first time, so confirming again after a mistake adds none.
+    if (campaign.startsAt < now && !campaign.history.some((event) => event.action === 'payment-confirmed')) {
+      campaign.set({ startsAt: now, endsAt: new Date(now.getTime() + campaign.endsAt.getTime() - campaign.startsAt.getTime()) });
+      await checkRoom(campaign, session, 'Its start has passed and its place is full now. Ask marketing to move the start first, then confirm the money.');
+      remember(campaign, 'moved', admin, 'The money came after the start, so it starts now');
+    }
     remember(campaign, 'payment-confirmed', admin, `${method} ${reference}`);
     return 'paid';
   });

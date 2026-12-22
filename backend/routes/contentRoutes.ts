@@ -11,6 +11,7 @@ import { contentController } from '../controllers/contentController.js';
 import { featuredController } from '../controllers/featuredController.js';
 import { promotionController } from '../controllers/promotionController.js';
 import { brandController } from '../controllers/brandController.js';
+import { acceptUpload } from '../middleware/uploads.js';
 import { ipLimit } from '../middleware/rateLimit.js';
 import type { AppConfig } from '../types.js';
 export function contentRoutes(config: AppConfig) {
@@ -20,6 +21,7 @@ export function contentRoutes(config: AppConfig) {
   router.get('/featured/sellers', featuredController.sellers);
   router.get('/promotions', promotionController.running);
   router.get('/promotions/:slug', promotionController.page);
-  router.post('/brand-enquiries', ipLimit('brand-enquiry', config.requestLimits.brandEnquiry), brandController.enquire);
+  router.get('/brand-options', ipLimit('brand-options', config.requestLimits.brandOptions), brandController.options);
+  router.post('/brand-enquiries', ipLimit('brand-enquiry', config.requestLimits.brandEnquiry), acceptUpload('brand-picture', 'picture', 16_384), brandController.enquire);
   return router;
 }

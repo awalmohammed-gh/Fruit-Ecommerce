@@ -1,7 +1,7 @@
 /**
  * The Campaigns tab of Admin → Brand Adverts: every campaign with its picture, days, price and state. Opening one shows
  * it in full with its next steps (CampaignDialog.tsx). Module: pages/admin/brands.
- * Props: campaigns (newest first), brands, onChanged. The filter is kept in the address (?show=submitted, which the
+ * Props: settings (the day prices), campaigns (newest first), brands, onChanged. The filter is kept in the address (?show=submitted, which the
  * sidebar badge and the "needs your approval" notice open).
  */
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { Segmented, Toolbar } from "../../../components/admin/Filters";
 import Panel from "../../../components/admin/Panel";
 import ui from "../../../components/admin/ui.module.css";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
-import { CAMPAIGN_STATE, placeName, type Brand, type Campaign, type CampaignState } from "../../../frontApisRoute/brands";
+import { CAMPAIGN_STATE, placeName, type Brand, type BrandSettings, type Campaign, type CampaignState } from "../../../frontApisRoute/brands";
 import { sizedImage } from "../../../utils/links";
 import { campaignDays } from "../lib/brandDays";
 import { money } from "../lib/format";
@@ -29,7 +29,7 @@ const SHOW: { value: Show; label: string }[] = [
 ];
 const OVER: CampaignState[] = ["ended", "cancelled"];
 
-export default function CampaignsTab({ campaigns, brands, onChanged }: { campaigns: Campaign[]; brands: Brand[]; onChanged: () => void }) {
+export default function CampaignsTab({ settings, campaigns, brands, onChanged }: { settings: BrandSettings; campaigns: Campaign[]; brands: Brand[]; onChanged: () => void }) {
   const superAdmin = useAdminAuth().admin?.platformRole === "super-admin";
   const [params, setParams] = useSearchParams();
   const show = SHOW.find((entry) => entry.value === params.get("show"))?.value ?? "";
@@ -44,7 +44,7 @@ export default function CampaignsTab({ campaigns, brands, onChanged }: { campaig
       <div className={ui.cellStack}><span className={ui.cellPrimary}>{row.name}</span><span className={ui.cellSecondary}>{row.brand.name}</span></div>
     </div> },
     { key: "places", header: "Where", optional: true, render: (row) => <span className={ui.cellSecondary}>{row.places.map(placeName).join(", ")}</span> },
-    { key: "days", header: "Days", render: campaignDays },
+    { key: "days", header: "Runs", render: (row) => <span className={ui.cellSecondary}>{campaignDays(row)}</span> },
     { key: "price", header: "Price", align: "right", render: (row) => <div className={ui.cellStack}><strong className={ui.num}>{money(row.price)}</strong><span className={ui.cellSecondary}>{row.payment ? "Paid" : "Not paid"}</span></div> },
     { key: "state", header: "Status", render: (row) => <Badge tone={CAMPAIGN_STATE[row.state].tone}>{CAMPAIGN_STATE[row.state].label}</Badge> },
     { key: "actions", header: "", align: "right", render: (row) => <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} aria-label={`Open ${row.name}`} onClick={() => setOpen(row._id)}>Open</button> },
@@ -56,7 +56,7 @@ export default function CampaignsTab({ campaigns, brands, onChanged }: { campaig
       <DataTable label="Campaigns" columns={columns} rows={rows} rowKey={(row) => row._id}
         empty={{ icon: ImageIcon, title: show ? "No campaigns here" : "No campaigns yet", text: show ? undefined : canAdd ? "Create the first one with New campaign." : "Add a brand on the Brands tab first." }} />
       {opened && !form && <CampaignDialog campaign={opened} superAdmin={superAdmin} onClose={() => setOpen(null)} onChanged={onChanged} onEdit={() => setForm(opened)} />}
-      {form && <CampaignForm campaign={form === "new" ? null : form} brands={brands} onClose={() => { setForm(null); setOpen(null); }} onSaved={onChanged} />}
+      {form && <CampaignForm settings={settings} campaign={form === "new" ? null : form} brands={brands} onClose={() => { setForm(null); setOpen(null); }} onSaved={onChanged} />}
     </Panel>
   );
 }

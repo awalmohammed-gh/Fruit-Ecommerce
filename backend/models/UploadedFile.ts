@@ -18,11 +18,12 @@ import { UPLOAD_CATEGORIES } from '../config/uploadPolicies.js';
 
 export const UPLOAD_STATUSES = ['pending', 'scanning', 'approved', 'rejected', 'failed'] as const;
 export type UploadStatus = typeof UPLOAD_STATUSES[number];
-export const OWNER_KINDS = ['vendor', 'user', 'admin'] as const;
+export const OWNER_KINDS = ['vendor', 'user', 'admin', 'brand'] as const;
 
 const schema = new mongoose.Schema({
   category: { type: String, enum: UPLOAD_CATEGORIES, required: true },
-  // vendor: a business (by vendor ID); user: a customer or applicant (by user ID); admin: the platform.
+  // vendor: a business (by vendor ID); user: a customer or applicant (by user ID); admin: the platform;
+  // brand: businesses that ask to advertise (nobody signed in), all under one ID so they share one storage limit.
   owner: {
     kind: { type: String, enum: OWNER_KINDS, required: true },
     id: { type: String, required: true, maxlength: 40 },

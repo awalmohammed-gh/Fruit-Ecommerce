@@ -18,15 +18,16 @@ import { HttpError } from './errors.js';
 /**
  * @param category the upload category, or a function choosing it from the request (the admin upload's ?folder=).
  * @param field the form field holding the file.
+ * @param fieldSize the longest text field, in bytes, for the one form that sends its details together with the file.
  */
-export function acceptUpload(category: UploadCategory | ((req: Request) => UploadCategory), field: string): RequestHandler {
+export function acceptUpload(category: UploadCategory | ((req: Request) => UploadCategory), field: string, fieldSize: number = formLimits.fieldSize): RequestHandler {
   const parsers = new Map<UploadCategory, RequestHandler>();
   const parserFor = (chosen: UploadCategory) => {
     let parser = parsers.get(chosen);
     if (!parser) {
       parser = multer({
         storage: multer.memoryStorage(), defParamCharset: 'utf8',
-        limits: { ...formLimits, fileSize: uploadPolicy(chosen).maxBytes },
+        limits: { ...formLimits, fieldSize, fileSize: uploadPolicy(chosen).maxBytes },
       }).single(field);
       parsers.set(chosen, parser);
     }

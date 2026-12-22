@@ -31,9 +31,10 @@ export const customersApi = {
   },
 };
 
-export type UploadFolder = "products" | "content" | "favicon";
+export type UploadFolder = "products" | "content" | "favicon" | "brands";
 export const uploadsApi = {
-  // "content" keeps hero and banner pictures apart from product photos; "favicon" is the tab icon.
+  // "content" keeps hero and banner pictures apart from product photos; "favicon" is the tab icon;
+  // "brands" is for brand adverts, which may also be a GIF.
   image: (file: File, folder: UploadFolder = "products", onProgress?: (percent: number) => void) => {
     const body = new FormData();
     body.append("image", file);

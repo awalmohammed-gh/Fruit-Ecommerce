@@ -19,11 +19,12 @@ import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { storeUpload } from "../services/uploadedFiles.js";
 import { checkUpload } from "../services/uploadSecurity.js";
 
-// ?folder=content keeps hero and banner pictures apart from product photos; ?folder=favicon is the tab icon.
-const FOLDERS = { products: "greenfarm/products", content: "greenfarm/content", favicon: "greenfarm/favicon" } as const;
+// ?folder=content keeps hero and banner pictures apart from product photos; ?folder=favicon is the tab icon;
+// ?folder=brands is for brand adverts, the only pictures that may move (GIF).
+const FOLDERS = { products: "greenfarm/products", content: "greenfarm/content", favicon: "greenfarm/favicon", brands: "greenfarm/brands" } as const;
 type Folder = keyof typeof FOLDERS;
-const CATEGORY: Record<Folder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon" };
-export const folderOf = (value: unknown): Folder => value === "content" || value === "favicon" ? value : "products";
+const CATEGORY: Record<Folder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon", brands: "brand-picture" };
+export const folderOf = (value: unknown): Folder => value === "content" || value === "favicon" || value === "brands" ? value : "products";
 /** The upload category of a platform upload, from its ?folder=. */
 export const platformCategory = (req: Request) => CATEGORY[folderOf(req.query.folder)];
 
