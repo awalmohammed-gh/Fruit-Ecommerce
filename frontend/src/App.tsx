@@ -204,8 +204,7 @@ const App = () => {
               <Route path="following" element={<FollowedStores />} />
             </Route>
           </Route>
-          {/* Anything else: a proper not-found page (the server marks it 404 and noindex), never a redirect home.
-              On Vercel the status comes from the page list in vercel.json: add new pages there too (tests/not-found.test.ts). */}
+          {/* Anything else: a proper not-found page (the server marks it 404 and noindex), never a redirect home. */}
           <Route path="*" element={<NotFound />} />
         </Route>
 

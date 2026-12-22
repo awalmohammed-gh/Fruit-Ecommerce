@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import net from 'node:net'
-import { join } from 'node:path'
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -44,20 +43,6 @@ function serviceWorker(): Plugin {
       if (filled.includes('__RELEASE__') || filled.includes('__SHELL__') || filled.includes('__ENTRY__')) return this.error('Service worker placeholders were not filled')
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: filled })
     },
-  }
-}
-
-/**
- * Copies the finished start page to dist/404.html. Vercel sends that file, with a real 404 status, for every address
- * that isn't in the page list in vercel.json; being the app itself, it then shows the store's not-found page.
- */
-function notFoundPage(): Plugin {
-  let outDir = ''
-  return {
-    name: 'greenfarm-not-found-page',
-    apply: 'build',
-    configResolved: (config) => { outDir = join(config.root, config.build.outDir) },
-    writeBundle: (options) => { const dir = options.dir ?? outDir; copyFileSync(join(dir, 'index.html'), join(dir, '404.html')) },
   }
 }
 
@@ -117,7 +102,7 @@ export default defineConfig(({ mode }) => {
  const target = { target: api, changeOrigin: !localApi }
  const proxy = { '/api': target, '/sitemap.xml': target, '/robots.txt': target, '/manifest.webmanifest': target }
  return {
-  plugins: [react(), tailwindcss(), serviceWorker(), notFoundPage(), waitForApi(api, Object.keys(proxy))],
+  plugins: [react(), tailwindcss(), serviceWorker(), waitForApi(api, Object.keys(proxy))],
   server:{port:5174, proxy},
   preview:{proxy}
  }

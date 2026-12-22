@@ -12,11 +12,7 @@
       "root": "frontend",
       "framework": "vite",
       "rewrites": [
-        { "source": "/((?:login|forgot-password|reset-password|products|vendors|search|deals|cart|checkout|account|my-orders|my-address|following|sell|seller|admin|delivery-partner|delivery)/?)", "destination": "/index.html" },
-        { "source": "/((?:products|category|vendors|promotions|checkout)/[^/]+/?)", "destination": "/index.html" },
-        { "source": "/(account/(?:profile|account|security|preferences|notifications|help)/?)", "destination": "/index.html" },
-        { "source": "/(sell/(?:terms|sign-in|status|apply)/?)", "destination": "/index.html" },
-        { "source": "/((?:my-orders|seller|admin|delivery-partner|delivery)/.+)", "destination": "/index.html" }
+        { "source": "/((?!assets/).*)", "destination": "/index.html" }
       ],
       "headers": [
         {
