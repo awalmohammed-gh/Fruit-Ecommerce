@@ -1,0 +1,29 @@
+/* SellerPerformance.tsx, on the product page's "Sold by" card. */
+.performance { display: flex; flex-direction: column; gap: 10px; color: #1b2a1f; font-size: 0.875rem; line-height: 1.45; }
+.explain summary { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 28px; border-radius: 4px; cursor: pointer; list-style: none; }
+.explain summary::-webkit-details-marker { display: none; }
+.explain summary:focus-visible { outline: 2px solid #2f7d4a; outline-offset: 2px; }
+.explain h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+.explain summary svg { flex-shrink: 0; width: 17px; height: 17px; color: #6f6a63; }
+.explain summary:hover svg, .explain[open] summary svg { color: #1d6b3a; }
+.explain dl { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; padding: 10px 12px; border-radius: 10px; background: #f7f3ed; font-size: 0.8125rem; }
+.explain dt { font-weight: 600; }
+.explain dd { margin: 0; color: #6f6a63; }
+/* One column in the narrow card; two or four when the card runs across the page on tablets. */
+.lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 9px 20px; margin: 0; }
+.line { display: flex; align-items: flex-start; gap: 6px; }
+.line dt { display: flex; align-items: flex-start; gap: 6px; flex-shrink: 0; color: #4c5a50; }
+.line dd { min-width: 0; margin: 0; }
+.line strong { font-weight: 600; }
+.mark { display: grid; flex-shrink: 0; place-items: center; width: 18px; height: 18px; margin: 1px 3px 0 0; border-radius: 50%; color: #fff; }
+.mark svg { width: 11px; height: 11px; }
+.mark[data-tone="good"] { background: #2f7d4a; }
+.mark[data-tone="good"] svg { fill: currentColor; }
+.mark[data-tone="fair"] { background: #b57a00; }
+.mark[data-tone="poor"] { background: #c0392b; }
+.mark[data-tone="fair"] svg, .mark[data-tone="poor"] svg { width: 18px; height: 18px; }
+.mark[data-tone="none"] { color: #8a857d; }
+.mark[data-tone="none"] svg { width: 18px; height: 18px; }
+.note, .empty { color: #6f6a63; }
+.newSeller { margin: 0; padding: 9px 12px; border-radius: 10px; background: #f7f3ed; font-size: 0.8125rem; }
+@media (pointer: coarse) { .explain summary { min-height: 44px; } }

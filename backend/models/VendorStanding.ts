@@ -12,6 +12,8 @@
  *   finished (orders that count towards quality: delivered, or cancelled by the seller or for not being confirmed),
  *   good (delivered without a refund the seller paid for), timed (delivered orders whose packing time is known) and
  *   readyHours (the middle packing time, order placed to packed, in hours; null when none were timed).
+ *   cancelled is how many of the finished orders the seller cancelled or didn't confirm in time; missing on figures
+ *   saved before 2026-12-22, which are worked out again the next time someone looks.
  *   measuredAt is when it was worked out; an old one is worked out again when someone looks.
  * - announcedAt: when the store's followers were last told about a new product (at most one message every few hours).
  */
@@ -20,6 +22,7 @@ import mongoose, { type InferSchemaType } from 'mongoose';
 const performance = new mongoose.Schema({
   finished: { type: Number, required: true, min: 0 },
   good: { type: Number, required: true, min: 0 },
+  cancelled: { type: Number, min: 0 },
   timed: { type: Number, required: true, min: 0 },
   readyHours: { type: Number, default: null, min: 0 },
   measuredAt: { type: Date, required: true },

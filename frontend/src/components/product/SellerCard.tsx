@@ -4,7 +4,7 @@
  * "Report this listing" link).
  * Loads the seller's public profile (GET /api/vendors/:slug/profile, cached under the same key as the seller's store
  * page) for the logo, location and three figures: the seller score ("New" for a new seller), followers and how many
- * products it lists; then its scores (components/vendor/SellerScores.tsx). Until it arrives the card shows the name
+ * products it lists; then "Seller performance", its scores in words (components/vendor/SellerPerformance.tsx). Until it arrives the card shows the name
  * with placeholders; if it fails the figures are left out and the name, Follow and store link still work.
  * Following: the Follow button and its notifications question (hooks/useFollow.ts, components/vendor/FollowButton.tsx);
  * the follower figure changes as soon as the shopper follows or unfollows.
@@ -20,7 +20,7 @@ import { useStoreContact } from "../../hooks/useSiteContent";
 import { sizedImage, vendorPath } from "../../utils/links";
 import StoreIcon from "../brand/StoreIcon";
 import { FollowButton, FollowPrompt } from "../vendor/FollowButton";
-import SellerScores from "../vendor/SellerScores";
+import SellerPerformance from "../vendor/SellerPerformance";
 import { useFollow } from "../../hooks/useFollow";
 import { followerNumber } from "../../utils/sellerStanding";
 
@@ -75,7 +75,7 @@ export default function SellerCard({ seller, children }: { seller: { name: strin
               </div>
             ))}
           </dl>}
-        {standing && <div className="pd-seller-scores"><SellerScores standing={standing} /></div>}
+        {standing && <div className="pd-seller-scores"><SellerPerformance standing={standing} /></div>}
       </section>
       {children}
     </div>

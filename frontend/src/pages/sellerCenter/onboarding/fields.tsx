@@ -298,7 +298,7 @@ export function DocumentUpload({ id, title, text, requirement, document, error: 
         <p className="sc-hint" id={`${inputId}-hint`}>{text} {limitLabel(rule)}.</p>
         {document && (
           <p className="sc-doc-file">
-            <CheckIcon aria-hidden="true" /> <span>{document.name || `${title}.${document.format}`}</span> · {fileSize(document.bytes)}
+            <CheckIcon aria-hidden="true" /> <span>{document.name || `${title}.${document.format}`}</span> <small className="ob-doc-size">· {fileSize(document.bytes)}</small>
           </p>
         )}
         {document?.check === "pending" && (

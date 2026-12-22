@@ -53,7 +53,7 @@ export default function SellerOnboardingLayout() {
           </Link>
           <div className="ob-header-actions">
             <div className="ob-help" ref={helpRef}>
-              <button type="button" className="ob-header-button" aria-expanded={helpOpen} aria-controls={panelId}
+              <button type="button" className="ob-header-button" aria-label="Help" aria-expanded={helpOpen} aria-controls={panelId}
                 onClick={() => setHelpOpen((open) => !open)}>
                 <CircleHelpIcon aria-hidden="true" /> <span>Help</span>
               </button>

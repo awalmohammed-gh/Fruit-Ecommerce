@@ -188,6 +188,19 @@ function StartScreen({ user, data, onStarted }: { user: AuthUser; data: Applicat
   );
 }
 
+/**
+ * Brings the first problem of the step into view and puts the cursor in it. Choices, documents and agreements can't
+ * take focus themselves, so their first control does; the page scrolls to the whole field, below the sticky header.
+ */
+function showFirstProblem() {
+  const problem = document.querySelector<HTMLElement>('.ob-panel :is([aria-invalid="true"], .has-error, .sc-error)');
+  if (!problem) return;
+  const field = problem.closest<HTMLElement>(".sc-field, fieldset, .has-error, section") ?? problem;
+  const control = problem.matches("input, select, textarea") ? problem : field.querySelector<HTMLElement>("input, select, textarea, button");
+  control?.focus({ preventScroll: true });
+  field.scrollIntoView({ block: "start" });
+}
+
 /** The editable application: the step list, the current step and its controls. */
 function Wizard({ user, initial }: { user: AuthUser; initial: SellerApplication }) {
   const navigate = useNavigate();
@@ -284,7 +297,7 @@ function Wizard({ user, initial }: { user: AuthUser; initial: SellerApplication 
     const found = errorsOf(section, values, application, agreements.data?.agreements.map((item) => item.key) ?? values.agreements);
     if (Object.keys(found).length) {
       setErrors(found);
-      window.requestAnimationFrame(() => (document.querySelector('.ob-panel [aria-invalid="true"]') as HTMLElement | null)?.focus());
+      window.requestAnimationFrame(showFirstProblem);
       return;
     }
     setBusy("continue");
