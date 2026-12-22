@@ -136,6 +136,45 @@ Every link goes to a page that already existed. No page, category, route or pack
 - **Stock on the server:** the stock line is information only. The basket and checkout still check stock on the server.
 - **Security:** no secrets, keys or private data are involved. Every request the row makes reads a public list.
 
+## Header spacing (22 December 2026)
+
+At the owner's request the header has a little more room above and below:
+
+| Part | Before | After |
+| --- | --- | --- |
+| Top bar on computers (logo, search, buttons) | 62 px tall, 8 px padding | 68 px tall, 11 px padding |
+| Search box on computers | 38 px | 42 px |
+| Category row | 0 px above, 6 px below | 2 px above, 10 px below |
+| Phone category row | 0 px above, 9 px below | 2 px above, 10 px below |
+
+The sticky header is now 115 px on computers (was 103) and 123 px on tablets (was 117); the phone header is unchanged (65 px). Pages that jump to a section keep it clear of the header, so these offsets were raised: Deals 100 → 132 px, the product list's results 110 → 128 px, product reviews 120 → 132 px, the seller directory's results 112 → 128 px. Checked in the browser at 1440 px and 900 px: each section lands below the header.
+
+## Delivery partner application on its own page (22 December 2026)
+
+The owner asked that applying to deliver happen away from the customer store, on a page that shows only what has to be filled in.
+
+- **Routes:** `/delivery-partner/apply` and `/delivery-partner/status` keep their addresses, so every existing link still works: the home page's services box, the footer, the Seller Center and the delivery sign-in page. They now sit outside the store layout (`AppLayout`), in a new `layout/DeliveryOnboardingLayout.tsx`.
+- **What the layout leaves out:** the store header, search, category row, basket, footer and the phone bottom bar.
+- **What the layout shows:** a slim header with the GreenFarm logo (back to the store), the page's name ("Delivery partner application" or "Application status"), Sign in (`/delivery-partner/login`) and Exit (back to the store). It uses the seller application's header styles (`ob-` and `sc-` classes), so both applications look alike.
+- **The application page (`pages/delivery/DeliveryApply.tsx`):** a heading, a short "Have these ready" box, then the form, in one centred column. Removed from this page: the green "Bring fresh groceries to your neighbours" banner with its three perks, and the "Your journey to delivering" steps sidebar. The home page's delivery partner box still does that promotion. After sending, the page shows the reference code as before.
+- **Unchanged:** `ApplicationForm`, `ApplicationStatusCard`, `DeliveryStatus`, the delivery API and the backend.
+
+| File | Change |
+| --- | --- |
+| `frontend/src/layout/DeliveryOnboardingLayout.tsx` | New: the layout described above. |
+| `frontend/src/App.tsx` | Moves the two routes out of the store layout into the new one (loaded on demand, like the seller one). |
+| `frontend/src/pages/delivery/DeliveryApply.tsx` | Only the heading, the "Have these ready" box and the form, or the status card after sending. The `Intro` and `Steps` parts and their icons are removed. |
+| `frontend/src/pages/delivery/DeliveryApply.module.css` | Rewritten for one centred column (52rem wide at most). The banner, perks and sidebar styles are removed. |
+
+**Checked in the browser** at 1440 px and 390 px:
+
+- The page has no store header, category row, footer, bottom bar or sales banner.
+- It has its own header (Sign in, Exit) and the heading "Delivery partner application".
+- The store footer's link opens it.
+- A full application filled in on the page was sent and showed its reference code.
+- The status page uses the same layout.
+- Exit goes back to the store.
+
 ## Footer text sizes (22 December 2026)
 
 At the owner's request the footer's type is one step smaller. Only `frontend/src/layout/footer.css` and the logo size in `frontend/src/layout/Footer.tsx` changed; the links, layout and colours are the same.
@@ -161,7 +200,7 @@ Spaces between links and the contact icon tiles are a little smaller to match. O
 | Frontend lint (`npx eslint .`) | Exit 0, no errors or warnings |
 | Frontend tests (`npm test`) | 220 tests, 220 pass, 0 fail |
 | Production build (`npm run build`) | Succeeded. The usual warning that the shared file is over 500 kB was already there before this change. |
-| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]`. After the grid layout: 54 checks, 54 passed. After the blur and the smaller footer: 62 checks, 62 passed, page errors `[]` |
+| Header walk-through in Edge | 49 checks, 49 passed, page errors `[]`. After the grid layout: 54 checks, 54 passed. After the blur and the smaller footer: 62 checks, 62 passed. After the header spacing and the delivery application page: 75 checks, 75 passed, page errors `[]` |
 | Home page walk-through in Edge (regression) | All passed, page errors `[]` |
 | Backend suite | Not run: no backend file changed |
 

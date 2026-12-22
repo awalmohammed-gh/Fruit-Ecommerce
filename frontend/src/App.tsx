@@ -53,6 +53,7 @@ const Products = lazyPage(() => import("./pages/Product"));
 const MarketplaceVendors = lazyPage(() => import("./pages/MarketplaceVendors"));
 const SellerCenterLayout = lazyPage(() => import("./layout/SellerCenterLayout"));
 const SellerOnboardingLayout = lazyPage(() => import("./layout/SellerOnboardingLayout"));
+const DeliveryOnboardingLayout = lazyPage(() => import("./layout/DeliveryOnboardingLayout"));
 const SellerWelcome = lazyPage(() => import("./pages/sellerCenter/SellerWelcome"));
 const SellerSignIn = lazyPage(() => import("./pages/sellerCenter/SellerSignIn"));
 const SellerApply = lazyPage(() => import("./pages/sellerCenter/SellerApply"));
@@ -187,8 +188,6 @@ const App = () => {
           <Route path="deals" element={<FlashDeals />} />
           <Route path="promotions/:slug" element={<Promotion />} />
           <Route path="cart" element={<Cart />} />
-          <Route path="delivery-partner/apply" element={<DeliveryApply />} />
-          <Route path="delivery-partner/status" element={<DeliveryStatus />} />
           <Route element={<CustomerRoute />}>
             {/* Vendor checkout: one seller at a time. /checkout alone forwards to the right seller or the basket. */}
             <Route path="checkout" element={<Checkout />} />
@@ -302,6 +301,13 @@ const App = () => {
             <Route path="reports" element={<AdminReports />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>
+        </Route>
+
+        {/* Applying to deliver: outside the customer store, in its own layout with only the form to fill in (no store
+            header, categories, footer or bottom bar). Public; static paths, so they win over the partner area below. */}
+        <Route element={<DeliveryOnboardingLayout />}>
+          <Route path="/delivery-partner/apply" element={<DeliveryApply />} />
+          <Route path="/delivery-partner/status" element={<DeliveryStatus />} />
         </Route>
 
         {/* Delivery partners: their own accounts and sign-in, separate from customers. The layout checks the partner session. */}
