@@ -15,7 +15,9 @@ export type CartLineData = CartSellerGroupData["items"][number];
 export const money = (value: number) =>
   value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-/** A group's own checkout page: each seller is checked out separately, and so are its pre-orders. */
+/** The one checkout for the whole basket (since 2026-12-22): every seller receives its own order from it. */
+export const CHECKOUT_PATH = "/checkout";
+/** A group's own checkout page (links to one seller's checkout still work; the basket uses CHECKOUT_PATH). */
 export const groupCheckoutPath = (group: { seller: SellerSummary; mode: SaleMode }) => checkoutPath(group.seller.slug, group.mode);
 /** A group's button: "Checkout Lake Farm", or "Pre-order from Lake Farm". */
 export const groupCheckoutLabel = (group: { seller: SellerSummary; mode: SaleMode }) =>

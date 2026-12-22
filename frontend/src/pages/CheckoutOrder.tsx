@@ -11,6 +11,10 @@
  * its progress ("1 of 2 delivered"), both worked out by the server from the seller orders.
  *
  * Phase 15: cancelling asks first in a ConfirmDialog, and the checkout data is scoped to the checkout in the address.
+ * One checkout for several sellers (since 2026-12-22): placing such a checkout opens this page ("Thank you"). It says
+ * how the orders come (checkout.deliveries): the parts one rider brings together are paid once, with one delivery
+ * code, so their cards say so instead of "Pay this rider". Pre-ordered goods placed in the same checkout are on a
+ * linked receipt, which this page links to.
  *
  * Props: none (the checkout ID comes from the address). State: whether a cancel is running or being confirmed. Hooks: useParams,
  * useResource (the checkout, polled while any part is still on its way), useVisiblePolling.
@@ -19,8 +23,8 @@
  * Not reusable: one page. Every amount shown is the server's.
  */
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeftIcon, CalendarIcon, ChevronRightIcon, SmartphoneIcon, Store, TruckIcon } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { ArrowLeftIcon, CalendarClockIcon, CalendarIcon, ChevronRightIcon, CircleCheckIcon, SmartphoneIcon, Store, TruckIcon, UsersIcon } from "lucide-react";
 import toast, { errorMessage } from "../components/toast/toast";
 import ConfirmDialog from "../components/common/ConfirmDialog";
 import Loading from "../components/card/Loading";
@@ -32,6 +36,7 @@ import { orderStatusLabel } from "../utils/delivery";
 import { riderAtDoor } from "../utils/doorPayment";
 import { sizedImage, vendorPath } from "../utils/links";
 import { receiptSummary, sellerName } from "../utils/sellerGroups";
+import { sellerList } from "../utils/oneCheckout";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 const CANCELLABLE = ["Order Placed", "Confirmed"];
@@ -42,6 +47,10 @@ export default function CheckoutOrder() {
   // Scoped to the checkout, so another checkout's orders never show under this address.
   const result = useResource(`checkout:${id}`, () => ordersApi.checkout(id), id || null);
   const checkout = result.data?.checkout ?? null;
+  // The other half of the same checkout: the pre-order receipt of an in-stock one, or the reverse.
+  const other = checkout?.kind === "preorder" ? result.data?.now ?? null : result.data?.preorder ?? null;
+  // Set by the one checkout when it opens this page for the checkout it has just placed.
+  const justPlaced = (useLocation().state as { placed?: boolean } | null)?.placed === true;
   const [cancelling, setCancelling] = useState(false);
   // "Cancel" asks first in a ConfirmDialog (Phase 15, instead of the browser's confirm box).
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -71,11 +80,14 @@ export default function CheckoutOrder() {
   const cancelEffect = whole
     ? "Items go back on the shelf for other shoppers, and nothing is due."
     : "Orders already packed or on their way aren't affected.";
+  // Parts that one rider brings together, by order ID: their cards point to the delivery's one payment.
+  const together = new Map((checkout.deliveries ?? []).filter((delivery) => delivery.together).flatMap((delivery) => delivery.orders.map((orderId) => [orderId, delivery] as const)));
+  const deliveries = checkout.deliveries?.length ?? checkout.orders.length;
   const cancelRest = async () => {
     setCancelling(true);
     try {
       const answer = await ordersApi.cancelCheckout(checkout._id);
-      result.update(() => ({ checkout: answer.checkout }));
+      result.update((current) => ({ ...current, checkout: answer.checkout }));
       toast.success(answer.message);
     } catch (failure) {
       toast.error(errorMessage(failure, "Unable to cancel these orders"));
@@ -89,6 +101,13 @@ export default function CheckoutOrder() {
   return (
     <div className="bg-app-cream">
       <Link to="/my-orders" className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-app-green mb-6"><ArrowLeftIcon className="size-4" aria-hidden="true" />Back to Orders</Link>
+      {justPlaced && <div role="status" className="flex gap-3 items-start rounded-2xl border border-green-200 bg-green-50 p-4 sm:p-5 mb-6 text-green-900">
+        <CircleCheckIcon className="size-6 shrink-0 text-green-700" aria-hidden="true" />
+        <div className="text-ui-body leading-relaxed">
+          <p className="font-semibold">Thank you! Your order has been placed.</p>
+          <p>{checkout.orders.length > 1 ? `Each of your ${checkout.orders.length} sellers has received its own part and will confirm it. ` : ""}You pay on delivery. We'll let you know how it goes, and you can follow it here.</p>
+        </div>
+      </div>}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -106,10 +125,22 @@ export default function CheckoutOrder() {
         </button>}
       </div>
 
-      {checkout.orders.length > 1 && <p className="flex gap-2 items-start rounded-xl bg-white border border-app-border/50 p-4 mb-6 text-ui-body text-app-text-light">
+      {checkout.orders.length > 1 && !checkout.deliveries && <p className="flex gap-2 items-start rounded-xl bg-white border border-app-border/50 p-4 mb-6 text-ui-body text-app-text-light">
         <TruckIcon className="size-5 shrink-0 text-app-green" aria-hidden="true" />
         Each seller packs and sends its own order, so this order arrives in {checkout.orders.length} deliveries. Pay each rider the amount shown for their delivery.
       </p>}
+      {checkout.orders.length > 1 && checkout.deliveries && <ul className="space-y-2 mb-6" aria-label="How your order comes">
+        {checkout.deliveries.map((delivery) => <li key={delivery.orders.join(":")} className="flex gap-2 items-start rounded-xl bg-white border border-app-border/50 p-4 text-ui-body text-app-text-light">
+          {delivery.together ? <UsersIcon className="size-5 shrink-0 text-app-green" aria-hidden="true" /> : <TruckIcon className="size-5 shrink-0 text-app-green" aria-hidden="true" />}
+          <span>{delivery.together
+            ? <>One rider collects from {sellerList(delivery.sellers)} and brings everything together. Give your delivery code once{delivery.due > 0 ? <> and pay <strong className="text-gray-800">{money(delivery.due)}</strong> for all of it</> : ""}.</>
+            : <>{sellerList(delivery.sellers)}'s order comes {deliveries > 1 ? "in its own delivery" : "to your door"}{delivery.due > 0 ? <>: pay <strong className="text-gray-800">{money(delivery.due)}</strong> on delivery</> : ""}.</>}</span>
+        </li>)}
+      </ul>}
+      {other && <Link to={`/my-orders/checkout/${other._id}`} className="flex gap-2 items-center rounded-xl bg-white border border-app-border/50 p-4 mb-6 text-ui-body font-semibold text-app-green hover:text-app-orange">
+        <CalendarClockIcon className="size-5 shrink-0" aria-hidden="true" />
+        {other.kind === "preorder" ? `Your pre-ordered goods from this checkout are on order #${other.number}` : `Your goods in stock from this checkout are on order #${other.number}`}<ChevronRightIcon className="size-4" aria-hidden="true" />
+      </Link>}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <ol className="xl:col-span-2 space-y-4" aria-label="Orders from each seller">
@@ -134,7 +165,7 @@ export default function CheckoutOrder() {
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-app-border/50">
                 <p className="text-ui-caption text-app-text-light">
                   {units(order)} {units(order) === 1 ? "unit" : "units"} · delivery {order.deliveryFee === 0 ? "free" : money(order.deliveryFee)}
-                  {order.status !== "Cancelled" && <> · <strong className="text-gray-800">{order.payment?.state === "checking" ? "Payment being checked" : order.isPaid ? `Paid ${money(order.total)}` : `Pay this rider ${money(order.total)}`}</strong></>}
+                  {order.status !== "Cancelled" && <> · <strong className="text-gray-800">{order.payment?.state === "checking" ? "Payment being checked" : order.isPaid ? `Paid ${money(order.total)}` : together.has(order._id) ? `${money(order.total)}, paid with the rest of this delivery` : `Pay this rider ${money(order.total)}`}</strong></>}
                 </p>
                 <Link to={`/my-orders/${order._id}`} className="inline-flex items-center gap-1 text-ui-button font-semibold text-app-green hover:text-app-orange">
                   {order.status === "Cancelled" ? "View order" : "Track this delivery"}<ChevronRightIcon className="size-4" aria-hidden="true" />

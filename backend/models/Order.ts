@@ -4,8 +4,12 @@
  * Vendor checkout: every checkout creates one Order owned by one seller (vendorId), carrying the storefront's
  * Idempotency-Key (checkoutKey, unique per customer) and a fingerprint of the request (checkoutFingerprint), so a
  * repeated send returns this order and a reused key with a different request is refused (services/checkout.ts).
- * Orders written under a CustomerOrder receipt (parentOrderId) by Phase 11's combined checkout stay valid; no new ones
- * are created. Orders from before Phase 11 have neither.
+ * Orders written under a CustomerOrder receipt (parentOrderId) by Phase 11's combined checkout stay valid. Orders from
+ * before Phase 11 have neither.
+ * One checkout (since 2026-12-22, services/oneCheckout.ts) writes one seller order per seller under a receipt again.
+ * Sellers whose goods are collected in the same region form one trip (`trip`): one rider collects every part, the
+ * customer gives one code (the parts share deliveryOtp) and pays once for all of them (services/trips.ts). Each part
+ * stays its seller's own order: its items, amounts, commission, payment record and payout.
  *
  * As a checkout order is saved (new, with a seller, inside a transaction) it re-checks that its seller is open
  * (independent sellers through the registry write lock) and that every line is an available listing that seller
@@ -182,7 +186,8 @@ const doorPayment = new mongoose.Schema({
   provider: { type: String, enum: ['paystack'] },
   amount: { type: Number, required: true, min: 0 },
   // The mobile money transaction ID. Left out for cash.
-  reference: { type: String, maxlength: 40 },
+  // Up to 40 characters as typed; a trip's other parts add "-2", "-3"... (services/trips.ts), so 44.
+  reference: { type: String, maxlength: 44 },
   at: { type: Date, required: true },
   // The rider who carried the order, and so holds the cash (for Paystack: the rider who had it when it was paid).
   partner: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryPartner', required: true },
@@ -205,6 +210,9 @@ const schema = new mongoose.Schema({
   preorder: { type: preorder, default: undefined },
   // The checkout receipt this order belongs to (Phase 11). Orders placed before then have none.
   parentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerOrder', immutable: true },
+  // The trip this order travels in with other sellers' parts of the same checkout (services/trips.ts); left out when it
+  // travels alone. Only set at checkout.
+  trip: { type: mongoose.Schema.Types.ObjectId, immutable: true },
   vendorSnapshot: { type: new mongoose.Schema({
     name: { type: String, required: true, maxlength: 120 },
     slug: { type: String, required: true, maxlength: 60 },
@@ -331,6 +339,8 @@ schema.index({ user: 1, createdAt: -1, _id: -1 });
 schema.index({ vendorId: 1, status: 1, _id: -1 }); // a seller's orders at one stage (Seller Center filters)
 schema.index({ vendorId: 1, createdAt: -1 }); // a seller's orders in a date range (Seller Center analytics)
 schema.index({ parentOrderId: 1, vendorId: 1 }, { unique: true, partialFilterExpression: { parentOrderId: { $type: 'objectId' } } });
+// The parts of one trip (services/trips.ts): every rider step, the code check and the payment read them together.
+schema.index({ trip: 1 }, { partialFilterExpression: { trip: { $type: 'objectId' } } });
 
 // Payment at the door. Cash a rider still holds (Rider cash page, partner list, rider dashboard); mobile money to check;
 // and one transaction ID pays for one order. Each covers only the orders it is about.

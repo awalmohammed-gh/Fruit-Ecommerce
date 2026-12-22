@@ -3,6 +3,8 @@
  * new ones waiting to be accepted and accepted ones being carried out, with search, the selected delivery's details,
  * the next step for it, and live location sharing. Module: pages/delivery.
  * Hooks: useActiveDeliveries, useDeliveryActions, useLocationShare, useResource.
+ * Trips (one checkout for several sellers, since 2026-12-22): a part collected with other sellers' parts for the same
+ * customer says which part it is, and the amount shown is what is still due for all of them, collected once.
  */
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -18,7 +20,8 @@ import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions
 import { deliveryApi, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
 import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
-import { paymentText } from "../../utils/doorPayment";
+import { paymentText, tripDue } from "../../utils/doorPayment";
+import { tripStepLabel } from "../../utils/oneCheckout";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import { TO_ACCEPT_FILTER } from "../../utils/navBadges";
 import styles from "./DeliveryList.module.css";
@@ -39,11 +42,20 @@ function QueueStatus({ delivery }: { delivery: PartnerDelivery }) {
   return <span className={styles.badge} data-tone={deliveryTone(delivery.status)}>{deliveryStatusLabel(delivery.status)}</span>;
 }
 
+/** The trip this delivery is a part of, when it travels with other parts; null when it travels alone. */
+const tripOf = (order: PartnerDelivery["order"]) => (order?.trip && order.trip.parts.length > 1 ? order.trip : null);
+/** "Part 1 of 2: ...", or null for a delivery travelling alone. */
+const tripLine = (order: PartnerDelivery["order"]) => {
+  const trip = tripOf(order);
+  return trip && order ? tripStepLabel(Math.max(0, trip.parts.findIndex((part) => part._id === order._id)), trip.parts.length) : null;
+};
+
 function QueueRow({ delivery, selected, onSelect }: {
   delivery: PartnerDelivery; selected: boolean; onSelect: () => void;
 }) {
   const { order } = delivery;
   const address = order && (order.address.line1 || order.address.city);
+  const trip = tripOf(order);
   return (
     <li>
       <button type="button" className={styles.queueRow} aria-pressed={selected} onClick={onSelect}>
@@ -54,8 +66,9 @@ function QueueRow({ delivery, selected, onSelect }: {
           <QueueStatus delivery={delivery} />
         </span>
         {address && <span className={styles.queueAddress}><MapPin aria-hidden="true" /><span>{address}</span></span>}
+        {trip && <span className={styles.queueTrip}>{tripLine(order)}</span>}
         <span className={styles.queueMeta}>
-          {order && <strong><Banknote aria-hidden="true" />{cedis(order.total)}</strong>}
+          {order && <strong><Banknote aria-hidden="true" />{trip ? `${cedis(tripDue(order.total, trip))} for all ${trip.parts.length}` : cedis(order.total)}</strong>}
           <span><Clock aria-hidden="true" />Assigned at {time(delivery.assignedAt)}</span>
           <ChevronRight className={styles.rowChevron} aria-hidden="true" />
         </span>
@@ -68,6 +81,7 @@ function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; ac
   const { order, status } = delivery;
   const detailsPath = "/delivery-partner/deliveries/" + encodeURIComponent(delivery._id);
   const complete = status === "Delivered";
+  const trip = tripOf(order);
   return (
     <>
       <header className={styles.detailHeading}>
@@ -76,6 +90,7 @@ function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; ac
       </header>
       <div className={styles.detailBody}>
         <DeliverySteps status={delivery.status} className={styles.progress} />
+        {trip && order && <p className={styles.queueTrip}>{tripLine(order)}: {trip.parts.map((part) => `${part.seller} (#${part.number})`).join(", ")}</p>}
         {order ? <>
           <div className={styles.infoRow}>
             <span className={styles.iconTile}><UserRound aria-hidden="true" /></span>
@@ -92,8 +107,8 @@ function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; ac
           </div>
           <div className={styles.cash} data-paid={order.isPaid}>
             <span className={styles.iconTile}><Banknote aria-hidden="true" /></span>
-            <div><h3>{paymentText(order)}</h3><p>{order.isPaid ? order.payment?.reference ? `Transaction ID ${order.payment.reference}` : "Paid" : complete ? "Unpaid" : "Amount to collect"}</p></div>
-            <strong>{cedis(order.total)}</strong>
+            <div><h3>{paymentText(order)}</h3><p>{order.isPaid ? order.payment?.reference ? `Transaction ID ${order.payment.reference}` : "Paid" : complete ? "Unpaid" : trip ? `Amount to collect once, for all ${trip.parts.length} parts` : "Amount to collect"}</p></div>
+            <strong>{cedis(order.isPaid || complete ? order.total : tripDue(order.total, trip))}</strong>
           </div>
           {(order.deliveryInstructions || delivery.notes) && <div className={styles.instructions}>
             {order.deliveryInstructions && <p><strong>Customer instructions</strong> {order.deliveryInstructions}</p>}

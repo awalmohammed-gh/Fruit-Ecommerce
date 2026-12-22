@@ -167,6 +167,8 @@
 .queueAddress > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queueAddress svg { width: 1rem; height: 1rem; color: var(--queue-orange); flex: none; }
 .queueMeta { gap: 0.4rem 0.8rem; flex-wrap: wrap; margin-top: 0.9rem; font-size: var(--gf-type-caption); }
+/* A part of a trip (one checkout for several sellers): collect from each seller, deliver together. */
+.queueTrip { display: block; margin-top: 0.6rem; padding: 0.35rem 0.65rem; border-radius: 0.6rem; background: #fef3c7; color: #78350f; font-size: var(--gf-type-caption); font-weight: 600; }
 .queueMeta > strong { color: var(--queue-green-light); font-weight: var(--gf-weight-nav); font-size: var(--gf-type-body); }
 .queueMeta > strong + span { padding-inline-start: 0.75rem; border-inline-start: 1px solid #dce6d8; }
 .queueMeta svg { width: 1rem; height: 1rem; flex: none; }

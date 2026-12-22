@@ -1,9 +1,10 @@
 /**
  * Vendor checkout: quotes and places one seller's order at a time.
  *
- * Purpose: the customer checks out each seller separately (/checkout/:vendorSlug on the storefront). Every checkout
- * creates exactly one Order owned by that seller. There is no combined checkout: the CustomerOrder receipts written
- * while Phase 11's combined checkout was live stay readable (presentCheckout, placedWith) but are no longer created.
+ * Purpose: one seller's checkout (/checkout/:vendorSlug, kept for links and pages opened before 2026-12-22) creates
+ * exactly one Order owned by that seller. Since 2026-12-22 the storefront checks out every seller at once
+ * (services/oneCheckout.ts), which reuses the helpers here and writes CustomerOrder receipts again; presentCheckout
+ * shows those and Phase 11's alike.
  * Module: orders. Used by controllers/checkoutController.ts (GET quote and POST order for one seller),
  * controllers/orderController.ts (the older POST /api/orders, which now takes one seller's lines only, and the public
  * cart quote) and controllers/cartController.ts.
@@ -135,10 +136,10 @@ export async function quoteCheckout(lines: CartLine[], session: ClientSession | 
  * A line as the customer sees it: without the seller's stock code, and an independent seller's stock capped at what
  * one customer may buy, so their exact stock stays private.
  */
-function shownStock<T extends { stock: number; sku?: string | undefined }>(vendorId: Types.ObjectId, { sku: _sku, ...item }: T) {
+export function shownStock<T extends { stock: number; sku?: string | undefined }>(vendorId: Types.ObjectId, { sku: _sku, ...item }: T) {
   return vendorId.equals(GREENFARM_VENDOR_ID) ? item : { ...item, stock: Math.min(item.stock, orderLimits.maxPerProduct) };
 }
-const shownProblems = (problems: Problem[]) => problems.map((problem) => ({ ...problem, available: Math.min(problem.available, orderLimits.maxPerProduct) }));
+export const shownProblems = (problems: Problem[]) => problems.map((problem) => ({ ...problem, available: Math.min(problem.available, orderLimits.maxPerProduct) }));
 
 /** The public cart quote as the storefront receives it: flat items, problems and totals, plus `groups`. No vendor IDs. */
 export function publicQuote(quote: CheckoutQuote) {
@@ -154,7 +155,7 @@ export function publicQuote(quote: CheckoutQuote) {
 }
 
 /** What the customer is told about the first problem that stops a checkout. */
-function problemMessage(problem: Problem) {
+export function problemMessage(problem: Problem) {
   if (problem.reason === 'preorder_closed') return `${problem.name} can't be pre-ordered any more. Remove it and try again.`;
   if (problem.reason === 'preorder_full') return problem.available ? `Only ${problem.available} of ${problem.name} can still be pre-ordered. Update your cart and try again.` : `Every ${problem.name} on pre-order has been taken. Remove it and try again.`;
   if (problem.reason === 'customer_limit') return problem.available ? `You can pre-order ${problem.available} more of ${problem.name}. Update your cart and try again.` : `You have already pre-ordered as many of ${problem.name} as one customer can.`;
@@ -383,7 +384,7 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
 /** The short reference customers see for a receipt from the earlier combined checkout. */
 export const checkoutNumber = (id: Types.ObjectId) => String(id).slice(-8).toUpperCase();
 
-type Receipt = Pick<InstanceType<typeof CustomerOrder>, '_id' | 'currency' | 'paymentMethod' | 'subtotal' | 'deliveryFee' | 'tax' | 'total'>
+type Receipt = Pick<InstanceType<typeof CustomerOrder>, '_id' | 'currency' | 'paymentMethod' | 'subtotal' | 'deliveryFee' | 'tax' | 'total' | 'kind' | 'linked'>
   // The schema's timestamps write createdAt, which its inferred type leaves out.
   & { createdAt?: Date };
 
@@ -396,9 +397,35 @@ export function presentCheckout(parent: Receipt, orders: OrderDocument[]) {
   return {
     _id: parent._id, number: checkoutNumber(parent._id), currency: parent.currency, paymentMethod: parent.paymentMethod,
     subtotal: parent.subtotal, deliveryFee: parent.deliveryFee, tax: parent.tax, total: parent.total, createdAt: parent.createdAt,
+    // One checkout (services/oneCheckout.ts): goods in stock or pre-orders, and the other receipt of the same checkout.
+    kind: parent.kind ?? 'now', linked: parent.linked ?? null,
     ...receiptStatus(orders),
+    deliveries: deliveriesOf(orders),
     orders: orders.map((order) => present(order, 'customer')),
   };
+}
+
+/**
+ * How a receipt's orders reach the customer: the parts of one trip together (one rider, one code, one payment;
+ * services/trips.ts), every other order on its own. `due` is what is still to pay for it: the parts not cancelled and
+ * not paid yet.
+ */
+export function deliveriesOf(orders: Pick<OrderDocument, '_id' | 'trip' | 'status' | 'isPaid' | 'total' | 'vendorSnapshot'>[]) {
+  const groups = new Map<string, typeof orders>();
+  for (const order of orders) {
+    const key = String(order.trip ?? order._id);
+    groups.set(key, [...(groups.get(key) ?? []), order]);
+  }
+  return [...groups.values()].map((parts) => {
+    const live = parts.filter((order) => order.status !== 'Cancelled');
+    return {
+      together: parts.length > 1,
+      orders: parts.map((order) => order._id),
+      sellers: parts.map((order) => order.vendorSnapshot?.name ?? 'GreenFarm'),
+      total: sum(live.map((order) => order.total)),
+      due: sum(live.filter((order) => !order.isPaid).map((order) => order.total)),
+    };
+  });
 }
 
 /**

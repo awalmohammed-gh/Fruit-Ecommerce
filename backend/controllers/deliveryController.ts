@@ -16,6 +16,11 @@
  * delivery finishes by itself once Paystack confirms the money (services/delivery.ts finishPaidDelivery). Customers
  * never pay on their order page. While a request is open the rider can't record cash. The goods are handed over only
  * once it is paid. Older pages that send the code with the payment still work.
+ * Trips (since 2026-12-22, services/trips.ts): parts of one checkout from several sellers travel together. Accepting,
+ * declining, setting off, reporting a failure, the code check and the payment apply to every part of the rider's trip at
+ * once (changeTrip); "Picked Up" is confirmed seller by seller. The rider can't set off, check the code or finish while
+ * a part is still to be collected or isn't with them. One payment covers the whole trip: each part records its own
+ * amount (services/trips.ts paymentReference for a typed transaction ID).
  * Security: a partner only ever finds their own assignments (ownAssignment); another partner's looks missing.
  * Phase 16: the dashboard summary and the history page are read through the partner's own indexes
  * (backend/DATABASE_INDEXES.md).
@@ -35,6 +40,7 @@ import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints,
 import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, shortagesLeft, type DoorPayment } from "../services/riderPayments.js";
 import { createNotification } from "../services/notifications.js";
 import { doorRequestFor, momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
+import { paymentReference, riderTrip, tripNumber, tripSummaries, type TripPart } from "../services/trips.js";
 import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard } from "../middleware/rateLimit.js";
 import type { AppConfig } from "../types.js";
@@ -50,7 +56,7 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt trip parentOrderId";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
@@ -72,39 +78,60 @@ async function ownAssignment(req: Request, session: ClientSession | null = null)
   return assignment;
 }
 
+/** What a step changed: the note for the orders' timelines, the parts it moved, and for a trip's payment its total. */
+interface TripChange { note: string; parts: TripPart[]; paid?: { amount: number; number: string } | undefined }
+
 /**
- * Applies a partner's change to the assignment and its order in one transaction. `work` returns the order note, or
- * null when the delivery is already in the requested state: then nothing is written or sent.
+ * Applies a partner's change in one transaction, to the delivery asked for and, for a trip, to the other parts it
+ * names (services/trips.ts riderTrip gives them). `work` returns what changed, or null when the delivery is already in
+ * the requested state: then nothing is written or sent. An order travelling alone is a trip of one part, so it works
+ * exactly as before. The trip's lead part tells the customer and the office; every seller hears about its own part.
  */
-async function changeDelivery(req: Request, work: (assignment: AssignmentDocument, order: OrderDocument, session: ClientSession) => string | null | Promise<string | null>) {
+async function changeTrip(req: Request, work: (assignment: AssignmentDocument, order: OrderDocument, trip: Awaited<ReturnType<typeof riderTrip>>, session: ClientSession) => TripChange | null | Promise<TripChange | null>) {
   const { assignment, order } = await transaction(async (session) => {
     const assignment = await ownAssignment(req, session);
     const order = await Order.findById(assignment.order).select("+deliveryOtp").session(session);
     if (!order) throw new HttpError(404, "Order not found");
     if (assignment.active && (!order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner)))
       throw new HttpError(409, "This delivery assignment changed");
-    const note = await work(assignment, order, session);
-    if (note === null) return { assignment, order };
-    await saveChange(assignment, order, note, session);
+    const trip = await riderTrip(order, assignment, session);
+    const change = await work(assignment, order, trip, session);
+    if (!change) return { assignment, order };
+    const lead = trip.parts[0]?.order._id ?? order._id;
+    for (const part of change.parts) await saveChange(part.assignment, part.order, change.note, session, { quiet: !part.order._id.equals(lead), paid: change.paid });
     return { assignment, order };
   });
   return forPartner(assignment, order);
 }
-/** Saves a delivery step with its order, and tells the customer, the seller and (when it ends) the office. */
-async function saveChange(assignment: AssignmentDocument, order: OrderDocument, note: string, session: ClientSession) {
+/**
+ * Saves a delivery step with its order, and tells the customer, the seller and (when it ends) the office. `quiet`: one of
+ * a trip's other parts, which only tells its seller (and sends its payment receipt); `paid`: the whole trip's payment,
+ * for the customer's one notice about it.
+ */
+async function saveChange(assignment: AssignmentDocument, order: OrderDocument, note: string, session: ClientSession,
+  trip: { quiet: boolean; paid?: { amount: number; number: string } | undefined } = { quiet: false }) {
   syncOrder(order, assignment, note);
   await assignment.save({ session });
   await order.save({ session });
-  await notifyOrder(order, assignment.status, session, ["Delivered", "Failed Delivery", "Declined"].includes(assignment.status));
+  const ends = ["Delivered", "Failed Delivery", "Declined"].includes(assignment.status);
+  await notifyOrder(order, assignment.status, session, ends && !trip.quiet, {}, trip.quiet ? { customer: false, customerEmail: assignment.status === "Delivered" } : {});
   // Paid on the order page: the customer already has the receipt.
-  if (assignment.status === "Delivered" && order.payment?.provider !== "paystack") await notifyPayment(order, session);
+  if (assignment.status === "Delivered" && order.payment?.provider !== "paystack" && !trip.quiet) await notifyPayment(order, session, "recorded", trip.paid);
 }
 
-/** The delivery as the partner's pages show it, with the mobile money request waiting, if any. */
+/** The delivery as the partner's pages show it, with the mobile money request waiting, if any, and its trip. */
 async function forPartner(assignment: AssignmentDocument, order: OrderDocument | null) {
-  const [points, { mobileMoney }, door] = await Promise.all([pickupPoints(order ? [order] : []), riderPayments(),
-    order && assignment.active && !order.isPaid ? doorRequestFor(order._id) : null]);
-  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, door?.pending ?? false, door);
+  const [points, { mobileMoney }, door, trips] = await Promise.all([pickupPoints(order ? [order] : []), riderPayments(),
+    order && assignment.active && !order.isPaid ? doorRequestFor(order._id, order.trip) : null, tripSummaries(order ? [order] : [])]);
+  return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, door?.pending ?? false, door, (order?.trip && trips.get(String(order.trip))) || null);
+}
+/** A step for the whole trip can't leave a part behind. */
+const notWithYou = (part: OrderDocument) =>
+  new HttpError(409, `${part.vendorSnapshot?.name ?? "One seller"}'s part of this order (#${part.number}) isn't with you. Call GreenFarm before you go on.`);
+/** Every part must be collected and on its way before the code or the payment. */
+function requireAllOnTheWay(parts: TripPart[]) {
+  const behind = parts.find((part) => part.assignment.status !== "On The Way");
+  if (behind) throw new HttpError(409, `Collect ${behind.order.vendorSnapshot?.name ?? "every seller"}'s part (#${behind.order.number}) and start the delivery first.`);
 }
 
 function requireStatus(assignment: AssignmentDocument, allowed: DeliveryStatus[], message: string) {
@@ -330,12 +357,15 @@ export function deliveryController(config: AppConfig) {
       ]);
       const orders = await Order.find({ _id: { $in: assignments.map((assignment) => assignment.order) } }).select(ORDER_FIELDS);
       const byId = new Map(orders.map((order) => [String(order._id), order]));
-      const [points, { mobileMoney }, pending] = await Promise.all([pickupPoints(history ? [] : orders), riderPayments(),
-        history ? new Set<string>() : momoPendingFor(orders.filter((order) => !order.isPaid && order.riderArrivedAt).map((order) => order._id))]);
+      const unpaid = orders.filter((order) => !order.isPaid && (order.riderArrivedAt || order.trip));
+      const [points, { mobileMoney }, pending, trips] = await Promise.all([pickupPoints(history ? [] : orders), riderPayments(),
+        history ? new Set<string>() : momoPendingFor(unpaid.map((order) => order._id), unpaid.flatMap((order) => order.trip ? [order.trip] : [])),
+        history ? new Map() : tripSummaries(orders)]);
       res.json({
         deliveries: assignments.map((assignment) => {
           const order = byId.get(String(assignment.order)) ?? null;
-          return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, pending.has(String(order?._id)));
+          const waiting = pending.has(String(order?._id)) || Boolean(order?.trip && pending.has(String(order.trip)));
+          return deliveryForPartner(assignment, order, pickupFor(points, order), mobileMoney, waiting, null, (order?.trip && trips.get(String(order.trip))) || null);
         }),
         pagination: { page, limit: history ? HISTORY_PAGE : 100, total, totalPages: Math.max(1, Math.ceil(total / (history ? HISTORY_PAGE : 100))) },
       });
@@ -372,27 +402,41 @@ export function deliveryController(config: AppConfig) {
       });
       res.json({ message: "The customer knows you have arrived", delivery: await forPartner(assignment, order) });
     },
-    // Assigned → Accepted → Picked Up → On The Way, one step at a time.
+    // Assigned → Accepted → Picked Up → On The Way, one step at a time. In a trip, accepting and setting off move every
+    // part; "Picked Up" is each seller's own, and setting off needs every part collected.
     advance: async (req: Request, res: Response) => {
       const requested = req.body?.status;
-      const delivery = await changeDelivery(req, (assignment) => {
-        if (assignment.status === requested && Object.values(NEXT_STEP).includes(requested)) return null;
+      const delivery = await changeTrip(req, (assignment, _order, { parts, missing }) => {
+        const replay = assignment.status === requested && Object.values(NEXT_STEP).includes(requested);
         const next = NEXT_STEP[assignment.status as DeliveryStatus];
-        if (!next || requested !== next) throw new HttpError(409, next ? `This delivery can only move to ${next} next` : "This delivery can't move forward from here");
-        record(assignment, next, "partner");
-        return ORDER_NOTE[next]!(req.deliveryPartner.fullName);
+        if (!replay && (!next || requested !== next)) throw new HttpError(409, next ? `This delivery can only move to ${next} next` : "This delivery can't move forward from here");
+        const step = requested as DeliveryStatus;
+        if (step === "On The Way") {
+          if (missing[0]) throw notWithYou(missing[0]);
+          const left = parts.find((part) => !["Picked Up", "On The Way"].includes(part.assignment.status));
+          if (left) throw new HttpError(409, `Collect ${left.order.vendorSnapshot?.name ?? "the other seller"}'s part (#${left.order.number}) first, then start the delivery.`);
+        }
+        const moving = step === "Picked Up" ? parts.filter((part) => part.assignment._id.equals(assignment._id)) : parts;
+        const changed = moving.filter((part) => NEXT_STEP[part.assignment.status as DeliveryStatus] === step);
+        if (!changed.length) return null;
+        for (const part of changed) record(part.assignment, step, "partner");
+        return { note: ORDER_NOTE[step]!(req.deliveryPartner.fullName), parts: changed };
       });
       res.json({ message: `Delivery marked ${delivery.status}`, delivery });
     },
     // Turning down a new assignment hands it back to management.
     decline: async (req: Request, res: Response) => {
       const reason = validate.text(req.body ?? {}, "reason", { max: 300 });
-      const delivery = await changeDelivery(req, (assignment) => {
+      const delivery = await changeTrip(req, (assignment, _order, { parts }) => {
         if (assignment.status === "Declined") return null;
         requireStatus(assignment, ["Assigned"], "Only a delivery you haven't accepted yet can be declined");
-        assignment.failureReason = reason;
-        record(assignment, "Declined", "partner", reason);
-        return `${req.deliveryPartner.fullName} declined the delivery. Waiting for a new delivery partner.`;
+        // A trip is declined as a whole: GreenFarm gives every part to another rider.
+        const changed = parts.filter((part) => part.assignment.status === "Assigned");
+        for (const part of changed) {
+          part.assignment.failureReason = reason;
+          record(part.assignment, "Declined", "partner", reason);
+        }
+        return { note: `${req.deliveryPartner.fullName} declined the delivery. Waiting for a new delivery partner.`, parts: changed };
       });
       res.json({ message: "Delivery declined", delivery });
     },
@@ -402,12 +446,16 @@ export function deliveryController(config: AppConfig) {
       if (!FAILURE_REASONS.includes(reason)) throw new HttpError(400, "Choose what went wrong");
       const details = validate.text(req.body, "note", { required: reason === "Other", max: 300 });
       const summary = details ? `${reason}: ${details}` : reason;
-      const delivery = await changeDelivery(req, (assignment) => {
+      const delivery = await changeTrip(req, (assignment, _order, { parts }) => {
         if (assignment.status === "Failed Delivery") return null;
         requireStatus(assignment, IN_PROGRESS, "Accept the delivery before reporting a problem");
-        assignment.failureReason = summary;
-        record(assignment, "Failed Delivery", "partner", summary);
-        return `Delivery attempt failed (${summary}). GreenFarm will arrange another attempt.`;
+        // A trip fails as a whole: the customer gets every part, or none, on the next attempt.
+        const changed = parts.filter((part) => IN_PROGRESS.includes(part.assignment.status as DeliveryStatus));
+        for (const part of changed) {
+          part.assignment.failureReason = summary;
+          record(part.assignment, "Failed Delivery", "partner", summary);
+        }
+        return { note: `Delivery attempt failed (${summary}). GreenFarm will arrange another attempt.`, parts: changed };
       });
       res.json({ message: "Failed delivery reported", delivery });
     },
@@ -432,15 +480,22 @@ export function deliveryController(config: AppConfig) {
         if (!order.assignment?.equals(assignment._id) || !order.deliveryPartner?.equals(assignment.deliveryPartner))
           throw new HttpError(409, "This delivery assignment changed");
         if (assignment.codeCheckedAt) return { assignment, order };
+        // A trip's parts share one code: it is checked once, for all of them, once every part is with the rider.
+        const { parts, missing } = await riderTrip(order, assignment, session);
+        if (missing[0]) throw notWithYou(missing[0]);
+        requireAllOnTheWay(parts);
         const expected = Buffer.from(order.deliveryOtp);
         if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
-        assignment.codeCheckedAt = new Date();
-        // Paid on the order page already: nothing to collect, so it is delivered now.
-        if (order.payment?.provider === "paystack") {
-          order.set("payment.itemsChecked", true);
-          record(assignment, "Delivered", "partner");
-          await saveChange(assignment, order, `Delivered by ${req.deliveryPartner.fullName}`, session);
-        } else await assignment.save({ session });
+        const checkedAt = new Date();
+        for (const part of parts) part.assignment.codeCheckedAt = checkedAt;
+        // Paid by mobile money already: nothing to collect, so every part is delivered now.
+        if (parts.every((part) => part.order.payment?.provider === "paystack")) {
+          for (const [index, part] of parts.entries()) {
+            part.order.set("payment.itemsChecked", true);
+            record(part.assignment, "Delivered", "partner");
+            await saveChange(part.assignment, part.order, `Delivered by ${req.deliveryPartner.fullName}`, session, { quiet: index > 0 });
+          }
+        } else for (const part of parts) await part.assignment.save({ session });
         return { assignment, order };
       }).catch(async (error: unknown) => {
         if (error === mismatch) {
@@ -468,22 +523,30 @@ export function deliveryController(config: AppConfig) {
       const key = String(req.params.id);
       await wrongCodes.check(res, key);
       const mismatch = new HttpError(400, "That code doesn't match. Ask the customer to check their order page.");
-      const delivery = await changeDelivery(req, async (assignment, order, session) => {
+      const delivery = await changeTrip(req, async (assignment, order, { parts, missing }, session) => {
         if (assignment.status === "Delivered") return null;
         requireStatus(assignment, ["On The Way"], "Start the delivery before marking it delivered");
+        // A trip is handed over and paid as a whole.
+        if (missing[0]) throw notWithYou(missing[0]);
+        requireAllOnTheWay(parts);
         // The code was checked at the door already (checkCode); older pages send it here.
         if (!assignment.codeCheckedAt) {
           const expected = Buffer.from(order.deliveryOtp);
           if (otp.length !== expected.length || !timingSafeEqual(otp, expected)) throw mismatch;
         }
-        // Paystack has the money: nothing is collected, whatever an old page sent. Otherwise the rider records it,
-        // unless the customer is in the middle of paying by mobile money.
-        if (order.payment?.provider === "paystack") order.set("payment.itemsChecked", true);
-        else if (!paid) throw new HttpError(400, "This order isn't paid on the order page yet. Record how the customer paid.");
-        else if (await momoPending(order._id, session)) throw momoPendingError();
-        else await recordPayment(order, paid, req.deliveryPartner._id, session);
-        record(assignment, "Delivered", "partner");
-        return `Delivered by ${req.deliveryPartner.fullName}`;
+        // Paystack has the money: nothing is collected, whatever an old page sent. Otherwise the rider records it for
+        // every part (one payment, each part its own amount), unless the customer is in the middle of paying by mobile money.
+        const due = parts.filter((part) => part.order.payment?.provider !== "paystack");
+        if (due.length && !paid) throw new HttpError(400, "This order isn't paid on the order page yet. Record how the customer paid.");
+        if (due.length && await momoPending(order._id, session, order.trip)) throw momoPendingError();
+        for (const [index, part] of due.entries())
+          await recordPayment(part.order, paid!.reference ? { ...paid!, reference: paymentReference(paid!.reference, index) } : paid!, req.deliveryPartner._id, session);
+        for (const part of parts) {
+          if (part.order.payment?.provider === "paystack") part.order.set("payment.itemsChecked", true);
+          record(part.assignment, "Delivered", "partner");
+        }
+        const amount = roundMoney(due.reduce((total, part) => total + Math.round(part.order.total * 100), 0) / 100);
+        return { note: `Delivered by ${req.deliveryPartner.fullName}`, parts, paid: order.trip && due.length > 1 ? { amount, number: tripNumber(order.parentOrderId) } : undefined };
       }).catch(async (error: unknown) => {
         if (error === mismatch) {
           securityLog(req, "delivery-code-failed", { account: "partner" });

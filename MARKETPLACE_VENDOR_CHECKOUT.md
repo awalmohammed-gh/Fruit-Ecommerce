@@ -1,5 +1,7 @@
 # GreenFarm: Independent vendor checkout
 
+> Since 2026-12-22 the basket is checked out once for every seller: see [ONE_CHECKOUT.md](ONE_CHECKOUT.md). One seller's checkout described here still works for links that open it.
+
 The customer keeps **one basket** with items from any number of sellers, but **checks out one seller at a time**. Each checkout happens at its own page, `/checkout/<seller-slug>`, and creates **exactly one order for that seller**. Vendor A's checkout goes to Vendor A only; Vendor B's goes to Vendor B only.
 
 This replaces the combined "check out everything" flow from Phase 11 (#23, #24). There are no more parent receipts (`CustomerOrder`) for new orders and no parent/child orders. Receipts created before this change stay readable and cancellable.

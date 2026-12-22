@@ -8,7 +8,8 @@ import { Link } from "react-router-dom";
 import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ClockIcon, LoaderCircleIcon, MapPinIcon, MessageSquareTextIcon, PhoneIcon, RefreshCwIcon, SmartphoneIcon, StoreIcon } from "lucide-react";
 import type { PartnerDelivery } from "../../frontApisRoute/delivery";
 import { NEXT_ACTION, cedis, time } from "../../utils/delivery";
-import { paidOnline, paymentText } from "../../utils/doorPayment";
+import { paidOnline, paymentText, tripDue } from "../../utils/doorPayment";
+import { tripStepLabel } from "../../utils/oneCheckout";
 import StatusBadge from "./StatusBadge";
 import type { useDeliveryActions } from "./useDeliveryActions";
 
@@ -78,6 +79,8 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
   const order = delivery.order;
   if (!order) return null;
   const { address, recipient } = order;
+  // Several sellers' parts of one checkout, collected one by one and delivered together.
+  const trip = order.trip && order.trip.parts.length > 1 ? order.trip : null;
 
   return (
     <article className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${highlight ? "border-app-green/40 ring-1 ring-app-green/20" : "border-app-border/60"}`} aria-labelledby={`delivery-${delivery._id}`}>
@@ -87,6 +90,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
             <Link to={`/delivery-partner/deliveries/${delivery._id}`} className="hover:underline">Order #{order.number}</Link>
           </h3>
           <p className="text-ui-caption text-app-text-light flex items-center gap-1 mt-0.5"><ClockIcon className="size-3" aria-hidden="true" /> Assigned {time(delivery.assignedAt)}</p>
+          {trip && <p className="mt-1 inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-ui-caption font-semibold text-amber-900">{tripStepLabel(Math.max(0, trip.parts.findIndex((part) => part._id === order._id)), trip.parts.length)}</p>}
         </div>
         <StatusBadge status={delivery.status} />
       </header>
@@ -124,7 +128,7 @@ export default function DeliveryCard({ delivery, actions, highlight = false }: {
         )}
 
         <p className="text-ui-body text-zinc-600">
-          Payment · <span className={order.isPaid ? "font-semibold text-green-700" : "font-semibold text-app-orange-dark"}>{order.isPaid ? paymentText(order) : `Collect ${cedis(order.total)}`}</span>
+          Payment · <span className={order.isPaid ? "font-semibold text-green-700" : "font-semibold text-app-orange-dark"}>{order.isPaid ? paymentText(order) : trip ? `Collect ${cedis(tripDue(order.total, trip))} once, for all ${trip.parts.length} parts` : `Collect ${cedis(order.total)}`}</span>
         </p>
         <MomoStatus delivery={delivery} actions={actions} />
       </div>

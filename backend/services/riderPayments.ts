@@ -89,11 +89,15 @@ export async function recordPayment(order: OrderDocument, paid: DoorPayment, par
  * recorded: the order was just delivered and paid (the email goes with the delivery, notifyOrder);
  * confirmed: the office found the mobile money; cash: it was cash after all; reopened: a confirmed payment is checked again.
  * Once there is a receipt the notice opens it, and confirmed and cash also email it.
+ * `trip`: one payment for several sellers' parts of one checkout (services/trips.ts): the notice gives the whole amount
+ * and the checkout's number, once, instead of one notice per part.
  */
-export async function notifyPayment(order: OrderDocument, session: ClientSession, event: 'recorded' | 'confirmed' | 'cash' | 'reopened' = 'recorded') {
-  const { payment, number } = order;
+export async function notifyPayment(order: OrderDocument, session: ClientSession, event: 'recorded' | 'confirmed' | 'cash' | 'reopened' = 'recorded',
+  trip?: { amount: number; number: string }) {
+  const { payment } = order;
   if (!payment) return;
-  const amount = `GH₵${payment.amount.toFixed(2)}`;
+  const number = trip?.number ?? order.number;
+  const amount = `GH₵${(trip?.amount ?? payment.amount).toFixed(2)}`;
   const checking = 'You get your receipt when it is confirmed.';
   const [title, message] = event === 'confirmed' ? ['Payment confirmed', `We received your mobile money payment of ${amount} for order #${number}. Open your receipt.`]
     : event === 'cash' ? ['Payment recorded as cash', `Your payment of ${amount} for order #${number} is now recorded as cash. Open your receipt, and contact GreenFarm if this is wrong.`]

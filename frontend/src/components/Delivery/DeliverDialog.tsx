@@ -32,7 +32,7 @@ import toast, { errorMessage } from "../toast/toast";
 import { deliveryApi, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { useVisiblePolling } from "../../hooks/useVisiblePolling";
 import { cedis } from "../../utils/delivery";
-import { MOMO_NETWORKS, cleanReference, guessNetwork, isReference, momoPhone, networkName, paidOnline, type DoorPayment, type MomoNetwork, type PaymentWay } from "../../utils/doorPayment";
+import { MOMO_NETWORKS, cleanReference, guessNetwork, isReference, momoPhone, networkName, paidOnline, tripDue, type DoorPayment, type MomoNetwork, type PaymentWay } from "../../utils/doorPayment";
 
 interface Props {
   delivery: PartnerDelivery; busy: boolean;
@@ -83,7 +83,10 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onFinished, o
   const waitingForMomo = codeChecked && online && method === "mobile-money" && !paidByMomo;
   const paid = (method === "cash" && !paying) || (!online && method === "mobile-money" && isReference(reference));
   const number = momoPhone(phone);
-  const total = cedis(order?.total ?? 0);
+  // A trip (several sellers' parts of one checkout): one code and one payment for every part.
+  const trip = order?.trip && order.trip.parts.length > 1 ? order.trip : null;
+  const amount = tripDue(order?.total ?? 0, trip);
+  const total = cedis(amount);
 
   // Finished by the server (paid by mobile money after the code): close with the news.
   const read = useCallback((next: PartnerDelivery) => {
@@ -160,7 +163,11 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onFinished, o
       }}>
       <div className="space-y-5 mt-4">
         <Step number={1} title="Let the customer check the items" done={checked}>
-          {order && <ul className="text-ui-body text-zinc-600 mb-2">{order.items.map((item, index) => <li key={index}>{item.quantity} × {item.name} ({item.unit})</li>)}</ul>}
+          {order && !trip && <ul className="text-ui-body text-zinc-600 mb-2">{order.items.map((item, index) => <li key={index}>{item.quantity} × {item.name} ({item.unit})</li>)}</ul>}
+          {trip && <div className="text-ui-body text-zinc-600 mb-2 space-y-2">{trip.parts.filter((part) => part.status !== "Cancelled").map((part) => <div key={part._id}>
+            <p className="font-semibold text-zinc-800">{part.seller} · order #{part.number}</p>
+            <ul>{part.items.map((item, index) => <li key={index}>{item.quantity} × {item.name} ({item.unit})</li>)}</ul>
+          </div>)}</div>}
           <label className={choiceClass(checked, codeChecked)}>
             <input type="checkbox" checked={checked} disabled={busy || codeChecked} onChange={(event) => setChecked(event.target.checked)} className="size-5 accent-app-green" />
             The customer checked the items
@@ -304,6 +311,6 @@ export default function DeliverDialog({ delivery, busy, onConfirm, onFinished, o
         </button>
       </div>
     </PortalDialog>
-    {showing && order && account && <PayScreen number={order.number} total={order.total} account={account} onClose={() => setShowing(false)} />}
+    {showing && order && account && <PayScreen number={order.number} total={amount} account={account} onClose={() => setShowing(false)} />}
   </>);
 }

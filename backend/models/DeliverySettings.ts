@@ -7,6 +7,8 @@
  * Module: delivery. Read by services/deliveryFees.ts, written by controllers/deliveryRateController.ts (delivery:write).
  * Audit: updatedBy and the last 20 changes are kept in `history`, like DeliveryRate. Placed orders keep the fee they
  * were placed with.
+ * extraPickupFee (since 2026-12-22): added to a trip's delivery fee for each seller after the first, because the rider
+ * collects from each of them (services/oneCheckout.ts). 0 until administrators set it.
  */
 import mongoose, { type InferSchemaType } from 'mongoose';
 import { HISTORY_KEPT, MAX_DELIVERY_RATE } from './DeliveryRate.js';
@@ -23,6 +25,8 @@ const values = {
   deliveryFee: money(MAX_DELIVERY_RATE),
   freeDeliveryEnabled: { type: Boolean, required: true },
   freeDeliveryOver: money(MAX_FREE_DELIVERY_OVER),
+  // Not required: settings and history saved before it existed have none, which means 0.
+  extraPickupFee: { ...money(MAX_DELIVERY_RATE), required: false, default: 0 },
 } as const;
 
 const change = new mongoose.Schema({ ...values, by: { type: String, required: true, maxlength: 254 }, at: { type: Date, default: Date.now } }, { _id: false });

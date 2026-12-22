@@ -29,7 +29,19 @@ export interface Checkout {
   createdAt: string; orders: Order[];
   status: ReceiptStatus; paymentStatus: "unpaid" | "partly_paid" | "paid" | "void";
   progress: { total: number; delivered: number; cancelled: number; open: number };
+  /**
+   * One checkout for several sellers (since 2026-12-22): "now" for goods in stock, "preorder" for pre-ordered goods
+   * placed in the same checkout, on a receipt of their own linked to the other one (`linked`).
+   */
+  kind?: "now" | "preorder";
+  linked?: string | null;
+  /** How the orders travel: the parts one rider brings together (`together`), or an order on its own. */
+  deliveries?: CheckoutDelivery[];
 }
+/** One delivery of a receipt: its orders, their sellers, the total of those not cancelled and what is still to pay. */
+export interface CheckoutDelivery { together: boolean; orders: string[]; sellers: string[]; total: number; due: number }
+/** A receipt with the in-stock and pre-order receipts of the same checkout (either may be null). */
+export interface CheckoutAnswer { checkout: Checkout; now?: Checkout | null; preorder?: Checkout | null }
 export type ReceiptStatus = "in_progress" | "completed" | "partly_completed" | "cancelled";
 /** My Orders tabs the server can page through ("all" is no status). */
 export type MyOrdersTab = "preorders" | "processing" | "out" | "delivered" | "cancelled";
@@ -49,7 +61,7 @@ export const ordersApi = {
     return apiRequest<{ quote: Quote }>("/orders/quote", { method: "POST", body }, body);
   },
   // A receipt from the earlier combined checkout with every seller order in it, and cancelling every part that can still be cancelled.
-  checkout: (id: string) => apiRequest<{ checkout: Checkout }>(`/orders/checkouts/${encodeURIComponent(id)}`),
+  checkout: (id: string) => apiRequest<CheckoutAnswer>(`/orders/checkouts/${encodeURIComponent(id)}`),
   cancelCheckout: (id: string) => apiRequest<{ checkout: Checkout; message: string }>(`/orders/checkouts/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   // A page of the customer's orders (20), optionally one tab; before is the previous page's next.
   mine: (params: { status?: MyOrdersTab; before?: string } = {}) => apiRequest<MyOrdersPage>(`/orders${toQuery(params)}`),

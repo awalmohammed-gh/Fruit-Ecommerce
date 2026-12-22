@@ -4,8 +4,9 @@
  * One reusable page for every seller: the customer checks out one seller's items from their basket, and that seller
  * gets one order. Other sellers' items stay in the basket for their own checkout. Three steps (delivery address,
  * payment, review) beside a summary priced by the server's seller quote.
- * /checkout without a seller (older links, the cart drawer) goes straight to the only seller in the basket, to the
- * seller named by an older ?seller= link, or back to the basket to choose one.
+ * /checkout without a seller is the one checkout for the whole basket (pages/OneCheckout.tsx, since 2026-12-22): the
+ * basket and the cart drawer send customers there. This page stays for links to one seller's checkout, and an older
+ * ?seller= link still opens that seller's checkout.
  *
  * Request lifecycle:
  * 1. The basket comes from CartContext (the server cart); this seller's lines are its group (sellerGroups).
@@ -50,6 +51,7 @@ import { checkoutStartPath } from "../utils/sellerGroups";
 import { expectedText, type SaleMode } from "../utils/preorders";
 import { taxLabel } from "../utils/commission";
 import type { QuoteProblem } from "../frontApisRoute/orders";
+import OneCheckout from "./OneCheckout";
 import "./checkout.css";
 
 const money=(value:number)=>value.toLocaleString("en-GH",{style:"currency",currency:"GHS"});
@@ -68,20 +70,20 @@ function problemText(problem:QuoteProblem) {
   return available ? `Only ${available} of ${name} left.` : `${name} is out of stock.`;
 }
 
-/** /checkout with no seller: on to the basket's only seller (or an older ?seller= link's), or back to the basket. */
-function CheckoutStart() {
-  const {sellerGroups,loading}=useCart();
-  const [params]=useSearchParams();
-  const named=params.get("seller");
-  if(loading && !named) return <div className="checkout-container checkout-status min-h-dvh" role="status">Loading your basket...</div>;
+/** An older /checkout?seller= link: on to that seller's own checkout. */
+function CheckoutStart({named}:{named:string}) {
+  const {sellerGroups}=useCart();
   return <Navigate to={checkoutStartPath(sellerGroups,named)} replace />;
 }
 
 export default function Checkout() {
   const {vendorSlug}=useParams();
-  const mode:SaleMode=useSearchParams()[0].get("mode")==="preorder" ? "preorder" : "now";
+  const [params]=useSearchParams();
+  const mode:SaleMode=params.get("mode")==="preorder" ? "preorder" : "now";
+  const named=params.get("seller");
   // A new seller starts a new checkout: fresh steps, address choice and checkout key.
-  return vendorSlug ? <SellerCheckout key={`${vendorSlug}:${mode}`} slug={vendorSlug} mode={mode} /> : <CheckoutStart />;
+  if(vendorSlug) return <SellerCheckout key={`${vendorSlug}:${mode}`} slug={vendorSlug} mode={mode} />;
+  return named ? <CheckoutStart named={named} /> : <OneCheckout />;
 }
 
 function SellerCheckout({slug,mode}:{slug:string;mode:SaleMode}) {

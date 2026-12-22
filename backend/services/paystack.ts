@@ -12,6 +12,10 @@
  * webhook), and GreenFarm asks Paystack again before believing it (verify). Only then is the order paid: the customer
  * gets the receipt, the delivery finishes by itself, and the rider is told not to take cash.
  * Payments customers started on their order page before then are still checked and recorded the same way.
+ * Trips (since 2026-12-22, services/trips.ts): when one rider brings parts from several sellers of one checkout, one
+ * request asks for all of them added up. The request is kept on the trip's first part still due (MomoPayment.order),
+ * with the trip and every part it pays for; "is a request waiting?" is then asked of the whole trip (scopeOf). Once
+ * Paystack confirms it, every part is paid, each with its own amount, and delivered together.
  *
  * Rules:
  * - The secret key stays on the server. The rider's page never sees it, nor the customer's full number once sent.
@@ -38,6 +42,7 @@ import { notifyPayment } from "./riderPayments.js";
 import { transaction } from "./orders.js";
 // Only called inside functions, so the two services can use each other (delivery.ts reads paystackOn).
 import { finishPaidDelivery } from "./delivery.js";
+import { paymentReference, riderTrip, tripNumber } from "./trips.js";
 import type { AppConfig } from "../types.js";
 
 type Settings = NonNullable<AppConfig["paystack"]>;
@@ -155,24 +160,24 @@ export function signedByPaystack(body: Buffer, signature: string | undefined) {
   return timingSafeEqual(expected, Buffer.from(signature, "hex"));
 }
 
-/** Whether the order has a mobile money request still open on Paystack (so the rider must not take cash). */
+/** The requests that concern an order: its own, and for an order in a trip, the trip's. */
+const scopeOf = (orderId: Id, trip?: Id | null) => (trip ? { $or: [{ order: orderId }, { trip }] } : { order: orderId });
+/** Whether the order (or its trip) has a mobile money request still open on Paystack (so the rider must not take cash). */
 export const momoPending = (
   orderId: Id,
   session: ClientSession | null = null,
+  trip: Id | null = null,
 ) =>
-  MomoPayment.exists({ order: orderId, state: "pending" })
+  MomoPayment.exists({ ...scopeOf(orderId, trip), state: "pending" })
     .session(session)
     .then(Boolean);
-/** Of these orders, those with a mobile money payment still open, by order ID. */
-export async function momoPendingFor(orderIds: Id[]) {
-  if (!orderIds.length) return new Set<string>();
-  return new Set(
-    (
-      await MomoPayment.find({ order: { $in: orderIds }, state: "pending" })
-        .select("order")
-        .lean()
-    ).map((row) => String(row.order)),
-  );
+/** Of these orders and trips, those with a mobile money payment still open, by order ID and by trip ID. */
+export async function momoPendingFor(orderIds: Id[], tripIds: Id[] = []) {
+  if (!orderIds.length && !tripIds.length) return new Set<string>();
+  const rows = await MomoPayment.find({ $or: [{ order: { $in: orderIds } }, ...(tripIds.length ? [{ trip: { $in: tripIds } }] : [])], state: "pending" })
+    .select("order trip")
+    .lean();
+  return new Set(rows.flatMap((row) => [String(row.order), ...(row.trip ? [String(row.trip)] : [])]));
 }
 export const momoPendingError = () =>
   new HttpError(
@@ -282,14 +287,19 @@ export async function chargeAtDoor(order: OrderDocument, assignment: AssignmentD
   if (!settings) throw new HttpError(503, NOT_SET_UP);
   const reason = cannotChargeAtDoor(order, assignment);
   if (reason) throw new HttpError(409, reason);
-  if (await momoPending(order._id)) throw new HttpError(409, WAITING);
-  if (await MomoPayment.countDocuments({ order: order._id, via: "door" }) >= DOOR_TRIES)
+  // A trip is paid as a whole: every part still due must be with this rider, on its way, with the code checked.
+  const due = order.trip ? await tripDue(order, assignment) : [order];
+  const anchor = due[0]!;
+  if (await momoPending(order._id, null, order.trip)) throw new HttpError(409, WAITING);
+  if (await MomoPayment.countDocuments({ ...scopeOf(order._id, order.trip), via: "door" }) >= DOOR_TRIES)
     throw new HttpError(409, `${DOOR_TRIES} payment requests were already sent for this order. Take cash, or call GreenFarm.`);
-  const amount = roundMoney(order.total);
-  const number = String(order.number);
+  const amount = roundMoney(due.reduce((total, part) => total + Math.round(part.total * 100), 0) / 100);
+  // The record keeps the first part's number (the office finds it by that); the customer reads the checkout's.
+  const number = String(anchor.number);
+  const shown = order.trip ? tripNumber(order.parentOrderId) || number : number;
   // Who pays and for what: kept on the try, and shown on Paystack's dashboard next to the payment.
   const customerName = (order.customer?.name ?? order.shippingAddress?.fullName ?? "").slice(0, 120);
-  const items = order.items.map((item) => ({
+  const items = due.flatMap((part) => part.items).map((item) => ({
     name: item.name.slice(0, 200),
     unit: (item.unit ?? "").slice(0, 60),
     quantity: item.quantity,
@@ -301,10 +311,11 @@ export async function chargeAtDoor(order: OrderDocument, assignment: AssignmentD
   let attempt: MomoPaymentDocument;
   try {
     attempt = await MomoPayment.create({
-      order: order._id, user: order.user, number, amount, pesewas: Math.round(amount * 100),
+      order: anchor._id, user: order.user, number, amount, pesewas: Math.round(amount * 100),
       reference: `GF-${number}-${randomBytes(5).toString("hex").toUpperCase()}`,
       partner: assignment.deliveryPartner, customerName, items,
       via: "door", phone: maskPhone(phone), network,
+      ...(order.trip && { trip: order.trip, orders: due.map((part) => part._id) }),
     });
   } catch (error) {
     // Two taps at the same moment: the second finds the first one's request.
@@ -319,14 +330,15 @@ export async function chargeAtDoor(order: OrderDocument, assignment: AssignmentD
       reference: attempt.reference,
       mobile_money: { phone, provider: network },
       metadata: {
-        orderId: String(order._id),
+        orderId: String(anchor._id),
         orderNumber: number,
+        ...(order.trip && { orderNumbers: due.map((part) => String(part.number)) }),
         customerName,
         items,
         // What Paystack's dashboard shows with the payment.
         custom_fields: [
           { display_name: "Customer", variable_name: "customer_name", value: customerName },
-          { display_name: "Order", variable_name: "order_number", value: `#${number}` },
+          { display_name: "Order", variable_name: "order_number", value: due.map((part) => `#${part.number}`).join(", ") },
           { display_name: "Items", variable_name: "items", value: bought.length > 500 ? `${bought.slice(0, 499)}…` : bought },
           { display_name: "Asked for by", variable_name: "collected_by", value: "Rider at the door" },
         ],
@@ -339,35 +351,55 @@ export async function chargeAtDoor(order: OrderDocument, assignment: AssignmentD
   }
   const result = await afterCharge(attempt, answer.data, answer.said);
   if (result.state === "pending" || result.state === "code") {
-    await Order.updateOne({ _id: order._id, riderArrivedAt: null }, { riderArrivedAt: new Date() });
+    await Order.updateMany({ _id: { $in: due.map((part) => part._id) }, riderArrivedAt: null }, { riderArrivedAt: new Date() });
     const networkName = MOMO_NETWORKS[network];
     await createNotification({
       audience: "individual", recipient: String(order.user), recipientAccount: "customer", type: "payment",
       title: "Approve the payment on your phone",
       message: result.state === "code"
-        ? `Your rider asked for ${money(amount)} by mobile money for order #${number}. ${networkName} sent a one-time code to ${maskPhone(phone)}: read it to your rider, then approve the payment on your phone if asked. Never tell anyone your PIN, not even the rider.`
-        : `Your rider sent a mobile money request of ${money(amount)} for order #${number} to ${maskPhone(phone)} (${networkName}). Approve it in your phone's own prompt with your PIN. Never tell anyone your PIN, not even the rider.`,
-      link: `/my-orders/${order._id}`,
+        ? `Your rider asked for ${money(amount)} by mobile money for order #${shown}. ${networkName} sent a one-time code to ${maskPhone(phone)}: read it to your rider, then approve the payment on your phone if asked. Never tell anyone your PIN, not even the rider.`
+        : `Your rider sent a mobile money request of ${money(amount)} for order #${shown} to ${maskPhone(phone)} (${networkName}). Approve it in your phone's own prompt with your PIN. Never tell anyone your PIN, not even the rider.`,
+      link: `/my-orders/${anchor._id}`,
     });
   }
   return result;
+}
+
+/**
+ * The parts of `order`'s trip one request pays for: every part not paid yet, oldest first. Each must be with this
+ * rider, on its way, with the customer's code checked; otherwise nothing is asked.
+ * @throws 409 naming the part that holds it up.
+ */
+async function tripDue(order: OrderDocument, assignment: AssignmentDocument) {
+  const { parts, missing } = await riderTrip(order, assignment, null);
+  if (missing[0]) throw new HttpError(409, `${missing[0].vendorSnapshot?.name ?? "One seller"}'s part of this order (#${missing[0].number}) isn't with you. Call GreenFarm before you ask for payment.`);
+  const due = parts.filter((part) => !part.order.isPaid);
+  for (const part of due) {
+    const reason = cannotChargeAtDoor(part.order, part.assignment);
+    if (reason) throw new HttpError(409, `${reason} (#${part.order.number}).`);
+  }
+  if (!due.length) throw new HttpError(409, "This order is already paid");
+  return due.map((part) => part.order);
 }
 
 /** The one-time code the customer's network sent them, typed by the rider. Only for a request waiting for one. */
 export async function submitDoorCode(order: OrderDocument, code: string): Promise<DoorAnswer> {
   if (!settings) throw new HttpError(503, NOT_SET_UP);
   if (!/^\d{4,8}$/.test(code)) throw new HttpError(400, "Type the code the customer received: numbers only.");
-  const open = await MomoPayment.findOne({ order: order._id, state: "pending", via: "door" });
+  const open = await MomoPayment.findOne({ ...scopeOf(order._id, order.trip), state: "pending", via: "door" });
   if (!open || open.paystack?.status !== "send_otp") throw new HttpError(409, "No payment is waiting for a code. Check the payment, or send a new request.");
   const answer = await chargeCall("/charge/submit_otp", { otp: code, reference: open.reference });
   return afterCharge(open, answer.data, answer.said);
 }
 
-/** What the rider's page shows about mobile money on this order: the request waiting, if any, and the tries left. */
-export async function doorRequestFor(orderId: Id) {
+/**
+ * What the rider's page shows about mobile money on this order (or its trip): the request waiting, if any, and the
+ * tries left.
+ */
+export async function doorRequestFor(orderId: Id, trip: Id | null = null) {
   const [open, tries] = await Promise.all([
-    MomoPayment.findOne({ order: orderId, state: "pending" }).select("via phone network display paystack.status").lean(),
-    MomoPayment.countDocuments({ order: orderId, via: "door" }),
+    MomoPayment.findOne({ ...scopeOf(orderId, trip), state: "pending" }).select("via phone network display paystack.status").lean(),
+    MomoPayment.countDocuments({ ...scopeOf(orderId, trip), via: "door" }),
   ]);
   return {
     pending: Boolean(open),
@@ -388,6 +420,7 @@ async function recordPaystack(
   found: PaystackTransaction,
   session: ClientSession,
 ) {
+  if (attempt.trip && attempt.orders?.length) return recordTripPaystack(attempt, found, session);
   const order = await Order.findById(attempt.order).session(session);
   if (!order)
     throw new Error(
@@ -464,6 +497,57 @@ async function recordPaystack(
       },
       session,
     );
+}
+
+/**
+ * recordPaystack for a trip's request: every part it was asked for is paid, each with its own total (the parts add up
+ * to what Paystack confirmed) and its own reference (services/trips.ts paymentReference), then delivered together. The
+ * customer gets one notice for the whole payment and each part's receipt; the rider one notice. If any part was paid or
+ * cancelled meanwhile, no part takes the money: the office is told to refund all of it.
+ */
+async function recordTripPaystack(attempt: MomoPaymentDocument, found: PaystackTransaction, session: ClientSession) {
+  const asked = attempt.orders ?? [];
+  const parts = await Order.find({ _id: { $in: asked } }).sort({ _id: 1 }).session(session);
+  const paidAt = found.paid_at ? new Date(found.paid_at) : new Date();
+  const paystack = { status: found.status, id: found.id, channel: found.channel, paidAt };
+  const settled = parts.find((part) => part.isPaid || part.status === "Cancelled");
+  if (parts.length !== asked.length || settled) {
+    attempt.set({ state: "paid-twice", paystack, note: settled?.isPaid ? `Order #${settled.number} was already paid` : "A part of the order was cancelled" });
+    await attempt.save({ session });
+    await notifyAdmin("systemAlerts", {
+      title: "Mobile money to refund",
+      message: `A mobile money payment of ${money(attempt.amount)} (Paystack reference ${attempt.reference}) arrived for orders ${parts.map((part) => `#${part.number}`).join(", ")}, but ${settled ? `#${settled.number} was already ${settled.isPaid ? "paid" : "cancelled"}` : "a part is missing"}. Refund it from the Paystack dashboard.`,
+      link: `/admin/orders?q=${encodeURIComponent(attempt.number)}`,
+    }, session);
+    return;
+  }
+  for (const [index, part] of parts.entries()) {
+    const partner = (part.deliveryPartner ?? attempt.partner) as Types.ObjectId | null;
+    if (!partner) throw new Error(`Order ${part.number} has no rider for Paystack payment ${attempt.reference}`);
+    part.set("payment", {
+      method: "mobile-money", provider: "paystack", amount: roundMoney(part.total), reference: paymentReference(attempt.reference, index),
+      at: paidAt, partner, itemsChecked: false,
+      check: { state: "confirmed", note: `Paystack transaction ${found.id ?? ""} (one payment for orders ${parts.map((each) => `#${each.number}`).join(", ")})`.slice(0, 300), by: "Paystack", at: new Date() },
+    });
+    part.isPaid = true;
+    part.paidAt = paidAt;
+    await part.save({ session });
+  }
+  attempt.set({ state: "paid", paystack });
+  await attempt.save({ session });
+  const lead = parts[0]!;
+  await notifyPayment(lead, session, "confirmed", { amount: attempt.amount, number: tripNumber(lead.parentOrderId) || String(lead.number) });
+  let finished = true;
+  for (const [index, part] of parts.entries()) finished = (await finishPaidDelivery(part, session, index > 0)) && finished;
+  if (lead.deliveryPartner && lead.assignment)
+    await createNotification({
+      audience: "individual", recipient: String(lead.deliveryPartner), recipientAccount: "partner", type: "payment",
+      title: finished ? `Orders ${parts.map((part) => `#${part.number}`).join(", ")} are paid and delivered` : `Orders ${parts.map((part) => `#${part.number}`).join(", ")} are paid`,
+      message: finished
+        ? `The customer paid ${money(attempt.amount)} by mobile money for every part. Do not take cash. Hand over all the items: the delivery is complete.`
+        : `The customer paid ${money(attempt.amount)} by mobile money for every part. Do not take cash. Check the customer's code, then hand over all the items.`,
+      link: `/delivery-partner/deliveries/${lead.assignment}`,
+    }, session);
 }
 
 /**
@@ -546,9 +630,9 @@ export async function settlePayment(reference: string, now = new Date()) {
   return "pending";
 }
 
-/** The open payment or request for this order, brought up to date with Paystack. Null when there is none. */
-export async function settleOpenPayment(orderId: Id) {
-  const open = await MomoPayment.findOne({ order: orderId, state: "pending" })
+/** The open payment or request for this order (or its trip), brought up to date with Paystack. Null when there is none. */
+export async function settleOpenPayment(orderId: Id, trip: Id | null = null) {
+  const open = await MomoPayment.findOne({ ...scopeOf(orderId, trip), state: "pending" })
     .select("reference")
     .lean();
   return open ? settlePayment(open.reference) : null;
@@ -561,8 +645,8 @@ export async function settleOpenPayment(orderId: Id) {
  * @returns the state afterwards: "cancelled", "paid", "failed" or "none" when nothing was waiting.
  */
 export async function cancelDoorRequest(order: OrderDocument) {
-  const state = await settleOpenPayment(order._id);
+  const state = await settleOpenPayment(order._id, order.trip);
   if (state !== "pending") return state ?? "none";
-  const closed = await MomoPayment.findOneAndUpdate({ order: order._id, state: "pending" }, { state: "cancelled", note: "The rider cancelled the request" });
+  const closed = await MomoPayment.findOneAndUpdate({ ...scopeOf(order._id, order.trip), state: "pending" }, { state: "cancelled", note: "The rider cancelled the request" });
   return closed ? "cancelled" : "none";
 }

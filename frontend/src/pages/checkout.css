@@ -1827,3 +1827,21 @@
 
 /* "+ delivery" after the total while no delivery address is chosen. */
 .checkout-total-note { margin-left: .3rem; color: #6b7468; font-size: var(--gf-type-caption); font-weight: 600; letter-spacing: 0; white-space: nowrap; }
+
+/* One checkout for several sellers (pages/OneCheckout.tsx, since 2026-12-22): how the deliveries come, each seller's
+   part in the summary, and the pre-order tag. */
+.one-checkout-deliveries { display: grid; gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
+.one-checkout-deliveries li, .one-checkout-how li { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #f0f1e6; color: #1d432c; font-size: var(--gf-type-body); line-height: 1.45; }
+.one-checkout-deliveries svg, .one-checkout-how svg { flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; color: var(--checkout-green); }
+.one-checkout-how { margin-top: 16px; }
+.one-checkout-how h3 { margin-bottom: 8px; color: var(--checkout-green); font-size: var(--gf-type-label); font-weight: 700; }
+.one-checkout-how ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.one-checkout-parts { display: grid; gap: 14px; margin: 14px 0; }
+.one-checkout-parts section { padding-bottom: 12px; border-bottom: 1px solid var(--checkout-line); }
+.one-checkout-parts h3 { display: flex; align-items: center; gap: 6px; color: var(--checkout-green); font-size: var(--gf-type-label); font-weight: 700; }
+.one-checkout-parts ul { display: grid; gap: 4px; margin-top: 6px; padding: 0; list-style: none; }
+.one-checkout-parts li { display: flex; justify-content: space-between; gap: 12px; font-size: var(--gf-type-body); }
+.one-checkout-parts li span { min-width: 0; overflow-wrap: anywhere; }
+.one-checkout-parts p, .one-checkout-part-total { margin-top: 6px; color: #6b7468; font-size: var(--gf-type-caption); }
+.one-checkout-part-total strong { color: var(--checkout-green); }
+.one-checkout-tag { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #fdebd9; color: #8a3b05; font-size: var(--gf-type-caption); font-weight: 600; }

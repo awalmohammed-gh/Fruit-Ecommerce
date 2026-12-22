@@ -12,6 +12,15 @@ export interface DoorPayment { method: PaymentWay; reference?: string }
 export const payIn = (mobileMoney: boolean) => (mobileMoney ? "in cash or by mobile money" : "in cash");
 
 /**
+ * What the customer pays at the door for this order: its own total, or for an order travelling with other sellers'
+ * parts of the same checkout (one rider, one payment; backend/services/trips.ts), what is still due for all of them.
+ */
+export const dueAtDoor = (order: { total: number; tripSummary?: { due: number; parts: unknown[] } | undefined }) => tripDue(order.total, order.tripSummary);
+/** An order's total, or what is still due for its whole trip when it travels with other parts (the rider's pages too). */
+export const tripDue = (total: number, trip: { due: number; parts: unknown[] } | null | undefined) =>
+  trip && trip.parts.length > 1 && trip.due > 0 ? trip.due : total;
+
+/**
  * How an order was paid, or that it is paid on delivery. Orders from before payments were recorded only say "Paid". To
  * the customer, mobile money GreenFarm is still checking isn't "Paid" yet (only they get payment.state).
  */

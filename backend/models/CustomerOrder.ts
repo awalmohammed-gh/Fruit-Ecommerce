@@ -3,6 +3,12 @@
  * seller, parentOrderId) own fulfilment and cash collection; the receipt keeps what was placed, and its totals are
  * the sum of the children's as placed. services/checkout.ts writes the parent and its children in one transaction.
  * It also holds the checkout's replay key (Idempotency-Key), so sending the same checkout twice places it once.
+ *
+ * One checkout (since 2026-12-22, services/oneCheckout.ts): the customer checks out every seller's items at once again.
+ * Each new checkout writes one receipt for the goods in stock (kind "now") and, when the basket also had pre-orders,
+ * a second one for them (kind "preorder"), because pre-orders arrive and are paid later. The two point at each other
+ * (`linked`) and are written in the same transaction. `fingerprint` is a hash of what the checkout asked for, so the
+ * same key can't stand for a different request. Receipts from before have none of these fields.
  */
 import mongoose from 'mongoose';
 import { pricing } from '../config/pricing.js';
@@ -22,6 +28,11 @@ const schema = new mongoose.Schema({
   deliveryFee: money,
   tax: money,
   total: money,
+  // One checkout: "now" for goods in stock, "preorder" for goods still to come. Left out on Phase 11 receipts (in stock).
+  kind: { type: String, enum: ['now', 'preorder'], immutable: true },
+  // The other receipt written by the same checkout (its pre-orders, or its goods in stock), if any.
+  linked: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerOrder', immutable: true },
+  fingerprint: { type: String, select: false, immutable: true },
 }, { timestamps: { updatedAt: false }, versionKey: false });
 
 schema.pre('validate', function () {
