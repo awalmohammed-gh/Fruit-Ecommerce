@@ -192,7 +192,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
             : "Already have an account?"}{" "}
           <button
             type="button"
-            className="text-orange-500 ml-1 font-semibold hover:text-orange-600 transition-all duration-300 hover:underline"
+            className="gf-tap text-orange-500 ml-1 font-semibold hover:text-orange-600 transition-all duration-300 hover:underline"
             disabled={loading}
             onClick={() => { setIsLoginState((prev) => !prev); setError(""); }}
           >
@@ -298,7 +298,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
       {isLoginState && (
         <div className="mt-6 text-center">
           {/* The email typed so far goes along, so the shopper doesn't type it twice, and so does the page to come back to. */}
-          <Link to="/forgot-password" state={{ email: email.trim(), from }} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline transition-colors duration-300">
+          <Link to="/forgot-password" state={{ email: email.trim(), from }} className="gf-tap text-ui-button text-app-text-light hover:text-green-600 hover:underline transition-colors duration-300">
             Forgot your password?
           </Link>
         </div>

@@ -44,7 +44,10 @@ export default function Choices({ control, value, groups, onChange, empty, optio
   }
 
   const answer = (choice: Choice) => (
-    <label key={choice.value} className={styles.choice}>
+    // data-checked, data-disabled and data-photo carry the state to the CSS, so the chosen answer is highlighted in
+    // browsers without :has() too (Safari before 15.4, Firefox before 121, Chrome before 105).
+    <label key={choice.value} className={styles.choice} data-checked={choice.value === value || undefined}
+      data-disabled={disabled || undefined} data-photo={choice.photo !== undefined || undefined}>
       <input type="radio" name={name} value={choice.value} checked={choice.value === value} disabled={disabled} onChange={() => onChange(choice.value)} />
       {choice.photo !== undefined && (
         <span className={styles.photo} aria-hidden="true">{choice.photo ? <img src={sizedImage(choice.photo, 96)} alt="" width={40} height={40} loading="lazy" /> : <ShoppingBasketIcon />}</span>
@@ -58,7 +61,7 @@ export default function Choices({ control, value, groups, onChange, empty, optio
       {filled.map((group, index) => (
         <div key={group.title ?? index} className={styles.group}>
           {group.title && <span className={styles.title}>{group.title}</span>}
-          <div className={styles.row}>{group.choices.map(answer)}</div>
+          <div className={styles.row} data-photos={group.choices.some((choice) => choice.photo !== undefined) || undefined}>{group.choices.map(answer)}</div>
         </div>
       ))}
       {!filled.length && <span className={ui.hint}>{empty}</span>}
