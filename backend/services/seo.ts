@@ -3,6 +3,7 @@
  * Seller Center (Phase A): /sell is the public Seller Center welcome page; /sell/apply and /sell/sign-in are private
  * (noindex) Seller Center pages, like the seller dashboard.
  * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed. Phase D: /sell/status is private.
+ * /promote-your-brand (2026-12-22, brands asking to advertise) is public and indexed.
  * Phase 10 step 5: /promotions/:slug, a running promotion campaign, is public and indexed with the campaign's name,
  * headline and banner; a campaign that is a draft, scheduled or over is a 404.
  * Vendor store polish: GreenFarm's own shop page is titled "GreenFarm Store | GreenFarm" (its name is also the
@@ -228,6 +229,13 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     title: named('Seller terms'),
     description: `The terms for businesses that sell on ${siteName}: approval, listings, orders, fees, privacy and suspension.`,
     canonical: '/sell/terms',
+    image: socialImage!,
+  };
+
+  if (path === '/promote-your-brand') return {
+    title: named('Advertise your brand'),
+    description: `Show your brand to people who shop for food on ${siteName}. Tell us what you want to promote and we will contact you.`,
+    canonical: '/promote-your-brand',
     image: socialImage!,
   };
 

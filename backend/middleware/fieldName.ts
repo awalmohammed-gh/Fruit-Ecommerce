@@ -8,6 +8,8 @@ const NAMES: Record<string, string> = {
   vehicleRegistration: 'Vehicle registration', licenseNumber: 'Licence number', deliveryInstructions: 'Delivery instructions',
   ctaText: 'Button text', ctaLink: 'Button link', minPrice: 'Lowest price', maxPrice: 'Highest price', from: 'Start date', to: 'End date',
   // Seller Center application (Phase B).
+  // Brand advertising.
+  company: 'Company name', contactName: 'Contact name', alt: 'Words for the picture', when: 'When', receivedOn: 'Day the money arrived',
   slug: 'Shop address', whatsapp: 'WhatsApp number', pickupNotes: 'Pickup directions', registrationNumber: 'Registration number',
 };
 

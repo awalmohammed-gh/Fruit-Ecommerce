@@ -32,8 +32,9 @@ import { promotionController as promotions } from '../controllers/promotionContr
 import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
-import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner } from '../middleware/platformAuth.js';
+import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner, requireAdvertApproval } from '../middleware/platformAuth.js';
 import { adminBoostController as adminBoosts } from '../controllers/boostController.js';
+import { brandController as brands } from '../controllers/brandController.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
 import { deliveryRateController as deliveryRates } from '../controllers/deliveryRateController.js';
 import { riderPaymentController as riderPayments } from '../controllers/riderPaymentController.js';
@@ -149,6 +150,9 @@ export function adminRoutes(config: AppConfig) {
   router.get('/finance/payouts', readFinance, finance.payouts); router.post('/finance/payouts/:id/:result', writeFinance, finance.finish);
   router.get('/finance/refunds', readFinance, finance.refunds); router.get('/finance/refunds/order/:number', readFinance, finance.refundable);
   router.post('/finance/refunds/sums', readFinance, finance.refundSums); router.post('/finance/refunds', writeFinance, finance.refund);
+  // Brands' payments for adverts: Finance confirms the money it has seen (never the people who prepare the advert).
+  router.get('/finance/brand-payments', readFinance, brands.payments);
+  router.post('/finance/brand-payments/:id/confirm', writeFinance, brands.confirmPayment); router.post('/finance/brand-payments/:id/undo', writeFinance, brands.undoPayment);
   router.get('/delivery/applications', readDelivery, delivery.applications); router.get('/delivery/applications/:id', readDelivery, delivery.application);
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);
@@ -182,6 +186,18 @@ export function adminRoutes(config: AppConfig) {
   router.get('/marketplace/boosts', marketplace, adminBoosts.list);
   router.put('/marketplace/boosts/settings', requireSuperAdmin, vendorChanges, adminBoosts.saveSettings);
   router.post('/marketplace/boosts/:id/stop', marketplace, vendorChanges, adminBoosts.stop);
+  // Brand advertising: marketing prepares; only the Super Admin approves or sends back; Finance confirms the money (above).
+  const brandChanges = [marketplace, perAccount('admin-brand-change', { max: 60, windowMs: 60_000 })];
+  router.get('/marketplace/brand-enquiries', marketplace, brands.enquiries); router.patch('/marketplace/brand-enquiries/:id', brandChanges, brands.setEnquiry);
+  router.get('/marketplace/brands', marketplace, brands.brands); router.post('/marketplace/brands', brandChanges, brands.createBrand);
+  router.put('/marketplace/brands/:id', brandChanges, brands.updateBrand); router.patch('/marketplace/brands/:id/status', brandChanges, brands.setBrandStatus);
+  router.get('/marketplace/brand-campaigns', marketplace, brands.campaigns); router.post('/marketplace/brand-campaigns', brandChanges, brands.createCampaign);
+  router.put('/marketplace/brand-campaigns/:id', brandChanges, brands.updateCampaign);
+  router.post('/marketplace/brand-campaigns/:id/approve', requireAdvertApproval, brandChanges, brands.approve);
+  router.post('/marketplace/brand-campaigns/:id/send-back', requireAdvertApproval, brandChanges, brands.sendBack);
+  router.post('/marketplace/brand-campaigns/:id/submit', brandChanges, brands.submit); router.post('/marketplace/brand-campaigns/:id/reopen', brandChanges, brands.reopen);
+  router.post('/marketplace/brand-campaigns/:id/pause', brandChanges, brands.pause); router.post('/marketplace/brand-campaigns/:id/resume', brandChanges, brands.resume);
+  router.post('/marketplace/brand-campaigns/:id/cancel', brandChanges, brands.cancel);
   // Phase 10 step 5: promotion campaigns over sellers' own discounts. Prices are never changed here.
   const campaignChanges = perAccount('admin-campaign-change', { max: 60, windowMs: 60_000 });
   router.get('/marketplace/promotions', marketplace, promotions.list);
