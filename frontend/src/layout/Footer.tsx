@@ -7,8 +7,7 @@
  * Seller Center Phase D added "Seller Application Status" (/sell/status). Delivery partners reach their sign-in and
  * application status from the "Become a Delivery Partner" page.
  */
-import type { MouseEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { SiFacebook, SiInstagram, SiTiktok, SiYoutube } from "@icons-pack/react-simple-icons";
 import { Banknote, Clock, Handshake, Headset, Mail, MapPin, Phone, ShieldCheck, ShoppingCart, Smartphone, Truck, UserRound } from "lucide-react";
 import { useSiteContent, useStoreContact } from "../hooks/useSiteContent";
@@ -36,7 +35,7 @@ const navGroups = [
     Icon: ShoppingCart,
     links: [
       { label: "All Products", to: "/products" },
-      { label: "Shop by Category", to: "/#categories" },
+      { label: "Shop by Category", to: "/categories" },
       { label: "Marketplace Vendors", to: "/vendors" },
       { label: "Deals & Offers", to: "/deals" },
     ],
@@ -74,20 +73,10 @@ const whatsappNumber = (phone: string) => phone.replace(/\D/g, "").replace(/^0(?
 
 export default function Footer() {
   const { data } = useSiteContent();
-  const { pathname } = useLocation();
   const siteName = data?.seo?.siteName || "GreenFarm";
   const description = data?.store?.description ||
     "Discover fresh groceries, quality food products, and trusted local vendors, all in one marketplace.";
   const { phone, email, address } = useStoreContact();
-
-  const handleCategoryClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (pathname !== "/") return;
-    const target = document.getElementById("categories");
-    if (!target) return;
-    event.preventDefault();
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-  };
 
   const contacts = [
     {
@@ -131,7 +120,7 @@ export default function Footer() {
               <ul>
                 {links.map((link) => (
                   <li key={link.label}>
-                    <Link to={link.to} onClick={link.to === "/#categories" ? handleCategoryClick : undefined}>{link.label}</Link>
+                    <Link to={link.to}>{link.label}</Link>
                   </li>
                 ))}
               </ul>

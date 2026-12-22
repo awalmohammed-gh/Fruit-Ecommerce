@@ -1,8 +1,8 @@
 /**
  * The storefront header: logo, search, notifications, the selling button, the account menu and the basket, and the row
  * of links (components/navbar/CategoryNav.tsx: All Products, Vendors, Deals and the categories). Module: layout.
- * Phones: only the search box, which stays at the top while the page scrolls; the row of links is under it and scrolls
- * away. Everything else is in the bottom tabs (components/navbar/MobileBottomNav.tsx).
+ * Phones: only the search box, which stays at the top while the page scrolls. Everything else is in the bottom tabs
+ * (components/navbar/MobileBottomNav.tsx).
  * The selling button and the account menu's selling link come from useSellerLink (one request, made by AppLayout): "Become a
  * Seller" by default, "Seller Dashboard" for a member of an approved seller business, "Seller Application" while an
  * application is being reviewed. Display only; the seller pages check membership on the server.
@@ -150,7 +150,7 @@ const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; sell
         </div>
       </div>
 
-      <CategoryNav place="bar" />
+      <CategoryNav />
 
       <MobileMenu open={mobileMenuOpen} onClose={closeMobileMenu} isAuthenticated={isAuthenticated || authLoading || !!authError} />
     </nav>
@@ -158,8 +158,6 @@ const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; sell
       <div className={`nav-search-row${hideSearch ? " is-hidden" : ""}${scrolled ? " is-scrolled" : ""}`} inert={hideSearch}>
         <NavSearch query={mobileQuery} setQuery={setMobileQuery} showSubmit={mobileNavigation} onSearched={onMobileSearched} />
       </div>
-      {/* Phones: the same row, under the search box; it scrolls away with the page. */}
-      {mobileNavigation && <CategoryNav place="phone" />}
     </div>
     </>
   );

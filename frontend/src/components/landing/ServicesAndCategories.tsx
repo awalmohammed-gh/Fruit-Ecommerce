@@ -3,9 +3,9 @@
  * landing page. Not reusable outside the home page.
  * Top: three services, each a link: become a seller (/sell), become a delivery partner (/delivery-partner/apply),
  * advertise with us (/sell#advertise, which explains Product Boosts and Official Store adverts).
- * Below: GreenFarm's main categories as photo tiles (the same list and photos as Shop by Category at the top, larger),
+ * Below: GreenFarm's main categories as photo tiles,
  * each opening its category page.
- * Props: none. Hooks: useStoreCategories (the shared category list; no extra request when Shop by Category loaded it).
+ * Props: none. Hooks: useStoreCategories (the shared category list).
  * The tiles show at once from the built-in list, so the box never jumps while the store's list loads.
  */
 import { Link } from "react-router-dom";

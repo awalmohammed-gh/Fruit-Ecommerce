@@ -1,6 +1,6 @@
 /* The Categories page (pages/Categories.tsx): a rail of categories, and what is inside the chosen one. */
 .cats {
-  --cats-top: calc(64px + env(safe-area-inset-top, 0px));
+  --cats-top: calc(68px + env(safe-area-inset-top, 0px));
   --cats-height: calc(100dvh - var(--cats-top) - var(--store-fixed-bottom));
   display: grid;
   grid-template-columns: 5.75rem minmax(0, 1fr);
@@ -187,7 +187,7 @@
 @keyframes cats-down { to { transform: translateY(100dvh); } }
 /* Phones: the rail already lists the categories, and the page ends at its last tile like an app's. */
 @media (width < 768px) {
-  .store-shell:has(.cats) :is(.nav-row, footer) { display: none; }
+  .store-shell:has(.cats) footer { display: none; }
 }
 @media (width < 350px) {
   .cats { grid-template-columns: 4.75rem minmax(0, 1fr); background: linear-gradient(90deg, #eef1e8 4.75rem, var(--color-app-cream) 4.75rem); }

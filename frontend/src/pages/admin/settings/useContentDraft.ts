@@ -64,7 +64,7 @@ export function useLinkOptions() {
   return useMemo(() => [
     { value: "/products", label: "All products" },
     { value: "/deals", label: "Flash deals" },
-    { value: "#categories", label: "Home page: categories section" },
+    { value: "/categories", label: "All categories" },
     { value: "/delivery-partner/apply", label: "Delivery partner application" },
     ...options.map((option) => ({ value: `/category/${option.value}`, label: `Category: ${option.label}` })),
   ], [options]);

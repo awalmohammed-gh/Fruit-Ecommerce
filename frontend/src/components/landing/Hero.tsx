@@ -67,7 +67,7 @@ const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     primaryText: "Shop now",
     primaryLink: "/products",
     secondaryText: "Browse Categories",
-    secondaryLink: "#categories",
+    secondaryLink: "/categories",
     active: true,
   },
   {

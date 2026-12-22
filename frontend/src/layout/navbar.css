@@ -116,7 +116,7 @@
   .nav-cart.has-items{background:transparent;padding-right:9px}
 }
 @media(min-width:1024px){.nav-menu{display:none}}
-/* Phones: in the store only the search box, 64px high, kept at the top (the tabs at the bottom have the rest). Pages
+/* Phones: in the store only the search box, 68px high, kept at the top (the tabs at the bottom have the rest). Pages
    without the tabs keep the 64px bar with a search row under it. */
 @media(width < 768px){
   [data-mobile-navigation] .store-navbar{display:none}
@@ -135,7 +135,7 @@
   .nav-search-row{display:block;position:sticky;top:calc(64px + env(safe-area-inset-top, 0px));z-index:39;padding-block-end:12px;background:color-mix(in srgb,var(--nav-cream,#fcf8f2) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid #ece2d3;transition:transform .25s ease,box-shadow .25s}
   .nav-search-row.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
   .nav-search-row.is-hidden{transform:translateY(calc(-100% - 1px));box-shadow:none}
-  [data-mobile-navigation] .nav-search-row{top:env(safe-area-inset-top, 0px);z-index:40;height:64px;padding-block:10px 9px;background:var(--nav-cream,#fbfbf9);backdrop-filter:none;-webkit-backdrop-filter:none}
+  [data-mobile-navigation] .nav-search-row{top:env(safe-area-inset-top, 0px);z-index:40;height:68px;padding-block:12px 11px;background:var(--nav-cream,#fbfbf9);backdrop-filter:none;-webkit-backdrop-filter:none}
   .nav-search-row>.nav-search{width:var(--gf-store-width);min-width:0;max-width:none;margin-inline:auto}
   /* 16px stops iPhones zooming the page when the search box is focused. */
   .nav-search input{height:44px}
@@ -173,9 +173,8 @@
 /* The row of links (components/navbar/CategoryNav.tsx): the green All Products button stays put on the left; Vendors,
    Deals and the categories scroll sideways beside it (trackpad, swipe, or the arrows, which show only when there is
    more that way). The edges fade where links are hidden. One line, never wrapping. In the header on tablets and
-   computers; on phones, under the search box. */
+   computers; phones have the bottom tabs instead. */
 .nav-row{display:flex;align-items:center;gap:.5rem;width:var(--gf-store-width);margin-inline:auto;padding-block:.15rem .6rem}
-.nav-row[data-place=phone]{display:none}
 .nav-all-products{display:inline-flex;flex:none;align-items:center;gap:.4rem;height:34px;padding:0 .8rem;border-radius:.65rem;background:#094923;color:#fff;font-size:var(--gf-type-label);font-weight:600;white-space:nowrap;transition:background .15s}
 .nav-all-products:hover,.nav-all-products.is-active{background:#0b5f2e}
 .nav-all-products svg{width:16px;height:16px}
@@ -235,9 +234,6 @@
 .nav-drop-note{padding:.75rem;font-size:var(--gf-type-label);color:#5d6a5f}
 .nav-drop a:focus-visible{outline:2px solid #e96500;outline-offset:-2px}
 @media(width < 768px){
-  .nav-row[data-place=bar]{display:none}
-  [data-mobile-navigation] .nav-row[data-place=phone]{display:flex;width:100%;margin:0;padding:.15rem calc((100% - var(--gf-store-width)) / 2) .65rem;background:#fcf8f2;border-bottom:1px solid #ece2d3}
-  /* Phones swipe the row; the arrows would only cover links. */
-  .nav-track-arrow{display:none}
+  .nav-row{display:none}
 }
 @media(prefers-reduced-motion:reduce){.nav-all-products,.nav-track-link,.nav-track-toggle svg,.nav-drop-heading svg{transition:none}.nav-drop-veil{animation:none}}

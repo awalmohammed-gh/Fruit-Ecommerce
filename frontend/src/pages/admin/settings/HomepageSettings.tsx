@@ -51,7 +51,7 @@ export default function HomepageSettings(props: SectionProps) {
   const [checked, setChecked] = useState(false);
   // Fields re-read the saved numbers after Discard.
   const [resets, setResets] = useState(0);
-  const { features, categories, popular } = draft.sections;
+  const { features, popular } = draft.sections;
   const home = homeSettings(draft.home);
   const setSections = (patch: Partial<typeof draft.sections>) => setDraft((previous) => ({ ...previous, sections: { ...previous.sections, ...patch } }));
   const setHome = (patch: Partial<HomeSettings>) => setDraft((previous) => ({ ...previous, home: { ...homeSettings(previous.home), ...patch } }));
@@ -64,7 +64,7 @@ export default function HomepageSettings(props: SectionProps) {
 
   const onSave = () => {
     setChecked(true);
-    if (features.some((feature) => !feature.title.trim()) || !categories.heading.trim() || !popular.heading.trim() || Object.values(errors).some(Boolean)) return void toast.error("Some fields need attention");
+    if (features.some((feature) => !feature.title.trim()) || !popular.heading.trim() || Object.values(errors).some(Boolean)) return void toast.error("Some fields need attention");
     void save();
   };
 
@@ -86,11 +86,8 @@ export default function HomepageSettings(props: SectionProps) {
         </div>
       </Panel>
 
-      <Panel icon={HeadingIcon} id="home-headings" title="Section headings" description="The headings above the product sections on the homepage.">
+      <Panel icon={HeadingIcon} id="home-headings" title="Section heading" description="The heading above Popular products on the homepage.">
         <div className={s.fields}>
-          <FieldGroup title="Shop by category">
-            <HeadingFields value={categories} checked={checked} onChange={(patch) => setSections({ categories: { ...categories, ...patch } })} />
-          </FieldGroup>
           <FieldGroup title="Popular products">
             <HeadingFields value={popular} checked={checked} onChange={(patch) => setSections({ popular: { ...popular, ...patch } })} />
           </FieldGroup>

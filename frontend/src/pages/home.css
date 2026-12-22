@@ -110,75 +110,15 @@
 }
 .home-hero-wrap .home-hero-arrows button:hover { background: #e5f3e8; }
 
-/* Shop by category: small round photos in one row that slides (swipe, scroll, or the arrow buttons). */
-.category-slider { position: relative; }
-.category-row {
-  display: flex;
-  gap: .9rem;
-  margin: 0;
-  padding: .25rem .1rem .4rem;
-  list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: none;
-}
-.category-row::-webkit-scrollbar { display: none; }
-.category-row > li { flex: 0 0 6.5rem; }
-.category-chip { display: grid; justify-items: center; gap: .4rem; text-align: center; }
-.category-chip-photo {
-  display: grid;
-  place-items: center;
-  width: 4.75rem;
-  height: 4.75rem;
-  overflow: hidden;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  background: #f8ead5;
-  transition: border-color .15s ease, transform .15s ease;
-}
-.category-chip-photo img { width: 100%; height: 100%; object-fit: cover; }
-.category-chip-photo > svg { width: 1.6rem; height: 1.6rem; color: var(--home-green); }
-.category-chip-all .category-chip-photo { background: #e1eedc; }
-.category-chip-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  font-size: var(--gf-type-caption);
-  font-weight: 600;
-  line-height: 1.2;
-}
-.category-chip:hover .category-chip-photo, .category-chip:focus-visible .category-chip-photo { border-color: var(--home-green); transform: translateY(-2px); }
-.category-chip:hover .category-chip-name { text-decoration: underline; text-underline-offset: .15em; }
-.category-slide {
-  position: absolute;
-  top: 2.4rem;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid var(--home-line);
-  border-radius: 50%;
-  background: white;
-  color: var(--home-green);
-  box-shadow: 0 2px 8px #0000001f;
-  transform: translateY(-50%);
-}
-.category-slide:hover { background: #f2f3ed; }
-.category-slide svg { width: 1.1rem; height: 1.1rem; }
-.category-slide-back { left: -.6rem; }
-.category-slide-forward { right: -.6rem; }
-@media (prefers-reduced-motion: reduce) { .category-chip-photo { transition: none; } }
 .home-vendor-info h3 a:hover { text-decoration: underline; text-underline-offset: .15em; }
-.category-retry, .home-catalog-status {
+.home-catalog-status {
   margin-top: .45rem;
   padding: .7rem;
   border: 1px solid var(--home-line);
   border-radius: .65rem;
   font-size: var(--gf-type-body);
 }
-.category-retry button, .home-catalog-status button, .home-catalog-status a { font-weight: 600; text-decoration: underline; }
+.home-catalog-status button, .home-catalog-status a { font-weight: 600; text-decoration: underline; }
 
 .home-vendor-heading { display: flex; gap: .45rem; align-items: flex-start; }
 .home-vendor-heading > svg { width: 1.4rem; height: 1.4rem; color: #087534; flex-shrink: 0; }
@@ -482,11 +422,7 @@
   .greenfarm-home #delivery-partner-banner > div:last-child { height: clamp(10rem, 46vw, 13rem); min-height: 0; }
   .greenfarm-home #delivery-partner-banner img { object-position: right 20%; }
   .greenfarm-home #delivery-partner-banner a { width: min(100%, 22rem); justify-content: center; }
-  .category-row { gap: .5rem; scroll-snap-type: inline proximity; }
-  .category-row > li { flex-basis: 5.6rem; scroll-snap-align: start; }
-  .category-chip-photo { width: 4rem; height: 4rem; }
   /* Phones swipe the row; the arrows are for pointers. */
-  .category-slide { display: none; }
   /* Phones: a little over two cards in view, so the next one shows there is more to swipe; no arrows. */
   .home-shelf-row { grid-auto-columns: calc((100% - .55rem) / 2.2); }
   .home-shelf-slide { display: none; }

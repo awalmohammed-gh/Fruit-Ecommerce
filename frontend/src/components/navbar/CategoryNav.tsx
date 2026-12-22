@@ -4,8 +4,7 @@
  * what is inside it. Module: components/navbar. Replaces the "All Categories" menu (CategoriesDropdown) and the Fresh
  * Produce and Groceries links, which led to the same pages as the Vegetables & Herbs category and All Products.
  *
- * Props: place: "bar" in the header (tablets and computers) or "phone" under the phone's search box (layout/Navbar.tsx
- * renders both; the stylesheet shows one per screen size).
+ * Props: none. In the header on tablets and computers only: phones have the bottom tabs, with the Categories page.
  * Links: All Products → /products (the full listing, every approved seller); Vendors → /vendors; Deals → /deals; a
  * category → /category/:slug; inside its drop-down, a subcategory → /category/:slug?subcategory=, a product type →
  * /category/:slug?type=, and "View all" → /category/:slug. All of them pages that already exist.
@@ -60,7 +59,7 @@ interface Opened { slug: string; by: "hover" | "click"; at: string }
 const itemOf = (list: HTMLElement | null, slug: string) => list?.querySelector<HTMLElement>(`[data-slug="${CSS.escape(slug)}"]`) ?? null;
 const toggleOf = (list: HTMLElement | null, slug: string) => itemOf(list, slug)?.querySelector<HTMLButtonElement>(".nav-track-toggle") ?? null;
 
-export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
+export default function CategoryNav() {
   const { data } = useStoreCategories(true);
   const categories = useMemo(() => (data ? activeCategories(data.categories) : storefrontCategories()), [data]);
   // The drop-downs' contents load only once someone reaches the row.
@@ -230,7 +229,7 @@ export default function CategoryNav({ place }: { place: "bar" | "phone" }) {
   const panelId = `${baseId}-drop`;
 
   return (
-    <nav ref={row} className="nav-row" data-place={place} aria-label={place === "phone" ? "Shop by category" : "Shop"}
+    <nav ref={row} className="nav-row" aria-label="Shop"
       onPointerEnter={() => setWanted(true)} onFocus={() => setWanted(true)}>
       <Link to={allProductsPath} className={`nav-all-products${allHere ? " is-active" : ""}`} aria-current={allHere ? "page" : undefined}>
         <ShoppingBasketIcon aria-hidden="true" /> All Products
