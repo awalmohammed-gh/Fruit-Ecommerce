@@ -15,7 +15,7 @@
  * from the name; a new listing needs one, a listing from before types existed can stay without), the selling options (SellingOptionsEditor:
  * each with its unit, size, price, optional original price, stock and SKU), organic label, main photo (upload or URL) and publication (draft or published;
  * an archived listing can be restored to draft). Shows the listing's review state and explains which edits send it
- * back to GreenFarm for review. Layout and controls follow the admin product form (Panel, ImageField, admin classes).
+ * back to GreenFarm for review. The admin product form (pages/admin/AdminProductForm.tsx) reuses these steps, so both look the same.
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: catalog:read; the Add product entry needs catalog:write).
  * State: way and quickText (Quick Entry), quick (what it last filled in, whose missing fields are marked at once), start (the form as it was
