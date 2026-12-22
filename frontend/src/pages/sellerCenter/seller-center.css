@@ -39,7 +39,7 @@
 .sc-back, .sc-header-link { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .7rem; border-radius: .6rem; color: rgba(255, 255, 255, .85); font-size: .875rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .sc-back:hover, .sc-header-link:hover { background: rgba(255, 255, 255, .08); color: white; }
 .sc-back svg { width: 1rem; height: 1rem; }
-.sc-header-button { padding: .5rem 1rem; border-radius: .65rem; background: white; color: var(--sc-deep); font-size: .875rem; font-weight: 600; text-decoration: none; }
+.sc-header-button { padding: .5rem 1rem; border-radius: .65rem; background: white; color: var(--sc-deep); font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .sc-header-button:hover { background: var(--sc-mint); }
 .sc-user { max-width: 8rem; overflow: hidden; padding-inline: .35rem; color: white; font-size: .875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .sc-icon-button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: .6rem; background: transparent; color: rgba(255, 255, 255, .85); cursor: pointer; }
@@ -86,13 +86,14 @@
 .sc-hero-card strong { display: block; font-size: .9rem; }
 .sc-hero-card span { display: block; color: var(--sc-muted); font-size: .78rem; line-height: 1.35; }
 
-/* Welcome: sections */
+/* Welcome: sections. The scroll margin keeps a linked section (#advertise, #how-it-works) clear of the fixed header. */
+.sc-welcome > section[id] { scroll-margin-top: 4rem; }
 .sc-section { width: min(80rem, 92%); margin-inline: auto; padding-block: clamp(2.5rem, 5vw, 4rem); }
 .sc-section-tint { width: 100%; padding-inline: max(4%, calc((100% - 80rem) / 2)); background: white; border-block: 1px solid var(--sc-line); }
 .sc-section-head { max-width: 40rem; margin: 0 auto clamp(1.5rem, 3vw, 2.25rem); text-align: center; }
 .sc-section-head-left { margin-inline: 0; text-align: left; }
 .sc-kicker { margin: 0 0 .5rem; color: var(--sc-leaf); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.sc-section h2, .sc-cta h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+.sc-section h2, .sc-cta h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 700; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
 .sc-grid-3, .sc-grid-4 { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
 .sc-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sc-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -102,6 +103,7 @@
 .sc-card p { margin: 0; color: var(--sc-muted); font-size: .92rem; line-height: 1.6; }
 .sc-card-icon { display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .75rem; background: var(--sc-mint); color: var(--sc-leaf); }
 .sc-card-icon svg { width: 1.3rem; height: 1.3rem; }
+.sc-grid-3 + .sc-actions { margin-top: clamp(1.5rem, 3vw, 2.25rem); }
 
 .sc-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: clamp(1.5rem, 4vw, 3.5rem); }
 .sc-steps { display: grid; gap: 1.1rem; margin: 0; padding: 0; list-style: none; }
@@ -115,7 +117,7 @@
 .sc-needs li { display: flex; gap: .6rem; color: var(--sc-ink); font-size: .92rem; line-height: 1.45; }
 .sc-needs li svg { flex: none; width: 1.1rem; height: 1.1rem; margin-top: .1rem; color: var(--sc-leaf); }
 
-.sc-cta { width: min(80rem, 92%); margin: 0 auto clamp(2.5rem, 5vw, 4rem); padding: clamp(2rem, 5vw, 3.25rem) 1.5rem; border-radius: 1.25rem; background: var(--sc-mint); text-align: center; }
+.sc-cta { width: min(80rem, 92%); margin: clamp(2.5rem, 5vw, 4rem) auto; padding: clamp(2rem, 5vw, 3.25rem) 1.5rem; border-radius: 1.25rem; background: var(--sc-mint); text-align: center; }
 .sc-cta p { margin: .6rem 0 1.5rem; color: var(--sc-muted); }
 
 /* Sign-in page */
@@ -131,18 +133,30 @@
   .sc-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
+  .sc-user { display: none; }
+}
+/* Tablets from 768px keep the side-by-side layout. Below that everything is one column: the headline and buttons come
+   before the picture, and cards put their icon beside the text so the page stays short. */
+@media (max-width: 767px) {
   .sc-hero-inner, .sc-split { grid-template-columns: minmax(0, 1fr); }
-  .sc-hero-visual { order: -1; }
   .sc-hero-visual { width: 100%; max-width: 36rem; margin-inline: auto; margin-block-end: 1rem; }
   .sc-hero-card { left: .9rem; }
   .sc-grid-3 { grid-template-columns: minmax(0, 1fr); }
+  .sc-grid-3 > .sc-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1rem; }
+  .sc-grid-3 > .sc-card > .sc-card-icon { grid-row: 1 / span 2; }
+  .sc-grid-3 > .sc-card > h3 { margin-top: .1rem; }
+  /* The back link shrinks to its arrow (its text stays for screen readers). */
+  .sc-back { justify-content: center; min-width: 2.5rem; min-height: 2.5rem; }
+  .sc-back-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 640px) {
-  /* Phones keep the logo and the Seller Center tag; the back link shrinks to its arrow (its text stays for screen readers). */
-  .sc-brand-name, .sc-user { display: none; }
-  .sc-back-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Phones keep the logo and the Seller Center tag; signed in, "Your businesses" and "Sign out" need the tag's room. */
+  .sc-brand-name, .is-signed-in .sc-brand-tag { display: none; }
   .sc-header-link { padding-inline: .5rem; }
   .sc-grid-4 { grid-template-columns: minmax(0, 1fr); }
+  .sc-grid-4 > .sc-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1rem; }
+  .sc-grid-4 > .sc-card > .sc-card-icon { grid-row: 1 / span 2; }
+  .sc-grid-4 > .sc-card > h3 { margin-top: .1rem; }
   .sc-actions .sc-button { flex: 1 1 100%; }
   .sc-footer { justify-content: center; text-align: center; }
   .sc-footer nav { justify-content: center; }
@@ -293,10 +307,12 @@ label.sc-button:focus-within { outline: 2px solid var(--sc-accent); outline-offs
   .sc-form-actions-end .sc-link-button { justify-content: center; }
 }
 
-/* Touch screens: "Back to marketplace" is 40px high, and the footer links get a bigger invisible tap area (the layout
+/* Touch screens: the header's links and buttons are at least 40px high, and the footer links get a bigger invisible tap area (the layout
    doesn't move). */
 @media (pointer: coarse) {
-  .sc-back, .sc-header-link { min-height: 2.5rem; }
+  .sc-brand, .sc-back, .sc-header-link { min-height: 2.5rem; }
+  .sc-header-button { display: inline-flex; align-items: center; min-height: 2.5rem; }
+  .sc-icon-button { width: 2.5rem; height: 2.5rem; }
   .sc-footer a { position: relative; }
   .sc-footer a::after { content: ""; position: absolute; inset: -.75rem -.35rem; }
 }

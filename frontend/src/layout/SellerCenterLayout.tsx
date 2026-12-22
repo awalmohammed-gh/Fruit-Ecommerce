@@ -43,7 +43,7 @@ export default function SellerCenterLayout() {
     <div className="sc-shell">
       <a href="#sc-main" className="sc-skip">Skip to content</a>
       <header className="sc-header">
-        <div className="sc-header-inner">
+        <div className={user ? "sc-header-inner is-signed-in" : "sc-header-inner"}>
           <Link to="/sell" className="sc-brand" aria-label="GreenFarm Seller Center home">
             <StoreIcon size={34} />
             <span className="sc-brand-name">Green<strong>Farm</strong></span>
