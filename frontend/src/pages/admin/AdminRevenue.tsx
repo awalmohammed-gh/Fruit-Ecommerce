@@ -2,10 +2,13 @@
  * Admin "Revenue" page (/admin/revenue, reports:read): sales over time and by product, from the admin order summaries.
  * Phase 14: the figures are every seller's order totals (cancelled orders left out), so they are labelled as gross
  * marketplace sales.
- * 2026-12-22: staff who may see money (finance:read or finance:write) first see where GreenFarm's own money comes from,
- * source by source, with charts and every payment (components/IncomeSources.tsx). Others see the sales only.
+ * 2026-12-22: staff who may see money (finance:read or finance:write) get two tabs: "GreenFarm's money" (where its own
+ * money comes from, source by source, with charts and every payment: components/IncomeSources.tsx) and "Marketplace
+ * sales" (below). The tab is in the address (?tab=sales), and each tab loads its figures only when it is open. Others see
+ * the sales only, without tabs.
  */
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BanknoteIcon, CalendarDaysIcon, CalendarIcon, CalendarRangeIcon, DownloadIcon, TrendingUpIcon } from "lucide-react";
 import toast from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
@@ -15,7 +18,7 @@ import DataTable, { type Column } from "../../components/admin/DataTable";
 import RevenueChart from "../../components/admin/RevenueChart";
 import Thumb from "../../components/admin/Thumb";
 import { StockBadge } from "../../components/admin/Badge";
-import { Segmented } from "../../components/admin/Filters";
+import { Segmented, Tabs } from "../../components/admin/Filters";
 import { EmptyState, ErrorState } from "../../components/admin/States";
 import { adminOrdersApi, type ProductRevenue } from "../../frontApisRoute/orders";
 import { useLowStockThreshold } from "./lib/settings";
@@ -29,17 +32,25 @@ import { change, money, number } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./pages.module.css";
 
+type RevenueTab = "money" | "sales";
+const TABS: { value: RevenueTab; label: string }[] = [{ value: "money", label: "GreenFarm's money" }, { value: "sales", label: "Marketplace sales" }];
+
 const CHART_LABEL: Record<Granularity, string> = { daily: "Daily revenue, last 14 days", weekly: "Weekly revenue, last 12 weeks", monthly: "Monthly revenue, last 12 months" };
 
 export default function AdminRevenue() {
   const threshold = useLowStockThreshold();
   const { admin } = useAdminAuth();
   const canMoney = adminCan(admin, "finance:read", "finance:write");
+  const [params, setParams] = useSearchParams();
+  const tab: RevenueTab = canMoney && params.get("tab") !== "sales" ? "money" : "sales";
+  const showTab = (next: RevenueTab) => setParams(next === "sales" ? { tab: "sales" } : {}, { replace: true });
+  const sales = tab === "sales";
   const [granularity, setGranularity] = useState<Granularity>("monthly");
-  const summary = useResource("order-summary", () => adminOrdersApi.summary());
-  const revenue = useResource(`revenue:${granularity}`, () => adminOrdersApi.revenue(granularity));
+  // The sales figures load only while their tab is open.
+  const summary = useResource(sales ? "order-summary" : null, () => adminOrdersApi.summary());
+  const revenue = useResource(sales ? `revenue:${granularity}` : null, () => adminOrdersApi.revenue(granularity));
   // Units and revenue per product, with live stock so shortages show up next to sales.
-  const byProduct = useResource("product-revenue", () => adminOrdersApi.productRevenue());
+  const byProduct = useResource(sales ? "product-revenue" : null, () => adminOrdersApi.productRevenue());
   const series = useMemo(() => labelBuckets(revenue.data?.buckets ?? [], granularity), [revenue.data, granularity]);
   const figures = summary.data?.summary;
   const rows = byProduct.data?.products ?? [];
@@ -79,16 +90,13 @@ export default function AdminRevenue() {
     <>
       <PageHeader
         title="Revenue"
-        description={canMoney ? "Where GreenFarm's money comes from, then every seller's sales over time and by product." : "Gross marketplace sales (every seller's orders) over time and by product. Cancelled orders are excluded. GreenFarm's own revenue is on the dashboard."}
-        actions={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={!rows.length}><DownloadIcon aria-hidden="true" /> Export</button>}
+        description={canMoney ? "GreenFarm's own money, source by source, and every seller's sales."
+          : "Gross marketplace sales (every seller's orders) over time and by product. Cancelled orders are excluded. GreenFarm's own revenue is on the dashboard."}
       />
-      {canMoney && <IncomeSources />}
-      {canMoney && (
-        <div className={styles.sectionHead}>
-          <h2>Marketplace sales</h2>
-          <p>Every seller's order totals, GreenFarm's own included, as customers placed them. Most of this money is the sellers', so it isn't GreenFarm's income.</p>
-        </div>
-      )}
+      {/* The header stays the same on both tabs, so the tabs never move when switching. */}
+      {canMoney && <Tabs<RevenueTab> label="What to show" value={tab} onChange={showTab} tabs={TABS} />}
+      {!sales ? <IncomeSources /> : <>
+      {canMoney && <div className={styles.sectionHead}><p>Every seller's order totals, GreenFarm's own included, as customers placed them. Most of this money is the sellers', so it isn't GreenFarm's income.</p></div>}
       {summary.error && <ErrorState message={summary.error} onRetry={summary.reload} />}
 
       <section className={ui.statGrid} aria-label="Revenue figures">
@@ -126,12 +134,14 @@ export default function AdminRevenue() {
         </Panel>
       </div>
 
-      <Panel flush id="product-revenue" title="Revenue per product" description="Every product and selling option that has sold, with the stock left to sell">
+      <Panel flush id="product-revenue" title="Revenue per product" description="Every product and selling option that has sold, with the stock left to sell"
+        actions={<button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={!rows.length}><DownloadIcon aria-hidden="true" /> Export</button>}>
         <DataTable label="Revenue per product" columns={columns} rows={byProduct.data ? rows : null} rowKey={(row) => `${row.product}:${row.variant}`}
           loading={byProduct.loading} error={byProduct.error} onRetry={byProduct.reload}
           rowTone={(row) => (row.stock === null ? undefined : row.stock <= 0 ? "danger" : row.stock < threshold ? "warning" : undefined)}
           empty={{ icon: TrendingUpIcon, title: "No product sales yet", text: "Revenue per product appears once orders are placed." }} />
       </Panel>
+      </>}
     </>
   );
 }
