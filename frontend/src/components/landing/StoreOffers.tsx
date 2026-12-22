@@ -3,13 +3,14 @@
  * Feature: storefront landing page. Not reusable outside the home page.
  * Props: affordable (the Affordable Finds price range, from the homepage settings).
  * When the buttons are wider than the page the row slides: by itself every few seconds (hooks/useAutoSlide.ts), by
- * swiping or the trackpad, and with arrows on wider screens. A pause button stops the timer. When they all fit, they
- * are centred and nothing moves. State: whether the row overflows and at which end it is, and whether it is paused.
+ * swiping or the trackpad, and with arrows on wider screens. It has no pause button, at the owner's request: it waits by
+ * itself while someone points at it, touches it or tabs into it. When they all fit, they are centred and nothing moves.
+ * State: whether the row overflows and at which end it is.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Bike, CalendarClock, ChevronLeft, ChevronRight, Coins, Headset, Heart, Leaf, Megaphone, PackageSearch, Pause, Play, Sparkles, Store, Tag, Wallet,
+  Bike, CalendarClock, ChevronLeft, ChevronRight, Coins, Headset, Heart, Leaf, Megaphone, PackageSearch, Sparkles, Store, Tag, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useAutoSlide } from "../../hooks/useAutoSlide";
@@ -34,9 +35,7 @@ export default function StoreOffers({ affordable }: { affordable: { min: number;
   ];
   const row = useRef<HTMLUListElement>(null);
   const [ends, setEnds] = useState({ back: false, forward: false });
-  const [paused, setPaused] = useState(false);
-  const slides = ends.back || ends.forward;
-  useAutoSlide(row, slides && !paused, SECONDS);
+  useAutoSlide(row, ends.back || ends.forward, SECONDS);
 
   // Which way there is more to see: on scroll and whenever the row changes size. Re-renders only when that changes.
   useEffect(() => {
@@ -63,9 +62,6 @@ export default function StoreOffers({ affordable }: { affordable: { min: number;
     <section id="offers" className="home-offers" aria-labelledby="offers-heading">
       <div className="home-section-heading">
         <h2 id="offers-heading">What we offer</h2>
-        {slides && <button type="button" className="home-offers-pause" onClick={() => setPaused(!paused)} aria-label={paused ? "Start the moving row" : "Stop the moving row"}>
-          {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-        </button>}
       </div>
       <div className="home-shelf-slider">
         {ends.back && <button type="button" className="home-shelf-slide home-shelf-slide-back" onClick={() => slide(-1)} aria-label="Show earlier offers"><ChevronLeft aria-hidden="true" /></button>}
