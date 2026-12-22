@@ -41,9 +41,9 @@ import {
   type CheckoutSeller,
 } from './checkout.js';
 import { chargeCommission } from './commission.js';
-import { deliveryCharges, deliveryFeeFor, pickupRegion, type DeliveryFee } from './deliveryFees.js';
+import { deliveryCharges, deliveryFeesFrom, regionOf, type DeliveryFee } from './deliveryFees.js';
 import { commissionOn, financeSettings, taxPercent } from './finance.js';
-import { createNotification, notifyOrder } from './notifications.js';
+import { createNotification, noticesTogether, notifyOrder } from './notifications.js';
 import { queueCheckoutEmail } from './orderEmails.js';
 import { newDeliveryOtp, quoteCart, reserveStock, withPartner, type CartLine, type LineProblem } from './orders.js';
 import { catchUp } from './preorderFulfilment.js';
@@ -60,6 +60,8 @@ export interface Part extends Totals {
   items: Priced['items'];
   /** The pre-order lines with their dates (the same entries as `items`); null for goods in stock. */
   preorderItems: PreorderItem[] | null;
+  /** Goods in stock: the products read without saved options (a hint for reserveStock; private to the server). */
+  plain?: string[];
   /** The route from the seller to the chosen address; null before an address is chosen. */
   route: DeliveryFee | null;
   /** Where the goods are collected (private to the server); null when the seller has no region on file. */
@@ -106,7 +108,8 @@ const unavailableLines = (lines: CartLine[]): LineProblem[] =>
  * Everything in the customer's basket, priced from the database, split into parts and deliveries, with the fees to
  * `region` (the chosen address's region; null before one is chosen: the default fee is shown and nothing is checked
  * against routes). Informational on its own; placeAll runs it again inside its transaction.
- * Reads: Cart, Product, Vendor, DeliverySettings, FinanceSettings, DeliveryRate (one per seller).
+ * Reads: Cart, Product (owners; which lines are pre-orders; then each seller's listings), Vendor, DeliverySettings,
+ * FinanceSettings, DeliveryRate (one read for every seller's route).
  */
 export async function quoteAll(userId: Types.ObjectId, region: string | null, session: ClientSession | null = null): Promise<OneQuote> {
   const cart = await Cart.findOne({ user: userId }).select('items __v').session(session).lean();
@@ -114,23 +117,31 @@ export async function quoteAll(userId: Types.ObjectId, region: string | null, se
   const { groups, missing } = await bySeller(all, session);
   const problems = unavailableLines(missing);
   // Only approved, open sellers: a closed seller's lines are reported as unavailable.
-  const open = await Vendor.find({ _id: { $in: groups.map((group) => group.vendorId) }, ...availableVendorStatus }).select('name slug logo').session(session).lean();
+  const open = await Vendor.find({ _id: { $in: groups.map((group) => group.vendorId) }, ...availableVendorStatus }).select('name slug logo administration.region').session(session).lean();
   const sellerOf = new Map(open.map((seller): [string, CheckoutSeller] => [String(seller._id), { _id: seller._id, name: seller.name, slug: seller.slug, logo: seller.logo ?? '' }]));
+  const pickupOf = new Map(open.map((seller) => [String(seller._id), regionOf(seller._id, seller)]));
   const charges = await deliveryCharges(session);
+  // Read once for the whole basket, not seller by seller: every seller's route, and which lines are pre-orders
+  // (a line that isn't one is bought from stock now, as linesFor decides).
+  const selling = groups.filter((group) => sellerOf.has(String(group.vendorId)));
+  const routes = region ? await deliveryFeesFrom(selling.map((group) => pickupOf.get(String(group.vendorId)) ?? null), region, charges, session) : [];
+  const routeOf = new Map(selling.map((group, index) => [String(group.vendorId), routes[index] ?? null]));
+  const preordered = new Set(await linesFor('preorder', selling.flatMap((group) => group.lines), session));
   const parts: Part[] = [];
   // One seller at a time: a transaction's session can't run operations in parallel.
   for (const group of groups) {
     const seller = sellerOf.get(String(group.vendorId));
     if (!seller) { problems.push(...unavailableLines(group.lines)); continue; }
-    const route = region ? await deliveryFeeFor(seller._id, region, charges, session) : null;
-    const fromRegion = route ? route.fromRegion ?? null : await pickupRegion(seller._id, session);
-    const now = await linesFor('now', group.lines, session);
+    const route = routeOf.get(String(seller._id)) ?? null;
+    const fromRegion = route ? route.fromRegion ?? null : pickupOf.get(String(seller._id)) ?? null;
+    const now = group.lines.filter((line) => !preordered.has(line));
     if (now.length) {
-      const priced = await quoteCart(seller._id, now, session, { charges, fee: route?.fee });
+      // The seller was just read as approved and open, above.
+      const priced = await quoteCart(seller._id, now, session, { charges, fee: route?.fee, sellerChecked: true });
       problems.push(...priced.problems);
-      if (priced.items.length) parts.push({ seller, kind: 'now', lines: now, items: priced.items, preorderItems: null, route, fromRegion, delivery: -1, ...withFee(priced.subtotal, 0, charges.taxRate) });
+      if (priced.items.length) parts.push({ seller, kind: 'now', lines: now, items: priced.items, preorderItems: null, plain: priced.plain, route, fromRegion, delivery: -1, ...withFee(priced.subtotal, 0, charges.taxRate) });
     }
-    const later = await linesFor('preorder', group.lines, session);
+    const later = group.lines.filter((line) => preordered.has(line));
     if (later.length) {
       const priced = await quotePreorder(seller._id, userId, later, session, { charges, fee: route?.fee });
       problems.push(...priced.problems);
@@ -280,13 +291,13 @@ export async function placeAll(input: OneCheckoutInput, session: ClientSession) 
     if (open + later.length > preorderPolicy.maxOpenPerCustomer)
       throw new HttpError(409, `You can have ${preorderPolicy.maxOpenPerCustomer} pre-orders waiting at once, and you have ${open}. Remove some pre-orders from your basket, or place them once others arrive.`, { code: 'preorder_limit' });
   }
-  for (const part of inStock) await reserveStock(part.seller._id, part.lines, session);
+  for (const part of inStock) await reserveStock(part.seller._id, part.lines, session, { plain: new Set(part.plain) });
   for (const part of later) await takePlaces(part.seller._id, part.preorderItems!, session);
 
   // The receipts first: each order checks that its receipt is this customer's (models/Order.ts).
   const ids = { now: inStock.length ? new mongoose.Types.ObjectId() : null, preorder: later.length ? new mongoose.Types.ObjectId() : null };
   const mainKind = ids.now ? 'now' : 'preorder';
-  const receipts = [];
+  const receipts: InstanceType<typeof CustomerOrder>[] = [];
   for (const kind of ['now', 'preorder'] as const) {
     const id = ids[kind];
     if (!id) continue;
@@ -340,21 +351,23 @@ export async function placeAll(input: OneCheckoutInput, session: ClientSession) 
   const { matchedCount } = await Cart.updateOne({ _id: quote.cart._id, __v: quote.cart.version }, { $pull: { items: { $or: bought } }, $inc: { __v: 1 } }, { session });
   if (!matchedCount) throw new HttpError(409, 'Your basket changed while you were checking out. Check your order and try again.', { code: 'cart_changed' });
 
-  // Each seller and the office hear about each order; the customer once per receipt.
-  for (const order of orders) await notifyOrder(order, order.status, session, true, {}, { customer: false });
-  for (const receipt of receipts) {
-    const mine = orders.filter((order) => order.parentOrderId?.equals(receipt._id));
-    const sellers = mine.length === 1 ? '1 seller' : `${mine.length} sellers`;
-    const number = checkoutNumber(receipt._id);
-    await createNotification({
-      audience: 'individual', recipient: String(user._id), recipientAccount: 'customer', type: 'order',
-      ...(receipt.kind === 'preorder'
-        ? { title: 'Pre-order placed', message: `Pre-order #${number} from ${sellers} is placed. We'll tell you when the goods arrive; you pay when they are delivered.` }
-        : { title: 'Order placed', message: `Order #${number} from ${sellers} is placed: ${cedis(receipt.total)}. Each seller is preparing their part; you pay your rider on delivery.` }),
-      link: `/my-orders/checkout/${receipt._id}`,
-    }, session);
-    queueCheckoutEmail(receipt, mine, session);
-  }
+  // Each seller and the office hear about each order; the customer once per receipt. Saved together, in two writes.
+  await noticesTogether(session, async () => {
+    for (const order of orders) await notifyOrder(order, order.status, session, true, {}, { customer: false });
+    for (const receipt of receipts) {
+      const mine = orders.filter((order) => order.parentOrderId?.equals(receipt._id));
+      const sellers = mine.length === 1 ? '1 seller' : `${mine.length} sellers`;
+      const number = checkoutNumber(receipt._id);
+      await createNotification({
+        audience: 'individual', recipient: String(user._id), recipientAccount: 'customer', type: 'order',
+        ...(receipt.kind === 'preorder'
+          ? { title: 'Pre-order placed', message: `Pre-order #${number} from ${sellers} is placed. We'll tell you when the goods arrive; you pay when they are delivered.` }
+          : { title: 'Order placed', message: `Order #${number} from ${sellers} is placed: ${cedis(receipt.total)}. Each seller is preparing their part; you pay your rider on delivery.` }),
+        link: `/my-orders/checkout/${receipt._id}`,
+      }, session);
+      queueCheckoutEmail(receipt, mine, session);
+    }
+  });
   // A unit a cancelled order gave back may be waiting for exactly this customer.
   for (const part of later) for (const item of part.preorderItems!)
     afterCommit(session, `Pre-orders waiting for ${String(item.variant)}`, () => catchUp(part.seller._id, item.product, item.variant));

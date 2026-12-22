@@ -62,6 +62,17 @@ Two **new indexes** are built at startup by `prepareDatabase` (`createIndexes`; 
 
 No migration is needed: older orders simply have no trip.
 
+## Speed
+
+Every database call is a round trip to the database (about 2 ms from Vercel, far more from a computer in Ghana), and
+placing an order runs one call after another inside a transaction. So the checkout reads what it can once for the
+whole basket instead of seller by seller (sellers and their pickup regions, every route's fee, which lines are
+pre-orders), saves all its notices together (`noticesTogether` in `services/notifications.ts`: one counter update and
+one insert), and takes stock in the right form first (`reserveStock`'s `plain` hint). Measured on a test database for
+4 items from 3 sellers: placing went from 74 calls to 48, the quote from 26 to 14. After placing, the receipt opens
+straight away and the basket refreshes behind it. `tests/faster-place-order.test.ts` checks that the quote's reads
+don't grow again with each seller.
+
 ## Limits to know
 
 - Independent sellers can be bought from only while `MARKETPLACE_CHECKOUT` is on.
