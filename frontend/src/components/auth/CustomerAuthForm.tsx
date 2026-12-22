@@ -4,7 +4,7 @@
  *
  * Sign-up creates the account only once the code emailed to the address is entered (with a countdown before a new
  * code can be sent). The server's own messages (e.g. "This email is already registered") are shown on the form.
- * Props: initialMode, heading ("h1" on a page, "h2" in a dialog), headingId, notice, onBusyChange, onSuccess.
+ * Props: initialMode, heading ("h1" on a page, "h2" in a dialog), headingId, notice, onModeChange, onBusyChange, onSuccess.
  * Hooks: useCustomerAuth (login, sign-up and verification, which set the HTTP-only session cookie on the server).
  */
 import React, { useEffect, useState, type ReactNode } from "react";
@@ -22,13 +22,15 @@ interface Props {
   headingId?: string;
   /** Shown above the form, e.g. why the shopper is being asked to sign in. */
   notice?: ReactNode;
+  /** The shopper switched between signing in and signing up. */
+  onModeChange?: (mode: "login" | "signup") => void;
   onBusyChange?: (busy: boolean) => void;
   /** After signing in or creating an account. The customer session is already updated. */
   onSuccess?: () => void;
 }
 
 // Customer sign-in and sign-up, shared by the /login page and the sign-in dialog.
-export default function CustomerAuthForm({ initialMode = "login", heading: Heading = "h1", headingId, notice, onBusyChange, onSuccess }: Props) {
+export default function CustomerAuthForm({ initialMode = "login", heading: Heading = "h1", headingId, notice, onModeChange, onBusyChange, onSuccess }: Props) {
   const [isLoginState, setIsLoginState] = useState(initialMode !== "signup");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -194,7 +196,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
             type="button"
             className="gf-tap text-orange-500 ml-1 font-semibold hover:text-orange-600 transition-all duration-300 hover:underline"
             disabled={loading}
-            onClick={() => { setIsLoginState((prev) => !prev); setError(""); }}
+            onClick={() => { setIsLoginState(!isLoginState); setError(""); onModeChange?.(isLoginState ? "signup" : "login"); }}
           >
             {isLoginState ? "Create one" : "Sign in"}
           </button>
