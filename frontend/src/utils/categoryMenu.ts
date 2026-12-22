@@ -24,6 +24,13 @@ export function shelfPath(slug: string, shelf?: { subcategory?: string; type?: s
   return `/category/${encodeURIComponent(slug)}${query ? `?${query}` : ""}`;
 }
 
+/** The Categories page, opened on one main category. */
+export const categoriesPath = (slug?: string | null) => (slug ? `/categories?show=${encodeURIComponent(slug)}` : "/categories");
+
+/** What a list shows first: the types with products, each part in its own order. */
+export const stockedFirst = (items: readonly MenuLink[], types: Readonly<Record<string, { count: number }>> | null): MenuLink[] =>
+  types ? [...items.filter((item) => types[item.code]), ...items.filter((item) => !types[item.code])] : [...items];
+
 /** "1 product", "4 products" */
 export const productCount = (count: number) => `${count} ${count === 1 ? "product" : "products"}`;
 

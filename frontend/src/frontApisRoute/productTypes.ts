@@ -2,7 +2,8 @@
  * Product types (Rice, Eggs, Liquid milk...) and the subcategories they belong to: what the product forms read, and
  * their management by GreenFarm staff.
  * Module: catalogue API. list: GET /api/product-types, everything a form needs in one answer (public, active ones only).
- * summary: GET /api/product-types/summary, how many products each subcategory has, for the category menu.
+ * summary: GET /api/product-types/summary, how many products each subcategory and type has, for the category
+ * menus and the Categories page.
  * manage and the rest: /api/admin/product-types, which the server allows with the categories permission and records.
  * Nothing is deleted: a type or subcategory is switched off, and products that have it keep it.
  * Used by hooks/useProductTypes.ts and pages/admin/AdminProductTypes.tsx.
@@ -18,12 +19,14 @@ export interface TypeFields { name: string; subcategory: string; units: string[]
 
 /** By subcategory code. */
 export type SubcategorySummary = Record<string, { count: number }>;
+/** By type code; only types with products. image is a product's own photo, or "". */
+export type TypeSummary = Record<string, { count: number; image: string }>;
 
 const json = (method: string, body: object) => ({ method, body: JSON.stringify(body) });
 const at = (code: string) => encodeURIComponent(code);
 export const productTypesApi = {
   list: () => apiRequest<ProductCatalogue>("/product-types"),
-  summary: () => apiRequest<{ subcategories: SubcategorySummary }>("/product-types/summary"),
+  summary: () => apiRequest<{ subcategories: SubcategorySummary; types?: TypeSummary }>("/product-types/summary"),
   manage: () => apiRequest<{ subcategories: ManagedSubcategory[]; types: ManagedType[]; withoutType: number }>("/admin/product-types"),
   create: (fields: TypeFields) => apiRequest<{ message: string }>("/admin/product-types", json("POST", fields)),
   /** A type never moves to another subcategory. */

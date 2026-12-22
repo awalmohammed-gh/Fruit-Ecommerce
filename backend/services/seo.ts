@@ -229,6 +229,14 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     image: socialImage!,
   };
 
+  if (path === '/categories') return {
+    title: named('Shop by category'),
+    description: `Browse every food category on ${siteName}, from fresh fruit and vegetables to grains, drinks and bakery.`,
+    canonical: '/categories',
+    image: socialImage!,
+    jsonLd: [breadcrumbs(siteUrl, [['Home', '/'], ['Categories', '/categories']])],
+  };
+
   if (path === '/vendors') {
     const page = pageNumber(query);
     const search = one(query, 'q');

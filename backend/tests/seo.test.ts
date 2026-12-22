@@ -148,6 +148,7 @@ test('homepage, listing, deals, search, private areas and unknown pages', async 
   await admin.put('/api/admin/content/seo').set(header).send({ ...content.seo, siteName: '' }).expect(400);
   assert.equal((await meta('/')).title, 'Green Farm GH | Groceries in Accra');
   assert.equal((await meta('/deals')).title, 'Deals and discounts | Green Farm GH');
+  assert.equal((await meta('/categories')).title, 'Shop by category | Green Farm GH');
   await admin.put('/api/admin/content/seo').set(header).send(content.seo).expect(200);
 
   const listing = await meta('/products');
@@ -178,7 +179,7 @@ test('homepage, listing, deals, search, private areas and unknown pages', async 
 
 test('sitemap lists only public, existing content; robots.txt points to it', async () => {
   const xml = (await request(app).get('/sitemap.xml').expect(200).expect('Content-Type', /xml/)).text;
-  for (const url of ['/', '/products', '/deals', '/category/dairy-eggs', '/products/cheese-200g', '/products/brown-bread-400g'])
+  for (const url of ['/', '/products', '/categories', '/deals', '/category/dairy-eggs', '/products/cheese-200g', '/products/brown-bread-400g'])
     assert.ok(xml.includes(`<loc>${siteUrl}${url}</loc>`), url);
   for (const hidden of ['/category/snacks', '/admin', '/cart', '/checkout', '/account', '/login', '/delivery-partner/dashboard'])
     assert.ok(!xml.includes(`${siteUrl}${hidden}<`), hidden);

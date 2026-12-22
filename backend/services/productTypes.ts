@@ -85,27 +85,40 @@ export async function typeFilter(subcategory: string, type: string): Promise<Que
   };
 }
 
+export interface ShelfSummary {
+  subcategories: Record<string, { count: number }>;
+  /** Only types with products. image: a product's own photo, "" when none has one. */
+  types: Record<string, { count: number; image: string }>;
+}
+
 /**
- * How many products shoppers find in each active subcategory, for the category menu.
+ * How many products shoppers find in each active subcategory and product type, with a photo per type, for the category
+ * menus and the Categories page.
  * Counts the same listings as typeFilter. Reads every public listing once, grouped by type (and by name where there is
  * none), instead of asking once per subcategory.
  */
-export async function subcategorySummary(): Promise<Record<string, { count: number }>> {
-  type Row = { _id: { category: string; type: string | null; name: string | null }; count: number };
+export async function subcategorySummary(): Promise<ShelfSummary> {
+  type Row = { _id: { category: string; type: string | null; name: string | null }; count: number; image: string | null };
   const [subcategories, rows] = await Promise.all([allSubcategories(), publicListingSummary<Row>({}, [
     { $group: {
       _id: { category: '$category', type: { $ifNull: ['$productType', null] }, name: { $cond: [{ $ifNull: ['$productType', false] }, null, '$name'] } },
-      count: { $sum: 1 },
+      count: { $sum: 1 }, image: { $max: '$image' },
     } },
   ])]);
   const types = await allProductTypes(null, subcategories);
-  return Object.fromEntries(subcategories.filter((entry) => entry.isActive).map(({ code, category }) => {
-    const chosen = types.filter((type) => type.subcategory === code), codes = new Set(chosen.map((type) => type.code));
-    const rules = nameRules(chosen, types, subcategories, category);
+  const find = (chosen: ProductTypeFields[], category: string) => {
+    const codes = new Set(chosen.map((type) => type.code)), rules = nameRules(chosen, types, subcategories, category);
     const found = rows.filter(({ _id: { type, name, ...row } }) => row.category === category
       && (type ? codes.has(type) : !!rules && rules.find.test(name ?? '') && !rules.not?.test(name ?? '')));
-    return [code, { count: found.reduce((sum, row) => sum + row.count, 0) }];
-  }));
+    return { count: found.reduce((sum, row) => sum + row.count, 0), image: found.find((row) => row.image)?.image ?? '' };
+  };
+  const active = subcategories.filter((entry) => entry.isActive);
+  const inside = (code: string) => types.filter((type) => type.subcategory === code);
+  return {
+    subcategories: Object.fromEntries(active.map(({ code, category }) => [code, { count: find(inside(code), category).count }])),
+    types: Object.fromEntries(active.flatMap(({ code, category }) => inside(code).filter((type) => type.isActive)
+      .map((type) => [type.code, find([type], category)] as const)).filter(([, { count }]) => count > 0)),
+  };
 }
 
 /** The type a product has after a save, and whether this save changes it. */

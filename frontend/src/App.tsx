@@ -41,6 +41,7 @@ const SearchResults = lazyPage(() => import("./pages/SearchResults"));
 const Checkout = lazyPage(() => import("./pages/Checkout"));
 const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
+const Categories = lazyPage(() => import("./pages/Categories"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
 const OrderReceipt = lazyPage(() => import("./pages/OrderReceipt"));
@@ -133,7 +134,7 @@ const DeliveryProfile = lazyPage(() => import("./pages/delivery/DeliveryProfile"
 // Only the store layout and the home page are in the first download; every other page's code (and the admin and
 // delivery partner areas, with their charts, editors and map library) loads when it's first visited.
 // Pages shoppers usually open next are fetched while the browser is idle, so moving on from the home page stays instant.
-const likelyNext = [Products, ProductPage, Cart, FlashDeals, SearchResults, Login];
+const likelyNext = [Products, Categories, ProductPage, Cart, FlashDeals, SearchResults, Login];
 
 // Animated elements (<m.*>) use only a small renderer; the animation engine downloads separately, straight after
 // the app starts. If that download fails, elements waiting to fade in are shown as they are (index.css), so a
@@ -181,6 +182,7 @@ const App = () => {
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="products" element={<Products />} />
+          <Route path="categories" element={<Categories />} />
           <Route path="category/:slug" element={<Products />} />
           <Route path="products/:id" element={<ProductPage />} />
           <Route path="vendors" element={<MarketplaceVendors />} />
