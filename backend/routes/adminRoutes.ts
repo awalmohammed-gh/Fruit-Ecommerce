@@ -14,6 +14,7 @@
  */
 import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
+import { confirmPassword, requireRecentPassword } from '../middleware/recentPassword.js';
 import { acceptUpload } from '../middleware/uploads.js';
 import { customerController as customers } from '../controllers/customerController.js';
 import { platformCategory, uploadController } from '../controllers/uploadController.js';
@@ -54,8 +55,9 @@ export function adminRoutes(config: AppConfig) {
   const operatorChanges = perAccount('platform-admin-change', { max: 30, windowMs: 60_000 });
   router.get('/administrators', requireSuperAdmin, administrators.list);
   router.get('/administrators/activity', requireSuperAdmin, administrators.activity);
-  router.post('/administrators', requireSuperAdmin, operatorChanges, administrators.create);
-  router.patch('/administrators/:operatorId', requireSuperAdmin, operatorChanges, administrators.update);
+  // With the password again: a new administrator, or a new password for one, is another way to GreenFarm's money.
+  router.post('/administrators', requireSuperAdmin, requireRecentPassword, operatorChanges, administrators.create);
+  router.patch('/administrators/:operatorId', requireSuperAdmin, requireRecentPassword, operatorChanges, administrators.update);
   router.post('/administrators/:operatorId/revoke-sessions', requireSuperAdmin, operatorChanges, administrators.revoke);
   const readVendors = can('vendors:read', 'vendors:manage');
   const manageVendors = can('vendors:manage');
@@ -82,7 +84,8 @@ export function adminRoutes(config: AppConfig) {
   router.patch('/vendors/:vendorId/trust', manageVendors, vendorChanges, vendors.trust);
   // Stops or allows a seller's new pre-orders, with a reason; those already placed go on.
   router.patch('/vendors/:vendorId/preorders', manageVendors, vendorChanges, preorders.suspend);
-  router.put('/vendors/:vendorId/members/:userId', manageVendors, vendorChanges, vendors.membership);
+  // With the password again: a seller's owner decides where that seller's money goes.
+  router.put('/vendors/:vendorId/members/:userId', manageVendors, requireRecentPassword, vendorChanges, vendors.membership);
   router.patch('/vendors/:vendorId/products/:id/moderation', can('catalog:write'), vendorChanges, moderateVendorProduct);
   // Phase 10: every independent seller's listings and the review queue (read-only; decisions use the route above).
   const readCatalog = can('catalog:read', 'catalog:write');
@@ -96,6 +99,8 @@ export function adminRoutes(config: AppConfig) {
   const ownChanges = perAccount('admin-settings-change', config.requestLimits.accountChange);
   router.patch('/account/profile', ownChanges, settings.profile);
   router.patch('/account/password', perIp('admin-password', config.authLimit), settings.password);
+  // Opens the actions behind requireRecentPassword for ten minutes.
+  router.post('/account/confirm-password', perIp('admin-confirm', config.authLimit), confirmPassword(config));
   // The administrator's own second sign-in step. Under the password's budget, as each asks for it.
   router.get('/account/two-step', twoStep.status);
   router.post('/account/two-step/begin', perIp('admin-password', config.authLimit), twoStep.begin);
@@ -138,14 +143,15 @@ export function adminRoutes(config: AppConfig) {
   router.get('/delivery/cash', readCash, riderPayments.cash); router.get('/delivery/cash/:partnerId', readCash, riderPayments.riderCash);
   router.post('/delivery/cash/:partnerId/hand-in', cashChanges, riderPayments.handIn); router.get('/delivery/hand-ins', readCash, riderPayments.handIns);
   router.get('/delivery/mobile-money', readCash, riderPayments.mobileMoney); router.patch('/delivery/mobile-money/:id', cashChanges, riderPayments.checkMobileMoney);
-  router.put('/delivery/payment-settings', requirePaymentOwner, paymentLimit, riderPayments.saveSettings);
+  router.put('/delivery/payment-settings', requirePaymentOwner, requireRecentPassword, paymentLimit, riderPayments.saveSettings);
   router.post('/orders/:id/complete', paymentChanges, riderPayments.complete);
   router.get('/delivery/shortages', readCash, riderPayments.shortages); router.post('/delivery/shortages/:id/settle', cashChanges, riderPayments.settleShortage);
   // Finance. Looking needs finance:read; paying sellers and refunds finance:write; the rules and percentages are the Super Admin's alone.
+  // Everything saved here needs the password again (middleware/recentPassword.ts).
   const readFinance = can('finance:read', 'finance:write');
   const financeChanges = perAccount('admin-finance', { max: 120, windowMs: 60_000 });
-  const writeFinance = [can('finance:write'), financeChanges];
-  const ownFinance = [requireFinanceOwner, financeChanges];
+  const writeFinance = [can('finance:write'), requireRecentPassword, financeChanges];
+  const ownFinance = [requireFinanceOwner, requireRecentPassword, financeChanges];
   router.get('/finance/overview', readFinance, finance.overview);
   router.get('/finance/income', readFinance, finance.income); router.get('/finance/income/:source', readFinance, finance.incomeEntries);
   router.get('/finance/settings', readFinance, finance.settings); router.put('/finance/settings', ownFinance, finance.saveSettings);

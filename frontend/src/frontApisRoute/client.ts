@@ -6,6 +6,8 @@
  * - Shares overlapping identical reads only; settled answers are never cached, and the shared reads are cleared when an
  *   account signs in or out in any tab, so one account's answer is never handed to another.
  * - A 401 names the sign-in it is about; only that one ends (session.ts).
+ * - When the server wants an administrator's password first (428 password-needed), the box on screen asks for it and the
+ *   same request is sent again. The server refused it before doing anything, so nothing can happen twice.
  * - Error messages are the server's plain-language ones, or fallbackMessage; status numbers are never shown.
  */
 import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Account } from "./session";
@@ -30,6 +32,20 @@ const clearReads = () => reads.clear();
 if (typeof window !== "undefined") {
   window.addEventListener(SESSION_CHANGED_EVENT, clearReads);
   window.addEventListener(SESSION_ENDED_EVENT, clearReads);
+}
+
+// The password box of the admin pages (components/admin/PasswordPrompt.tsx), while one is on screen.
+let askPassword: (() => Promise<boolean>) | undefined;
+let asking: Promise<boolean> | undefined;
+/** `ask` shows the box and says whether the password was right. Returns a function that takes the box away again. */
+export function answerPasswordNeeded(ask: () => Promise<boolean>) {
+  askPassword = ask;
+  return () => { if (askPassword === ask) askPassword = undefined; };
+}
+/** Requests refused at the same moment share one box. */
+function passwordConfirmed() {
+  asking ??= askPassword?.().finally(() => { asking = undefined; });
+  return asking ?? Promise.resolve(false);
 }
 
 /** Share overlapping reads only. Settled results and failures never become a transport cache. */
@@ -83,6 +99,7 @@ async function send<T>(
   if (!response.ok) {
     // The server names which sign-in a 401 is about (and has already cleared its cookie); end only that one.
     if (response.status === 401 && accounts.includes(data.account)) endLocalSession(data.account);
+    if (data.code === "password-needed" && await passwordConfirmed()) return send<T>(path, options);
     const message = typeof data.message === "string" && data.message.trim() ? data.message : fallbackMessage(response.status);
     const failure = new ApiError(message, response.status, typeof data.reason === "string" ? data.reason : undefined);
     if (data.code === "stock_changed" && typeof data.stock === "number") failure.currentStock = data.stock;

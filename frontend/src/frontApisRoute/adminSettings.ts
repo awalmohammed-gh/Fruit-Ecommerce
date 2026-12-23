@@ -53,6 +53,9 @@ export const adminSettingsApi = {
       method: "PATCH",
       body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
     }),
+  /** Opens money changes for ten minutes (components/admin/PasswordPrompt.tsx). */
+  confirmPassword: (password: string) =>
+    apiRequest<{ confirmed: true }>("/admin/account/confirm-password", { method: "POST", body: JSON.stringify({ password }) }),
   // The second sign-in step (backend/controllers/twoStepController.ts). The key and the backup codes are shown once and
   // kept only in the open page.
   twoStep: () => apiRequest<TwoStepStatus>("/admin/account/two-step"),

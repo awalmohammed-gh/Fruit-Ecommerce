@@ -27,6 +27,9 @@ const schema = new mongoose.Schema({
   expiresAt: { type: Date, required: true },
   // Last request made with this sign-in. Admin sign-ins end after a period without any (see middleware/auth.ts).
   lastSeenAt: { type: Date, default: Date.now },
+  // When the password was last typed in this sign-in. Money changes need it to be recent (middleware/recentPassword.ts).
+  // Missing on sign-ins made before this existed, which counts as long ago.
+  passwordAt: { type: Date },
 }, { timestamps: true });
 
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

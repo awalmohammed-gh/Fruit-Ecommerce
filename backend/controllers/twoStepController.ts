@@ -6,9 +6,10 @@
  * unlocked computer can do neither.
  */
 import type { Request, Response } from 'express';
-import { authenticateAdmin, endAllSessions, managedAdmin, startAdminSession } from '../middleware/auth.js';
+import { endAllSessions, managedAdmin, startAdminSession } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { signInLock } from '../middleware/rateLimit.js';
+import { passwordProof } from '../middleware/recentPassword.js';
 import * as validate from '../middleware/validate.js';
 import { notifyAdmin } from '../services/notifications.js';
 import { beginTwoStep, disableTwoStep, enableTwoStep, twoStepStatus, useCode } from '../services/twoStep.js';
@@ -20,17 +21,7 @@ const tell = (title: string, message: string) => notifyAdmin('systemAlerts', { t
 
 export function twoStepController(config: AppConfig) {
   // The password shares its count with the change-password form; codes have their own, so neither can reset the other.
-  const passwords = signInLock('admin-password', config.loginLockout), codes = signInLock('admin-code', config.loginLockout);
-  async function provePassword(req: Request, res: Response) {
-    validate.bodyObject(req.body);
-    const password = validate.password(req.body, 'password', false), { email, platformRole } = req.admin;
-    await passwords.check(res, email);
-    if ((await authenticateAdmin(config, email, password))?.kind !== platformRole) {
-      await passwords.fail(email);
-      throw new HttpError(400, 'Your password is incorrect');
-    }
-    await passwords.clear(email);
-  }
+  const provePassword = passwordProof(config), codes = signInLock('admin-code', config.loginLockout);
   return {
     status: async (req: Request, res: Response) => { res.json(await twoStepStatus(config, req.admin.email)); },
     begin: async (req: Request, res: Response) => {

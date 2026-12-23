@@ -29,6 +29,19 @@ Settings → Account → Second sign-in step.
 - Turning it on signs out that administrator's other sessions. Turning it on or off, or using a backup code, puts a notice in the bell.
 - **Whoever can open the Vercel project can turn it off.** Turn on two-step sign-in for Vercel, GitHub and your email too.
 
+## The password again before money changes
+
+An administrator stays signed in all day. So that somebody at an unlocked computer can't move money, these need the
+password typed **within the last 10 minutes** (signing in counts), in that same browser:
+
+- everything saved under Finance: percentages, tax and money settings, paying sellers, corrections, refunds, brand payments;
+- GreenFarm's mobile money number and the riders' cash limit;
+- creating or changing administrators, and changing who belongs to a seller's team, as both lead to money.
+
+The server refuses the request before doing anything and the website shows a password box, then sends the same request
+again. Not locked: counting riders' cash and checking mobile money at the door (done all day), and prices of boosts, adverts and
+delivery. **To lock another action, add `requireRecentPassword` to its route**; no screen has to change.
+
 ## Protection against other websites
 
 Every change must carry a header that other sites can't send, and requests from other addresses are refused
@@ -41,7 +54,8 @@ Every change must carry a header that other sites can't send, and requests from 
 | Cookies, sessions, who is signed in | `backend/middleware/auth.ts`, `models/Session.ts` |
 | Signing in and out | `backend/controllers/authController.ts`, `signUpController.ts`, `deliveryController.ts` |
 | The second step | `backend/services/twoStep.ts`, `controllers/twoStepController.ts`; `frontend/src/pages/admin/settings/TwoStepSettings.tsx`, `pages/admin/AdminLogin.tsx` |
+| The password before money changes | `backend/middleware/recentPassword.ts`, locked routes in `routes/adminRoutes.ts`; `frontend/src/components/admin/PasswordPrompt.tsx` |
 | Limits on guessing | `backend/middleware/rateLimit.ts` |
 | What administrators may do | `backend/middleware/platformAuth.ts` |
 
-Tests: `backend/tests/two-step.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`.
+Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`.

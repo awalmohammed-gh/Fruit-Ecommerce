@@ -69,7 +69,7 @@ export async function startSession(res: Response, config: AppConfig, account: Ac
   const lifetime = LIFETIME_SECONDS[account];
   await Session.create({
     tokenHash: hash(tokenId), accountType: account, accountId: String(accountId), version: String(version),
-    expiresAt: new Date(Date.now() + lifetime * 1000),
+    expiresAt: new Date(Date.now() + lifetime * 1000), passwordAt: new Date(),
   });
   const token = jwt.sign({}, signingKey(config, account), {
     algorithm: 'HS256', subject: String(accountId), audience: audience(account), issuer: ISSUER, jwtid: tokenId, expiresIn: lifetime,
@@ -238,6 +238,7 @@ async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   }
   // Recorded at most once a minute, so ordinary use doesn't write on every request.
   if (idleFor > 60_000) await Session.updateOne({ _id: session._id }, { lastSeenAt: new Date() });
+  req.adminSession = session;
   return adminProfile(config, account, delegated ? 'platform-admin' : 'super-admin');
 }
 // Every admin endpoint. Reads only adminToken; a customer or delivery partner sign-in (or role "admin" on a
