@@ -44,7 +44,7 @@ export default function AdminSidebar({ open, onClose }: { open: boolean; onClose
       <aside id="admin-sidebar" className={`${styles.sidebar} ${open ? styles.sidebarOpen : ""}`} aria-label="Admin">
         <div className={styles.brandRow}>
           <Link to={admin ? adminLanding(admin) : "/admin"} className={styles.brand} onClick={onClose} aria-label="GreenFarm management dashboard">
-            <StoreIcon size={34} />
+            <StoreIcon size={34} tile />
             <span>Green<strong>Farm</strong><span className={styles.brandLabel}>MANAGEMENT</span></span>
           </Link>
           <button type="button" className={`${ui.iconButton} ${styles.closeButton}`} onClick={onClose} aria-label="Close menu">
