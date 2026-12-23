@@ -143,7 +143,7 @@ export function adminRoutes(config: AppConfig) {
   router.get('/finance/income', readFinance, finance.income); router.get('/finance/income/:source', readFinance, finance.incomeEntries);
   router.get('/finance/settings', readFinance, finance.settings); router.put('/finance/settings', ownFinance, finance.saveSettings);
   router.get('/finance/agreements', readFinance, finance.agreements); router.post('/finance/agreements/remind', ownFinance, finance.remindAgreements);
-  router.get('/finance/rates', readFinance, finance.rates); router.get('/finance/rates/products', readFinance, finance.products);
+  router.get('/finance/rates', readFinance, finance.rates); router.get('/finance/rates/products', readFinance, finance.products); router.get('/finance/rates/test', readFinance, finance.testRate); router.get('/finance/rates/history', readFinance, finance.rateHistory);
   router.put('/finance/rates/:scope', ownFinance, finance.saveRate); router.put('/finance/rates/:scope/:id', ownFinance, finance.saveRate);
   router.get('/finance/sellers', readFinance, finance.sellers); router.get('/finance/sellers/:vendorId', readFinance, finance.seller);
   router.post('/finance/sellers/:vendorId/payouts', writeFinance, finance.pay); router.post('/finance/sellers/:vendorId/corrections', writeFinance, finance.correct);

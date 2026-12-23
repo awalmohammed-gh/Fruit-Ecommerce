@@ -101,7 +101,7 @@ export const adminNavigation: NavSection[] = [
     title: "Finance",
     items: [
       { to: "/admin/finance", label: "Money Overview", icon: CoinsIcon, end: true },
-      { to: "/admin/finance/percentages", label: "Percentages", icon: PercentIcon },
+      { to: "/admin/finance/percentages", label: "Commission", icon: PercentIcon },
       { to: "/admin/finance/sellers", label: "Pay Sellers", icon: HandCoinsIcon },
       { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon, badge: "riderPayments" },
       { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },

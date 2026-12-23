@@ -94,7 +94,7 @@ const AdminOrders = lazyPage(() => import("./pages/admin/AdminOrders"));
 const AdminDeliveryPartners = lazyPage(() => import("./pages/admin/AdminDeliveryPartners"));
 const AdminRiderCash = lazyPage(() => import("./pages/admin/AdminRiderCash"));
 const FinanceOverview = lazyPage(() => import("./pages/admin/finance/FinanceOverview"));
-const FinancePercentages = lazyPage(() => import("./pages/admin/finance/FinancePercentages"));
+const CommissionManagement = lazyPage(() => import("./pages/admin/finance/commission/CommissionManagement"));
 const FinanceSellers = lazyPage(() => import("./pages/admin/finance/FinanceSellers"));
 const FinanceSeller = lazyPage(() => import("./pages/admin/finance/FinanceSeller"));
 const FinanceRefunds = lazyPage(() => import("./pages/admin/finance/FinanceRefunds"));
@@ -301,7 +301,7 @@ const App = () => {
             <Route path="delivery/rates" element={<AdminDeliveryRates />} />
             <Route path="delivery/cash" element={<AdminRiderCash />} />
             <Route path="finance" element={<FinanceOverview />} />
-            <Route path="finance/percentages" element={<FinancePercentages />} />
+            <Route path="finance/percentages" element={<CommissionManagement />} />
             <Route path="finance/sellers" element={<FinanceSellers />} />
             <Route path="finance/sellers/:vendorId" element={<FinanceSeller />} />
             <Route path="finance/refunds" element={<FinanceRefunds />} />

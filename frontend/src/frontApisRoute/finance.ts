@@ -27,17 +27,34 @@ export interface FinanceOverview {
   payoutsOpen: boolean; commissionStartsAt: string | null; commissionOn: boolean;
 }
 
-interface Rule { rate: number | null; sizes: { variant: string; rate: number }[] }
+/** A price range in whole pesewas: `from` is in it, `below` is not; null means it has no end. */
+export interface CommissionRange { from: number; below?: number | null; rate: number }
+export interface PlaceRule { rate: number | null; bands: CommissionRange[] }
+/** A saved rule. Changes from before ranges existed have no `bands`. */
+export interface Rule { rate: number | null; bands?: CommissionRange[]; sizes: { variant: string; rate?: number | null; bands?: CommissionRange[] | null }[] }
+/** The whole rule, as it will be: ranges and sizes left out are taken away. */
+export interface RuleInput extends PlaceRule { sizes?: (PlaceRule & { variant: string })[] }
 /** `version` goes back with a save, so an older page can't undo a newer change. */
-interface Change { version: number | null; updatedBy: string | null; updatedAt: string | null; history: (Rule & { from?: string; by: string; at: string })[] }
+interface Change { version: number | null; updatedBy: string | null; updatedAt: string | null; /** Newest first. */ history: RuleChange[] }
+export interface RuleChange extends Rule { from?: string; reason?: string; by: string; at: string }
 /** `next`: an increase sellers were told about, with the day it starts. */
-export interface Rate extends Change { rate: number | null; next: (Rule & { from: string }) | null }
+export interface Rate extends Change, PlaceRule { next: (Rule & { from: string }) | null }
 export interface CategoryRate extends Rate { name: string; slug: string; isActive: boolean }
-export interface Rates { normal: Rate; categories: CategoryRate[]; max: number; startsAt: string | null; on: boolean; /** The day an increase saved now would start; null when it needs no notice. */ raisesFrom: string | null }
+export interface Rates { /** Products with their own rule, and sizes with theirs. */ own: { products: number; sizes: number }; normal: Rate; categories: CategoryRate[]; max: number; startsAt: string | null; on: boolean; /** The day an increase saved now would start; null when it needs no notice. */ raisesFrom: string | null }
 export type RateSource = "size" | "product" | "category" | "normal" | "none";
 export interface ProductRate extends Rate {
   _id: string; name: string; image: string; category: string; seller: string;
-  sizes: { _id: string; label: string; price: number; own: number | null; now: { rate: number; from: RateSource } }[];
+  sizes: { _id: string; label: string; price: number; own: number | null; bands: CommissionRange[]; now: FoundRate }[];
+}
+/** One change of any rule, with the rule before it. `cut`: what was there before isn't kept any more. */
+export interface RuleLogEntry { key: string; scope: "normal" | "category" | "product"; name: string | null; sizes: { _id: string; label: string }[]; entry: RuleChange; before: Rule | null; cut: boolean }
+/** A percentage and the place it comes from; `band` when one of its price ranges decided it. */
+export interface FoundRate { rate: number; from: RateSource; band?: CommissionRange }
+type Charged = FoundRate & { commission: number; receive: number };
+/** What a real product would be charged, worked out by the server as checkout does. */
+export interface RateTest {
+  name: string; size: string; price: number; quantity: number; total: number; on: boolean; startsAt: string | null; now: Charged;
+  steps: { from: RateSource; says: { rate: number; band?: CommissionRange } | null }[]; later: (Charged & { starts: string })[];
 }
 
 interface Part { orders: number; amount: number }
@@ -102,10 +119,12 @@ export const financeApi = {
   agreements: () => apiRequest<AgreementProgress>(`${base}/agreements`),
   remindAgreements: () => apiRequest<{ message: string }>(`${base}/agreements/remind`, send("POST", {})),
   rates: () => apiRequest<Rates>(`${base}/rates`),
-  products: (query: { search?: string; own?: boolean; page?: number }) =>
-    apiRequest<{ products: ProductRate[]; pagination: Pagination }>(`${base}/rates/products${toQuery({ search: query.search, own: query.own ? "true" : undefined, page: query.page })}`),
-  /** `path`: "normal", "category/<slug>" or "product/<id>". A null rate takes the percentage away. */
-  saveRate: (path: string, input: { rate: number | null; sizes?: { variant: string; rate: number }[]; version: number | null }) => apiRequest<{ message: string }>(`${base}/rates/${path}`, send("PUT", input)),
+  products: (query: { search?: string; own?: "products" | "sizes"; page?: number }) =>
+    apiRequest<{ products: ProductRate[]; pagination: Pagination }>(`${base}/rates/products${toQuery(query)}`),
+  testRate: (query: { product: string; size: string; price: string; quantity: string }) => apiRequest<RateTest>(`${base}/rates/test${toQuery(query)}`),
+  rateHistory: (page: number) => apiRequest<{ changes: RuleLogEntry[]; pagination: Pagination }>(`${base}/rates/history${toQuery({ page })}`),
+  /** `path`: "normal", "category/<slug>" or "product/<id>". */
+  saveRate: (path: string, input: RuleInput & { version: number | null; reason: string }) => apiRequest<{ message: string }>(`${base}/rates/${path}`, send("PUT", input)),
   sellers: () => apiRequest<{ sellers: SellerRow[]; payoutsOpen: boolean; holdDays: number; paymentDays: number }>(`${base}/sellers`),
   seller: (seller: string) => apiRequest<SellerMoney>(`${base}/sellers/${id(seller)}`),
   pay: (seller: string, input: { expected: number; detailsAt: string }) => apiRequest<{ message: string; payout: Payout }>(`${base}/sellers/${id(seller)}/payouts`, send("POST", input)),

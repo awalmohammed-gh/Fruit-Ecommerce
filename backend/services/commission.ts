@@ -95,6 +95,22 @@ export function raises(rows: RateRow[], target: Pick<RateRow, '_id' | 'scope' | 
   });
 }
 
+/** The places asked about one size of one product, the most exact first. A place without a saved percentage is missing. */
+export function placesFor(sheet: RateSheet, product: { _id: unknown; category: string }, variant: unknown) {
+  const own = sheet.products.get(String(product._id));
+  const places: [Exclude<RateSource, 'none'>, Place | undefined][] = [
+    ['size', own?.sizes.get(String(variant))], ['product', own], ['category', sheet.categories.get(product.category)], ['normal', sheet.normal],
+  ];
+  return places;
+}
+/** What one place says about a price in pesewas: its range that holds it, else its one percentage, else null. */
+export function placeSays(place: Place | undefined, price: number): { rate: number; band?: CommissionBand } | null {
+  if (!place) return null;
+  const band = bandFor(place.bands, price);
+  if (band) return { rate: band.rate, band };
+  return place.rate === null ? null : { rate: place.rate };
+}
+
 export interface FoundRate { rate: number; from: RateSource; /** The price range that decided it; missing when the place's one percentage did. */ band?: CommissionBand }
 /**
  * The one percentage for one size of one product at a price, and where it comes from. The only place that decides this:
@@ -102,15 +118,9 @@ export interface FoundRate { rate: number; from: RateSource; /** The price range
  * @param price what one unit costs the customer, in pesewas.
  */
 export function rateFor(sheet: RateSheet, product: { _id: unknown; category: string }, variant: unknown, price: number): FoundRate {
-  const own = sheet.products.get(String(product._id));
-  const places: [Exclude<RateSource, 'none'>, Place | undefined][] = [
-    ['size', own?.sizes.get(String(variant))], ['product', own], ['category', sheet.categories.get(product.category)], ['normal', sheet.normal],
-  ];
-  for (const [from, place] of places) {
-    if (!place) continue;
-    const band = bandFor(place.bands, price);
-    if (band) return { rate: band.rate, from, band };
-    if (place.rate !== null) return { rate: place.rate, from };
+  for (const [from, place] of placesFor(sheet, product, variant)) {
+    const said = placeSays(place, price);
+    if (said) return { from, ...said };
   }
   return { rate: 0, from: 'none' };
 }

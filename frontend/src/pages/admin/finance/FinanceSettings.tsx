@@ -99,7 +99,7 @@ function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Sett
         <Panel title="Delivery fee" description="How much of the delivery fee goes to the rider who delivers. The rest is GreenFarm's.">
           <NumberField label="The rider's part" unit="%" value={rider} onChange={setRider} invalid={riderShare === null} hint={riderShare === null ? "From 0 to 100." : `Of a delivery fee of ${money(20)}, the rider gets ${money(riderShare * 0.2)} and GreenFarm ${money(20 - riderShare * 0.2)}. When delivery is free there is no fee to share.`} />
         </Panel>
-        <Panel title="GreenFarm's percentage" description="When GreenFarm starts keeping a part of sellers' prices. Set how much on the Percentages page." actions={<Badge tone={settings.commissionOn ? "success" : settings.commissionStartsAt ? "info" : "neutral"}>{settings.commissionOn ? "On" : settings.commissionStartsAt ? `Starts ${date(settings.commissionStartsAt)}` : "Off"}</Badge>}>
+        <Panel title="GreenFarm's percentage" description="When GreenFarm starts keeping a part of sellers' prices. Set how much on the Commission page." actions={<Badge tone={settings.commissionOn ? "success" : settings.commissionStartsAt ? "info" : "neutral"}>{settings.commissionOn ? "On" : settings.commissionStartsAt ? `Starts ${date(settings.commissionStartsAt)}` : "Off"}</Badge>}>
           <div className={styles.stack16}>
             <Switch title="Keep a percentage of sellers' sales" text="Off: sellers receive their full price on new orders" checked={percentages} onChange={setPercentages} />
             {percentages && <div className={ui.field}>
@@ -124,7 +124,7 @@ function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Sett
       <ChangeHistory by={settings.updatedBy} at={settings.updatedAt} history={settings.history} describe={describe} />
       <ConfirmDialog open={asking} tone="primary" busy={busy} onClose={() => setAsking(false)} onConfirm={save} title="Tell every seller?" confirmLabel="Save and tell sellers"
         message={<div className={styles.stack16}>
-          {newStart && <p style={{ margin: 0 }}>{from ? <>From <strong>{date(`${from}T00:00:00.000Z`)}</strong> GreenFarm keeps its percentage on new orders. Check the Percentages page before this day.{missing > 0 && <> <strong>{plural(missing, "seller")} {missing === 1 ? "hasn't" : "haven't"} accepted the seller agreement yet.</strong></>}</> : "GreenFarm stops keeping a percentage on new orders."}</p>}
+          {newStart && <p style={{ margin: 0 }}>{from ? <>From <strong>{date(`${from}T00:00:00.000Z`)}</strong> GreenFarm keeps its percentage on new orders. Check the Commission page before this day.{missing > 0 && <> <strong>{plural(missing, "seller")} {missing === 1 ? "hasn't" : "haven't"} accepted the seller agreement yet.</strong></>}</> : "GreenFarm stops keeping a percentage on new orders."}</p>}
           {opening && <p style={{ margin: 0 }}>Sellers will see what they are owed and can say where their money should go. You still pay each one yourself.</p>}
           <p style={{ margin: 0 }}>Every seller gets a notification and an email about this now.</p>
         </div>} />

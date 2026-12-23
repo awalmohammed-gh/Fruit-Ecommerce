@@ -35,7 +35,7 @@ import { COMMISSION_NOTICE_DAYS, PAYMENT_DAYS } from '../config/sellerAgreements
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import { noticeDay, pesewas, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRow, type RateRule } from '../services/commission.js';
+import { commissionOf, noticeDay, pesewas, placeSays, placesFor, plannedDays, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRow, type RateRule, type RateSheet } from '../services/commission.js';
 import { isEmpty, rangesText, rateTarget, readRule, sameRule, shortRule } from '../services/commissionRules.js';
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
@@ -133,11 +133,23 @@ const plannedOf = (row: Pick<RateRow, 'next'> | undefined) =>
 const changesOf = (row: { __v?: number; updatedBy: string; updatedAt?: Date; history: unknown[] } | undefined) =>
   ({ version: row?.__v ?? null, updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse() });
 
+/** Sellers' products whose own rule, or whose sizes' own rules, count now or are planned. The last 500 changed. */
+async function productRules() {
+  const now = new Date();
+  const rows = await CommissionRate.find({ scope: 'product' }).sort({ updatedAt: -1 }).limit(500).select('product rate bands sizes next').lean();
+  const rules = rows.map((row) => ({ product: row.product!, rules: [ruleAt(row, now), ...(row.next ? [row.next] : [])] }));
+  return {
+    products: rules.filter((row) => row.rules.some((rule) => rule.rate != null || rule.bands?.length)).map((row) => row.product),
+    sizes: rules.filter((row) => row.rules.some((rule) => rule.sizes.length)).map((row) => row.product),
+    sizeCount: rules.reduce((sum, row) => sum + new Set(row.rules.flatMap((rule) => rule.sizes.map((size) => String(size.variant)))).size, 0),
+  };
+}
+
 async function shownRates() {
-  const [categories, rows, settings] = await Promise.all([
+  const [categories, rows, settings, own] = await Promise.all([
     Category.find().select('name slug isActive').sort({ name: 1 }).lean(),
     CommissionRate.find({ scope: { $ne: 'product' } }).lean(),
-    shownSettings(),
+    shownSettings(), productRules(),
   ]);
   const byKey = new Map(rows.map((row) => [row._id, row]));
   const shown = (key: string) => {
@@ -145,7 +157,7 @@ async function shownRates() {
     return { rate: rule?.rate ?? null, bands: rule?.bands ?? [], next: plannedOf(row), ...changesOf(row) };
   };
   return {
-    normal: shown(rateKey.normal), max: MAX_COMMISSION,
+    normal: shown(rateKey.normal), max: MAX_COMMISSION, own: { products: own.products.length, sizes: own.sizeCount },
     categories: categories.map(({ name, slug, isActive }) => ({ name, slug, isActive, ...shown(rateKey.category(slug)) })),
     startsAt: settings.commissionStartsAt, on: settings.commissionOn, raisesFrom: increaseDay(settings),
   };
@@ -306,11 +318,14 @@ export const financeController = {
   },
 
   rates: async (_req: Request, res: Response) => res.json(await shownRates()),
-  /** GET ?search&own=true&page: sellers' products with the percentage each size has now and where it comes from. */
+  /**
+   * GET ?search&own=products|sizes&page: sellers' products with the percentage each size has now and where it comes from.
+   * `own` keeps only products with a rule for the whole product, or for one of its sizes.
+   */
   products: async (req: Request, res: Response) => {
     const page = pageOf(req);
     const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-    const own = req.query.own === 'true' ? await CommissionRate.find({ scope: 'product' }).sort({ updatedAt: -1 }).limit(500).distinct('product') : null;
+    const { own: kind } = req.query, own = kind === 'products' || kind === 'sizes' ? (await productRules())[kind] : null;
     const filter = { vendorId: independent, publicationStatus: { $ne: 'archived' as const }, ...(search && { name: { $regex: escapeRegex(search), $options: 'i' } }), ...(own && { _id: { $in: own } }) };
     const [products, total] = await Promise.all([
       Product.find(filter).sort({ name: 1, _id: 1 }).skip((page - 1) * PAGE).limit(PAGE).select('name image category vendorId unit price stock variants').lean(),
@@ -334,6 +349,65 @@ export const financeController = {
           next: plannedOf(row), ...changesOf(row),
         };
       }), pagination: pagination(page, total),
+    });
+  },
+  /**
+   * GET ?page: every kept change of every rule, newest first, with the rule before it. Reads only.
+   * `before` is null for a rule's first change; `cut` says older changes aren't kept any more (HISTORY_KEPT).
+   */
+  rateHistory: async (req: Request, res: Response) => {
+    const page = pageOf(req);
+    const [found] = await CommissionRate.aggregate<{ total: { count: number }[]; entries: { key: string; scope: string; category?: string; product?: Types.ObjectId; index: number; kept: number; entry: object; before?: object }[] }>([
+      { $project: { scope: 1, category: 1, product: 1, history: 1, all: '$history' } },
+      { $unwind: { path: '$history', includeArrayIndex: 'index' } },
+      { $facet: {
+        total: [{ $count: 'count' }],
+        entries: [
+          { $sort: { 'history.at': -1, _id: 1, index: -1 } }, { $skip: (page - 1) * PAGE }, { $limit: PAGE },
+          { $project: { _id: 0, key: '$_id', scope: 1, category: 1, product: 1, index: 1, kept: { $size: '$all' }, entry: '$history',
+            before: { $cond: [{ $gt: ['$index', 0] }, { $arrayElemAt: ['$all', { $subtract: ['$index', 1] }] }, null] } } },
+        ],
+      } },
+    ]);
+    const entries = found?.entries ?? [];
+    const [categories, products] = await Promise.all([
+      Category.find({ slug: { $in: entries.flatMap((row) => row.category ?? []) } }).select('name slug').lean(),
+      Product.find({ _id: { $in: entries.flatMap((row) => row.product ?? []) } }).select('name unit price stock variants').lean(),
+    ]);
+    const names = new Map(categories.map((category) => [category.slug, category.name])), goods = new Map(products.map((product) => [String(product._id), product]));
+    res.json({
+      changes: entries.map(({ key, scope, category, product, index, kept, entry, before }) => {
+        const item = product && goods.get(String(product));
+        return { key: `${key}:${index}`, scope, name: scope === 'category' ? names.get(category!) ?? category : item?.name ?? null, sizes: item ? optionsOf(item).map((option) => ({ _id: option._id, label: option.label })) : [],
+          entry, before: before ?? null, cut: index === 0 && kept >= HISTORY_KEPT };
+      }), pagination: pagination(page, found?.total[0]?.count ?? 0),
+    });
+  },
+  /**
+   * GET ?product&size&price&quantity: which percentage a seller's product gets, and why, with the same steps and sums
+   * as checkout. `price` is for one unit in cedis, today's price when left out. Reads only.
+   * `steps`: what each place says about the price; `later`: the days a change already planned gives another percentage.
+   */
+  testRate: async (req: Request, res: Response) => {
+    const product = await Product.findOne({ _id: validate.id(req.query.product, 'Product ID'), vendorId: independent }).select('name category vendorId unit price stock variants').lean();
+    if (!product) throw new HttpError(404, "Seller's product not found");
+    const option = optionsOf(product).find((entry) => String(entry._id) === req.query.size);
+    if (!option) throw new HttpError(404, 'Choose one of the sizes of this product');
+    const price = req.query.price === undefined ? option.price : Number(req.query.price || NaN), quantity = Number(req.query.quantity ?? 1);
+    if (!(price >= 0 && price <= 1_000_000) || Math.abs(price * 100 - pesewas(price)) > 1e-6) throw new HttpError(400, 'Enter a price from 0 to 1,000,000, with at most two decimals');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) throw new HttpError(400, 'Enter a quantity from 1 to 1000');
+    const [rows, settings] = await Promise.all([rateRows([product]), financeSettings()]);
+    const now = new Date(), total = pesewas(price) * quantity / 100;
+    const answer = (sheet: RateSheet) => {
+      const found = rateFor(sheet, product, option._id, pesewas(price)), commission = commissionOf(total, found.rate);
+      return { ...found, commission, receive: (pesewas(total) - pesewas(commission)) / 100 };
+    };
+    const today = sheetAt(rows, now), first = answer(today);
+    const later = plannedDays(rows, now).map((starts) => ({ starts, ...answer(sheetAt(rows, starts)) }));
+    res.json({
+      name: product.name, size: option.label, price, quantity, total, on: commissionOn(settings), startsAt: settings.commissionStartsAt ?? null, now: first,
+      steps: placesFor(today, product, option._id).map(([from, place]) => ({ from, says: placeSays(place, pesewas(price)) })),
+      later: later.filter((entry, index) => entry.rate !== (later[index - 1] ?? first).rate),
     });
   },
   /**

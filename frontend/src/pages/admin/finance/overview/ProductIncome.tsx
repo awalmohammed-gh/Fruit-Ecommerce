@@ -32,7 +32,7 @@ export default function ProductIncome({ data }: { data: FinanceOverview }) {
             ? `Sellers sold ${money(sellerGoods)}. GreenFarm keeps no percentage of it yet.`
             : `GreenFarm's part of the ${money(sellerGoods)} sellers sold, after refunds. The rest is the sellers'.`}
         </p>
-        <Link to="/admin/finance/percentages" className={styles.cardLink}>Percentages <ArrowRightIcon aria-hidden="true" /></Link>
+        <Link to="/admin/finance/percentages" className={styles.cardLink}>Commission <ArrowRightIcon aria-hidden="true" /></Link>
       </div>
     </section>
   );

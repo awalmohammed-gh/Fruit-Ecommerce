@@ -32,7 +32,7 @@ export const SOURCE_INFO: Record<IncomeSource, SourceInfo> = {
     name: "Percentage from sellers", color: "#f47230",
     what: "The part of each seller's sale GreenFarm keeps. The seller receives the rest.",
     how: "Each order keeps the percentage that counted when it was placed. Counted on the day the customer paid.",
-    noun: ["order", "orders"], link: { to: "/admin/finance/percentages", label: "Percentages" },
+    noun: ["order", "orders"], link: { to: "/admin/finance/percentages", label: "Commission" },
   },
   delivery: {
     name: "Delivery fees", color: "#00b894",

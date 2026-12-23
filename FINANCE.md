@@ -14,7 +14,7 @@ riders' cash and check mobile money.
 
 Everything starts as it was before: tax 10%, no percentage, the whole delivery fee to GreenFarm, paying sellers closed.
 
-1. **Percentages**: set the normal one, then any category, product or size that differs.
+1. **Commission** (Admin → Finance): set the normal one, then any category, product or size that differs.
 2. **Tax & Money Settings > The seller agreement**: see who accepted the current wording. **Ask them to accept** sends the
    others a message and an email (once a day). Nothing is blocked while someone hasn't accepted.
 3. On the same page, choose the first day. Sellers get at least 7 whole days' notice, in Seller Center and by email.
@@ -109,7 +109,9 @@ cut, their cut. Only members who may see earnings get it, and it uses the percen
 | --- | --- |
 | Rules in force | `backend/services/finance.ts`, `models/FinanceSettings.ts` |
 | Which percentage counts, and the sums | `backend/services/commission.ts`, `models/CommissionRate.ts` |
-| Price ranges inside a percentage (the server saves and uses them; the admin and seller pages don't show them yet) | `backend/models/commissionBands.ts` |
+| Price ranges inside a percentage (the seller's price form doesn't show them yet) | `backend/models/commissionBands.ts` |
+| The Commission Management page: cards and counts, rules, range editor, all changes, calculator (rules saved there go through `controllers/financeController.ts`) | `frontend/src/pages/admin/finance/commission/` |
+| The same range rules on screen: gaps, drops and what costs sellers more | `frontend/src/utils/commissionRanges.ts` |
 | Reading, comparing and describing a percentage that is saved | `backend/services/commissionRules.ts` |
 | Saved on each order at checkout | `backend/services/checkout.ts`, `models/Order.ts` (`taxRate`, `commission`, `riderShare`, per-item `commissionRate`, `commission` and `commissionRule`: which rule decided it) |
 | The agreement, and who accepted it | `backend/config/sellerAgreements.ts`, `services/vendorAgreements.ts`, `controllers/sellerAgreementController.ts` |

@@ -235,7 +235,7 @@ test('percentages wait for a start date that sellers are told about, then are fi
   assert.equal('earnings' in packer || 'commissionRate' in packer.items[0], false);
   const rates = (await admin.get('/api/admin/finance/rates').expect(200)).body;
   assert.deepEqual([rates.normal.rate, rates.on, rates.categories.find((row: { slug: string }) => row.slug === 'fruits-vegetables')?.rate], [10, true, 8]);
-  const own = (await admin.get('/api/admin/finance/rates/products?own=true').expect(200)).body.products;
+  const own = (await admin.get('/api/admin/finance/rates/products?own=products').expect(200)).body.products;
   assert.deepEqual(own.map((row: { name: string }) => row.name), ['Honey', 'Rice']);
   assert.deepEqual(own[1].sizes.map((size: { now: object }) => size.now), [{ rate: 5, from: 'product' }, { rate: 2.5, from: 'size' }]);
   assert.equal((await saveRate(`product/${honey}`, { rate: null }).expect(200)).body.message.startsWith('Honey: percentage removed. It starts on '), true, "0% taken away leaves the category's 8%, which is more");
@@ -318,7 +318,8 @@ test('the Super Admin saves price ranges, with notice, a reason and a history', 
   const range = (from: number, below: number | null, rate: number) => ({ from: from * 100, below: below === null ? null : below * 100, rate });
   const shown = async () => (await admin.get('/api/admin/finance/rates').expect(200)).body.categories.find((entry: { slug: string }) => entry.slug === 'fruits-vegetables');
   const told = (message: RegExp) => Notification.countDocuments({ vendorId: lakeId, type: 'vendor-money', message });
-  const charged = async () => { const order = await buy('lake-farm', [avocado, 1]); await Order.updateOne({ _id: order._id }, { $set: { status: 'Cancelled' } }); return order.items[0]!.commissionRate; };
+  const bought = async () => { const order = await buy('lake-farm', [avocado, 1]); await Order.updateOne({ _id: order._id }, { $set: { status: 'Cancelled' } }); return order.items[0]!; };
+  const charged = async () => (await bought()).commissionRate;
 
   // Less in one range and the same elsewhere counts at once. It is 8% now, and avocado costs GH₵20.
   const cheaper = [range(0, 50, 2), range(50, 150, 4)];
@@ -351,7 +352,8 @@ test('the Super Admin saves price ranges, with notice, a reason and a history', 
   const flat = await charged();
   assert.ok(flat === 6 || flat === 7);
   await saveRate(path, { rate: 20, bands: [range(0, 10, 0)] }).expect(200);
-  assert.deepEqual([(await shown()).rate, (await shown()).bands, (await shown()).next.rate, await charged()], [flat, [], 20, flat]);
+  const ordered = await bought(), next = (await shown()).next;
+  assert.deepEqual([(await shown()).rate, (await shown()).bands, next.rate, ordered.commissionRate], [flat, [], 20, flat]);
 
   // A size with only ranges, and the product's own. A gap in them would let the category's higher percentage in, and wait.
   assert.match((await saveRate(`product/${rice}`, { rate: null, sizes: [{ variant: large, rate: null, bands: [range(200, null, 0)] }, { variant: small, rate: 1.5 }] }).expect(200)).body.message, /starts on/);
@@ -361,6 +363,35 @@ test('the Super Admin saves price ranges, with notice, a reason and a history', 
   const { products } = (await admin.get('/api/admin/finance/rates/products?search=rice').expect(200)).body;
   assert.deepEqual([products[0].rate, products[0].bands, products[0].sizes.map((size: { own: number | null; now: object }) => [size.own, size.now])],
     [null, rules.bands, [[1.5, { rate: 1.5, from: 'size' }], [null, { rate: 0, from: 'size', band: range(200, null, 0) }]]]);
+
+  // The test on a real product says what checkout would charge, and which places were asked.
+  const tried = async (query: string, status = 200, product = rice) => (await admin.get(`/api/admin/finance/rates/test?product=${product}&${query}`).expect(status)).body;
+  const same = await tried(`size=${ordered.variant}`, 200, avocado);
+  assert.deepEqual([same.price, same.now.rate, same.now.commission], [ordered.price, ordered.commissionRate, ordered.commission], 'the same as the real order');
+  assert.deepEqual(same.later.map((entry: { starts: string; rate: number }) => [entry.starts, entry.rate]), [[next.from, 20]]);
+  const dear = await tried(`size=${large}&price=250.5&quantity=3`);
+  assert.deepEqual([dear.total, dear.now], [751.5, { rate: 0, from: 'size', band: range(200, null, 0), commission: 0, receive: 751.5 }]);
+  const cheap = await tried(`size=${small}&price=33.33&quantity=3`);
+  assert.deepEqual([cheap.now.commission, cheap.now.receive, cheap.steps.map((step: { from: string; says: { rate: number } | null }) => [step.from, step.says?.rate ?? null])],
+    [1.5, 98.49, [['size', 1.5], ['product', 1], ['category', flat], ['normal', cheap.steps[3].says?.rate ?? null]]]);
+  assert.deepEqual([cheap.later, dear.later], [[], []], "the category's planned 20% doesn't reach sizes with their own");
+  for (const query of ['size=x', '']) await tried(query, 404);
+  for (const query of ['price=-1', 'price=1.234', 'price=abc', 'price=', 'quantity=0', 'quantity=1.5']) await tried(`size=${small}&${query}`, 400);
+  for (const agent of [ama, lakeOwner]) assert.ok([401, 403].includes((await agent.get(`/api/admin/finance/rates/test?product=${rice}&size=${small}`)).status));
+
+  // The page's counts and lists, and the history of every rule together.
+  const { own } = (await admin.get('/api/admin/finance/rates').expect(200)).body;
+  assert.deepEqual(own, { products: 2, sizes: 2 });
+  for (const [kind, names] of [['products', ['Honey', 'Rice']], ['sizes', ['Rice']]] as const)
+    assert.deepEqual((await admin.get(`/api/admin/finance/rates/products?own=${kind}`).expect(200)).body.products.map((product: { name: string }) => product.name), names);
+  const log = (await admin.get('/api/admin/finance/rates/history').expect(200)).body;
+  assert.deepEqual([log.changes[0].name, log.changes[0].scope, log.changes[0].entry.sizes.length, log.changes[0].sizes.map((size: { _id: string }) => size._id)], ['Rice', 'product', 2, [small, large]]);
+  const mine = log.changes.filter((change: { scope: string }) => change.scope === 'category');
+  const times = log.changes.map((change: { entry: { at: string } }) => change.entry.at);
+  assert.deepEqual(times, [...times].sort().reverse(), 'newest first');
+  assert.deepEqual(mine[0].before, mine[1].entry, 'each says what was there before');
+  assert.equal(mine.find((change: { entry: { reason?: string } }) => change.entry.reason === 'Help small sales').entry.by, adminLogin.email);
+  for (const agent of [ama, lakeOwner]) assert.ok([401, 403].includes((await agent.get('/api/admin/finance/rates/history')).status));
 
   // Refused in plain words, and nothing is saved.
   const version = (await shown()).version;
