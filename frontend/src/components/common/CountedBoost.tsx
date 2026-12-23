@@ -15,5 +15,5 @@ export default function CountedBoost({ boost, children }: { boost: CountedAs; ch
 }
 
 export function CountedProduct({ product, place, children }: { product: Product; place: BoostPlace; children: ReactNode }) {
-  return <CountedBoost boost={{ visit: product, shown: { place, product: product._id }, to: productPath(product) }}>{children}</CountedBoost>;
+  return <CountedBoost boost={{ visit: product, shown: { place, product: product._id }, ...(product.seller && { seller: product.seller.slug }), to: productPath(product) }}>{children}</CountedBoost>;
 }

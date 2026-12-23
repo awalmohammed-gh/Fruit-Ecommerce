@@ -6,12 +6,12 @@
  * A place belongs here only once shoppers can really see boosts in it. The words for each are in the store's code:
  * frontend/src/utils/boostPlaces.ts.
  */
-export const BOOST_PLACES = ['home', 'category', 'search', 'vendors'] as const;
+export const BOOST_PLACES = ['home', 'category', 'search', 'vendors', 'suggest'] as const;
 export type BoostPlace = typeof BOOST_PLACES[number];
 type Kind = 'product' | 'store';
 
 /** The places each kind of boost can have. */
-export const KIND_PLACES: Record<Kind, readonly BoostPlace[]> = { product: ['home', 'category', 'search'], store: ['home', 'vendors'] };
+export const KIND_PLACES: Record<Kind, readonly BoostPlace[]> = { product: ['home', 'category', 'search', 'suggest'], store: ['home', 'vendors', 'suggest'] };
 /**
  * What packages and boosts saved before places existed include: everywhere they were shown and sold for on 2026-12-23.
  * Never add a new place here: those sellers didn't buy it.
@@ -28,7 +28,7 @@ export const inPlace = (kind: Kind, place: BoostPlace) => ({ 'package.places': F
 
 /** The places in a sentence, for messages: "on the home page, in its category and in matching searches". */
 export function placeWords(kind: Kind, places: readonly BoostPlace[]) {
-  const words: Record<BoostPlace, string> = { home: 'on the home page', category: 'in its category', search: 'in matching searches', vendors: 'on the Vendors page' };
+  const words: Record<BoostPlace, string> = { home: 'on the home page', category: 'in its category', search: 'in matching searches', vendors: 'on the Vendors page', suggest: 'in the search box' };
   const names = placesOf(kind, places).map((place) => words[place]);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 }

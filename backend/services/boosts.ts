@@ -542,7 +542,21 @@ export async function stopBoost(id: string, reason: string, by: string) {
 type Card = Pick<PublicProduct, keyof typeof publicCardFields & keyof PublicProduct> & { _id: Types.ObjectId };
 /** Paid adverts take turns every 10 minutes, so each one gets the front of the row in turn. */
 const ROTATE_MS = 10 * 60_000;
-const turn = (now: Date, count: number) => (count ? Math.floor(now.getTime() / ROTATE_MS) % count : 0);
+export const turn = (now: Date, count: number) => (count ? Math.floor(now.getTime() / ROTATE_MS) % count : 0);
+
+/** The boosts of one kind that run now and were bought for this place, the oldest first. */
+export const runningBoosts = (kind: AdvertKind, place: BoostPlace, now: Date) =>
+  MODELS[kind].find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now }, ...inPlace(kind, place) })
+    .select('product vendorId startsAt endsAt').sort({ startsAt: 1, _id: 1 }).limit(200).lean();
+
+/** Which of these stores have a public product in stock, in the order given. */
+export async function stockedStores(vendorIds: Types.ObjectId[]) {
+  if (!vendorIds.length) return [];
+  const stocked = await publicListingSummary<{ _id: Types.ObjectId }>({ $or: vendorIds.map((vendorId) => ownedByVendor(vendorId)), stock: { $gt: 0 } },
+    [{ $group: { _id: { $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] } } }]);
+  const selling = new Set(stocked.map(({ _id }) => String(_id)));
+  return vendorIds.filter((id) => selling.has(String(id)));
+}
 
 /**
  * A Sponsored row: products with a boost running now that shoppers can see and buy (public, in stock), starting at a
@@ -568,11 +582,7 @@ export async function sponsoredCards(place: BoostPlace, limit: number, now = new
 export async function sponsoredStores(limit: number, now = new Date()) {
   const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now }, ...inPlace('store', 'vendors') })
     .select('vendorId').sort({ startsAt: 1, _id: 1 }).limit(50).lean();
-  if (!running.length) return [];
-  const stocked = await publicListingSummary<{ _id: Types.ObjectId }>({ $or: running.map(({ vendorId }) => ownedByVendor(vendorId)), stock: { $gt: 0 } },
-    [{ $group: { _id: { $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] } } }]);
-  const selling = new Set(stocked.map(({ _id }) => String(_id)));
-  const stores = running.map(({ vendorId }) => vendorId).filter((id) => selling.has(String(id)));
+  const stores = await stockedStores(running.map(({ vendorId }) => vendorId));
   const shift = turn(now, stores.length);
   return publicVendorsInOrder([...stores.slice(shift), ...stores.slice(0, shift)].slice(0, limit));
 }

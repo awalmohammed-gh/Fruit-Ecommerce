@@ -183,7 +183,8 @@ history.
 - Each counts once for each time a page is opened. Opening counts as seen too. "Add to cart" is not an opening.
 - Only while the boost runs (and 5 minutes after, for pages still open). A stopped boost stops counting.
 - Boosts that started before this release say "Not counted", never 0 and never half of their numbers.
-- Robots and link previews are left out. Sellers and staff looking at the store do count.
+- Robots and link previews are left out. A signed-in seller's own boosts aren't counted on that
+  browser (since the search box step below); signed out, or on another device, they are.
 - Nothing about the shopper is sent or kept: no cookies, no sign-in, only the product or store and the place.
 - The address is public, so the numbers are a guide, not proof. No price depends on them.
 - Several cards go in one request; following a link or leaving the page sends what is waiting.
@@ -217,8 +218,8 @@ a small picture of the page, how many fit at a time and the rule. The seller's c
 
 | Kind | Places |
 | --- | --- |
-| Product Boost | Home page (Sponsored Products), category pages, search results |
-| Store Boost | Home page (Official Store row), Vendors page |
+| Product Boost | Home page (Sponsored Products), category pages, search results, search box |
+| Store Boost | Home page (Official Store row), Vendors page, search box |
 
 - At least one place, checked by the server; a place of the other kind or an unknown one is refused.
 - Each boost keeps a copy (`package.places`) and is shown and counted only there. Changing a package is only for new boosts.
@@ -273,6 +274,45 @@ Buying checks everything again. No database field, index, migration, package or 
 | `frontend/src/pages/seller/BoostPromo.tsx`, `.module.css` (new), `SellerOverview.tsx` | The card and its place. |
 | `frontend/src/utils/boostPromo.ts` (new), `frontApisRoute/boosts.ts` | The 14 days, "ends soon", the request. |
 | `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-promo.test.ts` (new) | Tests. |
+
+## Sponsored in the search box (built 2026-12-23)
+
+Fourth of the five steps (the third is SEARCH_SUGGESTIONS.md). A new place, **Search box** (`suggest`), for product and store
+packages. Nobody has it until the Super Admin ticks it in a package: older packages and boosts never get it.
+
+| When | What is shown |
+| --- | --- |
+| Before typing | Up to 4 paid products and stores, below "Recently viewed" and above "Browse categories". |
+| While typing | Up to 2, above the products, and only when the name matches. Better matches first. |
+
+- Always in a group of their own called Sponsored, and every row says Sponsored too, with the seller.
+- What is shown there isn't repeated in the lists below; the next match takes its place. Paying never changes their order.
+- One seller gets at most half of the spots while another seller could be shown; a spot stays empty instead. Turns change
+  every 10 minutes.
+- Only running boosts of public products in stock, and of open stores with something in stock.
+- If they can't be read, there are no paid spots and the search works as before.
+- Counted like the other places, once for each time the list is opened, however much is typed. A row behind the phone's
+  keyboard isn't counted. In all places, a signed-in seller's own boosts are no longer counted on that browser.
+
+**How long things are kept.** Which boosts can be shown: 20 seconds on each server. Answers while typing: 20 seconds. The
+list before typing: 30 seconds on the CDN, and up to 30 more while it fetches a new one. An ended boost is left out at once
+by the server; a stopped one is gone from new lists within about a minute and a half at most. Price and stock are read with each answer.
+
+`GET /api/search/sponsored` (new, public) answers `{ sponsored: [{ kind: "product", product } or { kind: "store", store }] }`;
+`GET /api/search/suggestions` now has `sponsored` too. No new field, index, collection, migration, package or variable: the
+saved `places` and the daily counts accept one more value.
+
+| File | What it does |
+| --- | --- |
+| `backend/config/boostPlaces.ts` | The new place. |
+| `backend/services/searchSponsored.ts` (new) | Which boosts, the turns and the fair share. |
+| `backend/services/searchText.ts` (new) | Matching names, moved out of `searchSuggestions.ts` so both use the same. |
+| `backend/services/searchSuggestions.ts`, `controllers/searchController.ts`, `app.ts` | Adds them to the answers and leaves out repeats. |
+| `backend/services/boosts.ts` | Two small functions shared with it; nothing else changed. |
+| `frontend/src/components/navbar/SearchBox.tsx`, `searchBox.css`, `utils/searchBox.ts`, `frontApisRoute/search.ts` | Shows and counts them. |
+| `frontend/src/utils/boostCounts.ts`, `hooks/useBoostCount.ts`, `components/navbar/useSellerLink.ts`, `common/CountedBoost.tsx` | A seller's own boosts aren't counted. |
+| `frontend/src/utils/boostPlaces.ts`, `boostPackages.ts`, `pages/admin/BoostPlacePicker.tsx`, `BoostPackageDialog.tsx`, `pages/sellerCenter/SellerWelcome.tsx` | The words and the picture. |
+| `backend/tests/search-suggestions.test.ts`, `product-boosts.test.ts`, `frontend/tests/boost-counts.test.ts`, `boost-packages.test.ts`, `search-box.test.ts` | Tests. |
 
 ## Left out on purpose
 

@@ -56,7 +56,7 @@ test("the places offered are the server's, and each has its words", async () => 
     assert.deepEqual(placesOf(kind), server.placesOf(kind), "the same places for older packages");
     for (const { place, words } of PLACES[kind]) {
       assert.equal(server.placeWords(kind, [place]), words);
-      assert.equal(packageBenefits(kind, [place]).length, packageBenefits(kind).length - PLACES[kind].length + 1, `${kind} ${place} has its own benefit`);
+      assert.equal(packageBenefits(kind, [place]).length, packageBenefits(kind, PLACES[kind].map((entry) => entry.place)).length - PLACES[kind].length + 1, `${kind} ${place} has its own benefit`);
     }
   }
 });

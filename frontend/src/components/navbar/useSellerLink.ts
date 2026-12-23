@@ -11,12 +11,15 @@
  * entering the seller pages, where an application is sent or its status changes). refresh() checks again on demand
  * (the account menu calls it on each open); the current label stays until the answer arrives.
  *
+ * It also says which stores are the visitor's own, so looking at their own paid boosts isn't counted (hooks/useBoostCount.ts).
+ *
  * Security: display only. The server lists only the signed-in user's own memberships, and the seller workspace
  * checks membership on every request.
  */
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { ClipboardListIcon, LayoutDashboardIcon, StoreIcon, type LucideIcon } from "lucide-react";
+import { setOwnStores } from "../../hooks/useBoostCount";
 import { useResource } from "../../hooks/useResource";
 import { sellerApi, type Seller } from "../../frontApisRoute/vendors";
 import type { AuthUser } from "../../context/CustomerAuthContext";
@@ -49,6 +52,9 @@ export function useSellerLink(user: AuthUser | null) {
     if (first.current) { first.current = false; return; }
     if (inSellerArea && user) reload();
   }, [inSellerArea, user, reload]);
+
+  const own = businesses.data?.vendors;
+  useEffect(() => { setOwnStores(own?.map((vendor) => vendor.slug) ?? []); }, [own]);
 
   // data is only ever this user's answer (the scope); error only belongs to this user's current request.
   let link = becomeSeller;

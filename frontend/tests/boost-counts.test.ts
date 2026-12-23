@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boostCounter, byPlace, seenAndOpened, type BoostItem } from "../src/utils/boostCounts.ts";
 
-function setup() {
+function setup(own?: (seller: string) => boolean) {
   const sent: BoostItem[][] = [], timers: (() => void)[] = [];
-  return { sent, timers, ...boostCounter((items) => sent.push(items), (run) => timers.push(run)) };
+  return { sent, timers, ...boostCounter((items) => sent.push(items), (run) => timers.push(run), own) };
 }
 const kale = { place: "home" as const, product: "kale" }, farm = { place: "vendors" as const, store: "lake-farm" };
 
@@ -33,6 +33,16 @@ test("leaving the page sends what is waiting, at most 40 in one request", () => 
   for (let at = 0; at < 45; at += 1) count({}, { place: "home", product: String(at) }, "seen");
   flush();
   assert.deepEqual(sent.map((items) => items.length), [40, 5]);
+});
+
+test("the visitor's own store isn't counted, even when that is known only later", () => {
+  const mine = new Set<string>(), { sent, timers, count } = setup((seller) => mine.has(seller));
+  count({}, kale, "seen", "lake-farm"); count({}, farm, "seen", "lake-farm"); count({}, { place: "home", product: "yam" }, "seen", "hill-farm"); count({}, { place: "home", product: "okra" }, "seen");
+  mine.add("lake-farm");
+  timers[0]!();
+  assert.deepEqual(sent, [[{ place: "home", product: "yam", what: "seen" }, { place: "home", product: "okra", what: "seen" }]], "and who the seller is stays here");
+  count({}, kale, "opened", "lake-farm");
+  assert.equal(sent.length, 1, "nothing empty is sent");
 });
 
 test("the seller's words", () => {

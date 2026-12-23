@@ -1,5 +1,7 @@
 /**
- * What the store's search box suggests while someone types: up to 5 products, 3 categories and 3 stores.
+ * What the store's search box suggests while someone types: up to 5 products, 3 categories and 3 stores, and above them
+ * up to 2 paid products or stores that match (services/searchSponsored.ts), always apart and marked Sponsored. Before
+ * typing it gives only paid ones, up to 4.
  * Module: storefront discovery. Used by controllers/searchController.ts. Pressing Enter still runs the full search
  * (GET /api/products?q=), which this doesn't change.
  *
@@ -11,11 +13,14 @@
  * Order: the exact name, names starting with the words, names with a word starting with each of them, then names with
  * the text anywhere (as the full search finds them). In stock comes first among equals. When no name matches, the full
  * search's own rule (name or description) is used, so "nothing found" here means the full search finds nothing either.
+ * What is shown as Sponsored isn't repeated below; the next match takes its place. Paid never changes the order below.
  * Nothing a shopper types is saved or logged.
  */
 import type { Types } from 'mongoose';
 import Category from '../models/Category.js';
 import Vendor, { availableVendorStatus } from '../models/Vendor.js';
+import { paidSpots, forgetSpots, type PaidSpot } from './searchSponsored.js';
+import { best, plain } from './searchText.js';
 import { publicListings, publicListingSummary, searchFilter, type PublicProduct } from './publicCatalogue.js';
 
 export const MIN_LETTERS = 2, MAX_LETTERS = 60;
@@ -30,30 +35,13 @@ const suggestionFields = {
   _id: 1, name: 1, slug: 1, image: 1, price: 1, unit: 1, priceVaries: 1, stock: 1, unitStock: 1, preorder: 1, 'seller.name': 1, 'seller.slug': 1,
 } as const;
 type Suggestion = Pick<PublicProduct, 'name' | 'slug' | 'image' | 'price' | 'unit' | 'priceVaries' | 'stock' | 'unitStock' | 'preorder'> & { _id: Types.ObjectId; seller: { name: string; slug: string } };
+/** A paid spot as the search box shows it. */
+export type Sponsored = { kind: 'product'; product: Suggestion } | { kind: 'store'; store: { slug: string; name: string; logo: string } };
 export interface Suggestions {
+  sponsored: Sponsored[];
   products: Suggestion[];
   categories: { slug: string; name: string }[];
   stores: { slug: string; name: string; logo: string }[];
-}
-
-/** Lower case, without accents, punctuation as spaces: "Crème-Fraîche " becomes "creme fraiche". */
-export const plain = (text: string) =>
-  text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
-/** How well a name fits (both already plain): 0 the same, 1 starts with it, 2 has words starting with each word, 3 has it anywhere, null no. */
-export function fit(name: string, query: string): 0 | 1 | 2 | 3 | null {
-  if (!query) return null;
-  if (name === query) return 0;
-  if (name.startsWith(query)) return 1;
-  const words = name.split(' ');
-  if (query.split(' ').every((part) => words.some((word) => word.startsWith(part)))) return 2;
-  return name.includes(query) ? 3 : null;
-}
-
-/** The entries that fit, best first; equals by name. */
-export function best<T extends { key: string }>(entries: readonly T[], query: string, limit: number): (T & { rank: number })[] {
-  return entries.flatMap((entry) => { const rank = fit(entry.key, query); return rank === null ? [] : [{ ...entry, rank }]; })
-    .sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key)).slice(0, limit);
 }
 
 interface Names {
@@ -65,7 +53,7 @@ let names: { at: number; list: Promise<Names> } | null = null;
 const answers = new Map<string, { at: number; answer: Promise<Suggestions> }>();
 
 /** Forgets the names and answers (tests). */
-export const forgetSuggestions = () => { names = null; answers.clear(); };
+export const forgetSuggestions = () => { names = null; answers.clear(); forgetSpots(); };
 
 async function readNames(): Promise<Names> {
   const [products, categories, stores] = await Promise.all([
@@ -90,26 +78,45 @@ function currentNames(now: number) {
   return fresh.list;
 }
 
+const paidProducts = (spots: PaidSpot[]) => spots.flatMap((spot) => (spot.kind === 'product' ? [spot.product] : []));
+/** The spots with their products as just read; one that sold out or was hidden a moment ago is left out. */
+const shownSpots = (spots: PaidSpot[], cards: Suggestion[]) => spots.flatMap((spot): Sponsored[] => {
+  if (spot.kind === 'store') return [{ kind: 'store', store: spot.store }];
+  const product = cards.find((card) => card._id.equals(spot.product));
+  return product && product.stock > 0 ? [{ kind: 'product', product }] : [];
+});
+
+/** Before anything is typed: up to 4 paid products and stores. */
+export async function sponsoredStart(now = Date.now()): Promise<Sponsored[]> {
+  const spots = await paidSpots('', now), ids = paidProducts(spots);
+  return shownSpots(spots, ids.length ? await publicListings<Suggestion>({ _id: { $in: ids } }, [{ $project: suggestionFields }]) : []);
+}
+
 async function find(text: string, now: number): Promise<Suggestions> {
-  const query = plain(text), list = await currentNames(now);
+  const query = plain(text), [list, spots] = await Promise.all([currentNames(now), paidSpots(query, now)]);
   const matches = best(list.products, query, CANDIDATES), rank = new Map(matches.map((match, index) => [String(match.id), { rank: match.rank, index }]));
-  const cards = matches.length ? await publicListings<Suggestion>({ _id: { $in: matches.map((match) => match.id) } }, [{ $project: suggestionFields }]) : [];
+  // One read for both, so a paid product costs the search nothing extra.
+  const ids = [...matches.map((match) => match.id), ...paidProducts(spots)];
+  const read = ids.length ? await publicListings<Suggestion>({ _id: { $in: ids } }, [{ $project: suggestionFields }]) : [];
+  const sponsored = shownSpots(spots, read), paid = new Set(sponsored.map((spot) => (spot.kind === 'product' ? String(spot.product._id) : spot.store.slug)));
+  const cards = read.filter((card) => rank.has(String(card._id)));
   cards.sort((a, b) => {
     const first = rank.get(String(a._id))!, second = rank.get(String(b._id))!;
     return first.rank - second.rank || Number(b.stock > 0) - Number(a.stock > 0) || first.index - second.index;
   });
   return {
-    products: cards.length ? cards.slice(0, PRODUCTS)
+    sponsored,
+    products: read.length ? cards.filter((card) => !paid.has(String(card._id))).slice(0, PRODUCTS)
       : await publicListings<Suggestion>(searchFilter(text)!, [{ $project: suggestionFields }], undefined, [{ $sort: { stock: -1, _id: -1 } }, { $limit: PRODUCTS }]),
     categories: best(list.categories, query, CATEGORIES).map(({ slug, name }) => ({ slug, name })),
-    stores: best(list.stores, query, STORES).map(({ slug, name, logo }) => ({ slug, name, logo })),
+    stores: best(list.stores.filter((store) => !paid.has(store.slug)), query, STORES).map(({ slug, name, logo }) => ({ slug, name, logo })),
   };
 }
 
 /** Suggestions for what was typed; empty for less than two letters. */
 export async function suggestions(raw: string, now = Date.now()): Promise<Suggestions> {
   const text = raw.trim().slice(0, MAX_LETTERS).trim();
-  if (plain(text).length < MIN_LETTERS) return { products: [], categories: [], stores: [] };
+  if (plain(text).length < MIN_LETTERS) return { sponsored: [], products: [], categories: [], stores: [] };
   const key = text.toLowerCase(), kept = answers.get(key);
   if (kept && now - kept.at < ANSWER_TTL) return kept.answer;
   const fresh = { at: now, answer: find(text, now) };
