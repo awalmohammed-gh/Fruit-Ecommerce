@@ -1,0 +1,129 @@
+/* The admin Brand Advertising page (/admin/marketplace/brands): the welcome card, the figures, the tabs and the campaigns
+   list. Dialogs and the other tabs use brands.module.css. Every colour comes from the admin theme (--gf-…), so light and
+   dark both follow it. */
+.page { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.page :is(button, input, select):focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+
+/* ---------- Welcome card ---------- */
+.hero { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.6fr) 210px; align-items: center; gap: 28px; min-height: 172px; padding: 24px 28px; border: 1px solid var(--gf-border); border-radius: 20px; background: linear-gradient(100deg, var(--gf-warning-bg-soft), var(--gf-accent-soft) 45%, var(--gf-success-bg)); overflow: hidden; }
+.heroText h1 { margin: 0; color: var(--gf-ink); font-size: clamp(1.375rem, 1rem + 1.1vw, 1.875rem); font-weight: 800; letter-spacing: -.7px; line-height: 1.2; text-wrap: balance; }
+.heroText p { margin: 8px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-body); line-height: 1.55; }
+.benefits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.benefits li { display: flex; gap: 10px; padding: 0 14px; }
+.benefits li + li { border-left: 1px solid var(--gf-border-strong); }
+.benefits svg { flex: none; width: 24px; height: 24px; color: var(--gf-accent); }
+.benefits strong, .benefits span { display: block; font-size: var(--gf-type-caption); line-height: 1.45; }
+.benefits strong { color: var(--gf-ink); font-weight: 700; }
+.benefits span { margin-top: 3px; color: var(--gf-text-2); }
+/* The drawing: a green hill with a tilted advert on it. */
+.art { align-self: stretch; position: relative; }
+.art::before { content: ""; position: absolute; inset: -60px -90px -90px 40px; border-radius: 50% 0 0 50%; background: #2a7a45; }
+.artCard { position: absolute; top: 50%; left: 22px; width: 156px; padding: 9px; border-radius: 13px; background: #fff; box-shadow: 0 14px 30px -10px rgba(0, 0, 0, .45); transform: translateY(-50%) rotate(6deg); }
+.artCard img { display: block; width: 100%; height: 88px; border-radius: 7px; object-fit: cover; }
+.artCard i { display: block; width: 76%; height: 6px; margin-top: 8px; border-radius: 4px; background: #dfe6df; }
+.artCard i + i { width: 48%; margin-top: 5px; }
+.artTag { position: absolute; top: 2px; left: -12px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 7px; background: #c2410c; color: #fff; font-size: var(--gf-type-caption); font-weight: 700; transform: rotate(-6deg); }
+.artTag svg { width: 12px; height: 12px; fill: currentColor; }
+
+/* ---------- The four figures ---------- */
+/* The money gets more room; staff who don't see it have three equal ones. */
+.stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
+.stats:has([data-tone="money"]) { grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1fr)); }
+.stat { --tint: var(--gf-accent-soft); --edge: var(--gf-border); --mark: var(--gf-accent); position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--edge); border-radius: 16px; background: linear-gradient(135deg, var(--gf-surface), var(--tint)); overflow: hidden; }
+.stat[data-tone="money"] { --tint: var(--gf-surface); container-type: inline-size; }
+.stat[data-tone="pending"] { --tint: var(--gf-warning-bg); --edge: var(--gf-warning-border); --mark: var(--gf-warning); }
+.stat[data-tone="ending"] { --tint: var(--gf-danger-bg); --edge: var(--gf-danger-border); --mark: var(--gf-danger); }
+.statIcon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--mark) 14%, transparent); color: var(--mark); }
+.statIcon svg { width: 25px; height: 25px; }
+.statBody { position: relative; z-index: 1; min-width: 0; }
+.stat h2 { margin: 0; color: var(--gf-text); font-size: var(--gf-type-label); font-weight: 600; line-height: 1.4; }
+.statValue { margin: 2px 0 4px; color: var(--gf-ink); font-size: 1.625rem; font-weight: 800; letter-spacing: -.6px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.statNote { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.6; }
+.growth { position: absolute; right: 0; bottom: 0; width: 28%; height: 62%; }
+.growth polygon { fill: var(--gf-accent); opacity: .1; }
+.growth polyline { fill: none; stroke: var(--gf-accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* On a narrow card the line would run through the words. */
+@container (max-width: 360px) { .growth { display: none; } }
+
+/* ---------- Tabs ---------- */
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--gf-border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; display: inline-flex; align-items: center; flex: none; gap: 9px; height: 52px; padding: 0 16px; border: 0; background: none; color: var(--gf-text-2); font: inherit; font-size: var(--gf-type-body); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tab svg { width: 20px; height: 20px; }
+.tab:hover, .tab[aria-selected="true"] { color: var(--gf-ink); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--gf-accent); }
+.page .tab:focus-visible { outline-offset: -3px; }
+.tabCount { min-width: 26px; padding: 2px 8px; border-radius: 999px; background: var(--gf-accent-soft); color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 700; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .tabCount { background: var(--gf-solid); color: var(--gf-on-solid); }
+.tab .tabCount[data-waiting] { background: var(--gf-warning-bg); color: var(--gf-warning); }
+
+/* ---------- Campaigns ---------- */
+.section { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sectionHead { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.sectionHead > div { flex: 1 1 320px; min-width: 0; }
+.sectionHead h2 { margin: 0; color: var(--gf-ink); font-size: 1.375rem; font-weight: 800; letter-spacing: -.4px; line-height: 1.3; }
+.sectionHead p { margin: 2px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.sectionHead :is(select, button) { height: 44px; }
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.filters > :first-child { flex: 0 1 auto; min-width: 0; }
+.find { position: relative; flex: 1 1 220px; max-width: 320px; margin-left: auto; }
+.find svg { position: absolute; top: 50%; left: 12px; width: 16px; height: 16px; color: var(--gf-muted); transform: translateY(-50%); pointer-events: none; }
+.find input { width: 100%; height: 42px; padding-left: 36px; }
+.tableCard { min-width: 0; border: 1px solid var(--gf-border); border-radius: 16px; background: var(--gf-surface); overflow: hidden; }
+.table thead th { background: var(--gf-accent-soft); color: var(--gf-text); }
+.advert { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.thumb { flex: none; width: 74px; aspect-ratio: 2; border-radius: 9px; object-fit: cover; background: var(--gf-surface-2); }
+.noWrap { white-space: nowrap; }
+.places { display: inline-flex; gap: 10px; color: var(--gf-accent); }
+.places > span { position: relative; display: grid; }
+.places svg { width: 18px; height: 18px; }
+.actions { flex-wrap: nowrap; gap: 2px; }
+/* Keeps the eye in line on rows without a menu. */
+.noMenu { width: 34px; }
+.pages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; border-top: 1px solid var(--gf-border-soft); color: var(--gf-text-2); font-size: var(--gf-type-label); }
+.pages > div { display: flex; align-items: center; gap: 6px; }
+.pages button { display: grid; place-items: center; min-width: 38px; height: 38px; padding: 0 6px; border: 1px solid var(--gf-border); border-radius: 10px; background: var(--gf-surface); color: var(--gf-ink); font: inherit; font-weight: 600; cursor: pointer; }
+.pages button:hover:not(:disabled) { border-color: var(--gf-border-hover); }
+.pages button[aria-current] { border-color: transparent; background: var(--gf-solid); color: var(--gf-on-solid); }
+.pages button:disabled { opacity: .45; cursor: default; }
+.pages svg { width: 17px; height: 17px; }
+.hint { margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.5; }
+
+/* ---------- Smaller screens ---------- */
+@media (min-width: 1280px) { .table :is(th, td) { padding-inline: 10px; } }
+/* Not enough width for ten columns on a laptop: the dialog shows what is left out. */
+@media (min-width: 1280px) and (max-width: 1599px) { .table [data-col="rate"], .table [data-col="clicks"] { display: none; } }
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .table [data-col="places"] { display: none; }
+  .table .thumb { width: 56px; }
+}
+@media (max-width: 1599px) {
+  .hero { grid-template-columns: minmax(0, 1fr) 210px; gap: 18px 28px; }
+  .benefits { grid-area: 2 / 1; }
+  .benefits li:first-child { padding-left: 0; }
+  .art { grid-area: 1 / 2 / 3; }
+}
+@media (max-width: 1439px) {
+  .stats, .stats:has([data-tone="money"]) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The third of three has a row of its own. */
+  .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 20px; }
+  .art { display: none; }
+  .benefits { grid-area: auto; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .benefits li, .benefits li + li { padding: 0; border: 0; }
+  .find { flex-basis: 100%; max-width: none; }
+  .sectionHead :is(select, button) { flex: 1 1 150px; }
+}
+/* Two by two on a phone, with the icon above the figure; the money and the last figure have a whole row. */
+@media (max-width: 559px) {
+  .stats, .stats:has([data-tone="money"]) { gap: 10px; }
+  .stat { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+  .stat:is([data-tone="money"], :last-child) { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+  .statIcon { width: 40px; height: 40px; }
+  .statIcon svg { width: 20px; height: 20px; }
+  .statValue { font-size: 1.375rem; }
+  .tab { padding: 0 12px; }
+  .noMenu { display: none; }
+}

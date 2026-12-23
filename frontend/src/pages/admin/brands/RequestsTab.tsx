@@ -1,5 +1,5 @@
 /**
- * The Requests tab of Admin → Brand Adverts: what businesses sent from /promote-your-brand, newest first, each in full
+ * The Requests tab of Admin → Brand Advertising: what businesses sent from /promote-your-brand, newest first, each in full
  * and with its advert as shoppers will see it. Module: pages/admin/brands.
  * The Super Admin only says yes (ApproveDialog.tsx) or sends it back with a reason, which the business gets by email.
  * The business then pays with its private link and the advert runs by itself. Marketing can read, mark a request as

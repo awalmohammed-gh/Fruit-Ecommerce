@@ -1,5 +1,5 @@
 /**
- * What the "Delete?" question says for each advert. Module: pages/admin (Brand Adverts and Boosts pages).
+ * What the "Delete?" question says for each advert. Module: pages/admin (Brand Advertising and Boosts pages).
  * The server decides what deleting does (`deletion`, backend services/advertDeletion.ts) and sends it with each advert:
  * "erased" (never paid), "hidden" (its payment record stays) or null (can't be deleted yet).
  */
