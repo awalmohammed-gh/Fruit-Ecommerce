@@ -22,6 +22,7 @@ import { deliveryAdminController } from '../controllers/deliveryAdminController.
 import { contentController as content } from '../controllers/contentController.js';
 import type { AppConfig } from '../types.js';
 import { adminSettingsController } from '../controllers/adminSettingsController.js';
+import { twoStepController } from '../controllers/twoStepController.js';
 import { perAccount, perIp } from '../middleware/rateLimit.js';
 import { vendorAdminController as vendors } from '../controllers/vendorController.js';
 import { moderateVendorProduct } from '../controllers/productController.js';
@@ -47,6 +48,7 @@ import { platformPreorders as preorders } from '../controllers/preorderControlle
 export function adminRoutes(config: AppConfig) {
   const router = Router(); router.use(adminAuth(config)); const delivery = deliveryAdminController(config);
   const settings = adminSettingsController(config);
+  const twoStep = twoStepController(config);
   const vendorChanges = perAccount('admin-vendor-change', { max: 60, windowMs: 60_000 });
   const administrators = platformAdministrators(config);
   const operatorChanges = perAccount('platform-admin-change', { max: 30, windowMs: 60_000 });
@@ -94,6 +96,11 @@ export function adminRoutes(config: AppConfig) {
   const ownChanges = perAccount('admin-settings-change', config.requestLimits.accountChange);
   router.patch('/account/profile', ownChanges, settings.profile);
   router.patch('/account/password', perIp('admin-password', config.authLimit), settings.password);
+  // The administrator's own second sign-in step. Under the password's budget, as each asks for it.
+  router.get('/account/two-step', twoStep.status);
+  router.post('/account/two-step/begin', perIp('admin-password', config.authLimit), twoStep.begin);
+  router.post('/account/two-step/enable', perIp('admin-password', config.authLimit), twoStep.enable);
+  router.post('/account/two-step/disable', perIp('admin-password', config.authLimit), twoStep.disable);
   router.get('/preferences', settings.preferences);
   router.patch('/preferences', ownChanges, settings.savePreferences);
   const readCustomers = can('customers:read', 'customers:write');

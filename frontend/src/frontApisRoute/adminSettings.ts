@@ -36,6 +36,8 @@ export const DEFAULT_ADMIN_PREFERENCES: AdminPreferences = {
   notifications: { newOrders: true, lowStock: true, deliveryApplications: true, failedDeliveries: true, systemAlerts: true },
 };
 
+export interface TwoStepStatus { on: boolean; backupCodesLeft: number }
+
 export const adminSettingsApi = {
   profile: (input: ProfileInput) =>
     apiRequest<{ admin: AdminAccount; message: string }>(
@@ -51,6 +53,15 @@ export const adminSettingsApi = {
       method: "PATCH",
       body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
     }),
+  // The second sign-in step (backend/controllers/twoStepController.ts). The key and the backup codes are shown once and
+  // kept only in the open page.
+  twoStep: () => apiRequest<TwoStepStatus>("/admin/account/two-step"),
+  beginTwoStep: (password: string) =>
+    apiRequest<{ key: string; link: string }>("/admin/account/two-step/begin", { method: "POST", body: JSON.stringify({ password }) }),
+  enableTwoStep: (code: string) =>
+    apiRequest<{ backupCodes: string[] }>("/admin/account/two-step/enable", { method: "POST", body: JSON.stringify({ code }) }),
+  disableTwoStep: (password: string, code: string) =>
+    apiRequest<TwoStepStatus>("/admin/account/two-step/disable", { method: "POST", body: JSON.stringify({ password, code }) }),
   preferences: () =>
     apiRequest<{ preferences: AdminPreferences }>("/admin/preferences"),
   // Only the preferences given change; the rest stay as saved.

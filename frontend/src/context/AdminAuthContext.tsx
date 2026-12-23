@@ -14,8 +14,9 @@ export type { AdminAccount } from "../frontApisRoute/auth";
 /** The admin signed in at the secret sign-in address (the adminToken cookie). Never a customer. */
 interface AdminAuth {
   admin: AdminAccount | null; isAuthenticated: boolean; loading: boolean;
-  /** `entry`: the secret sign-in address the form was opened at; the server refuses admin sign-ins without it. */
-  login: (email: string, password: string, entry: string) => Promise<AdminAccount>;
+  /** `entry`: the secret sign-in address the form was opened at; the server refuses admin sign-ins without it.
+   *  Gives null when the details are right but this administrator must also send a `code` from their phone. */
+  login: (email: string, password: string, entry: string, code?: string) => Promise<AdminAccount | null>;
   /** The secret sign-in address was confirmed: check for an existing admin sign-in there as on admin pages. */
   enterSignIn: (path: string) => void;
   /** The current page is the confirmed secret sign-in address (its address can't be listed anywhere in the app). */
@@ -82,8 +83,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string, entry: string) => {
-    const result = await authApi.adminLogin(email, password, entry);
+  const login = async (email: string, password: string, entry: string, code?: string) => {
+    const result = await authApi.adminLogin(email, password, entry, code);
+    if (result.needsCode) return null;
     setAdmin(result.admin);
     setCheckedAttempt(attempt);
     announceSessionChange("admin");

@@ -21,6 +21,8 @@ import {
 } from "../middleware/auth.js";
 import { revokeResetTokens } from "../services/passwordReset.js";
 import { notifyAdmin } from "../services/notifications.js";
+import { twoStepStatus, useCode } from "../services/twoStep.js";
+import { WRONG_CODE } from "./twoStepController.js";
 import type { AppConfig } from "../types.js";
 
 export function authController(config: AppConfig) {
@@ -28,6 +30,18 @@ export function authController(config: AppConfig) {
   const signIns = signInGuard("sign-in", config.loginLockout, config.accountLockout);
   // Wrong current passwords while signed in, per account (only someone with the session can try).
   const attempts = signInLock("sign-in", config.loginLockout);
+  /** Counts a wrong admin password or code, and refuses the sign-in. */
+  async function refuseAdmin(req: Request, email: string, message: string): Promise<never> {
+    const locked = await signIns.fail(req, `admin:${email}`);
+    // Only for the real admin email, so guessing at made-up emails can't fill the admin's bell.
+    if (isAdminEmail(config, email) && (locked.addressLocked || locked.accountLocked)) await notifyAdmin("systemAlerts", {
+      title: "Admin sign-in locked",
+      message: locked.accountLocked
+        ? "Too many wrong passwords or codes were entered for the admin account from several places. Admin sign-in is paused for up to 15 minutes."
+        : "Too many wrong passwords or codes were entered for the admin account from one place. Sign-in from there is paused for up to 15 minutes.",
+    }).catch(() => console.error("Unable to record the admin sign-in alert"));
+    throw new HttpError(401, message);
+  }
   return {
     register: async (req: Request, res: Response) => {
       validate.bodyObject(req.body);
@@ -71,16 +85,16 @@ export function authController(config: AppConfig) {
       const key = `admin:${email}`;
       await signIns.check(req, res, key);
       const identity = await authenticateAdmin(config, email, password);
-      if (!identity) {
-        const locked = await signIns.fail(req, key);
-        // Only for the real admin email, so guessing at made-up emails can't fill the admin's bell.
-        if (isAdminEmail(config, email) && (locked.addressLocked || locked.accountLocked)) await notifyAdmin("systemAlerts", {
-          title: "Admin sign-in locked",
-          message: locked.accountLocked
-            ? "Too many wrong passwords were entered for the admin account from several places. Admin sign-in is paused for up to 15 minutes."
-            : "Too many wrong passwords were entered for the admin account from one place. Sign-in from there is paused for up to 15 minutes.",
-        }).catch(() => console.error("Unable to record the admin sign-in alert"));
-        throw new HttpError(401, "Admin email or password is incorrect");
+      if (!identity) return refuseAdmin(req, email, "Admin email or password is incorrect");
+      // The second step, when this administrator turned it on. The form sends the password again with the code, so nothing
+      // is signed in, stored or handed out between the two. Failures are only cleared once both are right.
+      if ((await twoStepStatus(config, email)).on) {
+        const code = validate.text(req.body, "code", { max: 20 });
+        if (!code) return void res.json({ needsCode: true });
+        const used = await useCode(config, email, code);
+        if (!used) return refuseAdmin(req, email, WRONG_CODE);
+        if (used === "backup") await notifyAdmin("systemAlerts", { title: "Backup code used", message: "An administrator signed in with a backup code. Each code works once." })
+          .catch(() => console.error("Unable to record the backup code alert"));
       }
       await signIns.clear(req, key);
       if (identity.kind === 'platform-admin') {

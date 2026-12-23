@@ -8,6 +8,7 @@ import toast, { errorMessage } from "../../../components/toast/toast";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
 import { date } from "../lib/format";
 import ImageField from "./ImageField";
+import TwoStepSettings from "./TwoStepSettings";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
@@ -109,5 +110,7 @@ export default function AccountSettings({ onDirty }: { onDirty: (section: string
       </form>
     </Panel>
     <SecuritySettings />
+    {/* A temporary password has to be changed first; the server refuses this until then. */}
+    {!admin?.mustChangePassword && <TwoStepSettings />}
   </div>;
 }

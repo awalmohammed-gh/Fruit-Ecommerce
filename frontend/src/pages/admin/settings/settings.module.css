@@ -201,7 +201,7 @@
 .bannerThumbEmpty { display: grid; place-items: center; background: var(--gf-surface-2); color: var(--gf-faint); }
 .bannerThumbEmpty svg { width: 18px; height: 18px; }
 .personalFields { display: flex; flex-direction: column; gap: 20px; min-width: 0; border: 0; padding: 0; margin: 0; }
-.personalActions { display: flex; justify-content: flex-end; }
+.personalActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .profileMetadata { display: flex; flex-wrap: wrap; gap: 16px 24px; padding: 16px 0; border-top: 1px solid var(--gf-border); border-bottom: 1px solid var(--gf-border); font-size: var(--gf-type-caption); color: var(--gf-muted); }
 .profileMetadata > span { display: flex; align-items: center; gap: 8px; }
 .profileMetadata strong { color: var(--gf-text); font-size: var(--gf-type-caption); font-weight: 500; }
@@ -232,3 +232,10 @@
 .tab { display: flex; align-items: center; gap: 8px; max-width: 240px; min-width: 0; padding: 8px 12px; border-radius: 8px 8px 0 0; background: #fff; font-family: Arial, Helvetica, sans-serif; font-size: var(--gf-type-caption); color: #202124; }
 .tab img { width: 16px; height: 16px; flex: none; object-fit: contain; }
 .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The second sign-in step (TwoStepSettings.tsx). */
+.twoStepList { margin: 0; padding-left: 20px; display: grid; gap: 8px; list-style: decimal; }
+.twoStepLink { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.twoStepLink svg { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
+.twoStepKey { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.twoStepKey code, .twoStepCodes code { font-size: 1rem; font-weight: 600; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.twoStepCodes { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; list-style: none; }

@@ -45,3 +45,6 @@
   .card { padding: 28px 24px; border-radius: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } .input { transition: none; } }
+/* Under the sign-in button while a code is asked for. */
+.startAgain { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.startAgain:disabled { opacity: 0.6; cursor: default; }
