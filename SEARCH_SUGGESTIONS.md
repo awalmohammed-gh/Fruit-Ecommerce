@@ -1,7 +1,7 @@
 # Search suggestions (built 2026-12-23)
 
-Third of the five steps of "Boost placements and smart search" (the others are in BOOSTS_V2.md). No paid items here: those
-come in step 4, always labelled Sponsored.
+Third of the five steps of "Boost placements and smart search" (the others are in BOOSTS_V2.md). Paid items came in step
+4, always labelled Sponsored: BOOSTS_V2.md, "Sponsored in the search box".
 
 ## What shoppers see
 
@@ -40,7 +40,7 @@ No database field, index, migration, package or variable.
 
 | File | What it does |
 | --- | --- |
-| `backend/services/searchSuggestions.ts` (new), `controllers/searchController.ts` (new) | Names in memory, matching, answers. |
+| `backend/services/searchSuggestions.ts`, `searchText.ts` (new), `controllers/searchController.ts` (new) | Names in memory, matching, answers. |
 | `backend/app.ts`, `config/rateLimits.ts` | The address and its limit. |
 | `frontend/src/components/navbar/SearchBox.tsx`, `searchBox.css` (new), `layout/Navbar.tsx` | The box and its list; it was inside Navbar.tsx. |
 | `frontend/src/utils/searchBox.ts`, `frontApisRoute/search.ts` (new) | Rules and request. |

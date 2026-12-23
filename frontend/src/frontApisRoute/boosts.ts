@@ -17,7 +17,7 @@ import type { PublicVendor } from "./vendors";
 
 export type BoostStatus = "awaiting-payment" | "active" | "ended" | "failed" | "cancelled" | "stopped" | "problem";
 export type BoostKind = "product" | "store";
-export type BoostPlace = "home" | "category" | "search" | "vendors";
+export type BoostPlace = "home" | "category" | "search" | "vendors" | "suggest";
 /** How often shoppers saw and opened a boost so far, in all and in each place where it was seen (utils/boostCounts.ts). */
 export interface BoostResults { views: number; clicks: number; places: { place: BoostPlace; views: number; clicks: number }[] }
 /** places: where its boosts are shown; missing in packages saved before 2026-12-23 (utils/boostPlaces.ts placesOf). */

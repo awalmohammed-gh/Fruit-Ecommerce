@@ -22,6 +22,15 @@ export function moveChoice(current: number, step: 1 | -1, count: number): number
   return next >= count ? -1 : next < -1 ? count - 1 : next;
 }
 
+const visits = new WeakMap<object, Map<string, object>>();
+/** The same object for the same paid spot for as long as the list stays open, and a new one the next time: what "once" means when it is counted. */
+export function visitOf(opening: object, key: string): object {
+  const seen = visits.get(opening) ?? new Map<string, object>();
+  visits.set(opening, seen);
+  if (!seen.has(key)) seen.set(key, {});
+  return seen.get(key)!;
+}
+
 /** Before typing: the categories with the most products. */
 export const fullestCategories = <T extends { productCount: number }>(categories: readonly T[], limit: number): T[] =>
   categories.filter((category) => category.productCount > 0).sort((a, b) => b.productCount - a.productCount).slice(0, limit);

@@ -181,6 +181,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.use('/api/content', contentRoutes(config));
   app.use('/api/home', homeRoutes(config));
   app.get('/api/search/suggestions', ipLimit('search-suggestions', config.requestLimits.suggestions), searchController.suggestions);
+  app.get('/api/search/sponsored', ipLimit('search-suggestions', config.requestLimits.suggestions), searchController.sponsored);
   // SEO: page metadata for the storefront, plus the sitemap, robots.txt and the app manifest at the site root.
   const seo = seoController(config);
   app.get('/api/seo', seo.meta);

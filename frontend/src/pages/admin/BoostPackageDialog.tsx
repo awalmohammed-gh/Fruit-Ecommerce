@@ -28,7 +28,7 @@ export default function BoostPackageDialog({ kind, pack, homeShown, busy, error,
   const [price, setPrice] = useState(pack ? String(pack.price) : "");
   const [recommended, setRecommended] = useState(!!pack?.recommended);
   const [active, setActive] = useState(pack?.active !== false);
-  // A new package starts with every place ticked, like the ones from before places could be chosen.
+  // A new package starts with the first places ticked, like the ones from before places could be chosen; the search box is ticked on purpose.
   const [places, setPlaces] = useState(() => placesOf(kind, pack?.places));
   // Shown after the first try, so an empty new form doesn't start with a complaint.
   const [tried, setTried] = useState(false);

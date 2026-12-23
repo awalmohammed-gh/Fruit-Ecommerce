@@ -1,7 +1,7 @@
 /** Tests for the search box's rules (src/utils/searchBox.ts). Pure functions, no browser. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askFor, fullestCategories, MAX_LETTERS, moveChoice, searchPath } from "../src/utils/searchBox.ts";
+import { askFor, fullestCategories, MAX_LETTERS, moveChoice, searchPath, visitOf } from "../src/utils/searchBox.ts";
 
 test("asks from two letters or numbers, with the spaces tidied", () => {
   assert.deepEqual(["", " t ", "%%", "t.", "to", "  red   tomato ", "ɛb", "5k"].map(askFor), ["", "", "", "", "to", "red tomato", "ɛb", "5k"]);
@@ -22,4 +22,11 @@ test("before typing: the categories with the most products, never an empty one",
   assert.deepEqual(fullestCategories(list, 6).map((entry) => entry.slug), ["c", "a", "d"]);
   assert.deepEqual(fullestCategories(list, 1).map((entry) => entry.slug), ["c"]);
   assert.equal(list[0]!.slug, "a", "the shared list keeps its order");
+});
+
+test("a paid spot is one visit while the list stays open, and a new one the next time", () => {
+  const first = {}, second = {};
+  assert.equal(visitOf(first, "product:kale"), visitOf(first, "product:kale"));
+  assert.notEqual(visitOf(first, "product:kale"), visitOf(first, "store:lake-farm"));
+  assert.notEqual(visitOf(first, "product:kale"), visitOf(second, "product:kale"));
 });

@@ -5,6 +5,8 @@
  *   Opening always counts as seen too, so openings can't pass views.
  * - Several go in one request: a moment after the first one is seen, or at once when something is opened or the page
  *   is left. A lost one is just lost: counting never shows an error or slows the page.
+ * - What belongs to a store the signed-in visitor works for isn't sent, so sellers don't raise their own numbers. It is
+ *   asked when sending: the answer to "which stores are yours" may come after the page.
  */
 import type { BoostKind, BoostPlace, BoostResults } from "../frontApisRoute/boosts";
 
@@ -14,26 +16,28 @@ export type BoostItem = BoostShown & { what: "seen" | "opened" };
 /** The server takes at most this many in one request. */
 const MOST = 40;
 
-/** @param send makes the request; later runs a function a moment from now (once for each group). */
-export function boostCounter(send: (items: BoostItem[]) => void, later: (run: () => void) => void) {
+/** @param send makes the request; later runs a function a moment from now (once for each group); own: is this seller the visitor's own. */
+export function boostCounter(send: (items: BoostItem[]) => void, later: (run: () => void) => void, own: (seller: string) => boolean = () => false) {
   const counted = { seen: new WeakSet<object>(), opened: new WeakSet<object>() };
-  let waiting: BoostItem[] = [], planned = false;
+  let waiting: { item: BoostItem; seller?: string }[] = [], planned = false;
   const flush = () => {
-    for (; waiting.length; waiting = waiting.slice(MOST)) send(waiting.slice(0, MOST));
+    const items = waiting.filter(({ seller }) => !seller || !own(seller)).map(({ item }) => item);
+    waiting = [];
+    for (let at = 0; at < items.length; at += MOST) send(items.slice(at, at + MOST));
   };
-  /** visit: the object loaded for this page view. */
-  const count = (visit: object, shown: BoostShown, what: BoostItem["what"]) => {
-    if (what === "opened") count(visit, shown, "seen");
+  /** visit: the object loaded for this page view. seller: the slug of the store it belongs to. */
+  const count = (visit: object, shown: BoostShown, what: BoostItem["what"], seller?: string) => {
+    if (what === "opened") count(visit, shown, "seen", seller);
     if (counted[what].has(visit)) return;
     counted[what].add(visit);
-    waiting.push({ ...shown, what });
+    waiting.push({ item: { ...shown, what }, ...(seller && { seller }) });
     if (what === "opened") flush(); // the page is about to change
     else if (!planned) { planned = true; later(() => { planned = false; flush(); }); }
   };
   return { count, flush };
 }
 
-const PLACE_NAMES: Record<BoostPlace, string> = { home: "Home page", category: "Category pages", search: "Searches", vendors: "Vendors page" };
+const PLACE_NAMES: Record<BoostPlace, string> = { home: "Home page", category: "Category pages", search: "Searches", vendors: "Vendors page", suggest: "Search box" };
 const format = new Intl.NumberFormat("en-GH");
 export const number = (value: number) => format.format(value);
 /** "1,204 seen, 31 opened" */

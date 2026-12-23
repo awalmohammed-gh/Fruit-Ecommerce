@@ -12,6 +12,13 @@ import styles from "./BoostPlacePicker.module.css";
 
 /** A page in a few blocks: its top, the boost's place (in green) and what is around it. */
 function PagePicture({ kind, place }: { kind: BoostKind; place: BoostPlace }) {
+  if (place === "suggest") return (
+    <svg className={styles.picture} viewBox="0 0 88 72" aria-hidden="true">
+      <rect x="1" y="1" width="86" height="70" rx="5" className={styles.page} />
+      <rect x="10" y="6" width="68" height="7" rx="3.5" className={styles.block} />
+      {[18, 29, 40, 51].map((y, row) => <g key={y} className={row < 2 ? styles.boost : styles.block}><rect x="14" y={y} width="8" height="8" rx="2" /><rect x="26" y={y + 2} width={row % 2 ? 32 : 42} height="4" rx="2" /></g>)}
+    </svg>
+  );
   const own = kind === "store" && place === "home";
   const boosts = own ? [28, 46, 64] : place === "vendors" ? [10, 34, 58] : [10, 28, 46, 64];
   const width = place === "vendors" ? 20 : 14;
