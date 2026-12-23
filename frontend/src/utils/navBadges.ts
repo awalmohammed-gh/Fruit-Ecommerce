@@ -46,6 +46,8 @@ export interface AdminBadgeCounts {
   riderPayments?: { toCheck: number; problems: number; missing: number };
   brandAdverts?: { enquiries: number; toApprove: number };
   brandPayments?: number;
+  /** Sellers who asked for their money and aren't paid or refused yet. */
+  withdrawals?: number;
 }
 /** The older admin counts kept in AdminStats (catalogue and delivery applications). */
 export interface AdminStatCounts {
@@ -55,7 +57,7 @@ export interface AdminStatCounts {
   listingsReported: number;
   pendingApplications: number;
 }
-export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments" | "brandAdverts" | "brandPayments";
+export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments" | "brandAdverts" | "brandPayments" | "withdrawals";
 /** The address that shows GreenFarm's own orders on the admin Orders page (AdminOrders reads `store`). */
 export const GREENFARM_STORE_FILTER = "store=greenfarm";
 
@@ -84,6 +86,7 @@ export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminSta
       brands?.toApprove ? `${plural(brands.toApprove, "brand advert")} to approve` : "", brands?.enquiries ? `${plural(brands.enquiries, "new request")} from brands` : "",
     ].filter(Boolean).join(", "), `/admin/marketplace/brands?${brands?.toApprove ? "show=submitted" : "tab=enquiries"}`)],
     ["brandPayments", view(counts?.brandPayments, false, (n) => `${plural(n, "brand payment")} not in yet`, "/admin/finance/brand-payments")],
+    ["withdrawals", view(counts?.withdrawals, false, (n) => `${plural(n, "seller")} asked for their money`, "/admin/finance/sellers")],
   ];
   return Object.fromEntries(entries.filter(([, badge]) => badge)) as Partial<Record<AdminBadgeKey, BadgeView>>;
 }

@@ -19,6 +19,11 @@
 .progress .current { color: var(--gf-ink); font-weight: 700; }
 .current .progressDot { border-color: var(--gf-accent); box-shadow: 0 0 0 4px var(--gf-accent-soft); }
 .progress .upcoming { color: var(--gf-faint); }
+/* Withdrawing money (Withdrawal): the amount, how far the request is, and the button, under each other. */
+.withdrawal { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.withdrawal > p { margin: 0; }
+.withdrawalAmount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.withdrawalAmount strong { color: var(--gf-ink); font-size: var(--gf-type-stat); font-variant-numeric: tabular-nums; line-height: 1.15; }
 /* Notifications (SellerNotifications): each notice is a full-width button; unread ones are tinted, with a dot. */
 .noticeRow { border-bottom: 1px solid var(--gf-border-soft); }
 .noticeRow:last-child { border-bottom: 0; }

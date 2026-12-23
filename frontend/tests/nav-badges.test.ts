@@ -46,6 +46,7 @@ test('brand adverts: approving comes first, then requests; payments to confirm o
   const both = adminBadgeViews({ brandAdverts: { enquiries: 2, toApprove: 1 }, brandPayments: 1 }, null);
   assert.deepEqual(both.brandAdverts, { count: 3, urgent: false, label: '1 brand advert to approve, 2 new requests from brands', to: '/admin/marketplace/brands?show=submitted' });
   assert.deepEqual(both.brandPayments, { count: 1, urgent: false, label: '1 brand payment not in yet', to: '/admin/finance/brand-payments' });
+  assert.deepEqual(adminBadgeViews({ withdrawals: 2 }, null).withdrawals, { count: 2, urgent: false, label: '2 sellers asked for their money', to: '/admin/finance/sellers' });
   assert.equal(adminBadgeViews({ brandAdverts: { enquiries: 1, toApprove: 0 } }, null).brandAdverts?.to, '/admin/marketplace/brands?tab=enquiries');
   assert.deepEqual(adminBadgeViews({ brandAdverts: { enquiries: 0, toApprove: 0 }, brandPayments: 0 }, null), {});
 });

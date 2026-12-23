@@ -23,7 +23,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRightIcon, BanknoteIcon, BellIcon, BoxesIcon, CalendarClockIcon, CircleCheckIcon, ClipboardCheckIcon, FlagIcon,
+  ArrowRightIcon, BanknoteIcon, BellIcon, BoxesIcon, CalendarClockIcon, CircleCheckIcon, ClipboardCheckIcon, FlagIcon, HandCoinsIcon,
   PackageIcon, RouteIcon, ShieldCheckIcon, ShoppingBagIcon, SmartphoneIcon, TargetIcon, TruckIcon, UserPlusIcon, type LucideProps,
 } from "lucide-react";
 import { useResource } from "../../hooks/useResource";
@@ -35,7 +35,7 @@ import styles from "./ActionCenter.module.css";
 const EVERY = 60_000;
 const icons: Record<string, ComponentType<LucideProps>> = {
   "seller-application": ClipboardCheckIcon, "rider-application": UserPlusIcon, "needs-rider": TruckIcon, assignment: RouteIcon,
-  order: ShoppingBagIcon, momo: SmartphoneIcon, shortage: BanknoteIcon, listing: ShieldCheckIcon, report: FlagIcon,
+  order: ShoppingBagIcon, momo: SmartphoneIcon, shortage: BanknoteIcon, "seller-payment": HandCoinsIcon, listing: ShieldCheckIcon, report: FlagIcon,
   preorder: CalendarClockIcon, restock: BoxesIcon, delivery: PackageIcon,
 };
 

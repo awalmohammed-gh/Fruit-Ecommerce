@@ -1,6 +1,6 @@
 /**
  * Pay sellers (/admin/finance/sellers). Module: admin, finance.
- * Every seller with money to settle, the one that has to be paid first at the top ("Pay by" follows the seller agreement), and behind a second tab every payment so far.
+ * Every seller with money to settle: late ones first, then those who asked for their money, then the one to pay soonest ("Pay by" follows the seller agreement), and behind a second tab every payment so far.
  * Props: none. State: the tab (kept in the address) and the page. API: GET /admin/finance/sellers and /payouts
  * (finance:read). One seller's money and paying them is FinanceSeller.tsx.
  */
@@ -24,7 +24,7 @@ import styles from "../pages.module.css";
 
 const columns: Column<SellerRow>[] = [
   { key: "seller", header: "Seller", primary: true, render: (seller) => <div className={ui.cellStack}><Link className={styles.linkCell} to={`/admin/finance/sellers/${seller._id}`}>{seller.name}</Link>
-    {(seller.status !== "approved" || !seller.hasDetails) && <span className={styles.badgeRow}>{seller.status !== "approved" && <Badge tone="warning">Suspended</Badge>}{!seller.hasDetails && <Badge tone="neutral">No account to pay yet</Badge>}</span>}</div> },
+    {(seller.status !== "approved" || !seller.hasDetails || seller.askedAt) && <span className={styles.badgeRow}>{seller.askedAt && <Badge tone="info">Asked for their money</Badge>}{seller.status !== "approved" && <Badge tone="warning">Suspended</Badge>}{!seller.hasDetails && <Badge tone="neutral">No account to pay yet</Badge>}</span>}</div> },
   { key: "ready", header: "Can be paid", align: "right", render: (seller) => <strong className={ui.num}>{money(seller.balance.available)}</strong> },
   { key: "payBy", header: "Pay by", render: (seller) => !seller.balance.payBy ? <span className={ui.cellSecondary}>–</span> : seller.balance.late ? <Badge tone="danger">Late: {date(seller.balance.payBy)}</Badge> : <span className={ui.num}>{date(seller.balance.payBy)}</span> },
   { key: "holding", header: "Waiting days", align: "right", render: (seller) => <span className={ui.num}>{money(seller.balance.holding.amount)}</span> },

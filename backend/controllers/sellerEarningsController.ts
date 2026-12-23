@@ -4,10 +4,11 @@
  * - earnings (earnings:read): what it earned, GreenFarm's percentage, and, once the admin has opened payments, what is
  *   waiting, ready and paid.
  * - payoutDetails (payouts:write, the owner only): where GreenFarm sends the money. Asks for the password again.
+ * - withdraw, stopWithdrawal (the owner only): asking for the money that is ready (services/withdrawals.ts), with the
+ *   password again, and taking that back.
  * Security: the business always comes from vendorAuth, never from the request, and every query is scoped to it. The
  * account number is never sent back in full. No customer, rider or other seller appears here.
  */
-import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import CommissionRate, { rateKey } from '../models/CommissionRate.js';
 import { MOMO_NETWORKS, type MomoNetwork } from '../models/RiderPaymentSettings.js';
@@ -16,19 +17,22 @@ import Product from '../models/Product.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import SellerPayout from '../models/SellerPayout.js';
 import SellerPayoutDetails, { maskedNumber } from '../models/SellerPayoutDetails.js';
-import User from '../models/User.js';
+import Vendor from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import { roundMoney } from '../config/pricing.js';
 import { PAYMENT_DAYS } from '../config/sellerAgreements.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
+import { requireOwnPassword } from '../middleware/ownerPassword.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { plannedDays, sheetAt, type Place } from '../services/commission.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { transaction } from '../services/orders.js';
 import { earningOrders, sellerBalance, unpaidOrders } from '../services/sellerEarnings.js';
+import { notifyAdmin } from '../services/notifications.js';
 import { tellSellers } from '../services/sellerNotices.js';
+import { endRequest, requestWithdrawal, withdrawalOf } from '../services/withdrawals.js';
 
 const SHOWN = 100;
 /** The seller's account as their own pages show it. */
@@ -66,13 +70,14 @@ export const sellerEarnings = {
   earnings: async (req: Request, res: Response) => {
     const { id: vendorId, permissions } = authorizedVendor(req);
     const settings = await financeSettings();
-    const [[totals], balance, orders, corrections, payouts, details] = await Promise.all([
+    const [[totals], balance, orders, corrections, payouts, details, withdrawal] = await Promise.all([
       Order.aggregate<{ orders: number; sales: number; commission: number }>([
         { $match: earningOrders(vendorId) }, { $group: { _id: null, orders: { $sum: 1 }, sales: { $sum: '$subtotal' }, commission: { $sum: { $ifNull: ['$commission', 0] } } } },
       ]),
       settings.payoutsOpen ? sellerBalance(vendorId) : null, unpaidOrders(vendorId, { limit: SHOWN }),
       SellerAdjustment.find({ vendorId, payout: null }).sort({ createdAt: -1 }).limit(SHOWN).select('kind amount note createdAt').lean(),
       SellerPayout.find({ vendorId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1, _id: -1 }).limit(24).lean(), shownDetails(vendorId),
+      settings.payoutsOpen ? withdrawalOf(vendorId) : null,
     ]);
     res.json({
       open: settings.payoutsOpen, holdDays: settings.holdDays, paymentDays: PAYMENT_DAYS, percentage: { on: commissionOn(settings), startsAt: settings.commissionStartsAt },
@@ -85,6 +90,8 @@ export const sellerEarnings = {
         _id, amount, status, to: `${to.provider} ${maskedNumber(to.number)}`, orders: orders.map(({ order, number, sales, commission, amount }) => ({ _id: order, number, sales, commission, receive: amount })),
         corrections: corrections.map(({ note, amount }) => ({ note, amount })), reference: reference ?? '', at: finishedAt ?? createdAt,
       })),
+      // Without the account itself: its full number stays on the server.
+      withdrawal: withdrawal && { amount: withdrawal.amount, minimum: withdrawal.minimum, request: withdrawal.request, sending: withdrawal.sending, refused: withdrawal.refused, whyNot: withdrawal.whyNot },
       details, canChangeDetails: permissions.includes('payouts:write'),
       networks: Object.entries(MOMO_NETWORKS).map(([key, label]) => ({ key, label })),
     });
@@ -116,15 +123,43 @@ export const sellerEarnings = {
       branch = validate.text(body, 'branch', { max: 80 });
       if (!/^\d{6,20}$/.test(number)) throw new HttpError(400, 'Enter the account number, 6 to 20 digits');
     }
-    const user = await User.findById(req.user._id).select('+password');
-    if (!user || typeof body.password !== 'string' || !(await bcrypt.compare(body.password, user.password))) throw new HttpError(400, "That password isn't right. Enter the password you sign in with.");
+    await requireOwnPassword(req, res);
     const changedAt = new Date();
     await transaction(async (session) => {
-      await SellerPayoutDetails.findOneAndUpdate({ _id: vendorId }, { $set: { method, provider, number, name, branch, changedAt, changedBy: user._id } }, { upsert: true, runValidators: true, session });
-      await VendorActivity.create([data.insert({ actor: String(user._id), action: 'payout-details-changed' })], { session });
+      // A withdrawal request was for the old account, so it ends here.
+      await SellerPayoutDetails.findOneAndUpdate({ _id: vendorId }, { $set: { method, provider, number, name, branch, changedAt, changedBy: req.user._id }, $unset: { request: 1, refused: 1 } }, { upsert: true, runValidators: true, session });
+      await VendorActivity.create([data.insert({ actor: String(req.user._id), action: 'payout-details-changed' })], { session });
     });
     // Also by email: if someone else did this, the owner hears about it outside the account.
     void tellSellers({ title: 'Where your money goes was changed', message: `GreenFarm will send your money to ${provider} ${maskedNumber(number)}, ${name}.`, more: ['If you did not change this, change your password and contact GreenFarm now.'] }, [vendorId]);
     res.json({ message: 'Saved. GreenFarm will send your money there.', details: await shownDetails(vendorId) });
+  },
+
+  /** POST { expected, password }: asks GreenFarm to send everything that is ready. `expected` is the amount on screen. */
+  withdraw: async (req: Request, res: Response) => {
+    const { id: vendorId, data } = authorizedVendor(req);
+    validate.bodyObject(req.body);
+    const { expected } = req.body;
+    if (typeof expected !== 'number') throw new HttpError(400, 'Reload the page and try again');
+    await requireOwnPassword(req, res);
+    const { amount, to } = await transaction(async (session) => {
+      const asked = await requestWithdrawal(vendorId, expected, req.user._id, session);
+      const seller = await Vendor.findById(vendorId).select('name').session(session).lean();
+      await VendorActivity.create([data.insert({ actor: String(req.user._id), action: 'withdrawal-requested' })], { session });
+      await notifyAdmin('systemAlerts', { title: 'A seller asks for their money', message: `${seller?.name ?? 'A seller'} asked for a withdrawal. Check it, then pay them.`, link: `/admin/finance/sellers/${vendorId}` }, session);
+      return asked;
+    });
+    // Also by email: if someone else asked, the owner hears about it outside the account.
+    void tellSellers({ title: 'You asked for your money', message: `We will check it and send GH₵${amount.toFixed(2)} to ${to.provider} ${maskedNumber(to.number)}, ${to.name}.`, more: ['If you did not ask for this, change your password and contact GreenFarm now.'] }, [vendorId]);
+    res.status(201).json({ message: 'GreenFarm has your request. You will hear when the money is sent.' });
+  },
+  /** DELETE: the owner takes the request back, while nobody has started sending the money. */
+  stopWithdrawal: async (req: Request, res: Response) => {
+    const { id: vendorId, data } = authorizedVendor(req);
+    await transaction(async (session) => {
+      await endRequest(vendorId, session);
+      await VendorActivity.create([data.insert({ actor: String(req.user._id), action: 'withdrawal-stopped' })], { session });
+    });
+    res.json({ message: 'Your request was taken back. The money is still yours.' });
   },
 };

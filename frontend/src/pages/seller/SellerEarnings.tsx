@@ -2,8 +2,8 @@
  * Seller earnings (/seller/:slug/earnings). Module: pages/seller. Parent: SellerLayout (SellerGate: earnings:read; also
  * open while suspended, because the money is still the seller's).
  * What the business sold, GreenFarm's percentage and what is left (SaleSplit, and per order in the table). Once GreenFarm
- * has opened payments also what is ready, every payment, and where the money goes. Nothing here can ask for or start a
- * payment: GreenFarm decides when.
+ * has opened payments also what is ready, asking for it (Withdrawal), every payment, and where the money goes. Nothing
+ * here sends money: GreenFarm's staff do.
  *
  * State: the payment-details dialog. Hooks: useSellerWorkspace, useResource (scoped to the business).
  * API: GET /api/vendors/:slug/earnings. The server scopes everything to this business and masks the account number.
@@ -24,6 +24,7 @@ import pages from "../admin/pages.module.css";
 import { date, money, plural } from "../admin/lib/format";
 import PayoutDetailsDialog from "./PayoutDetailsDialog";
 import SaleSplit from "./SaleSplit";
+import Withdrawal from "./Withdrawal";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
@@ -71,6 +72,7 @@ export default function SellerEarnings() {
         <StatCard label="Coming" icon={ClockIcon} value={money(Math.round((balance.waiting.amount + balance.holding.amount) * 100) / 100)} note={`Ready ${plural(data.holdDays, "day")} after the customer paid`} />
         <StatCard label="You earned" icon={WalletIcon} value={money(totals.earned)} note="Since the beginning, before refunds" />
       </section>}
+      {data.withdrawal && <Withdrawal slug={seller.slug} withdrawal={data.withdrawal} details={details} isOwner={data.canChangeDetails} onChanged={reload} />}
       <Panel title="How your sales are shared" description={`${plural(totals.orders, "paid order")} since the beginning, before refunds. ${percentage.on ? "GreenFarm keeps its percentage of your prices." : "GreenFarm keeps no percentage of new orders now."}`}>
         <SaleSplit total={totals.sales} greenfarm={totals.commission} seller={totals.earned} />
       </Panel>

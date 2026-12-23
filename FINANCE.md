@@ -69,6 +69,21 @@ An order belongs to one payment only, and a transaction ID can be used once, so 
 
 Changing where the money goes needs the owner's password, and the owner gets an email about it.
 
+### When a seller asks for their money
+
+Sellers don't have to wait for the promised day: **Request withdrawal** on their Earnings page asks for everything that is
+ready. It moves no money. You see it on Pay Sellers ("Asked for their money"), on the menu's number and under Needs Your
+Attention. Then **Pay** as above, or **Say no** with a reason the seller reads. The seller sees Requested, Being sent, Paid.
+
+- Only the business owner can ask, with their password. Five wrong ones pause it for 15 minutes.
+- At least GH₵50 must be ready. Less is still paid on the promised day.
+- After the payment account is added or changed, nobody can ask for 48 hours, and an open request ends.
+- One request at a time. The owner gets an email about each one.
+- If orders or refunds change after they asked, you pay the new amount, not the one they asked for.
+- **It wasn't sent** leaves the request open, so the seller doesn't have to ask again.
+
+The rules are in `backend/services/withdrawals.ts`.
+
 ## Refunds
 
 For delivered and paid orders only; others are cancelled instead. Give the customer the money first, then record it:

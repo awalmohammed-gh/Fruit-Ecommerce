@@ -52,7 +52,7 @@ const place = async () => (await ama.post('/api/orders').set(header).send({ addr
 test('each duty sees only its own counts, and the Super Admin sees them all', async () => {
   const { STAFF_JOBS } = await import(new URL('../../frontend/src/pages/admin/lib/staffJobs.ts', import.meta.url).href) as { STAFF_JOBS: { key: string; permissions: string[] }[] };
   const expected: Record<string, string[]> = {
-    vendors: ['vendorApplications'], delivery: ['needsRider'], orders: ['ordersToConfirm'], finance: ['riderPayments', 'brandPayments'],
+    vendors: ['vendorApplications'], delivery: ['needsRider'], orders: ['ordersToConfirm'], finance: ['riderPayments', 'brandPayments', 'withdrawals'],
     products: [], customers: [], marketing: ['brandAdverts'], reports: [],
   };
   for (const { key, permissions } of STAFF_JOBS) {
@@ -64,7 +64,7 @@ test('each duty sees only its own counts, and the Super Admin sees them all', as
     await agent.patch('/api/admin/account/password').set(header).send({ currentPassword: temporaryPassword, newPassword: own, confirmPassword: own }).expect(200);
     assert.deepEqual(Object.keys(await adminBadges(agent)), expected[key], key);
   }
-  assert.deepEqual(Object.keys(await adminBadges()).sort(), ['brandAdverts', 'brandPayments', 'needsRider', 'ordersToConfirm', 'riderPayments', 'vendorApplications']);
+  assert.deepEqual(Object.keys(await adminBadges()).sort(), ['brandAdverts', 'brandPayments', 'needsRider', 'ordersToConfirm', 'riderPayments', 'vendorApplications', 'withdrawals']);
   // Counts only: no names, references or amounts of money.
   assert.equal(JSON.stringify(await adminBadges()).match(/[a-z]+@|GH|₵|\.\d/), null);
   await browser(app).get('/api/admin/overview/badges').expect(401);
@@ -72,7 +72,7 @@ test('each duty sees only its own counts, and the Super Admin sees them all', as
 
 test('order, rider and mobile money counts follow the real records, and reading them changes nothing', async () => {
   const start = await adminBadges();
-  assert.deepEqual(start, { vendorApplications: { waiting: 0, inReview: 0 }, needsRider: 0, ordersToConfirm: 0, riderPayments: { toCheck: 0, problems: 0, missing: 0 }, brandPayments: 0, brandAdverts: { enquiries: 0, toApprove: 0 } });
+  assert.deepEqual(start, { vendorApplications: { waiting: 0, inReview: 0 }, needsRider: 0, ordersToConfirm: 0, riderPayments: { toCheck: 0, problems: 0, missing: 0 }, brandPayments: 0, withdrawals: 0, brandAdverts: { enquiries: 0, toApprove: 0 } });
 
   const order = await place();
   assert.equal((await adminBadges()).ordersToConfirm, 1, 'a new GreenFarm order waits to be confirmed');
