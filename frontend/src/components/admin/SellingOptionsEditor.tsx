@@ -6,7 +6,7 @@
  * Props: drafts and onChange (the parent keeps what is typed, utils/optionForm.ts), units (the selling units to choose
  * from; null while loading), rules (the product's type, and whether this form changed it), errors (by option key, shown once the parent asks), general (a message for the whole
  * list), threshold (the low-stock limit, for the status badge).
- * receives (optional; sellers only): what the seller keeps of a price, shown under it (utils/commission.ts).
+ * receives (optional; sellers only): what the seller keeps of a price, shown under it (pages/seller/PriceShare.tsx).
  * State: in each card, whether a saved option's package and size are open.
  * No requests: the parent saves, and the server checks the unit, size, prices, stock and owner again.
  * The label fills itself in from the unit and size until it is typed over; emptying it goes back to the suggestion.
@@ -48,8 +48,8 @@ interface EditorProps {
   threshold: number;
   receives?: ReceivesLine | undefined;
 }
-/** A line about what the seller keeps of this price; null when there is nothing to say. */
-type ReceivesLine = (price: number, saved: string | null) => string | null;
+/** What the seller keeps of this price, in words. It sits inside the field's hint, so inline elements only. */
+type ReceivesLine = (price: number, saved: string | null) => ReactNode;
 
 const identityOf = (draft: OptionDraft) => optionIdentity({ sellingUnit: draft.sellingUnit, ...sizeOf(draft), label: "" });
 /** A new option with nothing about its unit or size yet. */
@@ -183,7 +183,7 @@ function OptionCard({ draft, position, units, rules, errors, threshold, receives
 
       {part(2, "Price and stock")}
       <div className={styles.grid}>
-        {field("price", "Selling price", money("price"), <>What a shopper pays for {one}.{kept && <strong className={styles.kept}>{kept}</strong>}</>)}
+        {field("price", "Selling price", money("price"), <>What a shopper pays for {one}.{kept}</>)}
         {field("stock", "Stock", (props) => (
           <input {...props} className={`${ui.input} ${ui.num}`} type="number" min={0} step={1} inputMode="numeric" value={draft.stock} onChange={(event) => onSet({ stock: event.target.value })} />
         ), draft.saved && validStock && stock !== draft.saved.stock ? `Was ${draft.saved.stock}.` : draft.availability === "pre-order" ? "Stays 0 until the goods arrive." : `How many ${label ? `"${label}"` : "of this option"} you have.`)}

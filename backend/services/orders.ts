@@ -254,7 +254,7 @@ export function present(order: Pick<OrderDocument, "toObject" | "status" | "tota
   const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, commission: _commission, riderShare: _share, payout: _payout, refunded, refundedDelivery: _delivery, payment, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
   // The seller's stock codes are for the seller and GreenFarm, not the customer or the rider.
-  const items = fields.items.map(({ sku, commissionRate: _rate, commission: _part, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
+  const items = fields.items.map(({ sku, commissionRate: _rate, commission: _part, commissionRule: _rule, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
   const showOtp = audience === "customer" && (order.fulfilment === "pickup" ? BEFORE_RIDER.includes(status) : OTP_VISIBLE_STATUSES.includes(status));
   // How it was paid. Who holds the cash and the office's notes are for staff only; the customer sees whether their money
   // has been confirmed, and the receipt once it has (services/receipts.ts).

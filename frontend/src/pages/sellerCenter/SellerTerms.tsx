@@ -6,6 +6,7 @@
  * SELLER_TERMS_VERSION (backend/config/sellerTerms.ts) with the application.
  * 2026-12-19 (seller onboarding redesign): section 10 says the owner's ID is required and how documents are kept.
  * 2026-12-20: sections 5 to 8 say the same as the agreements "fees", "your-money", "payments" and "cancellations-refunds".
+ * 2026-12-23: section 5 says the percentage can depend on the price.
  * When the wording changes, update TERMS_UPDATED here and SELLER_TERMS_VERSION on the server together, so each
  * seller's record shows which version they agreed to.
  * This is starter wording for the GreenFarm team to review; it is not legal advice.
@@ -13,7 +14,7 @@
 import { Link } from "react-router-dom";
 
 /** Keep equal to SELLER_TERMS_VERSION in backend/config/sellerTerms.ts. */
-const TERMS_UPDATED = "2026-12-20";
+const TERMS_UPDATED = "2026-12-23";
 
 const sections: { title: string; points: string[] }[] = [
   {
@@ -55,7 +56,8 @@ const sections: { title: string; points: string[] }[] = [
       "It is free to join and to list your products. There is no monthly fee.",
       "GreenFarm keeps a percentage of the price of the goods you sell. It starts on a day we announce. Orders placed before that day have no percentage.",
       "The percentage comes out of your price. It is not added to what the customer pays, and it is never taken from the delivery fee or tax.",
-      "It can be different for each category, product or size. When you set a price, Seller Center shows how much you will receive.",
+      "It can be different for each category, product or size, and for different prices. The price of one unit decides, not the total of the order. When you set a price, Seller Center shows how much you will receive.",
+      "GreenFarm may keep a higher percentage from a certain price. Then a price just above it can leave you a little less than a price just below it. Seller Center tells you when this happens, and you choose your price.",
       "For example, if you sell goods for GH₵100 and the percentage is 10%, GreenFarm keeps GH₵10 and you receive GH₵90.",
       "We will tell you in Seller Center and by email at least 7 days before the percentage starts, and at least 7 days before any increase. You can decide whether to continue selling.",
       "A change never affects orders already placed.",

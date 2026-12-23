@@ -26,8 +26,6 @@
 /* An option that doesn't suit the product type. */
 .problem { margin-bottom: 14px; }
 .problem p { margin: 0 0 8px; }
-/* What the seller keeps of the price above it. */
-.kept { display: block; margin-top: 4px; font-weight: 600; color: var(--gf-ink); }
 .preview { margin: 14px 0 0; font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-text-2); overflow-wrap: anywhere; }
 .preview strong { font-weight: 600; color: var(--gf-ink); }
 .foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

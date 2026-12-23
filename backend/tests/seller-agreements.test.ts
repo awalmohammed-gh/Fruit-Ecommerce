@@ -99,7 +99,7 @@ test('accepting is saved once, beside what was accepted before', async () => {
   assert.deepEqual(both.map(({ status }) => status), [200, 200], 'a second tap changes nothing');
   const stored = (await Vendor.findById(lakeId).select('+administration').lean())!.administration!;
   assert.equal(stored.agreements!.length, unchanged.length + 3 + 5, 'the old versions stay on record');
-  assert.deepEqual(stored.agreements!.filter((entry) => entry.key === 'fees').map((entry) => [entry.version, !!entry.acceptedBy]), [['2026-12-19', false], ['2026-12-20', true]]);
+  assert.deepEqual(stored.agreements!.filter((entry) => entry.key === 'fees').map((entry) => [entry.version, !!entry.acceptedBy]), [['2026-12-19', false], ['2026-12-23', true]]);
   assert.deepEqual([stored.termsVersion, stored.phone], [SELLER_TERMS_VERSION, '0200000001']);
   assert.equal(await VendorActivity.countDocuments({ vendorId: lakeId, action: 'agreements-accepted' }), 1);
   assert.equal((await asked()).agreementsToAccept, 0);

@@ -11,7 +11,8 @@
  *
  * "your-money", "fees", "payments" and "cancellations-refunds" are also printed on the public terms page
  * (frontend/src/pages/sellerCenter/SellerTerms.tsx): change both together, tests/seller-agreements.test.ts compares them.
- * Approved by the owner on 2026-12-20; a lawyer should still read them. The two numbers below are promises the system helps
+ * Approved by the owner on 2026-12-20; "fees" also says since 2026-12-23 that the price can decide the percentage. A lawyer
+ * should still read them. The two numbers below are promises the system helps
  * to keep: raised percentages wait (controllers/financeController.ts), and late payments are shown to staff
  * (services/sellerEarnings.ts).
  */
@@ -121,13 +122,14 @@ export const SELLER_AGREEMENTS: readonly SellerAgreement[] = [
     ],
   },
   {
-    key: 'fees', title: 'Marketplace fees and commissions', version: '2026-12-20',
+    key: 'fees', title: 'Marketplace fees and commissions', version: '2026-12-23',
     summary: 'What it costs to sell on GreenFarm.',
     points: [
       'It is free to join and to list your products. There is no monthly fee.',
       'GreenFarm keeps a percentage of the price of the goods you sell. It starts on a day we announce. Orders placed before that day have no percentage.',
       'The percentage comes out of your price. It is not added to what the customer pays, and it is never taken from the delivery fee or tax.',
-      'It can be different for each category, product or size. When you set a price, Seller Center shows how much you will receive.',
+      'It can be different for each category, product or size, and for different prices. The price of one unit decides, not the total of the order. When you set a price, Seller Center shows how much you will receive.',
+      'GreenFarm may keep a higher percentage from a certain price. Then a price just above it can leave you a little less than a price just below it. Seller Center tells you when this happens, and you choose your price.',
       'For example, if you sell goods for GH\u20b5100 and the percentage is 10%, GreenFarm keeps GH\u20b510 and you receive GH\u20b590.',
       `We will tell you in Seller Center and by email at least ${COMMISSION_NOTICE_DAYS} days before the percentage starts, and at least ${COMMISSION_NOTICE_DAYS} days before any increase. You can decide whether to continue selling.`,
       'A change never affects orders already placed.',

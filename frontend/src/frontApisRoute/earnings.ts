@@ -3,7 +3,7 @@
  * commission needs catalog:read, earnings needs earnings:read, and only the owner may save where the money goes, with
  * their password. The server scopes everything to the business and never sends the account number back in full.
  */
-import type { CommissionInfo } from "../utils/commission";
+import type { CommissionInfo } from "../utils/sellerCommission";
 import { apiRequest } from "./client";
 
 export type MoneyState = "waiting" | "holding" | "ready";
