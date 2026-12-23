@@ -29,6 +29,9 @@ export default function AdminLogin({ entry }: { entry: string }) {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // The code from the administrator's phone; asked for once the server says it is needed.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -41,10 +44,11 @@ export default function AdminLogin({ entry }: { entry: string }) {
     setLoading(true);
     setError("");
     try {
-      await adminLogin(email, password, entry);
-      navigate(destination, { replace: true });
+      if (await adminLogin(email, password, entry, needsCode ? code : undefined)) navigate(destination, { replace: true });
+      else setNeedsCode(true);
     } catch (error) {
       setError(errorMessage(error, "Unable to sign in"));
+      setCode("");
     } finally {
       setLoading(false);
     }
@@ -78,10 +82,12 @@ export default function AdminLogin({ entry }: { entry: string }) {
             </div>
             <p className={styles.eyebrow}>Store management</p>
             <h1 id="admin-login-title" className={styles.title}>
-              Admin sign in
+              {needsCode ? "Enter your code" : "Admin sign in"}
             </h1>
             <p className={styles.subtitle}>
-              Welcome back. Let’s get your store ready.
+              {needsCode
+                ? "Open the code app on your phone and type the 6 digits for GreenFarm. Lost your phone? Type a backup code."
+                : "Welcome back. Let’s get your store ready."}
             </p>
             {sessionLoading ? (
               <p role="status" className={styles.support}>
@@ -94,7 +100,42 @@ export default function AdminLogin({ entry }: { entry: string }) {
                   className={styles.form}
                   aria-busy={loading}
                 >
-                  <div>
+                  {needsCode && (
+                    <div>
+                      <label htmlFor="admin-code" className={styles.label}>
+                        Code
+                      </label>
+                      <div className={styles.inputWrap}>
+                        <ShieldCheckIcon
+                          className={styles.inputIcon}
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="admin-code"
+                          autoFocus
+                          autoComplete="one-time-code"
+                          autoCapitalize="characters"
+                          spellCheck={false}
+                          required
+                          maxLength={20}
+                          disabled={loading}
+                          value={code}
+                          onChange={(event) => {
+                            setCode(event.target.value);
+                            setError("");
+                          }}
+                          placeholder="6 digits"
+                          aria-invalid={!!error}
+                          aria-describedby={
+                            error ? "admin-login-error" : undefined
+                          }
+                          className={styles.input}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {/* Still in the form while the code is asked for: they are sent together. */}
+                  <div hidden={needsCode}>
                     <label htmlFor="admin-email" className={styles.label}>
                       Email address
                     </label>
@@ -124,7 +165,7 @@ export default function AdminLogin({ entry }: { entry: string }) {
                       />
                     </div>
                   </div>
-                  <div>
+                  <div hidden={needsCode}>
                     <label htmlFor="admin-password" className={styles.label}>
                       Password
                     </label>
@@ -211,6 +252,21 @@ export default function AdminLogin({ entry }: { entry: string }) {
                       </>
                     )}
                   </button>
+                  {needsCode && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      className={styles.startAgain}
+                      onClick={() => {
+                        setNeedsCode(false);
+                        setCode("");
+                        setPassword("");
+                        setError("");
+                      }}
+                    >
+                      Use another account
+                    </button>
+                  )}
                 </form>
               </>
             )}

@@ -29,7 +29,7 @@ async function changeOperator(
 ) {
   const operatorId = id(req.params.operatorId, 'Administrator ID');
   return mongoose.connection.transaction(async session => {
-    const account = await AdminSettings.findOne({ _id: operatorId, managed: { $type: 'object' } }).session(session).select('+passwordHash');
+    const account = await AdminSettings.findOne({ _id: operatorId, managed: { $type: 'object' } }).session(session).select('+passwordHash +twoStep');
     if (!account?.managed || isAdminEmail(config, account.email)) throw new HttpError(404, 'Administrator not found');
     const action = change(account);
     if (action) {
@@ -84,6 +84,7 @@ export function platformAdministrators(config: AppConfig) {
         if (passwordHash) {
           account.passwordHash = passwordHash;
           account.managed!.mustChangePassword = true;
+          account.set('twoStep', undefined); // also the way back in for somebody who lost their phone
           return 'credentials-reset';
         }
         return account.isModified() ? 'changed' : undefined;

@@ -40,6 +40,14 @@ const schema = new mongoose.Schema({
     tokenVersion: { type: Number, default: 0, required: true },
     mustChangePassword: { type: Boolean, default: true, required: true },
   }, { _id: false }) },
+  // The second sign-in step (services/twoStep.ts says what each field is). Missing until an administrator starts it.
+  twoStep: { type: new mongoose.Schema({
+    secret: { type: String, required: true },
+    boundTo: { type: String, required: true },
+    enabledAt: { type: Date, default: null },
+    lastStep: { type: Number, default: 0 },
+    backupCodes: { type: [String], default: [] },
+  }, { _id: false }), select: false },
   preferences: { type: preferences, default: () => ({}) },
 }, { timestamps: true, optimisticConcurrency: true });
 export type AdminSettingsData = InferSchemaType<typeof schema>;

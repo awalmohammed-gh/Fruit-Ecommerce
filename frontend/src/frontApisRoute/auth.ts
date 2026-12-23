@@ -60,10 +60,11 @@ export const authApi = {
       .then(({ entry }) => entry === true, () => false),
   // Admin sign-in is separate from customers: its own endpoint, cookie and sign-out. The server answers 404
   // unless the request names the secret sign-in address it was made from.
-  adminLogin: (email: string, password: string, entry: string) =>
-    apiRequest<SignedIn<{ admin: AdminAccount }>>("/auth/admin/login", {
+  // An administrator with a second sign-in step first gets needsCode, and sends the same details again with the code.
+  adminLogin: (email: string, password: string, entry: string, code?: string) =>
+    apiRequest<SignedIn<{ admin: AdminAccount; needsCode?: undefined }> | { needsCode: true }>("/auth/admin/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ...(code && { code }) }),
       headers: { "X-Admin-Entry": entry },
     }),
   adminCurrent: () => apiRequest<{ admin: AdminAccount | null }>("/auth/admin/me"),
