@@ -36,6 +36,8 @@ const ACTIVITY: Record<string, string> = {
   "platform-order-status": "GreenFarm updated an order",
   "platform-order-refunded": "GreenFarm refunded a customer",
   "payout-details-changed": "Payment details changed",
+  "withdrawal-requested": "Withdrawal requested",
+  "withdrawal-stopped": "Withdrawal request taken back",
   "agreements-accepted": "Seller agreements accepted",
   "platform-order-rider-notice": "GreenFarm notified a rider",
   "platform-order-handover": "Order handed to a GreenFarm rider",

@@ -61,7 +61,7 @@ interface Part { orders: number; amount: number }
 /** payBy: the last moment the agreement allows for sending what is ready. */
 export interface SellerBalance { waiting: Part; holding: Part; ready: Part; corrections: number; available: number; payBy: string | null; late: boolean }
 export interface AgreementProgress { sellers: number; accepted: number; /** At most 50 that haven't accepted. */ waiting: { _id: string; name: string }[] }
-export interface SellerRow { _id: string; name: string; slug: string; status: string; balance: SellerBalance; sending: number; hasDetails: boolean }
+export interface SellerRow { _id: string; name: string; slug: string; status: string; balance: SellerBalance; sending: number; hasDetails: boolean; /** When they asked for their money; null: they haven't. */ askedAt: string | null }
 export interface Payout {
   _id: string; amount: number; status: "sending" | "paid" | "cancelled"; to: { method: string; provider: string; number: string; name: string; branch?: string };
   orders: { order: string; number: string; sales: number; commission: number; amount: number }[]; corrections: { note: string; amount: number }[];
@@ -74,6 +74,8 @@ export interface SellerMoney {
   next: { orders: UnpaidOrder[]; corrections: { _id: string; kind: string; amount: number; note: string; createdAt: string; by: string }[]; amount: number; more: boolean };
   later: UnpaidOrder[];
   details: { method: string; provider: string; number: string; name: string; branch: string; changedAt: string; changedRecently: boolean } | null;
+  /** The seller's withdrawal request that isn't paid or refused yet. */
+  request: { amount: number; at: string } | null;
   payouts: Payout[];
 }
 
@@ -131,6 +133,7 @@ export const financeApi = {
   markPaid: (payout: string, reference: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/paid`, send("POST", { reference })),
   cancelPayout: (payout: string, reason: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/cancel`, send("POST", { reason })),
   correct: (seller: string, input: { amount: number; reason: string }) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/corrections`, send("POST", input)),
+  refuseWithdrawal: (seller: string, reason: string) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/withdrawal/refuse`, send("POST", { reason })),
   payouts: (page: number) => apiRequest<{ payouts: Payout[]; pagination: Pagination }>(`${base}/payouts${toQuery({ page })}`),
   refunds: (page: number) => apiRequest<{ refunds: Refund[]; pagination: Pagination }>(`${base}/refunds${toQuery({ page })}`),
   refundable: (number: string) => apiRequest<RefundableOrder>(`${base}/refunds/order/${id(number)}`),

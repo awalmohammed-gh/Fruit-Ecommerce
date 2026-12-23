@@ -4,8 +4,10 @@
  *   1. "Start payment" fixes the orders, the amount and the account, so nobody else can pay the same orders;
  *   2. after sending it, its transaction ID is recorded, or the payment is cancelled and the orders are ready again.
  *
+ * A seller can ask for their money (a withdrawal request). Paying them answers it; "Say no" refuses it with a reason.
+ *
  * Props: none. State: the open dialog. Hooks: useResource (scoped to the seller), useSubmit, useAdminAuth.
- * API: financeApi.seller, pay, markPaid, cancelPayout, correct (finance:write to change; the server checks the amount and
+ * API: financeApi.seller, pay, markPaid, cancelPayout, correct, refuseWithdrawal (finance:write to change; the server checks the amount and
  * the account against what was on screen, and refuses staff who belong to the business).
  */
 import { useState } from "react";
@@ -74,6 +76,17 @@ function FinishDialog({ payout, cancel, onClose, onSaved }: { payout: Payout; ca
   );
 }
 
+function RefuseDialog({ data, onClose, onSaved }: DialogProps) {
+  const [reason, setReason] = useState("");
+  const { busy, error, submit } = useSubmit("Unable to refuse this request");
+  return (
+    <FormDialog title={`Say no to ${data.seller.name}?`} description="The money stays theirs, and they can ask again. They get your reason in Seller Center and by email." submitLabel="Refuse request" danger busy={busy} error={error} disabled={!reason.trim()} onClose={onClose}
+      onSubmit={() => { void submit(() => financeApi.refuseWithdrawal(data.seller._id, reason.trim()), onSaved); }}>
+      <TextField label="Why?" value={reason} onChange={setReason} lines={2} autoFocus disabled={busy} placeholder="e.g. The name on the account is not the owner's" hint="The seller reads this." />
+    </FormDialog>
+  );
+}
+
 function CorrectDialog({ data, onClose, onSaved }: DialogProps) {
   const [way, setWay] = useState<"add" | "take">("add");
   const [amount, setAmount] = useState("");
@@ -96,7 +109,7 @@ export default function FinanceSeller() {
   const { admin } = useAdminAuth();
   const canWrite = adminCan(admin, "finance:write");
   const { data, error, errorStatus, reload } = useResource(`admin-finance-seller:${vendorId}`, () => financeApi.seller(vendorId), vendorId);
-  const [dialog, setDialog] = useState<"pay" | "paid" | "cancel" | "correct" | null>(null);
+  const [dialog, setDialog] = useState<"pay" | "paid" | "cancel" | "correct" | "refuse" | null>(null);
   const close = () => setDialog(null);
   const saved = () => { setDialog(null); reload(); };
   const back = <Link to="/admin/finance/sellers" className={`${ui.button} ${ui.secondary}`}><ArrowLeftIcon aria-hidden="true" /> All sellers</Link>;
@@ -105,7 +118,7 @@ export default function FinanceSeller() {
     if (errorStatus === 404 || errorStatus === 400) return <EmptyState icon={HandCoinsIcon} title="Seller not found" action={back} />;
     return error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading this seller's money" />;
   }
-  const { seller, balance, next, details, payoutsOpen } = data;
+  const { seller, balance, next, details, payoutsOpen, request } = data;
   const sending = data.payouts.find((payout) => payout.status === "sending");
   // The first thing in the way of a payment, in the order staff can do something about it.
   const blocked = !payoutsOpen ? "Paying sellers is closed. The Super Admin opens it in Tax & money settings."
@@ -122,6 +135,15 @@ export default function FinanceSeller() {
         <StatCard label="Not with GreenFarm yet" icon={BanknoteIcon} tone="warning" value={money(balance.waiting.amount)} note={plural(balance.waiting.orders, "order")} />
       </section>
       {balance.late && <Notice>This money should have been sent by {date(balance.payBy!)}. The seller agreement promises it.</Notice>}
+      {request && !sending && <Panel title={`${seller.name} asked for ${money(request.amount)}`} description={`On ${date(request.at, true)}. Check the account below, then pay.`} actions={<Badge tone="info">Requested</Badge>}>
+        <div className={styles.stack16}>
+          {next.amount !== request.amount && <Notice tone="info">It is {money(next.amount)} now, because orders or corrections changed since they asked. You pay the new amount.</Notice>}
+          {canWrite && <div className={styles.actionBarEnd}>
+            <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setDialog("refuse")}>Say no</button>
+            {!blocked && <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setDialog("pay")}><HandCoinsIcon aria-hidden="true" /> Pay {money(next.amount)}</button>}
+          </div>}
+        </div>
+      </Panel>}
       {sending && <Panel title={`${money(sending.amount)} is being sent`} description={`Started ${date(sending.createdAt, true)} by ${sending.startedBy}, for ${plural(sending.orders.length, "order")}.`} actions={<Badge tone="info">Being sent</Badge>}>
         <div className={styles.stack16}>
           <Where to={sending.to} />
@@ -134,7 +156,7 @@ export default function FinanceSeller() {
       </Panel>}
       <div className={styles.mainGrid}>
         <Panel flush title="The next payment" description={next.more ? `The oldest ${next.orders.length} orders. The rest can be paid after this.` : "Orders whose money GreenFarm has, after the waiting days."}
-          actions={canWrite && !sending && !blocked && <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setDialog("pay")}><HandCoinsIcon aria-hidden="true" /> Pay {money(next.amount)}</button>}>
+          actions={canWrite && !sending && !blocked && !request && <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setDialog("pay")}><HandCoinsIcon aria-hidden="true" /> Pay {money(next.amount)}</button>}>
           {blocked && <div style={{ padding: "12px 20px" }}><Notice tone="info">{blocked}</Notice></div>}
           <DataTable label="Orders in the next payment" columns={orderColumns(false)} rows={next.orders} rowKey={(order) => order._id} empty={{ icon: HandCoinsIcon, title: "No orders ready" }} />
           <dl className={styles.totals}>
@@ -153,6 +175,7 @@ export default function FinanceSeller() {
         <DataTable label="Payments to this seller" columns={payoutColumns(false)} rows={data.payouts} rowKey={(payout) => payout._id} empty={{ icon: HandCoinsIcon, title: "No payments yet" }} />
       </Panel>
       {dialog === "pay" && <PayDialog data={data} onClose={close} onSaved={saved} />}
+      {dialog === "refuse" && <RefuseDialog data={data} onClose={close} onSaved={saved} />}
       {dialog === "correct" && <CorrectDialog data={data} onClose={close} onSaved={saved} />}
       {(dialog === "paid" || dialog === "cancel") && sending && <FinishDialog payout={sending} cancel={dialog === "cancel"} onClose={close} onSaved={saved} />}
     </>

@@ -121,6 +121,10 @@ export function vendorRoutes(config: AppConfig) {
   workspace.post('/boosts/:id/cancel', can('payouts:write', 'history'), teamChanges, boosts.cancel);
   workspace.delete('/boosts/:id', can('payouts:write', 'history'), teamChanges, boosts.remove);
   workspace.put('/payout-details', can('payouts:write', 'history'), perAccount('vendor-payout-details', { max: 10, windowMs: 15 * 60_000 }), sellerEarnings.payoutDetails);
+  // Asking GreenFarm for the money that is ready, and taking that back. Open while suspended: the money is still theirs.
+  const withdrawals = perAccount('vendor-withdrawals', { max: 10, windowMs: 15 * 60_000 });
+  workspace.post('/withdrawal', can('payouts:write', 'history'), withdrawals, sellerEarnings.withdraw);
+  workspace.delete('/withdrawal', can('payouts:write', 'history'), withdrawals, sellerEarnings.stopWithdrawal);
   // The agreements: every member may read them, only the owner (payouts:write) accepts. Open while suspended, like the money.
   workspace.get('/agreements', can(null, 'history'), sellerAgreements.list);
   workspace.post('/agreements', can('payouts:write', 'history'), teamChanges, sellerAgreements.accept);

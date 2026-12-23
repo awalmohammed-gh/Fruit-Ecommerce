@@ -164,10 +164,12 @@ export async function markPaid(id: string, reference: string, by: string, sessio
   if (payout.status !== 'sending') throw new HttpError(409, payout.status === 'paid' ? 'This payment is already marked as paid' : 'This payment was cancelled');
   payout.set({ status: 'paid', open: undefined, reference, finishedBy: by, finishedAt: new Date() });
   await payout.save({ session });
+  // The seller has their money, so a withdrawal request is answered (services/withdrawals.ts).
+  await SellerPayoutDetails.updateOne({ _id: payout.vendorId }, { $unset: { request: 1 } }, { session });
   return { payout, changed: true };
 }
 
-/** The money wasn't sent: its orders and corrections are ready to be paid again. */
+/** The money wasn't sent: its orders and corrections are ready to be paid again. A withdrawal request stays open. */
 export async function cancelPayout(id: string, reason: string, by: string, session: ClientSession) {
   const payout = await findPayout(id, session);
   if (payout.status === 'cancelled') return { payout, changed: false };

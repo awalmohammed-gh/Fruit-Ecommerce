@@ -6,6 +6,7 @@
  * - settings, saveSettings: tax, the rider's part of the delivery fee, the percentage's start date, opening payments.
  * - rates, products, saveRate: the percentages (normal, per category, per product and size).
  * - sellers, seller, pay, finish, correct, payouts: what each seller is owed, and paying them.
+ * - refuseWithdrawal: saying no to a seller's withdrawal request, with a reason (services/withdrawals.ts).
  * - refunds, refundable, refundSums, refund: money given back to customers.
  * Routes: routes/adminRoutes.ts. finance:read to look, finance:write to pay and refund; only the Super Admin changes
  * settings and percentages. Rules: services/finance.ts, commission.ts, sellerEarnings.ts, refunds.ts.
@@ -48,6 +49,7 @@ import { isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrow
 import { cashHeld, shortagesLeft } from '../services/riderPayments.js';
 import { cancelPayout, emptyBalance, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
 import { tellSellers } from '../services/sellerNotices.js';
+import { endRequest } from '../services/withdrawals.js';
 
 const DAY = 86_400_000;
 const PAGE = 20;
@@ -460,14 +462,14 @@ export const financeController = {
   /** GET: every seller with something owed, being sent or set up, the most ready money first. */
   sellers: async (_req: Request, res: Response) => {
     const [balances, open, details, settings] = await Promise.all([
-      sellerBalances(), SellerPayout.find({ open: true }).select('vendorId amount').lean(), SellerPayoutDetails.find().select('_id').lean(), shownSettings(),
+      sellerBalances(), SellerPayout.find({ open: true }).select('vendorId amount').lean(), SellerPayoutDetails.find().select('request.at').lean(), shownSettings(),
     ]);
-    const sending = new Map(open.map((payout) => [String(payout.vendorId), payout.amount])), ready = new Set(details.map((entry) => String(entry._id)));
-    const vendors = await Vendor.find({ _id: { $in: [...new Set([...balances.keys(), ...sending.keys(), ...ready])], $ne: GREENFARM_VENDOR_ID } }).select('name slug status').lean();
+    const sending = new Map(open.map((payout) => [String(payout.vendorId), payout.amount])), asked = new Map(details.map((entry) => [String(entry._id), entry.request?.at ?? null]));
+    const vendors = await Vendor.find({ _id: { $in: [...new Set([...balances.keys(), ...sending.keys(), ...asked.keys()])], $ne: GREENFARM_VENDOR_ID } }).select('name slug status').lean();
     res.json({
-      sellers: vendors.map(({ _id, name, slug, status }) => ({ _id, name, slug, status, balance: balances.get(String(_id)) ?? emptyBalance(), sending: sending.get(String(_id)) ?? 0, hasDetails: ready.has(String(_id)) }))
-        // The money that has to go first comes first.
-        .sort((a, b) => (a.balance.payBy?.getTime() ?? Infinity) - (b.balance.payBy?.getTime() ?? Infinity) || b.balance.available - a.balance.available || a.name.localeCompare(b.name)),
+      sellers: vendors.map(({ _id, name, slug, status }) => ({ _id, name, slug, status, balance: balances.get(String(_id)) ?? emptyBalance(), sending: sending.get(String(_id)) ?? 0, hasDetails: asked.has(String(_id)), askedAt: asked.get(String(_id)) ?? null }))
+        // Late money comes first, then sellers who asked for theirs, then the money that has to go soonest.
+        .sort((a, b) => Number(b.balance.late) - Number(a.balance.late) || Number(!!b.askedAt) - Number(!!a.askedAt) || (a.balance.payBy?.getTime() ?? Infinity) - (b.balance.payBy?.getTime() ?? Infinity) || b.balance.available - a.balance.available || a.name.localeCompare(b.name)),
       payoutsOpen: settings.payoutsOpen, holdDays: settings.holdDays, paymentDays: PAYMENT_DAYS,
     });
   },
@@ -485,6 +487,7 @@ export const financeController = {
       later: unpaid.filter((order) => order.state !== 'ready'),
       details: details && { method: details.method, provider: details.provider, number: full ? details.number : maskedNumber(details.number), name: details.name, branch: details.branch,
         changedAt: details.changedAt, changedRecently: details.changedAt.getTime() > Date.now() - 7 * DAY },
+      request: details?.request ? { amount: details.request.amount, at: details.request.at } : null,
       payouts: payouts.map((payout) => shownPayout(payout as never, full)),
     });
   },
@@ -519,6 +522,20 @@ export const financeController = {
     if (paid && changed) void tellSellers({ title: 'GreenFarm paid you', message: `We sent ${cedis(payout.amount)} to your ${payout.to.provider} account ${maskedNumber(payout.to.number)} for ${payout.orders.length} ${payout.orders.length === 1 ? 'order' : 'orders'}. Reference: ${reference}.`,
       more: ['If it has not arrived, contact GreenFarm with this reference.'] }, [payout.vendorId]);
     res.json({ message: paid ? `${cedis(payout.amount)} recorded as paid` : 'Payment cancelled. The money is ready to be paid again.', payout: shownPayout(payout.toObject() as never, true) });
+  },
+  /** POST { reason }: says no to a seller's withdrawal request. The money stays theirs, and they are told why. */
+  refuseWithdrawal: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const reason = validate.text(req.body, 'reason', { required: true, max: 300 });
+    const seller = await sellerOf(req);
+    await refuseOwnBusiness(req.admin.email, seller._id);
+    const { amount } = await transaction(async (session) => {
+      const request = await endRequest(seller._id, session, reason);
+      await recordOperation(req.admin, 'seller-withdrawal-refused', { kind: 'seller', id: String(seller._id), label: seller.name }, cedis(request.amount), session, reason);
+      return request;
+    });
+    void tellSellers({ title: 'Your withdrawal was not accepted', message: `GreenFarm did not send the ${cedis(amount)} you asked for: ${reason}`, more: ['The money is still yours. You can ask again when this is put right.'] }, [seller._id]);
+    res.json({ message: `${seller.name} was told why` });
   },
   /** POST: puts a mistake right. Body: { amount, reason }; below zero takes money back from the next payment. */
   correct: async (req: Request, res: Response) => {

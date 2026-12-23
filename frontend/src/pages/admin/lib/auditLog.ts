@@ -78,6 +78,7 @@ const TITLES: Record<string, string> = {
   "seller-payout-started": "Started paying a seller",
   "seller-payout-paid": "Paid a seller",
   "seller-payout-cancelled": "Cancelled a payment to a seller",
+  "seller-withdrawal-refused": "Refused a seller's withdrawal",
   "seller-correction-added": "Corrected a seller's balance",
   "seller-agreement-reminder": "Asked sellers to accept the agreement",
   "delivery-rate-saved": "Changed a delivery rate",

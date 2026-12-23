@@ -16,7 +16,8 @@
  * Who sees what (only from the verified session, never from anything the browser sends):
  * - admin: only the duties the operator works in (operatorCan; the Super Admin has them all):
  *   vendors (seller applications), delivery (orders without a rider, rider applications, deliveries waiting for the
- *   rider to accept), orders (GreenFarm's own orders), finance (mobile money checks, missing hand-in cash),
+ *   rider to accept), orders (GreenFarm's own orders), finance (mobile money checks, missing hand-in cash,
+ *   sellers who asked for their money and payments to sellers),
  *   catalogue (independent sellers' listings to review, shopper reports).
  * - seller: one business (vendorAuth's scope), by the member's permissions: orders and late pre-orders (orders:read),
  *   stock to restock (catalog:read). Seller links are relative to the workspace ("orders/<id>").
@@ -32,6 +33,9 @@ import SellerApplication from '../models/SellerApplication.js';
 import Order, { type OrderStatus } from '../models/Order.js';
 import Product from '../models/Product.js';
 import RiderShortage from '../models/RiderShortage.js';
+import SellerPayout from '../models/SellerPayout.js';
+import SellerPayoutDetails from '../models/SellerPayoutDetails.js';
+import Vendor from '../models/Vendor.js';
 import DeliveryAssignment, { type DeliveryStatus } from '../models/DeliveryAssignment.js';
 import DeliveryPartner from '../models/DeliveryPartner.js';
 import ListingReport, { type ReportReason } from '../models/ListingReport.js';
@@ -297,6 +301,41 @@ function financeWork(sources: Sources) {
   });
 }
 
+/** Sellers' money: who asked for theirs (pending), payments being sent (in progress), and payments recorded as sent (attended to). */
+function sellerPaymentWork(sources: Sources) {
+  const open = (vendorId: Types.ObjectId) => ({ label: 'Open the seller', to: `/admin/finance/sellers/${vendorId}` });
+  const names = async (ids: Types.ObjectId[]) => new Map((await Vendor.find({ _id: { $in: ids } }).select('name').lean()).map((vendor) => [String(vendor._id), vendor.name]));
+  // A request whose payment was started is counted as that payment, not twice.
+  const asked = async () => ({ request: { $exists: true }, _id: { $nin: await SellerPayout.distinct('vendorId', { open: true }) } });
+  sources.pending.push({
+    count: async () => SellerPayoutDetails.countDocuments(await asked()),
+    list: async (limit) => {
+      const rows = await SellerPayoutDetails.find(await asked()).select('request').sort({ 'request.at': -1 }).limit(limit).lean(), sellers = await names(rows.map((row) => row._id));
+      return rows.map((row) => ({
+        id: `withdrawal:${row._id}`, kind: 'seller-payment', status: 'pending' as const, urgent: false, title: 'A seller asks for their money',
+        description: 'Check the seller, then pay them or say why not.', reference: sellers.get(String(row._id)) ?? 'Seller', at: row.request?.at ?? new Date(), action: open(row._id),
+      }));
+    },
+  });
+  const payments = async (filter: object, sort: Record<string, 1 | -1>, limit: number) => {
+    const rows = await SellerPayout.find(filter).select('vendorId startedBy finishedBy finishedAt createdAt').sort(sort).limit(limit).lean(), sellers = await names(rows.map((row) => row.vendorId));
+    return rows.map((row) => ({ row, id: `seller-payment:${row._id}`, kind: 'seller-payment', urgent: false, reference: sellers.get(String(row.vendorId)) ?? 'Seller', action: open(row.vendorId) }));
+  };
+  sources['in-progress'].push({
+    count: () => SellerPayout.countDocuments({ open: true }),
+    list: async (limit) => (await payments({ open: true }, { createdAt: -1 }, limit)).map(({ row, ...item }) => ({
+      ...item, status: 'in-progress' as const, title: 'Payment to a seller started', description: 'Send the money, then record its transaction ID.', at: createdOf(row) ?? new Date(), handledBy: row.startedBy,
+    })),
+  });
+  const paid = () => ({ status: 'paid' as const, finishedAt: { $gte: recent() } });
+  sources.resolved.push({
+    count: () => SellerPayout.countDocuments(paid()),
+    list: async (limit) => (await payments(paid(), { finishedAt: -1 }, limit)).map(({ row, ...item }) => ({
+      ...item, status: 'resolved' as const, title: 'Seller paid', description: 'The money was sent.', at: row.finishedAt ?? new Date(), ...(row.finishedBy && { handledBy: row.finishedBy }),
+    })),
+  });
+}
+
 function catalogueWork(sources: Sources) {
   // Independent sellers' published listings waiting for GreenFarm's check (the Vendors Products "Waiting for review" tab).
   const inReview = { vendorId: { $nin: [GREENFARM_VENDOR_ID, null] }, publicationStatus: 'published' as const, moderationStatus: 'pending' as const };
@@ -342,7 +381,7 @@ export async function adminActions(admin: AdminProfile, status: TaskStatus, limi
     const own = orderSources((filter) => ({ ...ownedByVendor(GREENFARM_VENDOR_ID), ...filter }), () => '/admin/orders?stage=pending&store=greenfarm', "A customer ordered from GreenFarm's own store.");
     for (const key of TASK_STATUSES) sources[key].push(...own[key]);
   }
-  if (operatorCan(admin, 'finance:read', 'finance:write')) financeWork(sources);
+  if (operatorCan(admin, 'finance:read', 'finance:write')) { financeWork(sources); sellerPaymentWork(sources); }
   if (operatorCan(admin, 'catalog:read', 'catalog:write')) catalogueWork(sources);
   // The same unread count as the operator's bell, with the notice types they switched off left out.
   const unread = (async () => {
