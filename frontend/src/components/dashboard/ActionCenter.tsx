@@ -12,6 +12,7 @@
  * - unreadTo: where the unread notices are read; without it (admin, rider: they read them in the bell) the count is a
  *   label that points to the bell. Shown only when there are some.
  * - description: the line under the heading.
+ * - look: "card" (seller and rider), or "rows" (the admin dashboard).
  *
  * Shows three tabs with their counts (Pending, In progress, Attended to), the newest SHOWN items of the chosen one,
  * urgent first, and "View all" for up to MOST. Each item: an icon, title, status, description, the record, when, who
@@ -23,7 +24,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRightIcon, BanknoteIcon, BellIcon, BoxesIcon, CalendarClockIcon, CircleCheckIcon, ClipboardCheckIcon, FlagIcon,
-  PackageIcon, RouteIcon, ShieldCheckIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, UserPlusIcon, type LucideProps,
+  PackageIcon, RouteIcon, ShieldCheckIcon, ShoppingBagIcon, SmartphoneIcon, TargetIcon, TruckIcon, UserPlusIcon, type LucideProps,
 } from "lucide-react";
 import { useResource } from "../../hooks/useResource";
 import { useVisiblePolling } from "../../hooks/useVisiblePolling";
@@ -45,9 +46,11 @@ interface Props {
   base?: string;
   unreadTo?: string;
   description?: string;
+  /** "rows": the admin dashboard's wide list, one line for each item, with an icon before the heading. */
+  look?: "card" | "rows";
 }
 
-export default function ActionCenter({ cacheKey, load, scope, base, unreadTo, description = "Work waiting for you, newest first, with anything urgent on top." }: Props) {
+export default function ActionCenter({ cacheKey, load, scope, base, unreadTo, description = "Work waiting for you, newest first, with anything urgent on top.", look = "card" }: Props) {
   const [status, setStatus] = useState<TaskStatus>("pending");
   const [all, setAll] = useState(false);
   const limit = all ? MOST : SHOWN;
@@ -68,9 +71,10 @@ export default function ActionCenter({ cacheKey, load, scope, base, unreadTo, de
   const choose = (next: TaskStatus) => { setStatus(next); setAll(false); };
 
   return (
-    <section className={styles.center} aria-labelledby="attention-heading">
+    <section className={`${styles.center} ${look === "rows" ? styles.rows : ""}`} aria-labelledby="attention-heading">
       <div className={styles.head}>
-        <div>
+        {look === "rows" && <span className={styles.headIcon} aria-hidden="true"><TargetIcon /></span>}
+        <div className={styles.heading}>
           <h2 id="attention-heading">Needs Your Attention</h2>
           <p>{description}</p>
         </div>
@@ -80,7 +84,7 @@ export default function ActionCenter({ cacheKey, load, scope, base, unreadTo, de
       </div>
       <div className={styles.tabs} role="tablist" aria-label="Show tasks">
         {TASK_STATUSES.map((key) => (
-          <button key={key} type="button" role="tab" id={`attention-tab-${key}`} aria-selected={status === key} aria-controls="attention-panel"
+          <button key={key} type="button" role="tab" data-status={key} id={`attention-tab-${key}`} aria-selected={status === key} aria-controls="attention-panel"
             className={styles.tab} onClick={() => choose(key)}>
             {statusLabel[key]}
             {data && <span className={styles.count} aria-label={`${data.counts[key]} items`}>{data.counts[key] > 99 ? "99+" : data.counts[key]}</span>}

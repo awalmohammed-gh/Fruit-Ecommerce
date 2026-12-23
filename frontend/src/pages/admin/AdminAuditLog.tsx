@@ -25,24 +25,17 @@ import { errorMessage } from "../../components/toast/toast";
 import { platformAdminApi, type AuditEntry, type AuditKind } from "../../frontApisRoute/platformAdmin";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { useResource } from "../../hooks/useResource";
-import { AUDIT_KIND_LABEL, auditDetail, auditTitle } from "./lib/auditLog";
+import { AUDIT_KIND_LABEL, auditDetail, auditTitle, operationSubject } from "./lib/auditLog";
 import { date } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
 import styles from "./AdminModerationLog.module.css";
 
 type KindTab = AuditKind | "all";
 const TONE: Record<AuditKind, Tone> = { sellers: "info", listings: "warning", access: "neutral", applications: "success", administrators: "danger", operations: "deal" };
-/** What an operation outside the seller area was about, when no order or product link names it (Phase 17). */
-function operationSubject(entry: AuditEntry) {
-  const subject = entry.subject;
-  if (!subject || subject.kind === "order" || (subject.kind === "product" && entry.product)) return null;
-  if (subject.kind === "customer") return "A customer account";
-  return subject.label || null;
-}
 type AuditPage = { entries: AuditEntry[]; nextBefore: string | null };
 
-/** One entry: kind, what happened and why, what it concerns, who and when. Exported for the dashboard. */
-export function AuditRow({ entry }: { entry: AuditEntry }) {
+/** One entry: kind, what happened and why, what it concerns, who and when. */
+function AuditRow({ entry }: { entry: AuditEntry }) {
   const detail = auditDetail(entry);
   return (
     <li className={styles.entry}>

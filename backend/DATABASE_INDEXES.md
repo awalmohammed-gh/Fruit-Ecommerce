@@ -142,6 +142,7 @@ Delivery queries start with the partner: `{ deliveryPartner, active, assignedAt 
 2. **Admin order summary, revenue chart and platform overview sales** ([controllers/adminOrderController.ts](controllers/adminOrderController.ts), [services/platformOverview.ts](services/platformOverview.ts)):
    - Before, the summary ran `$facet` over the whole collection, and the revenue chart loaded a year of orders into the server and added them up in JavaScript.
    - Now each is one or two aggregations answered from the revenue index alone. The chart uses `$bucket`.
+   - The dashboard's period figures ([services/overviewTrends.ts](services/overviewTrends.ts)) ask the same way: one pass over the same index, limited to twice the chosen period. No index was added for them.
 3. **Admin Orders page and delivery assignments list:**
    - The separate total count is gone; the tab counts give it.
    - The lists name every status (`status: { $in: [...all statuses] }`), so the counts and the newest-first page come from status indexes.

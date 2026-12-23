@@ -122,3 +122,17 @@ export function auditDetail(entry: AuditEntry) {
   if (entry.reason) parts.push(entry.reason);
   return parts.join(" · ");
 }
+
+/** What an operation outside the seller area was about, when no order or product link names it (Phase 17). */
+export function operationSubject(entry: AuditEntry) {
+  const subject = entry.subject;
+  if (!subject || subject.kind === "order" || (subject.kind === "product" && entry.product)) return null;
+  if (subject.kind === "customer") return "A customer account";
+  return subject.label || null;
+}
+
+/** What an entry concerns, in a few words, for the dashboard's one-line rows. */
+export function auditAbout(entry: AuditEntry) {
+  return entry.product?.name ?? (entry.order && `Order #${entry.order.number}`) ?? entry.application?.businessName ?? entry.administrator?.fullName
+    ?? operationSubject(entry) ?? entry.seller?.name ?? AUDIT_KIND_LABEL[entry.kind];
+}

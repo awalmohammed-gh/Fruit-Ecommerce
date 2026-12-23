@@ -2,7 +2,7 @@
  * Figures for dashboards (shared components: dashboard layouts). Module: components/admin.
  * StatCard: a headline figure with icon, note, an optional link and change against the previous period (Delta).
  * MiniStat and MiniStatRow: smaller secondary figures that don't compete with the stat cards.
- * Used by the admin dashboard, MarketplaceOverview, the seller overview and the admin seller page.
+ * Used across the admin and seller pages.
  */
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
