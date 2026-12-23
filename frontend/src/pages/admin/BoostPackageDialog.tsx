@@ -1,6 +1,6 @@
 /**
  * BoostPackageDialog: adds or changes one boost package, with the card sellers will see beside it. Module: pages/admin
- * (Marketing). Parent: BoostPackageManager.tsx (Super Admin only).
+ * (Marketing). Parent: boosts/BoostPackages.tsx (Super Admin only).
  * Props: kind, pack (null: a new one), homeShown (this kind's row is on the home page), busy, error (the server's answer),
  * onSave, onClose. No requests here. The places are ticked (BoostPlacePicker.tsx) and the benefits follow from them
  * (utils/boostPackages.ts); nobody can type one, so a package never promises more than GreenFarm does.
@@ -14,7 +14,7 @@ import { BOOST_COVERS, packageBenefits } from "../../utils/boostPackages";
 import { packageProblem } from "../../utils/boostPackageList";
 import { placesOf } from "../../utils/boostPlaces";
 import BoostPlacePicker from "./BoostPlacePicker";
-import styles from "./BoostPackageManager.module.css";
+import styles from "./BoostPackageDialog.module.css";
 
 interface BoostPackageDialogProps {
   kind: BoostKind; pack: PackageInput | null; homeShown: boolean; busy: boolean; error: string;

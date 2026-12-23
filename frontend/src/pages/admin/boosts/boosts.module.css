@@ -1,0 +1,132 @@
+/* The admin Boosts page (/admin/marketplace/boosts). Every colour, size and font comes from the admin theme (--gf-…), so
+   light and dark both follow it. */
+.page { display: flex; flex-direction: column; gap: 18px; }
+.pageHead { display: flex; align-items: center; gap: 16px; }
+.pageHead > header { flex: 1; min-width: 0; }
+
+/* ---------- Shared pieces ---------- */
+.tile { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 13px; background: var(--gf-accent-soft); color: var(--gf-accent); }
+.tile svg { width: 23px; height: 23px; }
+.tileLarge { width: 60px; height: 60px; border-radius: 16px; }
+.tileLarge svg { width: 30px; height: 30px; }
+/* container-type: the rows inside follow the card's width, not the screen's. */
+.card { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 20px; border: 1px solid var(--gf-border); border-radius: 16px; background: var(--gf-surface); }
+.cardHead { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.cardTitle { flex: 1 1 200px; min-width: 0; }
+.cardTitle h2 { margin: 0; color: var(--gf-ink); font-size: var(--gf-type-card); font-weight: 700; letter-spacing: -.2px; line-height: 1.35; }
+.cardTitle p { margin: 2px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.smallLabel { color: var(--gf-muted); font-size: var(--gf-type-caption); font-weight: 500; white-space: nowrap; }
+
+.pills { display: flex; gap: 8px; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.pills::-webkit-scrollbar { display: none; }
+.pill { flex: none; min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 11px; background: var(--gf-surface-2); color: var(--gf-text); font: inherit; font-size: var(--gf-type-button); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .15s; }
+.pill:hover { border-color: var(--gf-border-hover); }
+.pill[aria-pressed="true"] { border-color: transparent; background: var(--gf-solid); color: var(--gf-on-solid); }
+.page :is(.pill, button, input):focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+
+/* ---------- The four figures ---------- */
+/* Four in a row, or three for staff, who don't see the money. */
+.stats { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 16px; }
+.stat { display: flex; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--gf-border); border-radius: 16px; background: linear-gradient(160deg, var(--gf-surface) 40%, var(--gf-accent-soft)); }
+.statBody { min-width: 0; }
+.stat h2 { margin: 0; color: var(--gf-text); font-size: var(--gf-type-label); font-weight: 600; line-height: 1.4; }
+.statValue { margin: 2px 0 6px; color: var(--gf-ink); font-size: 1.5rem; font-weight: 700; letter-spacing: -.6px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.statValue[data-long] { font-size: 1.125rem; line-height: 1.65; }
+.statNote { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.6; }
+.change { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; padding: 1px 8px; border-radius: 7px; background: var(--gf-success-bg); color: var(--gf-accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.change[data-down] { background: var(--gf-danger-bg); color: var(--gf-danger); }
+.change svg { width: 13px; height: 13px; }
+.statsHint { margin: 8px 2px 0; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+
+/* ---------- Platform settings ---------- */
+.settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--gf-border); border-radius: 14px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 18px; }
+.setting + .setting { border-left: 1px solid var(--gf-border); }
+label.setting { cursor: pointer; }
+.settingText { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.settingText b { color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 600; }
+.limit { display: flex; flex: none; gap: 8px; }
+.limit input { width: 84px; font-weight: 600; }
+
+/* ---------- Packages ---------- */
+.add { height: 44px; padding: 0 18px; }
+.packageBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.packageBar p { margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.noPackages { margin: 0; padding: 30px 16px; border: 1px dashed var(--gf-border-strong); border-radius: 14px; color: var(--gf-text-2); font-size: var(--gf-type-body); text-align: center; }
+.packages { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+/* Fixed columns, so the places, sold and buttons of every package line up. Without controls: no arrows, no buttons. */
+.package { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.9fr) 72px 100px auto; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); transition: border-color .15s; }
+.package[data-readonly] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) 72px 128px; }
+.package:hover { border-color: var(--gf-border-hover); }
+.package[data-off] { background: var(--gf-surface-2); }
+.move { display: flex; flex-direction: column; gap: 2px; margin-left: -6px; }
+.packageMain { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.packageMain h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; color: var(--gf-ink); font-size: 1rem; font-weight: 700; line-height: 1.35; }
+.packageMain p { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.5; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.price, .days, .place { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 9px; font-size: var(--gf-type-caption); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.price { background: var(--gf-accent-soft); color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 700; font-variant-numeric: tabular-nums; }
+.days { background: var(--gf-surface-2); color: var(--gf-text); }
+.package[data-off] .days { background: var(--gf-surface); }
+.place { background: var(--gf-accent-soft); color: var(--gf-text); }
+.price svg, .days svg, .place svg { flex: none; width: 14px; height: 14px; color: var(--gf-accent); }
+.packagePlaces { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--gf-border); }
+.packageFact { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; align-self: stretch; border-left: 1px solid var(--gf-border); padding-left: 14px; }
+label.packageFact { cursor: pointer; }
+.packageFact b { color: var(--gf-ink); font-size: 1rem; line-height: 22px; font-variant-numeric: tabular-nums; }
+.packageActions { display: flex; gap: 8px; }
+
+/* ---------- Adverts ---------- */
+.table { border: 1px solid var(--gf-border); border-radius: 14px; overflow: hidden; }
+.table thead th { background: var(--gf-accent-soft); color: var(--gf-text); }
+/* Eight columns in one row: less space between them, and enough width for the ones with sentences. */
+@media (min-width: 1280px) { .table :is(th, td) { padding-inline: 10px; } }
+@container (min-width: 1041px) {
+  .table td:is([data-col="advert"], [data-col="payment"]) { min-width: 140px; }
+  .table td[data-col="package"] { min-width: 180px; }
+}
+
+/* ---------- Narrow cards ---------- */
+/* Too narrow for one line: the name on top, then the places, then sold, on sale and the buttons. */
+@container (max-width: 1040px) {
+  .package, .package[data-readonly] { display: flex; flex-wrap: wrap; gap: 14px 18px; }
+  .packageMain { flex: 1 1 calc(100% - 60px); width: 0; }
+  .packagePlaces { flex: 1 1 100%; padding: 0; border: 0; }
+  .packageFact { flex-direction: row; gap: 10px; padding: 0; border: 0; }
+  .packageActions { margin-left: auto; }
+}
+@container (max-width: 720px) {
+  .settings { grid-template-columns: minmax(0, 1fr); }
+  .setting + .setting { border-top: 1px solid var(--gf-border); border-left: 0; }
+}
+@container (max-width: 520px) {
+  label.packageFact { margin-left: auto; }
+  .packageActions { flex: 1 1 100%; }
+  .packageActions > button { flex: 1; }
+  form.setting { flex-direction: column; align-items: stretch; gap: 12px; }
+  .limit input { flex: 1; }
+  .add { width: 100%; }
+}
+
+/* ---------- Smaller screens ---------- */
+/* Under 1440px four in a row leave no room for amounts in the thousands. */
+@media (max-width: 1439px) {
+  .stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The third of three has a row of its own. */
+  .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 639px) {
+  .pageHead { align-items: flex-start; gap: 12px; }
+  .tileLarge { width: 44px; height: 44px; border-radius: 12px; }
+  .tileLarge svg { width: 22px; height: 22px; }
+  .card { padding: 16px; }
+  .stats { gap: 10px; }
+}
+/* Two by two on a phone, with the icon above the figure, so the packages aren't pushed far down. */
+@media (max-width: 479px) {
+  .stat { flex-direction: column; gap: 10px; padding: 14px; }
+  .stat .tile { width: 36px; height: 36px; border-radius: 10px; }
+  .stat .tile svg { width: 18px; height: 18px; }
+  .statValue { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) { .page * { transition: none !important; } }
