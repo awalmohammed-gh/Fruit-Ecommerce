@@ -130,14 +130,15 @@ after(async () => { await mongoose.disconnect(); await database?.stop(); });
 
 test('the percentage: rounding to the pesewa, and which one counts', () => {
   assert.deepEqual([commissionOf(100, 8), commissionOf(33.33, 7.5), commissionOf(0.1, 5), commissionOf(19.99, 0), commissionOf(1.1, 50)], [8, 2.5, 0.01, 0, 0.55]);
-  const sheet: RateSheet = { normal: 10, categories: new Map([['rice', 5]]), products: new Map([['p1', { rate: 3, sizes: new Map([['s1', 0]]) }], ['p2', { rate: null, sizes: new Map([['s9', 1]]) }], ['p3', { rate: 0, sizes: new Map() }]]) };
-  const at = (product: string, size: string, category = 'rice') => rateFor(sheet, { _id: product, category }, size);
+  const place = (rate: number | null) => ({ rate, bands: [] });
+  const sheet: RateSheet = { normal: place(10), categories: new Map([['rice', place(5)]]), products: new Map([['p1', { ...place(3), sizes: new Map([['s1', place(0)]]) }], ['p2', { ...place(null), sizes: new Map([['s9', place(1)]]) }], ['p3', { ...place(0), sizes: new Map() }]]) };
+  const at = (product: string, size: string, category = 'rice') => rateFor(sheet, { _id: product, category }, size, 5000);
   assert.deepEqual(at('p1', 's1'), { rate: 0, from: 'size' }, '0% for a size is a percentage');
   assert.deepEqual(at('p1', 's2'), { rate: 3, from: 'product' });
   assert.deepEqual(at('p2', 's1'), { rate: 5, from: 'category' }, 'a product with only sizes set falls through');
   assert.deepEqual(at('p3', 's1'), { rate: 0, from: 'product' }, '0% for a product is a percentage');
   assert.deepEqual(at('p9', 's1', 'fish'), { rate: 10, from: 'normal' });
-  assert.deepEqual(rateFor({ normal: null, categories: new Map(), products: new Map() }, { _id: 'p', category: 'x' }, 's'), { rate: 0, from: 'none' });
+  assert.deepEqual(rateFor({ normal: place(null), categories: new Map(), products: new Map() }, { _id: 'p', category: 'x' }, 's', 5000), { rate: 0, from: 'none' });
 });
 
 test('refunds bit by bit give back exactly what one refund would', () => {
@@ -276,6 +277,36 @@ test('an increase waits for the notice sellers were promised; a decrease counts 
   assert.doesNotMatch((await saveRate('category/fruits-vegetables', { rate: 8 }).expect(200)).body.message, /starts on/);
   assert.deepEqual([await charged(), (await category8()).next], [8, null], 'a decrease counts at once and calls off the planned increase');
   await Order.updateMany({ vendorId: lakeId, status: 'Confirmed' }, { $set: { status: 'Cancelled' } });
+});
+
+test('price ranges: the price of one unit decides, and the order remembers which rule it was', async () => {
+  const saved = await CommissionRate.find().lean();
+  // Rice 5kg costs GH₵50 and 25kg GH₵200, avocado GH₵20, pepper (another seller) GH₵10.
+  await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { bands: [{ from: 0, below: 1500, rate: 1 }, { from: 2000, below: 5000, rate: 4 }] } });
+  await CommissionRate.updateOne({ _id: `product:${rice}` }, { $set: { rate: null, bands: [{ from: 5000, below: 20000, rate: 6 }], sizes: [{ variant: large, bands: [{ from: 20000, below: null, rate: 0 }] }] } }, { runValidators: true });
+  const order = await buy('lake-farm', [avocado, 3], [rice, 2, small], [rice, 1, large]);
+  const lines = Object.fromEntries(order.toObject().items.map((item) => [`${item.name} ${item.unit}`, [item.commissionRate, item.commission, item.commissionRule]]));
+  const category = 'fruits-vegetables';
+  assert.deepEqual(lines, {
+    'Avocado 1kg': [4, 2.4, { from: 'category', category, band: { from: 2000, below: 5000 } }],
+    'Rice 5kg bag': [6, 6, { from: 'product', category, band: { from: 5000, below: 20000 } }],
+    'Rice 25kg bag': [0, 0, { from: 'size', category, band: { from: 20000, below: null } }],
+  }, 'three avocados cost GH₵60 together, but one costs GH₵20: the quantity never changes the range');
+  assert.deepEqual([order.commission, order.subtotal], [8.4, 360]);
+  const other = await buy('hill-farm', [pepper, 1]);
+  assert.deepEqual([other.items[0]!.commissionRate, other.commission], [1, 0.1], "the other seller's order is worked out on its own");
+  // Later changes to the ranges, or to the order itself, leave the order as it was placed.
+  await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { bands: [{ from: 0, below: null, rate: 50 }] } });
+  await Order.updateOne({ _id: order._id }, { $set: { 'items.0.commissionRule': { from: 'none' }, 'items.1.commissionRule.band.from': 1 } });
+  assert.deepEqual((await Order.findById(order._id))!.toObject().items.map((item) => item.commissionRule), order.toObject().items.map((item) => item.commissionRule));
+
+  for (const body of [(await ama.get(`/api/orders/${order._id}`).expect(200)).body, (await admin.get(`/api/admin/orders/${order._id}`).expect(200)).body, (await lakePacker.get(`/api/vendors/lake-farm/history/${order._id}`).expect(200)).body])
+    assert.equal(/commission/.test(JSON.stringify(body)), false, 'customers and packers never see the rule');
+  assert.equal(/commissionRule/.test(JSON.stringify((await lakeOwner.get(`/api/vendors/lake-farm/history/${order._id}`).expect(200)).body)), false);
+
+  await assert.rejects(CommissionRate.updateOne({ _id: 'normal' }, { $set: { bands: [{ from: 0, below: 5000, rate: 2 }, { from: 4000, below: null, rate: 3 }] } }, { runValidators: true }), /overlap/);
+  for (const row of saved) await CommissionRate.replaceOne({ _id: row._id }, row);
+  await Order.updateMany({ _id: { $in: [order._id, other._id] } }, { $set: { status: 'Cancelled' } });
 });
 
 test("a seller's money waits for the cash, then for the waiting days, and is paid once", async () => {

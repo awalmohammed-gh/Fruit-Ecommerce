@@ -93,7 +93,7 @@ export const vendorOrders = {
     const corrections = seesMoney && order.refunded ? await SellerAdjustment.find({ vendorId, order: order._id }).select('amount').lean() : [];
     res.json({ order: {
       _id: order._id, number: order.number, status: order.status, subtotal: order.subtotal,
-      items: order.items.map(({ commissionRate, commission: _part, ...item }) => ({ ...item, ...(seesMoney && { commissionRate }) })),
+      items: order.items.map(({ commissionRate, commission: _part, commissionRule: _rule, ...item }) => ({ ...item, ...(seesMoney && { commissionRate }) })),
       ...(seesMoney && { earnings: { commission: order.commission, refunds: roundMoney(corrections.reduce((sum, entry) => sum + entry.amount, 0)),
         receive: roundMoney(order.subtotal - order.commission! + corrections.reduce((sum, entry) => sum + entry.amount, 0)) } }),
       isPaid: order.isPaid, paymentStatus: paymentStatus(order), fulfilment: order.fulfilment, deliveryStatus: order.deliveryStatus ?? null,

@@ -24,7 +24,7 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
-import { plannedDays, sheetAt } from '../services/commission.js';
+import { plannedDays, sheetAt, type Place } from '../services/commission.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { transaction } from '../services/orders.js';
 import { earningOrders, sellerBalance, unpaidOrders } from '../services/sellerEarnings.js';
@@ -53,7 +53,9 @@ export const sellerEarnings = {
     const rows = await CommissionRate.find({ $or: [{ scope: { $in: ['normal', 'category'] } }, ...(mine ? [{ _id: rateKey.product(productId) }] : [])] }).select('scope category product rate sizes next').lean();
     const at = (moment: Date) => {
       const sheet = sheetAt(rows, moment), product = productId ? sheet.products.get(productId) : undefined;
-      return { normal: sheet.normal, categories: Object.fromEntries(sheet.categories), product: product ? { rate: product.rate, sizes: Object.fromEntries(product.sizes) } : null };
+      // Only a place's one percentage. Its price ranges are added here when the product form can show them.
+      const rates = (places: Map<string, Place>) => Object.fromEntries([...places].flatMap(([key, { rate }]) => (rate === null ? [] : [[key, rate]])));
+      return { normal: sheet.normal.rate, categories: rates(sheet.categories), product: product ? { rate: product.rate, sizes: rates(product.sizes) } : null };
     };
     const now = new Date();
     res.json({ on: commissionOn(settings), startsAt: settings.commissionStartsAt, ...at(now), upcoming: plannedDays(rows, now).map((from) => ({ from, ...at(from) })) });

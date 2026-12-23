@@ -108,13 +108,14 @@ cut, their cut. Only members who may see earnings get it, and it uses the percen
 | --- | --- |
 | Rules in force | `backend/services/finance.ts`, `models/FinanceSettings.ts` |
 | Which percentage counts, and the sums | `backend/services/commission.ts`, `models/CommissionRate.ts` |
-| Saved on each order at checkout | `backend/services/checkout.ts`, `models/Order.ts` (`taxRate`, `commission`, `riderShare`, per-item `commissionRate`) |
+| Price ranges inside a percentage (the rules and the sums work; the admin page can't set them yet) | `backend/models/commissionBands.ts` |
+| Saved on each order at checkout | `backend/services/checkout.ts`, `models/Order.ts` (`taxRate`, `commission`, `riderShare`, per-item `commissionRate`, `commission` and `commissionRule`: which rule decided it) |
 | The agreement, and who accepted it | `backend/config/sellerAgreements.ts`, `services/vendorAgreements.ts`, `controllers/sellerAgreementController.ts` |
 | What sellers are owed, and paying once | `backend/services/sellerEarnings.ts`, `models/SellerPayout.ts`, `models/SellerAdjustment.ts` |
 | Refunds | `backend/services/refunds.ts`, `models/Refund.ts` |
 | Missing cash | `backend/services/riderPayments.ts`, `models/RiderShortage.ts` |
 | Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx`, `pages/seller/PayoutDetailsDialog.tsx` |
-| Tests | `backend/tests/finance.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts` |
+| Tests | `backend/tests/finance.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts` |
 
 Balances are worked out from the orders each time instead of being stored, so they can't drift. Customers and riders
 never receive the percentage, GreenFarm's part or the rider's part (`present` in `backend/services/orders.ts`).

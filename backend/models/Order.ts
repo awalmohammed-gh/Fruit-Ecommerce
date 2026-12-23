@@ -138,6 +138,13 @@ const item = new mongoose.Schema({
   // percentage; orders from before percentages existed have neither.
   commissionRate: { type: Number, min: 0, immutable: true },
   commission: { type: Number, min: 0, immutable: true },
+  // Which rule gave that percentage: the place it was set (RateSource), the price range in pesewas if one decided it, and
+  // the product's category that day. Missing before the start date, on GreenFarm's own goods and on older orders.
+  commissionRule: { type: new mongoose.Schema({
+    from: { type: String, enum: ['size', 'product', 'category', 'normal', 'none'], ...fixed },
+    category: { type: String, maxlength: 60, immutable: true },
+    band: { type: new mongoose.Schema({ from: { type: Number, ...fixed }, below: { type: Number, default: null, immutable: true } }, { _id: false }), immutable: true },
+  }, { _id: false }), immutable: true },
 }, { _id: false });
 
 /** Who cancelled an order. Orders cancelled before this existed have only the cancelReason text. */

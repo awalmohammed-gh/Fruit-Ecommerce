@@ -35,7 +35,7 @@ import { COMMISSION_NOTICE_DAYS, PAYMENT_DAYS } from '../config/sellerAgreements
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
-import { noticeDay, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRule } from '../services/commission.js';
+import { noticeDay, pesewas, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRow, type RateRule } from '../services/commission.js';
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { boostIncome, brandIncome, INCOME_DAYS, INCOME_SOURCES, incomeEntries, incomeOver, type IncomeSource } from '../services/income.js';
@@ -126,7 +126,7 @@ function readPicks(body: Record<string, unknown>) {
 /** The day an increase saved now would start; null when it counts with the rest because the percentages haven't started. */
 const increaseDay = (settings: FinanceValues, now = new Date()) => (settings.commissionStartsAt && settings.commissionStartsAt < noticeDay(now) ? noticeDay(now) : null);
 /** A planned increase that hasn't started, as the page shows it. */
-const plannedOf = (row: { next?: { rate?: number | null; sizes: { variant: unknown; rate: number }[]; from: Date } | null } | undefined) =>
+const plannedOf = (row: Pick<RateRow, 'next'> | undefined) =>
   (row?.next && row.next.from > new Date() ? { rate: row.next.rate ?? null, sizes: row.next.sizes, from: row.next.from } : null);
 
 async function shownRates() {
@@ -320,7 +320,7 @@ export const financeController = {
         const row = rows.get(rateKey.product(product._id)), set = sheet.products.get(String(product._id));
         return {
           _id: product._id, name: product.name, image: product.image, category: product.category, seller: names.get(String(product.vendorId)) ?? '', rate: set?.rate ?? null,
-          sizes: optionsOf(product).map((option) => ({ _id: option._id, label: option.label, price: option.price, own: set?.sizes.get(String(option._id)) ?? null, now: rateFor(sheet, product, option._id) })),
+          sizes: optionsOf(product).map((option) => ({ _id: option._id, label: option.label, price: option.price, own: set?.sizes.get(String(option._id))?.rate ?? null, now: rateFor(sheet, product, option._id, pesewas(option.price)) })),
           next: plannedOf(row), updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse(),
         };
       }), pagination: pagination(page, total),
