@@ -40,7 +40,7 @@ export const PUSH_CATEGORIES: readonly PushCategory[] = [
   { key: 'seller-money', account: 'customer', group: 'business', label: 'Payouts', types: ['vendor-money'],
     description: 'Money GreenFarm sent you.' },
   { key: 'seller-promotions', account: 'customer', group: 'business', label: 'Product promotions', types: ['vendor-promotion'],
-    description: 'Your product promotions starting, ending or reviewed.' },
+    description: 'Your product promotions starting, ending or reviewed, and boosts that end.' },
   { key: 'deliveries', account: 'partner', group: 'delivery', label: 'Deliveries', types: ['order'],
     description: 'New deliveries, deliveries moved to another rider or cancelled.' },
   { key: 'payments', account: 'partner', group: 'delivery', label: 'Payments and cash', types: ['payment'],

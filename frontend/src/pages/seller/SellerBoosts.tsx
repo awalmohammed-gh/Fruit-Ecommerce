@@ -13,11 +13,12 @@
  * Boosts that run now are cards with the time left (RunningBoosts.tsx); those that are over are the history
  * (BoostHistory.tsx). Boost Again opens the same purchase with the product and plan filled in, at today's price; when that
  * plan is no longer on sale, the seller picks another here and the product stays filled in.
+ * The notice that a boost ended opens this page at the history (#boost-history).
  * The owner can take adverts that are over off this list, after a question; GreenFarm keeps them.
  * API: frontApisRoute/boosts.ts.
  */
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { MegaphoneIcon, StoreIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
@@ -94,6 +95,9 @@ export default function SellerBoosts() {
   /** Boost Again for a plan no longer on sale: the seller picks another plan for this product. */
   const [picking, setPicking] = useState<{ kind: BoostKind; name: string; productId?: string } | null>(null);
   const plansTitle = useRef<HTMLHeadingElement>(null);
+  const history = useRef<HTMLDivElement>(null);
+  const { hash } = useLocation();
+  const loaded = !!data;
   const [removing, setRemoving] = useState<ProductBoost | null>(null);
   const [busy, setBusy] = useState(false);
   const owner = seller.permissions.includes("payouts:write");
@@ -115,6 +119,12 @@ export default function SellerBoosts() {
     }, CHECK_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [owner, waitingKey, seller.slug, reload]);
+
+  useEffect(() => {
+    if (!loaded || hash !== "#boost-history") return;
+    history.current?.scrollIntoView();
+    history.current?.focus({ preventScroll: true });
+  }, [loaded, hash]);
 
   const remove = async (boost: ProductBoost) => {
     if (busy) return;
@@ -172,8 +182,8 @@ export default function SellerBoosts() {
           : data.enabled && <Notice tone="info">There are no {kind === "store" ? "Store" : "Product"} Boost plans on sale yet.</Notice>}
       </section>
 
-      <BoostHistory boosts={past} owner={owner} again={again} onAgain={repeat} onRemove={setRemoving}
-        empty={blocked || data.boosts.length ? "Boosts that are over are kept here." : "Select a plan above to get started."} />
+      <div id="boost-history" ref={history} tabIndex={-1} className={styles.history}><BoostHistory boosts={past} owner={owner} again={again} onAgain={repeat} onRemove={setRemoving}
+        empty={blocked || data.boosts.length ? "Boosts that are over are kept here." : "Select a plan above to get started."} /></div>
       <ConfirmDialog open={!!removing} title={`Remove the advert for ${removing ? advertName(removing) : ""}?`} confirmLabel="Remove" busy={busy}
         message="It leaves your list and you can't bring it back. GreenFarm keeps its record. No money is sent back." onClose={() => setRemoving(null)} onConfirm={() => { if (removing) void remove(removing); }} />
 

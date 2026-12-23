@@ -27,6 +27,8 @@ const schema = new mongoose.Schema({
   // As in ProductBoost.ts.
   hiddenAt: { type: Date },
   sellerHidden: { type: Boolean },
+  remindedAt: { type: Date },
+  endNoticeAt: { type: Date },
 }, { timestamps: true });
 
 // One advert waiting for payment or running per seller.

@@ -57,6 +57,9 @@ const schema = new mongoose.Schema({
   // (services/advertDeletion.ts).
   hiddenAt: { type: Date },
   sellerHidden: { type: Boolean },
+  // When the seller was told it ends soon, and that it ended (services/boostReminders.ts). Missing: not told.
+  remindedAt: { type: Date },
+  endNoticeAt: { type: Date },
 }, { timestamps: true });
 
 // One boost waiting for payment or running per product.
