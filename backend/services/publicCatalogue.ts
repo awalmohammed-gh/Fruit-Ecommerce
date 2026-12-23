@@ -71,6 +71,14 @@ export type PublicProduct = Omit<Pick<ProductDocument, keyof typeof publicDetail
   checkoutAvailable: boolean;
 };
 
+/** Products whose name or description has these words, for ?q= (at most 100 characters); null without any. */
+export function searchFilter(q: string): ProductFilter | null {
+  const search = q.trim().slice(0, 100);
+  if (!search) return null;
+  const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  return { $or: [{ name: pattern }, { description: pattern }] };
+}
+
 export function productKey(key: string) {
   return mongoose.isObjectIdOrHexString(key)
     ? { _id: new mongoose.Types.ObjectId(key) }

@@ -89,7 +89,7 @@ export default function AdminBoosts() {
   ];
   return (
     <div className={ui.cellStack} style={{ gap: 20 }}>
-      <PageHeader title="Boosts" description="Sellers pay to show a product in Sponsored Products, or their whole store in an Official Store row, on the home page. Only paid, running adverts are shown, marked Sponsored." />
+      <PageHeader title="Boosts" description="Sellers pay to show a product on the home page, in its category and in searches, or their whole store on the home page and the Vendors page. Only paid, running adverts are shown, marked Sponsored." />
       {!settings.enabled && <Notice tone="info">Boosts are off: sellers can't buy them.{superAdmin ? " Add packages below and switch them on." : " The Super Admin switches them on."}</Notice>}
       {(["product", "store"] as const).filter((kind) => !data.onHome[kind]).map((kind) => (
         <Notice key={kind} tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row is hidden on the home page, so sellers can't buy {kind === "store" ? "store" : "product"} boosts. Show it again under Settings → Homepage Content.</Notice>

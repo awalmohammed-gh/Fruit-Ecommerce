@@ -26,7 +26,9 @@ test("a running boost says when shoppers can't see it", () => {
   const page = { onHome: { product: true, store: true }, products: data.products, store: { advertised: true, hasProducts: true } };
   assert.equal(notShownNow(page, bought()), "");
   assert.match(notShownNow(page, bought({ product: "yam" })), /out of stock or not live/);
-  assert.match(notShownNow({ ...page, onHome: { product: false, store: true } }, bought()), /hidden this row/);
+  assert.match(notShownNow({ ...page, onHome: { product: false, store: true } }, bought()), /hidden this row.*category and searches still show it/);
+  assert.match(notShownNow({ ...page, onHome: { product: true, store: false } }, { kind: "store" }), /hidden this row.*Vendors page still shows/);
+  assert.match(notShownNow({ ...page, onHome: { product: false, store: true } }, bought({ product: "yam" })), /out of stock or not live/, "nowhere at all comes first");
   assert.equal(notShownNow(page, { kind: "store" }), "");
   assert.match(notShownNow({ ...page, store: { advertised: true, hasProducts: false } }, { kind: "store" }), /no live product/);
   // The server lists 200 products at most, so with a full list a missing one proves nothing.

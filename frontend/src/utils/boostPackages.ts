@@ -7,10 +7,10 @@
  */
 import type { BoostKind, SellerBoosts } from "../frontApisRoute/boosts";
 
-/** Where each kind is shown. */
+/** Where each kind is shown, in a few words. */
 export const BOOST_PLACE: Record<BoostKind, string> = {
-  product: "Sponsored Products on the home page",
-  store: "Your own Official Store row on the home page",
+  product: "Home page, its category and matching searches",
+  store: "Home page and Vendors page",
 };
 /** What one package covers. */
 export const BOOST_COVERS: Record<BoostKind, string> = { product: "1 product", store: "Your whole store" };
@@ -18,8 +18,8 @@ export const BOOST_COVERS: Record<BoostKind, string> = { product: "1 product", s
 /** The lines with a tick on a package card. */
 export function packageBenefits(kind: BoostKind): string[] {
   return kind === "store"
-    ? [BOOST_PLACE.store, "Shows your name, logo and products in stock", "A Visit store link to your shop", "Takes turns with other paid stores"]
-    : [BOOST_PLACE.product, "Shows your photo, price and Add to Cart", "Takes turns at the front with other paid products"];
+    ? ["Your own Official Store row on the home page", "Sponsored stores on the Vendors page", "Shows your name, logo and products in stock", "Takes turns with other paid stores"]
+    : ["Sponsored Products on the home page", "Sponsored row in its category and in searches that match it", "Shows your photo, price and Add to Cart", "Takes turns with other paid products"];
 }
 
 /** Boosts of products that are running or waiting for payment: these count towards the seller's limit. */

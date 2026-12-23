@@ -43,8 +43,8 @@ const needs: { icon: LucideIcon; text: string }[] = [
 
 // Advertising (2026-12-22): bought on the Boosts page of the seller dashboard (pages/seller/SellerBoosts.tsx).
 const advertising: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: MegaphoneIcon, title: "Sponsored Products", text: "Show one of your products in Sponsored Products on the home page, marked Sponsored, for the days you choose." },
-  { icon: StoreIcon, title: "Your Official Store row", text: "Give your whole store its own row on the home page, with your name, logo and products in stock." },
+  { icon: MegaphoneIcon, title: "Sponsored Products", text: "Show one of your products on the home page, in its category and in searches, marked Sponsored, for the days you choose." },
+  { icon: StoreIcon, title: "Your Official Store row", text: "Give your whole store its own row on the home page, with your name, logo and products in stock, and a place at the top of the Vendors page." },
   { icon: WalletIcon, title: "You choose how to pay", text: "Pay by mobile money, or from earnings GreenFarm holds for you. The price is fixed and shown before you pay." },
 ];
 

@@ -50,11 +50,13 @@ test("products and stores that can't be boosted", () => {
   assert.match(boostBlocked(data({ store: { advertised: false, hasProducts: false } }), "store", owner), /at least one live product/);
 });
 
-test("the cards promise only the home page rows, and never a place that doesn't exist", () => {
-  const all = [...packageBenefits("product"), ...packageBenefits("store")].join(" ");
-  assert.match(all, /Sponsored Products on the home page/);
-  assert.match(all, /Official Store row on the home page/);
-  assert.doesNotMatch(all, /search|categor|recommend|vendors page|guarantee/i);
+test("the cards promise the places shoppers really see, each for its own kind, and nothing more", () => {
+  const product = packageBenefits("product").join(" "), store = packageBenefits("store").join(" ");
+  assert.match(product, /Sponsored Products on the home page.*its category and in searches/);
+  assert.match(store, /Official Store row on the home page.*Vendors page/);
+  assert.doesNotMatch(product, /vendors page/i);
+  assert.doesNotMatch(store, /search|categor/i);
+  assert.doesNotMatch(product + store, /recommend|guarantee|first place|views|clicks/i);
 });
 
 test("packages move one place, and never off the ends", () => {
