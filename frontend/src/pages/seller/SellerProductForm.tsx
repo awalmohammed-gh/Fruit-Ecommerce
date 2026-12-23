@@ -57,13 +57,13 @@ import { blankOption, checkOptions, draftOf, optionInputs, shownLabel, withFresh
 import { optionsOf } from "../../utils/sellingOptions";
 import { sellerApi, type SellerProduct, type SellerProductInput } from "../../frontApisRoute/vendors";
 import { earningsApi } from "../../frontApisRoute/earnings";
-import { commissionRate, nextCommission, percentText, split } from "../../utils/commission";
 import ImageField from "../admin/settings/ImageField";
 import pages from "../admin/pages.module.css";
-import { date, money } from "../admin/lib/format";
+import { date } from "../admin/lib/format";
 import { listingState } from "./lib/listings";
 import { sellerReady } from "./lib/navigation";
 import { firstProblem, PRODUCT_STEPS, quickGuide, stepFromParam, stepGuide, stepNames, type ProductStep } from "./lib/productSteps";
+import PriceShare from "./PriceShare";
 import ProductSteps, { ProductSummary, StepLayout } from "./ProductSteps";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
@@ -143,15 +143,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
   const { data: figures } = useResource(`seller-product-stats:${seller.slug}`, () => sellerApi.productStats(seller.slug));
   // Helps only: without it the line about what the seller keeps isn't shown, and the form works as before.
   const { data: commission } = useResource(`seller-commission:${seller.slug}:${product?._id ?? "new"}`, () => earningsApi.commission(seller.slug, product?._id));
-  const receives = (price: number, size: string | null) => {
-    if (!commission?.startsAt) return null;
-    const rate = commissionRate(commission, form.category, size), next = nextCommission(commission, form.category, size);
-    const from = (day: string, percent: number) => `From ${date(day)} you will receive ${money(split(price, percent).receive)}. GreenFarm will keep ${percentText(percent)}.`;
-    return [
-      rate ? commission.on ? `You will receive ${money(split(price, rate).receive)}. GreenFarm keeps ${percentText(rate)}.` : from(commission.startsAt, rate) : "",
-      next ? from(next.from, next.rate) : "",
-    ].filter(Boolean).join(" ") || null;
-  };
+  const receives = (price: number, size: string | null) => commission && <PriceShare info={commission} category={form.category} size={size} price={price} />;
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);

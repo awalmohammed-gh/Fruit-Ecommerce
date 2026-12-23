@@ -1,0 +1,6 @@
+/* PriceShare: the lines under a price. All are spans, because they sit inside the field's hint. */
+.receives { display: block; margin-top: 4px; font-weight: 600; color: var(--gf-ink); }
+.lower { display: block; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--gf-warning-border); border-radius: 8px; background: var(--gf-warning-bg-soft); color: var(--gf-ink); }
+.steps { display: block; margin-top: 8px; }
+.steps > span { display: block; font-variant-numeric: tabular-nums; }
+.steps > [data-now] { font-weight: 600; color: var(--gf-ink); }

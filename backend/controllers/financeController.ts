@@ -311,7 +311,7 @@ export const financeController = {
     const asked = `${waitingIds.length} ${waitingIds.length === 1 ? 'seller' : 'sellers'}`;
     await recordOperation(req.admin, 'seller-agreement-reminder', { kind: 'finance', id: 'agreements', label: asked });
     void tellSellers({
-      title: 'Please read the new seller agreement', message: 'GreenFarm changed the seller agreement: how your money is kept safe, when you are paid, the percentage and refunds. Read it and accept it in Seller Center.',
+      title: 'Please read the new seller agreement', message: 'GreenFarm changed the seller agreement, including how its percentage of your prices is worked out. Read it and accept it in Seller Center.',
       more: ['Only the owner of the business can accept it.', 'You decide whether to continue selling. If you have questions, contact GreenFarm.'], page: 'agreements',
     }, waitingIds);
     res.json({ message: `${asked} asked to read the agreement` });

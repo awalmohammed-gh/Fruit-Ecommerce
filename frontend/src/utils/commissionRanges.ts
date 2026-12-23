@@ -2,7 +2,7 @@
  * Price ranges for GreenFarm's percentage, on screen. Module: utils. Pure functions, prices in whole pesewas.
  * The server decides what an order carries (backend/services/commission.ts); these follow the same rules, so the Super
  * Admin sees what a rule means before saving it: which prices it leaves out, where a seller would earn less by charging
- * more, and whether it costs sellers more than today.
+ * more, and whether it costs sellers more than today. Sellers see the same while they type a price (sellerCommission.ts).
  */
 import type { CommissionRange, FoundRate, RateSource } from "../frontApisRoute/finance";
 import { readPercent, split } from "./commission.ts";
@@ -57,19 +57,38 @@ export function outsideRanges(places: RatePlace[]) {
   return parts;
 }
 
+/** All prices from 0 up, cut where the percentage changes: what a seller has to know to choose a price. */
+export function stepsIn(places: RatePlace[]) {
+  const steps: CommissionRange[] = [];
+  edgesOf(places).forEach((from, index, edges) => {
+    const { rate } = rateAt(places, from), below = edges[index + 1] ?? null, last = steps.at(-1);
+    if (last?.rate === rate) last.below = below;
+    else steps.push({ from, below, rate });
+  });
+  return steps;
+}
+
 const receives = (price: number, rate: number) => Math.round(split(price / 100, rate).receive * 100);
+/** The lowest price from `price` up that pays the seller `amount`, or null when a dearer range starts before it. */
+function enoughFrom(places: RatePlace[], price: number, amount: number) {
+  const { rate } = rateAt(places, price);
+  let enough = Math.max(price, Math.floor(amount / (1 - rate / 100)) - 1);
+  while (receives(enough, rate) < amount) enough += 1;
+  return rateAt(places, enough).rate === rate ? enough : null;
+}
 /** A price where the seller gets less than one pesewa below it. `enough`: the next price that pays them as much again. */
 export interface Drop { at: number; before: number; after: number; enough: number | null }
 export function dropsIn(places: RatePlace[]): Drop[] {
   return edgesOf(places).filter((price) => price > 0).flatMap((at) => {
-    const { rate } = rateAt(places, at);
-    const before = receives(at - 1, rateAt(places, at - 1).rate), after = receives(at, rate);
-    if (after >= before) return [];
-    let enough = Math.max(at, Math.floor(before / (1 - rate / 100)) - 1);
-    while (receives(enough, rate) < before) enough += 1;
-    // A dearer range may start before that price; then there is no single answer to give.
-    return [{ at, before, after, enough: rateAt(places, enough).rate === rate ? enough : null }];
+    const before = receives(at - 1, rateAt(places, at - 1).rate), after = receives(at, rateAt(places, at).rate);
+    return after < before ? [{ at, before, after, enough: enoughFrom(places, at, before) }] : [];
   });
+}
+/** The lower price that pays the seller most, when it pays more than `price`; else null. `enough`: the next higher price that pays as much. */
+export function betterBelow(places: RatePlace[], price: number) {
+  const best = edgesOf(places).filter((edge) => edge > 0 && edge <= price).map((edge) => ({ price: edge - 1, receive: receives(edge - 1, rateAt(places, edge - 1).rate) }))
+    .reduce<{ price: number; receive: number } | null>((most, entry) => (most && most.receive >= entry.receive ? most : entry), null);
+  return best && best.receive > receives(price, rateAt(places, price).rate) ? { ...best, enough: enoughFrom(places, price, best.receive) } : null;
 }
 
 /** "49.99" as 4999 pesewas, or null when it isn't a price with at most two decimals. */

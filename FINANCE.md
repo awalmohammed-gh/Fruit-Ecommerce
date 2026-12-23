@@ -27,7 +27,8 @@ Everything starts as it was before: tax 10%, no percentage, the whole delivery f
 - It comes out of the seller's price. The customer pays the same, and it is never taken from delivery or tax.
 - GreenFarm's own products have none: their whole price is already GreenFarm's.
 - Percentages are from 0 to 50, with up to two decimals. Each item is rounded to the nearest pesewa.
-- The product form tells the seller "You will receive GH₵…" while they type a price.
+- The product form tells the seller "You will receive GH₵…" while they type a price. With price ranges it lists the
+  percentage for every price, and warns when a lower price would pay them more. The seller still chooses.
 - **An increase waits.** Once the percentages count (or start within days), a change that costs a seller more starts after
   7 whole days, because the seller agreement promises that. The old percentage counts until then, the sellers it matters
   to are told, and the product form shows both. Taking away a product's 5% when its category says 10% is an increase too.
@@ -109,7 +110,8 @@ cut, their cut. Only members who may see earnings get it, and it uses the percen
 | --- | --- |
 | Rules in force | `backend/services/finance.ts`, `models/FinanceSettings.ts` |
 | Which percentage counts, and the sums | `backend/services/commission.ts`, `models/CommissionRate.ts` |
-| Price ranges inside a percentage (the seller's price form doesn't show them yet) | `backend/models/commissionBands.ts` |
+| Price ranges inside a percentage | `backend/models/commissionBands.ts` |
+| What a seller receives while typing a price: the percentage, every range, and a warning when a lower price pays more | `frontend/src/pages/seller/PriceShare.tsx`, `utils/sellerCommission.ts` |
 | The Commission Management page: cards and counts, rules, range editor, all changes, calculator (rules saved there go through `controllers/financeController.ts`) | `frontend/src/pages/admin/finance/commission/` |
 | The same range rules on screen: gaps, drops and what costs sellers more | `frontend/src/utils/commissionRanges.ts` |
 | Reading, comparing and describing a percentage that is saved | `backend/services/commissionRules.ts` |
@@ -119,7 +121,7 @@ cut, their cut. Only members who may see earnings get it, and it uses the percen
 | Refunds | `backend/services/refunds.ts`, `models/Refund.ts` |
 | Missing cash | `backend/services/riderPayments.ts`, `models/RiderShortage.ts` |
 | Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx`, `pages/seller/PayoutDetailsDialog.tsx` |
-| Tests | `backend/tests/finance.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts` |
+| Tests | `backend/tests/finance.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts`, `commission-ranges.test.ts`, `seller-commission.test.ts` |
 
 Balances are worked out from the orders each time instead of being stored, so they can't drift. Customers and riders
 never receive the percentage, GreenFarm's part or the rider's part (`present` in `backend/services/orders.ts`).

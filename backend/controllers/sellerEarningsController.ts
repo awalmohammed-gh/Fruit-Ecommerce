@@ -39,26 +39,27 @@ async function shownDetails(vendorId: typeof GREENFARM_VENDOR_ID) {
 
 export const sellerEarnings = {
   /**
-   * GET ?product=id: { on, startsAt, normal, categories: { slug: rate }, product: { rate, sizes: { optionId: rate } } | null }.
-   * The page works out the percentage the same way checkout does: size, product, category, normal. Before the start date
-   * `on` is false and the seller receives the whole price. GreenFarm's own store has none.
+   * GET ?product=id: { on, startsAt, normal, categories: { slug: place }, product: { ...place, sizes: { optionId: place } } | null }.
+   * A place is { rate, bands }: its one percentage (null: none) and its price ranges, in pesewas. The page works out the
+   * percentage the same way checkout does: size, product, category, normal, by the price typed. Before the start date
+   * `on` is false, the seller receives the whole price, and the percentages are those of the start date. GreenFarm's own store has none.
    * `upcoming`: the same percentages from each day a planned increase starts, soonest first.
    */
   commission: async (req: Request, res: Response) => {
     const { id: vendorId, data } = authorizedVendor(req);
     const settings = await financeSettings();
-    if (vendorId.equals(GREENFARM_VENDOR_ID) || !settings.commissionStartsAt) return void res.json({ on: false, startsAt: null, normal: null, categories: {}, product: null, upcoming: [] });
+    if (vendorId.equals(GREENFARM_VENDOR_ID) || !settings.commissionStartsAt) return void res.json({ on: false, startsAt: null, normal: { rate: null, bands: [] }, categories: {}, product: null, upcoming: [] });
     const productId = typeof req.query.product === 'string' && req.query.product ? validate.id(req.query.product, 'Product ID') : null;
     const mine = productId && await Product.exists(data.where({ _id: productId }, true));
-    const rows = await CommissionRate.find({ $or: [{ scope: { $in: ['normal', 'category'] } }, ...(mine ? [{ _id: rateKey.product(productId) }] : [])] }).select('scope category product rate sizes next').lean();
+    const rows = await CommissionRate.find({ $or: [{ scope: { $in: ['normal', 'category'] } }, ...(mine ? [{ _id: rateKey.product(productId) }] : [])] }).select('scope category product rate bands sizes next').lean();
     const at = (moment: Date) => {
       const sheet = sheetAt(rows, moment), product = productId ? sheet.products.get(productId) : undefined;
-      // Only a place's one percentage. Its price ranges are added here when the product form can show them.
-      const rates = (places: Map<string, Place>) => Object.fromEntries([...places].flatMap(([key, { rate }]) => (rate === null ? [] : [[key, rate]])));
-      return { normal: sheet.normal.rate, categories: rates(sheet.categories), product: product ? { rate: product.rate, sizes: rates(product.sizes) } : null };
+      const shown = ({ rate, bands }: Place) => ({ rate, bands }), all = (places: Map<string, Place>) => Object.fromEntries([...places].map(([key, place]) => [key, shown(place)]));
+      return { normal: shown(sheet.normal), categories: all(sheet.categories), product: product ? { ...shown(product), sizes: all(product.sizes) } : null };
     };
-    const now = new Date();
-    res.json({ on: commissionOn(settings), startsAt: settings.commissionStartsAt, ...at(now), upcoming: plannedDays(rows, now).map((from) => ({ from, ...at(from) })) });
+    // Before the start date: the percentages that will count on that day, with any change planned before it already in.
+    const on = commissionOn(settings), first = on ? new Date() : settings.commissionStartsAt;
+    res.json({ on, startsAt: settings.commissionStartsAt, ...at(first), upcoming: plannedDays(rows, first).map((from) => ({ from, ...at(from) })) });
   },
 
   /** GET: totals for all time, the orders not paid yet, corrections and payments. States and balances only once payments are open. */

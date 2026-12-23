@@ -42,6 +42,8 @@ const app = createApp({
 });
 const admin = browser(app), ama = browser(app), yaw = browser(app), lakeOwner = browser(app), lakePacker = browser(app), hillOwner = browser(app);
 type Agent = typeof admin;
+/** Who buys in these tests. A customer can place only so many orders an hour, so the last test brings another one. */
+let shopper = ama;
 const password = 'Test-password-123';
 const listing = { description: 'Fresh from the farm', image: 'https://example.com/item.png', unit: '1kg', category: 'fruits-vegetables' };
 let database: MongoMemoryReplSet;
@@ -71,12 +73,14 @@ const saveRate = (path: string, body: object, agent = admin) => {
   const sent = CommissionRate.findById(path.replace('/', ':')).select('__v').lean().then((row) => agent.put(`/api/admin/finance/rates/${path}`).set(header).send({ version: row?.__v ?? null, ...body }));
   return Object.assign(sent, { expect: async (status: number) => { const response = await sent; assert.equal(response.status, status, JSON.stringify(response.body)); return response; } });
 };
-const quote = async (slug: string) => (await ama.get(`/api/checkout/${slug}/quote?addressId=${addressId}`).expect(200)).body.quote;
-/** Ama buys from one seller; returns the saved order. */
+/** One place of a seller's percentages, as the product form gets it. */
+const place = (rate: number | null, bands: object[] = []) => ({ rate, bands });
+const quote = async (slug: string) => (await shopper.get(`/api/checkout/${slug}/quote?addressId=${addressId}`).expect(200)).body.quote;
+/** The shopper buys from one seller; returns the saved order. */
 async function buy(slug: string, ...lines: [product: string, quantity: number, variant?: string][]) {
-  for (const [productId, quantity, variantId] of lines) await ama.post('/api/cart').set(header).send({ productId, quantity, ...(variantId && { variantId }) }).expect(200);
+  for (const [productId, quantity, variantId] of lines) await shopper.post('/api/cart').set(header).send({ productId, quantity, ...(variantId && { variantId }) }).expect(200);
   const { total } = await quote(slug);
-  const sent = await ama.post(`/api/checkout/${slug}/orders`).set(header).set('Idempotency-Key', `checkout-${randomBytes(8).toString('hex')}`).send({ addressId, deliveryInstructions: '', expectedTotal: total });
+  const sent = await shopper.post(`/api/checkout/${slug}/orders`).set(header).set('Idempotency-Key', `checkout-${randomBytes(8).toString('hex')}`).send({ addressId, deliveryInstructions: '', expectedTotal: total });
   assert.equal(sent.status, 201, JSON.stringify(sent.body));
   // Confirmed at once: a customer can have only three orders waiting.
   await admin.patch(`/api/admin/orders/${sent.body.order._id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
@@ -85,7 +89,7 @@ async function buy(slug: string, ...lines: [product: string, quantity: number, v
 async function deliver(order: { _id: unknown }, paid: object = paidCash) {
   const { assignment } = (await admin.patch(`/api/admin/orders/${order._id}/partner`).set(header).send({ partnerId: yawId }).expect(200)).body.order;
   for (const status of ['Accepted', 'Picked Up', 'On The Way']) await yaw.patch(`/api/delivery/deliveries/${assignment}/status`).set(header).send({ status }).expect(200);
-  const otp = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp;
+  const otp = (await shopper.get(`/api/orders/${order._id}`).expect(200)).body.order.deliveryOtp;
   const done = await yaw.post(`/api/delivery/deliveries/${assignment}/deliver`).set(header).send({ ...paid, otp });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   return done.body.delivery;
@@ -210,7 +214,7 @@ test('percentages wait for a start date that sellers are told about, then are fi
   assert.match(notices[0].message, /GreenFarm keeps a percentage/);
   assert.equal((await lakePacker.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.some((row: { type: string }) => row.type === 'vendor-money'), false, 'money notices are for members who may see earnings');
   const info = (await lakeOwner.get(`/api/vendors/lake-farm/commission?product=${rice}`).expect(200)).body;
-  assert.deepEqual([info.on, info.normal, info.categories, info.product], [false, 10, { 'fruits-vegetables': 8 }, { rate: 5, sizes: { [large]: 2.5 } }]);
+  assert.deepEqual([info.on, info.normal, info.categories, info.product], [false, place(10), { 'fruits-vegetables': place(8) }, { ...place(5), sizes: { [large]: place(2.5) } }]);
   assert.equal((await hillOwner.get(`/api/vendors/hill-farm/commission?product=${rice}`).expect(200)).body.product, null, "another seller's percentage isn't shown");
   assert.equal((await buy('lake-farm', [avocado, 1])).commission, 0, 'still nothing before the day');
 
@@ -269,8 +273,14 @@ test('an increase waits for the notice sellers were promised; a decrease counts 
   await until(async () => (await told(/will change/)) === before + 1);
   const charged = async () => (await buy('lake-farm', [avocado, 1])).items[0]!.commissionRate;
   assert.equal(await charged(), 8, 'the old percentage until the day');
+  // If the percentage itself starts later than that, the seller is told what counts on its first day.
+  const { commissionStartsAt } = (await FinanceSettings.findById('finance').lean())!;
+  await FinanceSettings.updateOne({ _id: 'finance' }, { $set: { commissionStartsAt: new Date(new Date(shown.next.from).getTime() + 86_400_000) } });
+  const early = (await lakeOwner.get('/api/vendors/lake-farm/commission').expect(200)).body;
+  assert.deepEqual([early.on, early.categories, early.upcoming], [false, { 'fruits-vegetables': place(12) }, []]);
+  await FinanceSettings.updateOne({ _id: 'finance' }, { $set: { commissionStartsAt } });
   const info = (await lakeOwner.get(`/api/vendors/lake-farm/commission?product=${rice}`).expect(200)).body;
-  assert.deepEqual([info.categories, info.upcoming.length, info.upcoming[0].categories, info.upcoming[0].product], [{ 'fruits-vegetables': 8 }, 1, { 'fruits-vegetables': 12 }, { rate: 5, sizes: { [large]: 2.5 } }]);
+  assert.deepEqual([info.categories, info.upcoming.length, info.upcoming[0].categories, info.upcoming[0].product], [{ 'fruits-vegetables': place(8) }, 1, { 'fruits-vegetables': place(12) }, { ...place(5), sizes: { [large]: place(2.5) } }]);
 
   // The day comes without anything having to run.
   await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { 'next.from': new Date(Date.now() - 1000) } });
@@ -288,6 +298,10 @@ test('price ranges: the price of one unit decides, and the order remembers which
   // Rice 5kg costs GH₵50 and 25kg GH₵200, avocado GH₵20, pepper (another seller) GH₵10.
   await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { bands: [{ from: 0, below: 1500, rate: 1 }, { from: 2000, below: 5000, rate: 4 }] } });
   await CommissionRate.updateOne({ _id: `product:${rice}` }, { $set: { rate: null, bands: [{ from: 5000, below: 20000, rate: 6 }], sizes: [{ variant: large, bands: [{ from: 20000, below: null, rate: 0 }] }] } }, { runValidators: true });
+  const form = (await lakeOwner.get(`/api/vendors/lake-farm/commission?product=${rice}`).expect(200)).body;
+  assert.deepEqual(form.categories['fruits-vegetables'].bands, [{ from: 0, below: 1500, rate: 1 }, { from: 2000, below: 5000, rate: 4 }], 'the seller sees the ranges before choosing a price');
+  assert.deepEqual(form.product, { ...place(null, [{ from: 5000, below: 20000, rate: 6 }]), sizes: { [large]: place(null, [{ from: 20000, below: null, rate: 0 }]) } });
+  assert.equal((await hillOwner.get(`/api/vendors/hill-farm/commission?product=${rice}`).expect(200)).body.product, null);
   const order = await buy('lake-farm', [avocado, 3], [rice, 2, small], [rice, 1, large]);
   const lines = Object.fromEntries(order.toObject().items.map((item) => [`${item.name} ${item.unit}`, [item.commissionRate, item.commission, item.commissionRule]]));
   const category = 'fruits-vegetables';
@@ -674,4 +688,53 @@ test('every source of GreenFarm money is counted, explained and charted', async 
   await reporter.get('/api/admin/finance/income').expect(403);
   await reporter.get('/api/admin/finance/income/commission').expect(403);
   await request(app).get('/api/admin/finance/income').expect(401);
+});
+
+test('with price ranges, one order gives the same figures to the seller, the refund, the payment and every report', async () => {
+  shopper = browser(app);
+  await shopper.post('/api/auth/register').set(header).send({ fullName: 'Kofi Mensah', email: 'kofi@example.com', phone: '0241234568', password }).expect(201);
+  addressId = (await shopper.post('/api/addresses').set(header).send({ label: 'Home', fullName: 'Kofi Mensah', phone: '0241234568', addressLine1: '5 Oxford Street', city: 'Accra', region: 'Greater Accra' }).expect(201)).body.addresses[0]._id;
+  await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { rate: 9, bands: [{ from: 0, below: 2500, rate: 3.5 }] }, $unset: { next: 1 } }, { runValidators: true });
+  await CommissionRate.updateOne({ _id: `product:${rice}` }, { $set: { rate: null, bands: [{ from: 5000, below: 20000, rate: 6.25 }], sizes: [] }, $unset: { next: 1 } }, { runValidators: true });
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const figures = async () => {
+    const [overview, income, mine, admins] = [(await admin.get('/api/admin/finance/overview?days=30').expect(200)).body, (await admin.get('/api/admin/finance/income?days=30').expect(200)).body, await earnings(), await sellerMoney()];
+    const { sellerGoods, commission, refunds } = overview;
+    return { sold: sellerGoods, taken: commission.taken, returned: commission.returned, refunded: refunds.total, income: income.sources.find((source: { key: string }) => source.key === 'commission').amount,
+      total: mine.totals.commission, earned: mine.totals.earned, corrections: admins.balance.corrections };
+  };
+  const before = await figures();
+  // Two sacks at GH₵50 (6.25%) and three avocados at GH₵20 (3.5%).
+  const order = await buy('lake-farm', [rice, 2, small], [avocado, 3]);
+  assert.deepEqual(order.items.map((item) => [item.name, item.commissionRate, item.commission]).sort(), [['Avocado', 3.5, 2.1], ['Rice', 6.25, 6.25]]);
+  await deliver(order);
+  await handIn([order._id], order.total).expect(201);
+  // The percentages change before the refund: it still gives back what this order carries.
+  await CommissionRate.updateOne({ _id: 'category:fruits-vegetables' }, { $set: { rate: 40, bands: [] } });
+  const line = (name: string) => order.items.findIndex((item) => item.name === name);
+  const refund = async (name: string, quantity: number) => {
+    const body = { order: String(order._id), items: [{ line: line(name), quantity }], deliveryFee: false, paidBy: 'seller' };
+    const { sums } = (await admin.post('/api/admin/finance/refunds/sums').set(header).send(body).expect(200)).body;
+    await admin.post('/api/admin/finance/refunds').set(header).send({ ...body, method: 'cash', reason: 'Bad on arrival', expected: sums.total }).expect(201);
+    return sums;
+  };
+  // 6.25 does not halve to the pesewa: one sack gives back 3.13, the other 3.12, together exactly 6.25.
+  const sacks = [await refund('Rice', 1), await refund('Rice', 1)], fruit = await refund('Avocado', 1);
+  assert.deepEqual([...sacks, fruit].map((sums) => [sums.goods, sums.commission]), [[50, 3.13], [50, 3.12], [20, 0.7]]);
+  const after = await figures(), change = Object.fromEntries(Object.entries(after).map(([key, value]) => [key, round(value - before[key as keyof typeof before])]));
+  const { refunded, income, ...rest } = change;
+  assert.deepEqual(rest, { sold: 160, taken: 8.35, returned: 6.95, total: 8.35, earned: 151.65, corrections: -113.05 });
+  assert.equal(refunded, round(sacks[0].total + sacks[1].total + fruit.total));
+  assert.equal(income, 8.35, 'the income page counts what the order carried');
+  const seen = (await lakeOwner.get(`/api/vendors/lake-farm/history/${order._id}`).expect(200)).body.order;
+  assert.deepEqual(seen.earnings, { commission: 8.35, refunds: -113.05, receive: 38.6 }, 'two avocados at GH₵20, less 1.40');
+  assert.deepEqual(seen.items.map((item: { commissionRate: number }) => item.commissionRate).sort(), [3.5, 6.25], 'the seller sees the percentage of each item');
+  // Paid out once the waiting days are over, with the order at its own figures.
+  await paidAgo(order, 3);
+  const expected = (await sellerMoney()).next.amount, sent = await pay();
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  const payout = (await earnings()).payouts[0], paid = payout.orders.find((entry: { number: string }) => entry.number === order.number);
+  assert.deepEqual([paid.sales, paid.commission, paid.receive], [160, 8.35, 151.65]);
+  const sum = (rows: { receive?: number; amount?: number }[]) => rows.reduce((total, row) => total + (row.receive ?? row.amount ?? 0), 0);
+  assert.deepEqual([payout.amount, round(sum(payout.orders) + sum(payout.corrections))], [expected, expected], 'the payment is its orders and corrections, to the pesewa');
 });

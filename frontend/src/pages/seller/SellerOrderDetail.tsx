@@ -35,14 +35,14 @@ import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
 /** ready: for an order waiting on pre-order, the options whose goods are here. */
-const itemColumns = (ready?: string[]): Column<SellerOrderItem>[] => [
-  { key: "item", header: "Item", primary: true, render: item => <div className={ui.productCell}><Thumb src={item.image} /><div className={ui.cellStack}><span className={ui.cellPrimary}>{item.name}</span><span className={ui.cellSecondary}>{item.unit}{ready && (ready.includes(item.variant ?? "") ? " · here, set aside" : " · still to come")}</span></div></div> },
+const itemColumns = (ready?: string[], showsRate = false): Column<SellerOrderItem>[] => [
+  { key: "item", header: "Item", primary: true, render: item => <div className={ui.productCell}><Thumb src={item.image} /><div className={ui.cellStack}><span className={ui.cellPrimary}>{item.name}</span><span className={ui.cellSecondary}>{item.unit}{ready && (ready.includes(item.variant ?? "") ? " · here, set aside" : " · still to come")}{showsRate && ` · GreenFarm keeps ${percentText(item.commissionRate ?? 0)}`}</span></div></div> },
   { key: "quantity", header: "Quantity", align: "right", render: item => <span className={ui.num}>{number(item.quantity)}</span> },
   { key: "price", header: "Price", align: "right", render: item => <span className={ui.num}>{money(item.price)}</span> },
   { key: "total", header: "Total", align: "right", render: item => <strong className={ui.num}>{money(item.price * item.quantity)}</strong> },
 ];
 
-/** " (8%)" when every item has the same percentage; nothing when they differ, because one figure would be wrong. */
+/** " (8%)" when every item has the same percentage; nothing when they differ: then each item says its own. */
 const oneRate = (items: SellerOrderItem[]) => {
   const rates = new Set(items.map(item => item.commissionRate ?? 0));
   return rates.size === 1 ? ` (${percentText([...rates][0]!)})` : "";
@@ -93,7 +93,7 @@ export default function SellerOrderDetail() {
 
       <div className={pages.mainGrid}>
         <Panel flush title="Items" description="Only the items from your business in this order.">
-          <DataTable label="Order items" columns={itemColumns(waiting ? order.preorder!.ready : undefined)} rows={order.items} rowKey={item => `${item.product}-${item.variant ?? ""}`}
+          <DataTable label="Order items" columns={itemColumns(waiting ? order.preorder!.ready : undefined, showsSplit && !oneRate(order.items))} rows={order.items} rowKey={item => `${item.product}-${item.variant ?? ""}`}
             empty={{ title: "No items" }} />
           <dl className={pages.summaryList} style={{ padding: "12px 20px" }}>
             <div><dt>Products total</dt><dd><strong>{money(order.subtotal)}</strong></dd></div>
