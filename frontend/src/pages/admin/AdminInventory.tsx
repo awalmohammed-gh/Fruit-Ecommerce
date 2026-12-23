@@ -165,7 +165,7 @@ export default function AdminInventory({ lowStockOnly = false }: { lowStockOnly?
         description={lowStockOnly ? `Selling options with fewer than ${number(threshold)} left, lowest stock first.` : "Track stock levels and restock. Every selling option has its own stock."}
         actions={
           <>
-            <Link to="/admin/settings" className={`${ui.button} ${ui.ghost}`}><SettingsIcon aria-hidden="true" /> Low-stock limit: {number(threshold)}</Link>
+            <Link to="/admin/settings?section=preferences" className={`${ui.button} ${ui.ghost}`}><SettingsIcon aria-hidden="true" /> Low-stock limit: {number(threshold)}</Link>
             <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={exporting || !pagination?.total}>
               {exporting ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <DownloadIcon aria-hidden="true" />} Export
             </button>

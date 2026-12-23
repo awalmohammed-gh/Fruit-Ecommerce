@@ -28,7 +28,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
   const [query, setQuery] = useState("");
   const account = useRef<HTMLDetailsElement>(null);
   const name = admin?.fullName || "Administrator";
-  const crumbs = breadcrumbFor(pathname, admin);
+  const crumbs = breadcrumbFor(pathname);
   const current = crumbs[crumbs.length - 1]!;
 
   const closeAccount = () => { if (account.current) account.current.open = false; };

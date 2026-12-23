@@ -27,7 +27,7 @@ Nobody can type a promise. Step 5 below lists the places. Add a place there only
 | Check | Why |
 | --- | --- |
 | The page sends the price and days the seller saw (`seenPrice`, `seenDays`). If the package has changed, the answer is 409 with the new price, and nothing is charged or saved. | A seller never pays a price they didn't see. The amount still comes only from the saved package. Pages opened before this change don't send them and are not checked. |
-| A package that includes the home page can't be bought while that row is hidden (Settings → Homepage Content). | Shoppers wouldn't see it there. Running boosts are not changed. The staff Boosts page says so too. |
+| A package that includes the home page can't be bought while that row is hidden (Storefront → Homepage sections). | Shoppers wouldn't see it there. Running boosts are not changed. The staff Boosts page says so too. |
 | Boosts that have just ended, and mobile money requests that lapsed, no longer count towards the seller's limit. | They used to count until the seller opened the page again. |
 
 No new collection, field, index, migration, npm package or environment variable.

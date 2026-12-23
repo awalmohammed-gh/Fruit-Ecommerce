@@ -1,10 +1,12 @@
 /**
- * HeroSettings: Settings → Hero: a single hero or a slider of slides (add, reorder, hide, delete with a confirmation),
+ * HeroSettings: Storefront → Hero: a single hero or a slider of slides (add, reorder, hide, delete with a confirmation),
  * each with its text, picture and button, autoplay timing, and a scaled preview of the storefront's HeroView.
+ * While nobody has saved a hero, it opens with the built-in slides shoppers see (utils/heroSlides.ts); the first save
+ * makes them the shop's own. HeroAdverts lists the brand adverts that share the hero.
  * Module: pages/admin/settings. Props: SectionProps. Saving goes through useContentDraft; problems are checked first
  * with the same rules as the server (checks.ts).
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, GalleryHorizontalIcon, ImageIcon, MonitorIcon, PlusIcon, Trash2Icon, LayoutTemplateIcon, GalleryHorizontalEndIcon, PenLineIcon, EyeIcon } from "lucide-react";
 import toast from "../../../components/toast/toast";
 import Panel from "../../../components/admin/Panel";
@@ -15,11 +17,13 @@ import { Notice } from "../../../components/admin/States";
 import { HeroView } from "../../../components/landing/Hero";
 import type { HeroSettings as Hero, HeroSlide } from "../../../frontApisRoute/content";
 import { FieldGroup, SaveBar, SwitchField, TextField } from "./fields";
+import HeroAdverts from "./HeroAdverts";
 import ImageField from "./ImageField";
 import { hasProblems, LINK_HINT, slideProblems, type Problems } from "./checks";
 import { useContentDraft, useLinkOptions, type SectionProps } from "./useContentDraft";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
+import { editableHero } from "../../../utils/heroSlides";
 import { sizedImage } from "../../../utils/links";
 
 const MAX_SLIDES = 6;
@@ -59,7 +63,8 @@ function SlideForm({ slide, onChange, problems, isSlide }: { slide: HeroSlide; o
 }
 
 export default function HeroSettings(props: SectionProps) {
-  const { draft, setDraft, dirty, saving, save, discard } = useContentDraft("hero", ["hero"], props);
+  const content = useMemo(() => ({ ...props.content, hero: editableHero(props.content.hero) }), [props.content]);
+  const { draft, setDraft, dirty, saving, save, discard } = useContentDraft("hero", ["hero"], { ...props, content });
   const hero = draft.hero;
   const [selected, setSelected] = useState(0);
   const [checked, setChecked] = useState(false);
@@ -135,7 +140,7 @@ export default function HeroSettings(props: SectionProps) {
               <div className={s.inlineField}>
                 <label htmlFor="hero-autoplay" className={ui.cellStack}>
                   <span className={ui.cellPrimary}>Change slide automatically</span>
-                  <span className={ui.cellSecondary}>Pauses while a shopper points at or uses the slider.</span>
+                  <span className={ui.cellSecondary}>Waits while a shopper is swiping.</span>
                 </label>
                 <select id="hero-autoplay" className={`${ui.select} ${s.select}`} value={hero.autoplaySeconds} onChange={(event) => setHero({ autoplaySeconds: Number(event.target.value) })}>
                   {AUTOPLAY.map((seconds) => <option key={seconds} value={seconds}>{seconds ? `Every ${seconds} seconds` : "Off"}</option>)}
@@ -186,7 +191,7 @@ export default function HeroSettings(props: SectionProps) {
           )}
         </div>
 
-        <div className={s.sticky}>
+        <div className={`${s.stack} ${s.sticky}`}>
           <Panel icon={EyeIcon} id="hero-preview" title="Preview" description="Updates as you type. Not live until you save.">
             {previewSlides.length > 0 && editing
               ? (
@@ -202,6 +207,7 @@ export default function HeroSettings(props: SectionProps) {
               )
               : <div className={s.previewEmpty}>Add a slide to see the preview.</div>}
           </Panel>
+          <HeroAdverts />
         </div>
       </div>
 

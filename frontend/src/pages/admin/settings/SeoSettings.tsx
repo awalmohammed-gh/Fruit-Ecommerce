@@ -1,5 +1,5 @@
 /**
- * SeoSettings: Settings → Search & sharing: the site name, homepage title, default description, favicon and sharing picture,
+ * SeoSettings: Storefront → Search & sharing: the site name, homepage title, default description, favicon and sharing picture,
  * with previews of the browser tab, the search result and a shared link. Products and
  * categories have their own optional fields; anything left empty there falls back to these.
  * Module: pages/admin/settings. Props: SectionProps.

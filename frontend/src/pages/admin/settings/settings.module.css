@@ -15,14 +15,11 @@
 .layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 4px; }
 .nav { position: sticky; top: 92px; display: flex; flex-direction: column; padding: 16px 12px; background: var(--gf-surface); border: 1px solid var(--gf-border); border-radius: 16px; }
 .navGroup { display: flex; flex-direction: column; gap: 4px; }
-.navGroup + .navGroup { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--gf-border-soft); }
-.navGroupLabel { margin: 0 0 4px; padding: 0 12px; font-size: var(--gf-type-caption); font-weight: 600; line-height: 1.5; text-transform: uppercase; letter-spacing: 1.2px; color: var(--gf-muted); }
 .workspace { min-width: 0; }
 .sectionHeading { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin: 0 0 24px; }
 .sectionHeading h2 { margin: 0; font-size: var(--gf-type-section); line-height: 1.25; font-weight: var(--gf-weight-page); letter-spacing: -.4px; color: var(--gf-ink); }
 .sectionHeading p { max-width: 640px; margin: 6px 0 0; font-size: var(--gf-type-body); line-height: 1.5; color: var(--gf-muted); }
 .draftLabel { flex-shrink: 0; padding: 6px 10px; border-radius: 8px; background: var(--gf-warning-bg); color: var(--gf-warning); font-size: var(--gf-type-caption); font-weight: 600; }
-.generalLayout { display: grid; gap: 20px; }
 .accountIdentity { display: flex; align-items: center; gap: 14px; padding-bottom: 22px; margin-bottom: 8px; border-bottom: 1px solid var(--gf-border-soft); }
 .accountAvatar { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; background: var(--gf-solid); color: var(--gf-solid-icon); border-radius: 12px; font-size: var(--gf-type-body); }
 .accountIdentity div { min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
@@ -118,6 +115,12 @@
 .slideTools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .slideTools .switch { margin: 0 6px; }
 
+/* Brand adverts that share the hero: a list to read, beside the slides. */
+.adverts { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.adverts li { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 6px 12px; }
+.adverts li > :last-child { grid-column: 2; justify-self: start; }
+.advertsLink { margin-top: 16px; }
+
 /* ---------- Preview ---------- */
 .previewNote { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--gf-type-caption); color: var(--gf-muted); }
 .previewNote svg { width: 14px; height: 14px; flex-shrink: 0; }
@@ -151,26 +154,14 @@
 
 .saveBarPinned { position: sticky; bottom: 12px; z-index: 6; }
 
-/* ---------- General section rows (account, inventory, system) ---------- */
-.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--gf-border-soft); }
-.row:first-child { padding-top: 0; }
-.row:last-child { border-bottom: 0; padding-bottom: 0; }
-.rowLabel { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.rowLabel strong { font-size: var(--gf-type-label); font-weight: 600; color: var(--gf-ink); }
-.rowLabel span { font-size: var(--gf-type-caption); line-height: 1.5; color: var(--gf-muted); }
-.rowValue { font-size: var(--gf-type-body); color: var(--gf-text); text-align: right; min-width: 0; overflow-wrap: anywhere; }
 .code { padding: 1px 6px; border-radius: 6px; background: var(--gf-surface-2); border: 1px solid var(--gf-border-soft); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--gf-type-caption); }
-.inlineForm { display: inline-flex; align-items: center; gap: 6px; }
-.inlineForm input { width: 84px; height: 34px; text-align: right; }
 
 /* ---------- Smaller screens ---------- */
-/* Narrower workspace: the menu card sits above the section and scrolls sideways, groups side by side. */
+/* Narrower workspace: the menu card sits above the section and scrolls sideways. */
 @media (max-width: 1279px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .nav { position: static; flex-direction: row; overflow-x: auto; padding: 12px; scrollbar-width: thin; }
   .navGroup { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; align-content: flex-start; }
-  .navGroup + .navGroup { margin: 0 0 0 12px; padding: 0 0 0 12px; border-top: 0; border-left: 1px solid var(--gf-border-soft); }
-  .navGroupLabel { flex-basis: 100%; padding-top: 4px; }
 }
 @media (max-width: 639px) {
   .pageHeader { align-items: flex-start; flex-direction: column; gap: 16px; padding-bottom: 20px; }
@@ -179,8 +170,6 @@
   .pageIcon svg { width: 22px; height: 22px; }
   .nav { padding: 8px; }
   .navGroup { flex-wrap: nowrap; align-items: center; }
-  .navGroup + .navGroup { margin-left: 8px; padding-left: 8px; }
-  .navGroupLabel { display: none; }
   .sectionHeading { flex-direction: column; gap: 12px; margin-bottom: 20px; }
   .section, .split, .stack { gap: 20px; }
   .saveBar { padding: 14px; }
@@ -192,8 +181,6 @@
   .slide { flex-wrap: wrap; padding: 10px 12px; }
   .slideMain { flex-basis: 100%; }
   .slideTools { width: 100%; justify-content: flex-end; }
-  .row { flex-direction: column; align-items: flex-start; gap: 8px; }
-  .rowValue { text-align: left; }
   .saveBarPinned { bottom: 8px; }
   .saveButtons { width: 100%; }
   .saveButtons > * { flex: 1 1 0; }

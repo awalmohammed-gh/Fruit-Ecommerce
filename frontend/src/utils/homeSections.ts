@@ -1,5 +1,5 @@
 /**
- * The home page's sections (in the order shoppers see them) and their settings (Admin → Settings → Homepage sections). Mirrors
+ * The home page's sections (in the order shoppers see them) and their settings (Admin → Storefront → Homepage sections). Mirrors
  * backend/config/homeSections.ts: the server validates and stores them; these defaults are used until the settings
  * arrive, so a card never waits for them.
  */

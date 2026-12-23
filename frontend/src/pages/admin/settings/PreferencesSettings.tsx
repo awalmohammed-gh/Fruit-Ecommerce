@@ -1,17 +1,19 @@
 /**
- * PreferencesSettings: Settings → Preferences: the operator's own workspace preferences: appearance (light, dark or the
- * system's), sidebar, table density, page size, date, time and currency display, and which admin alerts they get.
+ * PreferencesSettings: My Settings → Preferences: the operator's own workspace preferences: appearance (light, dark or the
+ * system's), sidebar, table density, page size, low-stock limit, date, time and currency display, and which admin alerts
+ * they get.
  * Module: pages/admin/settings. They belong to the signed-in operator only (AdminPreferencesContext) and change
- * presentation, never access. The low-stock limit is saved from General instead, so this form leaves it out.
+ * presentation, never access.
  */
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
-import { PaletteIcon, LayoutDashboardIcon, CalendarClockIcon, BellIcon } from "lucide-react";
+import { PaletteIcon, LayoutDashboardIcon, CalendarClockIcon, BellIcon, PackageIcon } from "lucide-react";
 import { SaveBar } from "./fields";
 import Panel from "../../../components/admin/Panel";
 import { ErrorState, LoadingState } from "../../../components/admin/States";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import { useAdminPreferences } from "../../../context/AdminPreferencesContext";
 import type { AdminNotificationPreferences, AdminPreferences } from "../../../frontApisRoute/adminSettings";
+import { DEFAULT_LOW_STOCK, MAX_LOW_STOCK } from "../lib/settings";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
@@ -37,17 +39,8 @@ const ALERTS: { key: keyof AdminNotificationPreferences; label: string; hint: st
   { key: "systemAlerts", label: "Important system alerts", hint: "Sign-in lockouts, password changes and automatic cancellations" },
 ];
 
-// The low-stock limit is saved from General settings, so this form leaves it out (saving it here could undo a newer value).
-type FormPreferences = Omit<AdminPreferences, "lowStockThreshold">;
-const formPart = (preferences: AdminPreferences): FormPreferences => {
-  const { lowStockThreshold, ...rest } = preferences;
-  void lowStockThreshold;
-  return rest;
-};
-
 function PreferencesForm({ onDirty }: Props) {
-  const { preferences: saved, save } = useAdminPreferences();
-  const preferences = formPart(saved);
+  const { preferences, save } = useAdminPreferences();
   const [draft, setDraft] = useState(preferences);
   const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(preferences);
@@ -57,13 +50,15 @@ function PreferencesForm({ onDirty }: Props) {
     <label className={ui.label} htmlFor={`preference-${key}`}>{label}</label>
     <select id={`preference-${key}`} className={ui.select} value={draft[key]} disabled={saving} onChange={(event) => {
       const value = key === "pageSize" ? Number(event.target.value) : event.target.value;
-      setDraft((previous) => ({ ...previous, [key]: value }) as FormPreferences);
+      setDraft((previous) => ({ ...previous, [key]: value }) as AdminPreferences);
     }}>{OPTIONS[key].map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
     {hint && <p className={ui.hint}>{hint}</p>}
   </div>;
 
   const saveDraft = async () => {
     if (saving || !dirty) return;
+    const limit = draft.lowStockThreshold;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LOW_STOCK) return void toast.error(`The low-stock limit must be a whole number from 1 to ${MAX_LOW_STOCK}`);
     setSaving(true);
     try { await save(draft); toast.success("Preferences saved successfully"); }
     catch (failure) { toast.error(errorMessage(failure, "Unable to save preferences")); }
@@ -78,6 +73,14 @@ function PreferencesForm({ onDirty }: Props) {
     </Panel>
     <Panel icon={LayoutDashboardIcon} title="Interface" description="Choose how you work with navigation and management lists.">
       <div className={ui.formGrid}>{field("sidebar", "Sidebar")}{field("tableDensity", "Table density")}{field("pageSize", "Default page size", "Applies to paginated management lists.")}</div>
+    </Panel>
+    <Panel icon={PackageIcon} title="Stock" description="When a product counts as low stock on your dashboard, stock pages and notices.">
+      <div className={ui.field}>
+        <label className={ui.label} htmlFor="preference-low-stock">Low-stock limit in units</label>
+        <input id="preference-low-stock" type="number" min={1} max={MAX_LOW_STOCK} step={1} className={`${ui.input} ${ui.num}`} disabled={saving}
+          value={draft.lowStockThreshold || ""} onChange={(event) => setDraft((previous) => ({ ...previous, lowStockThreshold: Number(event.target.value) }))} />
+        <p className={ui.hint}>Products with fewer units are flagged. Default {DEFAULT_LOW_STOCK}.</p>
+      </div>
     </Panel>
     <Panel icon={CalendarClockIcon} title="Date, time & currency" description="Display preferences for your account. Store currency stays Ghana cedis.">
       <div className={ui.formGrid}>{field("dateFormat", "Date format")}{field("timeFormat", "Time format")}{field("currencyDisplay", "Currency display", "Changes presentation only, never prices or currency.")}</div>
@@ -102,5 +105,5 @@ export default function PreferencesSettings(props: Props) {
   const { preferences, loading, error, retry } = useAdminPreferences();
   if (loading) return <Panel><LoadingState label="Loading your preferences" /></Panel>;
   if (error) return <Panel><ErrorState message={error} onRetry={retry} /></Panel>;
-  return <PreferencesForm key={JSON.stringify(formPart(preferences))} {...props} />;
+  return <PreferencesForm key={JSON.stringify(preferences)} {...props} />;
 }

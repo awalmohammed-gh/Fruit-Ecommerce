@@ -64,7 +64,7 @@ export function useSiteContent() {
 }
 
 /**
- * The store's phone, email and address from Admin → Settings → Store details. Until the settings load, or when one
+ * The store's phone, email and address from Admin → Storefront → Store details. Until the settings load, or when one
  * is left empty, GreenFarm's own details are shown, so a page never shows a blank or placeholder contact.
  */
 export function useStoreContact() {

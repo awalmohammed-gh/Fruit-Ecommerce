@@ -140,7 +140,7 @@ The same Boosts pages, the same two ways to pay and the same rules as Product Bo
 
 ## Staff settings
 
-**Admin → Settings → Homepage**, new panel **Homepage sections** (stored in `SiteContent.home`):
+**Admin → Storefront → Homepage sections** (in Settings until 2026-12-23), new panel **Homepage sections** (stored in `SiteContent.home`):
 
 | Setting | Starts at | Limits |
 | --- | --- | --- |
