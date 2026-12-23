@@ -1,6 +1,6 @@
 import type { UserDocument } from './models/User.js';
 import type { DeliveryPartnerDocument } from './models/DeliveryPartner.js';
-import type { AccountType } from './models/Session.js';
+import type { AccountType, SessionDocument } from './models/Session.js';
 import type { AdminProfile } from './middleware/auth.js';
 import type { RequestLimits } from './config/rateLimits.js';
 import type { VendorQuotas } from './config/vendorQuotas.js';
@@ -53,5 +53,5 @@ export interface AppConfig {
 }
 declare global {
   // requestId: set for every request by createApp (app.ts), returned as X-Request-Id and written to the security log.
-  namespace Express { interface Request { user: UserDocument; admin: AdminProfile; deliveryPartner: DeliveryPartnerDocument; requestId: string } }
+  namespace Express { interface Request { user: UserDocument; admin: AdminProfile; adminSession: SessionDocument; deliveryPartner: DeliveryPartnerDocument; requestId: string } }
 }

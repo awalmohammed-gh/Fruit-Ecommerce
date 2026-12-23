@@ -12,6 +12,7 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { LockIcon } from "lucide-react";
 import AdminNavbar from "./AdminNavbar";
 import AdminSidebar from "./AdminSidebar";
+import PasswordPrompt from "../../components/admin/PasswordPrompt";
 import { EmptyState, LoadingState } from "../../components/admin/States";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { AdminStatsProvider } from "./lib/AdminStats";
@@ -44,6 +45,7 @@ function AdminWorkspace() {
               : <Suspense fallback={<div className={styles.contentLoading}><LoadingState label="Loading" /></div>}><Outlet /></Suspense>}
           </main>
         </div>
+        <PasswordPrompt />
       </div>
     </AdminStatsProvider>
   );
