@@ -13,6 +13,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
+import { platformPermissions } from '../config/platformPermissions.js';
 import CommissionRate from '../models/CommissionRate.js';
 import FinanceSettings from '../models/FinanceSettings.js';
 import Notification from '../models/Notification.js';
@@ -737,4 +738,36 @@ test('with price ranges, one order gives the same figures to the seller, the ref
   assert.deepEqual([paid.sales, paid.commission, paid.receive], [160, 8.35, 151.65]);
   const sum = (rows: { receive?: number; amount?: number }[]) => rows.reduce((total, row) => total + (row.receive ?? row.amount ?? 0), 0);
   assert.deepEqual([payout.amount, round(sum(payout.orders) + sum(payout.corrections))], [expected, expected], 'the payment is its orders and corrections, to the pesewa');
+});
+
+test('commission rules: only the Super Admin changes them, and nobody sees what is not theirs', async () => {
+  const before = await CommissionRate.find().sort({ _id: 1 }).lean(), logged = await PlatformOperation.countDocuments({ action: 'commission-rate-saved' });
+  // Every permission there is, still not enough. Nor is a role sent along with the request.
+  const everything = await operator('everything@greenfarm.test', [...platformPermissions]);
+  const agents = { everything, seller: lakeOwner, shopper: ama, rider: yaw, visitor: browser(app) };
+  for (const [name, agent] of Object.entries(agents)) {
+    for (const path of ['normal', 'category/fruits-vegetables', `product/${rice}`])
+      assert.ok([401, 403].includes((await saveRate(path, { rate: 0, platformRole: 'super-admin' }, agent)).status), `${name}: ${path}`);
+    if (agent !== everything) for (const path of ['', '/products', '/history', `/test?product=${rice}&size=${small}`])
+      assert.ok([401, 403].includes((await agent.get(`/api/admin/finance/rates${path}`)).status), `${name} reads ${path}`);
+  }
+  await admin.put('/api/admin/finance/rates/normal').send({ rate: 0, version: null }).expect(403);
+  assert.deepEqual(await CommissionRate.find().sort({ _id: 1 }).lean(), before, 'nothing changed');
+  assert.equal(await PlatformOperation.countDocuments({ action: 'commission-rate-saved' }), logged);
+  // A seller asks only for their own business, and never gets who changed a rule, why, or its history.
+  for (const agent of [hillOwner, ama, browser(app)]) assert.ok([401, 403, 404].includes((await agent.get('/api/vendors/lake-farm/commission')).status));
+  assert.doesNotMatch(JSON.stringify((await lakeOwner.get(`/api/vendors/lake-farm/commission?product=${rice}`).expect(200)).body), /updatedBy|history|reason|@greenfarm/);
+});
+
+test('the commission page counts the rules of products and sizes that still exist', async () => {
+  const own = async () => (await admin.get('/api/admin/finance/rates').expect(200)).body.own;
+  const before = await own(), gone = new mongoose.Types.ObjectId();
+  const archived = await listed(lakeId, 'Old stock', 5, { publicationStatus: 'archived' }), plums = await listed(lakeId, 'Plums', 5);
+  const rule = (product: mongoose.Types.ObjectId, sizes: { variant: mongoose.Types.ObjectId; rate: number }[]) => ({ _id: `product:${String(product)}`, scope: 'product' as const, product, vendorId: lakeId, rate: 3, sizes, updatedBy: adminLogin.email });
+  // One deleted, one archived, and one with a rule for its size and for a size it no longer has.
+  await CommissionRate.create([rule(gone, [{ variant: gone, rate: 1 }]), rule(archived._id, []), rule(plums._id, [{ variant: plums._id, rate: 1 }, { variant: gone, rate: 2 }])]);
+  assert.deepEqual(await own(), { products: before.products + 1, sizes: before.sizes + 1 });
+  const { products } = (await admin.get('/api/admin/finance/rates/products?own=sizes').expect(200)).body;
+  assert.ok(products.some((product: { name: string }) => product.name === 'Plums') && !products.some((product: { name: string }) => product.name === 'Old stock'));
+  await CommissionRate.deleteMany({ product: { $in: [gone, archived._id, plums._id] } });
 });

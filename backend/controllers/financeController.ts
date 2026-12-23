@@ -52,6 +52,8 @@ import { tellSellers } from '../services/sellerNotices.js';
 const DAY = 86_400_000;
 const PAGE = 20;
 const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
+/** The products the commission page is about: independent sellers', and not archived. */
+const sellersProducts = { vendorId: independent, publicationStatus: { $ne: 'archived' as const } };
 const cedis = (value: number) => `GH₵${value.toFixed(2)}`;
 const pageOf = (req: Request) => Math.max(1, Number.parseInt(String(req.query.page ?? ''), 10) || 1);
 const pagination = (page: number, total: number) => ({ page, limit: PAGE, total, totalPages: Math.max(1, Math.ceil(total / PAGE)) });
@@ -133,16 +135,29 @@ const plannedOf = (row: Pick<RateRow, 'next'> | undefined) =>
 const changesOf = (row: { __v?: number; updatedBy: string; updatedAt?: Date; history: unknown[] } | undefined) =>
   ({ version: row?.__v ?? null, updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse() });
 
-/** Sellers' products whose own rule, or whose sizes' own rules, count now or are planned. The last 500 changed. */
+/**
+ * Sellers' products whose own rule, or whose sizes' own rules, count now or are planned. A rule outlives its product and
+ * its sizes, so only products the page lists, and sizes they still have, are counted.
+ */
 async function productRules() {
   const now = new Date();
-  const rows = await CommissionRate.find({ scope: 'product' }).sort({ updatedAt: -1 }).limit(500).select('product rate bands sizes next').lean();
-  const rules = rows.map((row) => ({ product: row.product!, rules: [ruleAt(row, now), ...(row.next ? [row.next] : [])] }));
-  return {
-    products: rules.filter((row) => row.rules.some((rule) => rule.rate != null || rule.bands?.length)).map((row) => row.product),
-    sizes: rules.filter((row) => row.rules.some((rule) => rule.sizes.length)).map((row) => row.product),
-    sizeCount: rules.reduce((sum, row) => sum + new Set(row.rules.flatMap((rule) => rule.sizes.map((size) => String(size.variant)))).size, 0),
-  };
+  // Whether a place has ranges is enough here, not their prices.
+  const rows = await CommissionRate.find({ scope: 'product' }).select('product rate bands.rate sizes.variant next.from next.rate next.bands.rate next.sizes.variant').lean();
+  const listed = await Product.find({ _id: { $in: rows.map((row) => row.product!) }, ...sellersProducts }).select('variants._id').lean();
+  // A product without saved sizes is its own size (models/productOptions.ts).
+  const sizesOf = new Map(listed.map(({ _id, variants }) => [String(_id), new Set(variants?.length ? variants.map((size) => String(size._id)) : [String(_id)])]));
+  const products: Types.ObjectId[] = [], sizes: Types.ObjectId[] = [];
+  let sizeCount = 0;
+  for (const row of rows) {
+    const has = sizesOf.get(String(row.product));
+    if (!has) continue;
+    const rules = [ruleAt(row, now), ...(row.next ? [row.next] : [])];
+    const own = new Set(rules.flatMap((rule) => rule.sizes.map((size) => String(size.variant))).filter((size) => has.has(size)));
+    if (rules.some((rule) => rule.rate != null || rule.bands?.length)) products.push(row.product!);
+    if (own.size) sizes.push(row.product!);
+    sizeCount += own.size;
+  }
+  return { products, sizes, sizeCount };
 }
 
 async function shownRates() {
@@ -326,7 +341,7 @@ export const financeController = {
     const page = pageOf(req);
     const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
     const { own: kind } = req.query, own = kind === 'products' || kind === 'sizes' ? (await productRules())[kind] : null;
-    const filter = { vendorId: independent, publicationStatus: { $ne: 'archived' as const }, ...(search && { name: { $regex: escapeRegex(search), $options: 'i' } }), ...(own && { _id: { $in: own } }) };
+    const filter = { ...sellersProducts, ...(search && { name: { $regex: escapeRegex(search), $options: 'i' } }), ...(own && { _id: { $in: own } }) };
     const [products, total] = await Promise.all([
       Product.find(filter).sort({ name: 1, _id: 1 }).skip((page - 1) * PAGE).limit(PAGE).select('name image category vendorId unit price stock variants').lean(),
       Product.countDocuments(filter),

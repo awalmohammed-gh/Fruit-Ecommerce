@@ -22,7 +22,10 @@ Everything starts as it was before: tax 10%, no percentage, the whole delivery f
 
 ## The percentage
 
-- The most exact one counts: the **size**, else the **product**, else its **category**, else the **normal** one, else 0.
+[COMMISSION_RULES.md](COMMISSION_RULES.md) explains price ranges, examples and what to check. In short:
+
+- The most exact one counts: the **size**, else the **product**, else its **category**, else the **normal** one, else 0. In each,
+  a price range that holds the price of one unit counts before its one percentage.
 - Empty means "use the more general one". **0% is a real percentage**: GreenFarm takes nothing there.
 - It comes out of the seller's price. The customer pays the same, and it is never taken from delivery or tax.
 - GreenFarm's own products have none: their whole price is already GreenFarm's.
