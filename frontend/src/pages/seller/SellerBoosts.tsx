@@ -10,15 +10,17 @@
  * A mobile money request waits for the owner's PIN on their phone; this page asks the server every 15 seconds while
  * one waits (at most 12 minutes, only while the page is in view) and shows a box for a one-time code when the network
  * sends one. Prices come from the server's packages; the server checks everything again.
+ * The owner can take adverts that are over off this list, after a question; GreenFarm keeps them.
  * API: frontApisRoute/boosts.ts.
  */
 import { useEffect, useMemo, useState } from "react";
-import { MegaphoneIcon, SmartphoneIcon, StoreIcon, WalletIcon } from "lucide-react";
+import { MegaphoneIcon, SmartphoneIcon, StoreIcon, Trash2Icon, WalletIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
 import Badge from "../../components/admin/Badge";
 import FormDialog, { RadioList, TextField } from "../../components/admin/FormDialog";
+import { ConfirmDialog } from "../../components/admin/Modal";
 import { ErrorState, LoadingState, Notice } from "../../components/admin/States";
 import toast, { errorMessage } from "../../components/toast/toast";
 import ui from "../../components/admin/ui.module.css";
@@ -34,6 +36,8 @@ const CHECK_EVERY_MS = 15_000;
 const CHECK_FOR_MS = 12 * 60_000;
 /** Products listed in the form at once; the search box finds the others. */
 const SHOWN = 30;
+/** Adverts that are over: the owner may take these off the list. */
+const OVER: ProductBoost["status"][] = ["ended", "failed", "cancelled", "stopped"];
 
 /** Tells the seller what happened, in the right colour. */
 function announce(answer: Pick<BoostAnswer, "state" | "message">) {
@@ -149,6 +153,8 @@ export default function SellerBoosts() {
   const { seller } = useSellerWorkspace();
   const { data, error, reload } = useResource(`seller-boosts:${seller.slug}`, () => boostsApi.mine(seller.slug), seller.slug);
   const [buying, setBuying] = useState<"product" | "store" | null>(null);
+  const [removing, setRemoving] = useState<ProductBoost | null>(null);
+  const [busy, setBusy] = useState(false);
   const owner = seller.permissions.includes("payouts:write");
   const waiting = data?.boosts.filter((boost) => boost.status === "awaiting-payment") ?? [];
   const waitingKey = waiting.map((boost) => boost._id).join(",");
@@ -169,6 +175,16 @@ export default function SellerBoosts() {
     return () => window.clearInterval(timer);
   }, [owner, waitingKey, seller.slug, reload]);
 
+  const remove = async (boost: ProductBoost) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      toast.success((await boostsApi.remove(seller.slug, boost._id)).message);
+      setRemoving(null);
+      reload();
+    } catch (failure) { toast.error(errorMessage(failure, "Unable to remove this advert")); } finally { setBusy(false); }
+  };
+
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading your boosts" />;
   const running = data.boosts.filter((boost) => boost.status === "active" && boost.kind !== "store").length;
   const canBuy = owner && data.enabled && sellerReady(seller) && data.packages.length > 0;
@@ -179,6 +195,7 @@ export default function SellerBoosts() {
     { key: "when", header: "Shown", render: (boost) => boost.startsAt && boost.endsAt ? `${date(boost.startsAt)} to ${date(boost.endsAt)}` : "–" },
     { key: "paid", header: "Paid", align: "right", render: (boost) => <div className={ui.cellStack}><strong className={ui.num}>{money(boost.package.price)}</strong><span className={ui.cellSecondary}>{boost.payment.method === "earnings" ? "From earnings" : `Mobile money ${boost.payment.phone ?? ""}`}</span></div> },
     { key: "note", header: "Note", render: (boost) => boost.note ? <span className={ui.cellSecondary}>{boost.note}</span> : "–" },
+    ...(owner ? [{ key: "actions", header: "", render: (boost: ProductBoost) => OVER.includes(boost.status) && <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} aria-label={`Remove the advert for ${advertName(boost)}`} onClick={() => setRemoving(boost)}><Trash2Icon size={16} aria-hidden /> Remove</button> }] : []),
   ];
 
   return (
@@ -213,6 +230,8 @@ export default function SellerBoosts() {
         <DataTable label="Boosts" columns={columns} rows={data.boosts} rowKey={(boost) => boost._id}
           empty={{ icon: MegaphoneIcon, title: "No boosts yet", text: canBuy || canAdvertise ? "Boost a product, or advertise your store, to show it on the home page." : undefined }} />
       </Panel>
+      <ConfirmDialog open={!!removing} title={`Remove the advert for ${removing ? advertName(removing) : ""}?`} confirmLabel="Remove" busy={busy}
+        message="It leaves your list and you can't bring it back. GreenFarm keeps its record. No money is sent back." onClose={() => setRemoving(null)} onConfirm={() => { if (removing) void remove(removing); }} />
       {buying && <BuyDialog slug={seller.slug} data={data} kind={buying} onClose={() => setBuying(null)} onDone={reload} />}
     </div>
   );

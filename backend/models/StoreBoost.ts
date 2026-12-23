@@ -24,6 +24,9 @@ const schema = new mongoose.Schema({
   note: { type: String, default: '', maxlength: 300 },
   by: { type: String, required: true, maxlength: 254, immutable: true },
   stoppedBy: { type: String, maxlength: 254 },
+  // As in ProductBoost.ts.
+  hiddenAt: { type: Date },
+  sellerHidden: { type: Boolean },
 }, { timestamps: true });
 
 // One advert waiting for payment or running per seller.

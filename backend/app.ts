@@ -34,6 +34,7 @@ import { useSecurityLogKey } from './services/securityLog.js';
 import { useOrderEmails } from './services/orderEmails.js';
 import { useMarketplaceCheckout } from './config/marketplaceCheckout.js';
 import { useSellerEmails } from './services/sellerEmails.js';
+import { useBrandEmails } from './services/brandEmails.js';
 import { paystackFromEnv, usePaystack } from './services/paystack.js';
 import { pushFromEnv, usePush } from './services/pushConfig.js';
 import { paystackWebhook } from './controllers/momoController.js';
@@ -111,6 +112,8 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   useMarketplaceCheckout(config.marketplaceCheckout);
   // Seller decision emails (Seller Center Phase C) are sent after the admin's status change commits.
   useSellerEmails(config);
+  // Emails to brands and the private links they pay their adverts with.
+  useBrandEmails(config);
   // Mobile money through Paystack, asked for by the rider at the door; off without a secret key.
   usePaystack(config.paystack);
   // Web push: the VAPID details go to web-push once, here, never per message; off without them.

@@ -146,6 +146,15 @@ const verify = (reference: string) =>
   paystackCall<PaystackTransaction>(
     `/transaction/verify/${encodeURIComponent(reference)}`,
   );
+/**
+ * Opens a payment on Paystack's own page, where the payer chooses mobile money or a card; nothing of theirs passes
+ * through GreenFarm. Used by services/brandPay.ts. Gives the page's address.
+ */
+export async function openCheckout(body: { email: string; amount: number; reference: string; callback_url?: string; metadata: object }) {
+  const data = await paystackCall<{ authorization_url?: string }>("/transaction/initialize", { method: "POST", body: { ...body, currency: "GHS" } });
+  if (!data?.authorization_url?.startsWith("https://")) throw new PaystackUnavailable("no payment page");
+  return data.authorization_url;
+}
 /** What Paystack says about one transaction; null when it doesn't know the reference. Also used by services/boosts.ts. */
 export const verifyTransaction = verify;
 

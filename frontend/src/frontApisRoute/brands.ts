@@ -1,9 +1,11 @@
 /**
  * Brand advertising (2026-12-22): outside businesses that pay to show a picture advert. Module: marketing API.
- * - Anyone: brandsApi.options (prices and full times) and brandsApi.enquire (the answers, with a picture or GIF if there
- *   is one), for the form at /promote-your-brand.
+ * - Anyone: brandsApi.options (packages and full times) and brandsApi.enquire (the answers with the pictures or GIFs),
+ *   for the form at /promote-your-brand.
+ * - A brand with its private link: payView, startPay and renew (/promote-your-brand/pay). The code from the link is the
+ *   only key; it is sent in the body, never in an address.
  * - Marketing: requests, brands and campaigns (/api/admin/marketplace/brand-…); approving and sending back are the
- *   Super Admin's alone, like saving the prices, and the server refuses everyone else.
+ *   Super Admin's alone, like saving the packages, and the server refuses everyone else.
  * - Finance: /api/admin/finance/brand-payments, to confirm money that has arrived.
  * - The store: brandsApi.pictures, the adverts that run now (hooks/useBrandPicture.ts). Views and clicks are sent by
  *   utils/brandCounts.ts; marketing reads the totals with brandsApi.results.
@@ -25,26 +27,42 @@ export const WIDE_PICTURE = { width: 1820, height: 520 }, PHONE_PICTURE = { widt
 
 export interface Enquiry {
   _id: string; company: string; contactName: string; email: string; phone: string; website: string;
-  /** What it chose. Missing in requests from before 2026-12-22, which have `places` and `when` in their own words. */
-  place?: BrandPlace | "unsure"; startsAt?: string; endsAt?: string; days?: number; price?: number; picture?: string;
-  places: BrandPlace[]; when: string; budget: string; message: string;
-  status: "new" | "contacted" | "closed"; handledBy: string; createdAt: string;
+  /** The package it chose, or "" when it asked GreenFarm to choose; missing in the first requests, which chose a place. */
+  package?: PackageKey | ""; packageName?: string;
+  /** GreenFarm makes the picture; what it sent is only to work from. */
+  design?: boolean;
+  startsAt?: string; endsAt?: string; days?: number; price?: number; picture?: string; phonePicture?: string;
+  place?: BrandPlace | "unsure"; places: BrandPlace[]; when: string; budget: string; message: string;
+  status: "new" | "contacted" | "approved" | "sent-back" | "closed"; reason?: string; handledBy: string; createdAt: string;
 }
-/** `price` is the total the business saw, or null when there was none: the server refuses the request if it has changed. */
-export type EnquiryInput = Pick<Enquiry, "company" | "contactName" | "email" | "phone" | "website" | "budget" | "message"> & { place: string; start: string; days: number; price: number | null; fax: string };
-export interface BrandOptions { places: { place: BrandPlace; dayPrice: number | null; full: FullTime[] }[]; leadDays: number; aheadDays: number; maxDays: number }
-export interface BrandSettings { prices: Record<BrandPlace, number>; room: Record<BrandPlace, number>; updatedBy: string; updatedAt: string | null }
+export type PackageKey = "starter" | "standard" | "premium" | "full";
+export interface BrandPackage { key: PackageKey; name: string; places: BrandPlace[]; days: number; price: number; active: boolean }
+/** A package on the request page. No price: "We send you the price". `full`: when one of its places has no room. */
+export type OfferedPackage = Omit<BrandPackage, "price" | "active"> & { price: number | null; full: FullTime[] };
+/** `price` and `days` are what the business saw (null: no price yet): the server refuses the request if they have changed. */
+export type EnquiryInput = Pick<Enquiry, "company" | "contactName" | "email" | "phone" | "website" | "message"> & { package: string; design: boolean; start: string; days: number | null; price: number | null; fax: string };
+export interface BrandOptions { packages: OfferedPackage[]; designFee: number | null; leadDays: number; aheadDays: number }
+export interface BrandSettings { packages: BrandPackage[]; designFee: number; room: Record<BrandPlace, number>; updatedBy: string; updatedAt: string | null }
+/** What staff add when they approve a request: only what the brand left open. */
+export interface ApproveInput { package?: string; price?: number; start?: string; wideImage?: string; phoneImage?: string; link?: string }
+/** The brand's private payment link (null when the site's address isn't set up), and whether it was emailed. */
+export interface PayLinkAnswer { message: string; link: string | null; emailed: boolean }
+/** A brand's private page. `renew`: what carrying on would cost; `next`: the code of the advert that already carries on. */
+export interface PayView {
+  brand: string; packageName: string; places: BrandPlace[]; wideImage: string; phoneImage: string; alt: string; startsAt: string; endsAt: string; price: number; payBy: string | null;
+  state: CampaignState; paid: boolean; started: boolean; online: boolean; renew: { price: number; days: number; startsAt: string } | null; next: string | null;
+}
 export interface Brand {
   _id: string; name: string; contactName: string; email: string; phone: string; website: string; business: string; notes: string;
   status: "active" | "suspended"; createdAt: string;
 }
 export type BrandInput = Pick<Brand, "name" | "contactName" | "email" | "phone" | "website" | "business" | "notes">;
 
-export type CampaignState = "draft" | "submitted" | "awaiting-payment" | "scheduled" | "running" | "paused" | "brand-suspended" | "ended" | "cancelled";
+export type CampaignState = "draft" | "submitted" | "awaiting-payment" | "unpaid" | "scheduled" | "running" | "paused" | "brand-suspended" | "ended" | "cancelled";
 /** What each state is called on the page. */
 export const CAMPAIGN_STATE: Record<CampaignState, { label: string; tone: Tone }> = {
   draft: { label: "Draft", tone: "neutral" }, submitted: { label: "Waiting for approval", tone: "warning" },
-  "awaiting-payment": { label: "Waiting for payment", tone: "warning" }, scheduled: { label: "Scheduled", tone: "info" },
+  "awaiting-payment": { label: "Waiting for payment", tone: "warning" }, unpaid: { label: "Not paid in time", tone: "danger" }, scheduled: { label: "Scheduled", tone: "info" },
   running: { label: "Running", tone: "success" }, paused: { label: "Paused", tone: "neutral" },
   "brand-suspended": { label: "Brand suspended", tone: "danger" }, ended: { label: "Ended", tone: "neutral" }, cancelled: { label: "Cancelled", tone: "danger" },
 };
@@ -55,8 +73,9 @@ export const PAYMENT_METHODS: { value: PaymentMethod; label: string; hint: strin
   { value: "cheque", label: "Cheque", hint: "Only after the bank has cleared it. Use the cheque number." },
   { value: "cash", label: "Cash", hint: "Use the number of the receipt you gave." },
 ];
-export const methodName = (method: PaymentMethod) => PAYMENT_METHODS.find((entry) => entry.value === method)?.label ?? method;
-export interface CampaignPayment { method: PaymentMethod; reference: string; amount: number; receivedOn: string; confirmedBy: string; confirmedAt: string }
+export const methodName = (method: PaymentMethod | "paystack") => method === "paystack" ? "Paid online, Paystack" : PAYMENT_METHODS.find((entry) => entry.value === method)?.label ?? method;
+/** "paystack": paid on the brand's private page and confirmed by Paystack itself. */
+export interface CampaignPayment { method: PaymentMethod | "paystack"; reference: string; amount: number; receivedOn: string; confirmedBy: string; confirmedAt: string }
 /** What Finance gets: no pictures, history or contact details. */
 export interface PayableCampaign {
   _id: string; brand: { _id: string | null; name: string }; name: string; price: number; startsAt: string; endsAt: string; state: CampaignState; payment?: CampaignPayment;
@@ -66,6 +85,9 @@ export interface CampaignEvent { action: string; actor: string; at: string; note
 export interface AdvertTotals { views: number; clicks: number }
 export interface AdvertResults { total: AdvertTotals; days: ({ day: string } & AdvertTotals)[]; places: ({ place: BrandPlace } & AdvertTotals)[] }
 export interface Campaign extends PayableCampaign, AdvertTotals {
+  /** What deleting it does; null: it can't be deleted yet (paid and not over). */
+  deletion: "erased" | "hidden" | null;
+  package?: string; packageName?: string; payBy?: string; contact?: { name: string; email: string };
   places: BrandPlace[]; category: string; wideImage: string; phoneImage: string; alt: string; link: string;
   status: "draft" | "submitted" | "approved" | "paused" | "cancelled"; history: CampaignEvent[]; approvedBy: string; createdBy: string; createdAt: string;
 }
@@ -76,7 +98,7 @@ export interface CampaignInput {
 export type CampaignStep = "submit" | "approve" | "reopen" | "pause" | "resume";
 export interface PaymentInput { method: PaymentMethod; reference: string; amount: number; receivedOn: string }
 
-const send = (method: "POST" | "PUT" | "PATCH", body: object = {}) => ({ method, body: JSON.stringify(body) });
+const send = (method: "POST" | "PUT" | "PATCH" | "DELETE", body: object = {}) => ({ method, body: JSON.stringify(body) });
 const market = "/admin/marketplace", campaigns = `${market}/brand-campaigns`, payments = "/admin/finance/brand-payments";
 type Saved = { message: string };
 
@@ -88,24 +110,37 @@ export interface ShownPicture extends BrandPicture { place: BrandPlace }
 export const brandsApi = {
   pictures: () => apiRequest<{ pictures: BrandPicture[] }>("/content/brand-pictures"),
   options: () => apiRequest<BrandOptions>("/content/brand-options"),
-  enquire: (input: EnquiryInput, picture: File | null, onProgress?: (percent: number) => void) => {
+  enquire: (input: EnquiryInput, picture: File | null, phonePicture: File | null, onProgress?: (percent: number) => void) => {
     const body = new FormData();
     body.append("details", JSON.stringify(input));
     if (picture) body.append("picture", picture);
+    if (phonePicture) body.append("phonePicture", phonePicture);
     return uploadRequest<Saved>("/content/brand-enquiries", body, onProgress);
   },
+  payView: (code: string) => apiRequest<PayView>("/content/brand-pay", send("POST", { code })),
+  startPay: (code: string) => apiRequest<{ url: string }>("/content/brand-pay/start", send("POST", { code })),
+  renew: (code: string) => apiRequest<{ code: string }>("/content/brand-pay/renew", send("POST", { code })),
   settings: () => apiRequest<{ settings: BrandSettings }>(`${market}/brand-settings`),
-  saveSettings: (input: Pick<BrandSettings, "prices" | "room">) => apiRequest<Saved>(`${market}/brand-settings`, send("PUT", input)),
+  saveSettings: (input: Pick<BrandSettings, "packages" | "designFee" | "room">) => apiRequest<Saved>(`${market}/brand-settings`, send("PUT", input)),
 
   enquiries: () => apiRequest<{ enquiries: Enquiry[] }>(`${market}/brand-enquiries`),
   setEnquiry: (id: string, status: Enquiry["status"]) => apiRequest<Saved>(`${market}/brand-enquiries/${id}`, send("PATCH", { status })),
+  approveEnquiry: (id: string, input: ApproveInput) => apiRequest<PayLinkAnswer>(`${market}/brand-enquiries/${id}/approve`, send("POST", input)),
+  sendBackEnquiry: (id: string, reason: string) => apiRequest<Saved & { emailed: boolean }>(`${market}/brand-enquiries/${id}/send-back`, send("POST", { reason })),
   brands: () => apiRequest<{ brands: Brand[] }>(`${market}/brands`),
   saveBrand: (id: string | null, input: BrandInput) => apiRequest<Saved & { brand: Brand }>(id ? `${market}/brands/${id}` : `${market}/brands`, send(id ? "PUT" : "POST", input)),
   setBrandStatus: (id: string, status: Brand["status"]) => apiRequest<Saved>(`${market}/brands/${id}/status`, send("PATCH", { status })),
   campaigns: () => apiRequest<{ campaigns: Campaign[] }>(campaigns),
+  // Deleting and bringing back: the Super Admin only.
+  deletedCampaigns: () => apiRequest<{ campaigns: Campaign[] }>(`${campaigns}?deleted=1`),
+  deleteCampaign: (id: string) => apiRequest<Saved>(`${campaigns}/${id}`, send("DELETE")),
+  restoreCampaign: (id: string) => apiRequest<Saved>(`${campaigns}/${id}/restore`, send("POST")),
+  deleteEnquiry: (id: string) => apiRequest<Saved>(`${market}/brand-enquiries/${id}`, send("DELETE")),
+  deleteBrand: (id: string) => apiRequest<Saved>(`${market}/brands/${id}`, send("DELETE")),
   results: (id: string) => apiRequest<AdvertResults>(`${campaigns}/${id}/results`),
   saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
   step: (id: string, step: CampaignStep) => apiRequest<Saved>(`${campaigns}/${id}/${step}`, send("POST")),
+  payLink: (id: string) => apiRequest<PayLinkAnswer>(`${campaigns}/${id}/pay-link`, send("POST")),
   sendBack: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/send-back`, send("POST", { reason })),
   move: (id: string, start: string) => apiRequest<Saved>(`${campaigns}/${id}/move`, send("POST", { start })),
   cancel: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/cancel`, send("POST", { reason })),

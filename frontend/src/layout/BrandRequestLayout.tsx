@@ -1,6 +1,7 @@
 /**
  * The environment of the brand request page (2026-12-22). Module: layout.
- * Route (App.tsx): /promote-your-brand (pages/PromoteBrand.tsx), where a business asks to advertise.
+ * Routes (App.tsx): /promote-your-brand (pages/promoteBrand/PromoteBrand.tsx), where a business asks to advertise, and
+ * /promote-your-brand/pay (BrandPay.tsx), where it pays with its private link.
  *
  * It isn't for shoppers, so it sits outside the customer store: no store header, search, categories, footer or phone
  * bottom bar. The header has the GreenFarm logo (back to the store), "Brand advertising", Help (GreenFarm's phone and

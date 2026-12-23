@@ -1,31 +1,50 @@
 # Brand advertising
 
-Outside businesses (not sellers) pay GreenFarm to show a picture advert. Built in three steps; each needs the owner's OK.
+Outside businesses (not sellers) pay GreenFarm to show a picture advert.
 
-1. **Records:** requests, brands, campaigns, approval and payment.
-2. **Showing the adverts** in the three places, taking turns.
-3. **Views, clicks and income report:** daily totals only, no tracking of people.
+## How it goes
+
+1. The business opens `/promote-your-brand`, picks a package, sends its picture or GIF (or asks GreenFarm to design it
+   for an extra price), and says when it starts. It can also ask us to choose the package.
+2. The Super Admin sees the advert as shoppers will and presses **Approve**, or **Send back** with a reason (emailed).
+   Staff add only what is missing: the package, the pictures we design, the price while a package has none.
+3. The business gets an email with the price and its private payment link. It has 3 days; then its place is free again.
+4. It pays on Paystack's page (mobile money or card), or another way that Finance confirms.
+5. The advert shows by itself on its start and ends by itself. Paid late, it starts then and keeps all its days.
+6. Three days before the end the business gets one reminder. Renewing is one tap and a new payment; nothing is ever
+   charged by itself.
 
 ## Who does what
 
 | Step | Who |
 | --- | --- |
-| Read requests, add brands, prepare, submit, pause, cancel | Marketing (`marketplace:manage`) |
-| Approve an advert or send it back | Super Admin only |
-| Confirm that the money arrived, undo a mistaken confirmation | Finance (`finance:write`) |
+| Read and close requests, send a payment link again, prepare an advert by hand, pause, cancel | Marketing (`marketplace:manage`) |
+| Approve a request or advert, send it back, set the packages | Super Admin only |
+| Confirm money paid online | Paystack, read back by the server |
+| Confirm money that came another way, undo a mistaken confirmation | Finance (`finance:write`) |
 
 Finance never sees the brand's contact details, and marketing can't confirm money.
 
 ## Rules
 
 - Places: a slide in the home banner (never the first), between home page rows, category pages (all or one).
-- The request page asks for a place (each with its price a day) or a budget, a start (date and time) with a number of
-  days, and the business's details with a picture or GIF. The end follows from the start and the days.
-- Prices a day, and how many adverts may share a place at a time (3 unless changed), are saved by the Super Admin
-  (Brand Adverts → Prices). No price: the page says "We send you the price". New prices never change old agreements.
+- Packages: Starter (category pages, 7 days), Standard (between home rows, 14), Premium (home banner, 30) and Full (all
+  three, 30). Their names, places, days and prices, the design price, and how many adverts may share a place at a time
+  (3 unless changed) are saved by the Super Admin (Brand Adverts → Packages). No price: the page says "We send you the
+  price". Changes never touch old agreements. A business is charged what it saw; if that changed meanwhile, it is told.
+- One picture is enough: it is shown whole in the other shape too, over a blurred copy.
+- The payment link is `/promote-your-brand/pay#<id>.<key>`. The key is made from JWT_SECRET, so changing that secret
+  makes old links stop working (send them again). The link opens one advert, without contact details.
+- An online payment is recorded only when Paystack itself says it succeeded, with the exact price in GHS. Money that
+  comes twice, is wrong, or is for a cancelled advert is never added: the office gets a notice to refund it in Paystack.
+  An online payment can't be undone here.
+- An advert not paid in time holds no place. It may still pay while there is room. If its money was already on the way,
+  it runs anyway and the office is told that the place has one advert more.
+- A renewal uses the same approved pictures and the package's price of that day, without the design price. An advert
+  made by hand (New campaign) has no package and is renewed by hand.
 - A request may start from 2 days ahead. A place that is full on those days can't be chosen; it is checked again on
   submitting, approving and moving (`checkRoom` in `backend/services/brandSettings.ts`).
-- All times are Ghana time (UTC). Late money: the advert starts when Finance confirms and keeps all its days, once.
+- All times are Ghana time (UTC). Late money: the advert starts when the money is confirmed and keeps all its days, once.
   Marketing can also move the start of an approved advert that hasn't run.
 - An advert may run only when it is approved, paid, inside its times and its brand is active. That is worked out from the
   times each time (`campaignState` in `backend/services/brandAdverts.ts`), so it ends by itself.
@@ -35,7 +54,7 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 - Pictures are uploaded here (1820 × 520 and 1080 × 675): JPG, PNG, WebP or GIF, at most 4 MB on Vercel. A GIF is rebuilt
   as a moving WebP, at most 150 frames and 40 million pixels in all. People who asked their device for less movement,
   or to save data, get the first frame only. Copies are always asked for as WebP: Cloudinary's f_auto fails for these.
-- A picture sent with a request is stored only if the request is in order, and deleted when the request is closed unless
+- A picture sent with a request is stored only if the request is in order, and deleted when the request is closed or sent back unless
   a campaign uses it. These pictures share one storage limit (UPLOAD_VENDOR_QUOTA_MB). No HTML, scripts or outside trackers. Links: https or a store page.
 - In the store one advert shows in each place: the second slide of the home banner, after Affordable Finds on the home
   page, and after the first four products of a category. Adverts that share a place take turns: each page view shows
@@ -53,6 +72,26 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 - Every change is in the campaign's history and the audit log.
 - Addresses and class names avoid "ad": ad blockers hide those.
 
+## Deleting
+
+Only the Super Admin deletes, for brand campaigns, Product Boosts and Official Store adverts alike. The page asks first and
+says what will happen; the server decides it (`backend/services/advertDeletion.ts`).
+
+| Advert | What happens |
+|---|---|
+| Never paid, no payment started | Erased for good, with the pictures nothing else uses |
+| A payment was started but not finished | Leaves the list; kept hidden, and money that still comes brings it back by itself |
+| Paid, and ended, cancelled or stopped | Leaves the list; the payment stays in Revenue and Finance |
+| Running, or paid and still to run | Can't be deleted: cancel or stop it first, so a reason is kept |
+
+- An unpaid Product Boost or Official Store advert counts as "started" for a day after it was asked for; then it is erased.
+- Hidden ones are under the "Deleted" filter, where the Super Admin brings them back. Erased ones can't come back. An
+  unpaid campaign is cancelled when it is deleted, and stays cancelled when it is brought back.
+- Requests that are closed, sent back or approved can be deleted (the campaign of an approved one stays), and brands
+  that have no campaign at all, hidden ones included.
+- A seller's owner can take adverts that are over off the seller's own list; staff still see them.
+- Deleting never sends money back. The audit log keeps who deleted what.
+
 ## Where it is
 
 - Public: `/promote-your-brand` (`frontend/src/pages/promoteBrand/`), outside the store in its own layout
@@ -63,5 +102,10 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
   `hooks/useSeen.ts`; `backend/services/brandCounts.ts`, `models/BrandCount.ts`; income in `services/income.ts`.
 - Results: `frontend/src/pages/admin/brands/AdvertResults.tsx`, `pages/admin/lib/advertResults.ts`.
 - Admin: `/admin/marketplace/brands` and `/admin/finance/brand-payments`.
+- Paying: `/promote-your-brand/pay` (`BrandPay.tsx`); POST `/api/content/brand-pay`, `/start` and `/renew`;
+  `backend/services/brandPay.ts` and `brandEmails.ts`; Paystack's notices in `controllers/momoController.ts`; reminders
+  in the servers' 15-minute sweep, in production only.
 - Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
-- Tests: `backend/tests/brand-adverts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`; the income in `backend/tests/finance.test.ts`.
+- Deleting: `backend/services/advertDeletion.ts`, `frontend/src/pages/admin/lib/advertDeletion.ts`; also used by
+  `/admin/marketplace/boosts` and the seller's Boosts page.
+- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `product-boosts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`; the income in `backend/tests/finance.test.ts`.

@@ -26,10 +26,10 @@ export const OPERATION_ACTIONS = [
   'rider-shortage-settled', 'order-refunded', 'finance-settings-saved', 'commission-rate-saved',
   'seller-payout-started', 'seller-payout-paid', 'seller-payout-cancelled', 'seller-correction-added', 'seller-agreement-reminder',
   'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'subcategory-saved', 'product-type-saved', 'broadcast-sent',
-  'brand-enquiry-updated', 'brand-saved', 'brand-status-changed', 'brand-campaign-saved', 'brand-campaign-status', 'brand-payment-confirmed', 'brand-payment-undone', 'brand-prices-saved',
+  'brand-enquiry-updated', 'brand-saved', 'brand-status-changed', 'brand-campaign-saved', 'brand-campaign-status', 'brand-payment-confirmed', 'brand-payment-undone', 'brand-prices-saved', 'advert-deleted', 'advert-restored',
 ] as const;
 export type OperationAction = typeof OPERATION_ACTIONS[number];
-export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'rider-payments', 'selling-unit', 'subcategory', 'product-type', 'broadcast', 'finance', 'seller', 'brand', 'brand-campaign'] as const;
+export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'rider-payments', 'selling-unit', 'subcategory', 'product-type', 'broadcast', 'finance', 'seller', 'brand', 'brand-campaign', 'boost'] as const;
 export type OperationSubject = { kind: typeof OPERATION_SUBJECTS[number]; id: string; label?: string | undefined };
 
 const schema = new mongoose.Schema({

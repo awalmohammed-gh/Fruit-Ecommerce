@@ -3,7 +3,8 @@
  * acceptUpload(category, field) returns the middleware for one route:
  *   1. refuses with 429 an account (or address) that had UPLOAD_REJECTION_LIMIT files refused in 15 minutes, before
  *      anything is read; each refused file counts (services/uploadSecurity.ts reports them here);
- *   2. reads exactly one file, held in memory only, at most the category's size limit (config/uploadPolicies.ts),
+ *   2. reads one file (or, for the one form with several file boxes, one for each: then req.files), held in memory
+ *      only, each at most the category's size limit (config/uploadPolicies.ts),
  *      with the form capped to that file and a few short fields (formLimits). File names are read as UTF-8, so
  *      look-alike and direction-changing characters reach the name check intact.
  * The route's own rate limit and permission checks run before this.
@@ -17,18 +18,20 @@ import { HttpError } from './errors.js';
 
 /**
  * @param category the upload category, or a function choosing it from the request (the admin upload's ?folder=).
- * @param field the form field holding the file.
+ * @param field the form field holding the file, or a list of fields that may each hold one.
  * @param fieldSize the longest text field, in bytes, for the one form that sends its details together with the file.
  */
-export function acceptUpload(category: UploadCategory | ((req: Request) => UploadCategory), field: string, fieldSize: number = formLimits.fieldSize): RequestHandler {
+export function acceptUpload(category: UploadCategory | ((req: Request) => UploadCategory), field: string | string[], fieldSize: number = formLimits.fieldSize): RequestHandler {
   const parsers = new Map<UploadCategory, RequestHandler>();
   const parserFor = (chosen: UploadCategory) => {
     let parser = parsers.get(chosen);
     if (!parser) {
-      parser = multer({
+      const files = typeof field === 'string' ? 1 : field.length;
+      const form = multer({
         storage: multer.memoryStorage(), defParamCharset: 'utf8',
-        limits: { ...formLimits, fieldSize, fileSize: uploadPolicy(chosen).maxBytes },
-      }).single(field);
+        limits: { ...formLimits, files, parts: formLimits.fields + files, fieldSize, fileSize: uploadPolicy(chosen).maxBytes },
+      });
+      parser = typeof field === 'string' ? form.single(field) : form.fields(field.map((name) => ({ name, maxCount: 1 })));
       parsers.set(chosen, parser);
     }
     return parser;

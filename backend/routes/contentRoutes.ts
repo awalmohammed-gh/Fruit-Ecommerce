@@ -27,6 +27,11 @@ export function contentRoutes(config: AppConfig) {
   router.post('/brand-pictures/:id/seen', countLimit, brandController.count('views'));
   router.post('/brand-pictures/:id/opened', countLimit, brandController.count('clicks'));
   router.get('/brand-options', ipLimit('brand-options', config.requestLimits.brandOptions), brandController.options);
-  router.post('/brand-enquiries', ipLimit('brand-enquiry', config.requestLimits.brandEnquiry), acceptUpload('brand-picture', 'picture', 16_384), brandController.enquire);
+  router.post('/brand-enquiries', ipLimit('brand-enquiry', config.requestLimits.brandEnquiry), acceptUpload('brand-picture', ['picture', 'phonePicture'], 16_384), brandController.enquire);
+  // A brand's private payment page. POST, so the code from its link is never in an address or a log.
+  const payLimit = ipLimit('brand-pay', config.requestLimits.brandPay);
+  router.post('/brand-pay', payLimit, brandController.payView);
+  router.post('/brand-pay/start', payLimit, brandController.startPay);
+  router.post('/brand-pay/renew', payLimit, brandController.renew);
   return router;
 }

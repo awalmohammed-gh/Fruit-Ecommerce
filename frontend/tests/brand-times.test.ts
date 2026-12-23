@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cedis, dayFromNow, daysBetween, endOf, fullDuring, moment, startOf, totalFor } from "../src/utils/brandTimes.ts";
+import { cedis, dayFromNow, daysBetween, endOf, fullDuring, moment, priceOf, startOf } from "../src/utils/brandTimes.ts";
 
 test("a start and a number of days give the exact end, in Accra time", () => {
   const start = startOf("2027-01-05", "08:00");
@@ -13,7 +13,7 @@ test("a start and a number of days give the exact end, in Accra time", () => {
   assert.equal(dayFromNow(3, Date.parse("2026-12-30T10:00:00Z")), "2027-01-02");
 });
 test("prices", () => {
-  assert.deepEqual([totalFor(30.5, 7), totalFor(null, 7), totalFor(50, NaN)], [213.5, null, null]);
+  assert.deepEqual([priceOf(200, false, null), priceOf(200, true, 13.5), priceOf(null, false, 50), priceOf(200, true, null)], [200, 213.5, null, null], "a design without a fee has no price yet");
   assert.deepEqual([cedis(213.5), cedis(1400)], ["GH₵213.50", "GH₵1,400"]);
 });
 test("a place that is full during the days is found; touching at the edge is fine", () => {

@@ -13,6 +13,7 @@
  * Official Store adverts (the same payments, models/StoreBoost.ts): their own packages, one per seller, from earnings
  * and by mobile money, the home page's Official Store row (public, in-stock products only), stopping, and a store with
  * nothing in stock unable to buy one.
+ * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -371,4 +372,62 @@ test('Official Store adverts: their own packages, one per seller, paid like boos
   assert.deepEqual(await officialRow(), { store: null, products: [] });
   await Product.updateMany({ _id: ids['Hill tomato'] }, { $set: { stock: 0 } });
   assert.match((await buy({ kind: 'store', packageId: storeId('Store day'), ...momo }, hillOwner, 'hill-farm').expect(409)).body.message, /at least one live product in stock/);
+});
+
+test('deleting: running ones stay, paid ones only leave the list, unpaid ones are erased after a day; sellers tidy their own list', async () => {
+  await clearBoosts();
+  nextCharge = 'pay_offline';
+  await Product.updateMany({ vendorId: lakeId }, { $set: { stock: 10 } }); // the test before leaves nothing in stock
+  const marketing = await operator('adverts@greenfarm.test', ['marketplace:manage']);
+  const remove = (id: string, agent = admin) => agent.delete(`/api/admin/marketplace/boosts/${id}`).set(header);
+  const tidy = (id: string, agent = lakeOwner, slug = 'lake-farm') => agent.delete(`/api/vendors/${slug}/boosts/${id}`).set(header);
+  const listed = async (status = '') => ((await admin.get(`/api/admin/marketplace/boosts${status}`).expect(200)).body.boosts as { _id: string; kind: string; deletion: string | null }[]).filter((entry) => entry.kind === 'product');
+  const mine = async () => ((await overview()).boosts as { _id: string; kind: string }[]).filter((entry) => entry.kind === 'product').map((entry) => entry._id);
+  const income = async () => (await admin.get('/api/admin/finance/income/product-boosts?days=30').expect(200)).body;
+  const week = await packageId('One week');
+  const order = async () => (await buy({ productId: ids.Kale, packageId: week, ...momo }).expect(201)).body.boost as { _id: string; payment: { reference: string } };
+
+  // Waiting for the seller's PIN, then running: neither can be deleted.
+  const paid = await order();
+  assert.match((await remove(paid._id).expect(409)).body.message, /still paying/);
+  paystackSays(paid.payment.reference, { status: 'success' });
+  assert.match((await remove(paid._id).expect(409)).body.message, /Stop it first/, 'money that has just arrived counts');
+  await tidy(paid._id).expect(409);
+  assert.equal((await listed())[0]!.deletion, null);
+
+  // Stopped: gone from the staff list, still in the seller's and still income. The Super Admin only.
+  await admin.post(`/api/admin/marketplace/boosts/${paid._id}/stop`).set(header).send({ reason: 'Wrong picture' }).expect(200);
+  const before = await income();
+  await remove(paid._id, marketing).expect(403);
+  assert.equal((await remove(paid._id).expect(200)).body.result, 'hidden');
+  await remove(paid._id).expect(404);
+  assert.deepEqual([(await listed()).length, (await listed('?status=deleted')).map((entry) => entry._id), await mine()], [0, [paid._id], [paid._id]]);
+  assert.deepEqual(await income(), before, 'the money stays in the income report');
+  await marketing.post(`/api/admin/marketplace/boosts/${paid._id}/restore`).set(header).expect(403);
+  await admin.post(`/api/admin/marketplace/boosts/${paid._id}/restore`).set(header).expect(200);
+  assert.deepEqual((await listed()).map((entry) => entry._id), [paid._id]);
+
+  // The owner takes it off their own list; staff keep it. Nobody else can.
+  await tidy(paid._id, lakeManager).expect(403);
+  await tidy(paid._id, hillOwner, 'hill-farm').expect(404);
+  await tidy(paid._id).expect(200);
+  assert.deepEqual([await mine(), (await listed()).length], [[], 1]);
+
+  // Not paid: hidden for the first day. Money that still comes brings it back, running, in both lists.
+  const late = await order();
+  await lakeOwner.post(`/api/vendors/lake-farm/boosts/${late._id}/cancel`).set(header).send({}).expect(200);
+  await tidy(late._id).expect(200);
+  assert.equal((await remove(late._id).expect(200)).body.result, 'hidden');
+  paystackSays(late.payment.reference, { status: 'success' });
+  await webhook(late.payment.reference);
+  assert.deepEqual([await mine(), (await listed('?status=active')).map((entry) => entry._id)], [[late._id], [late._id]]);
+
+  // A day later an unpaid one is erased.
+  await ProductBoost.updateOne({ _id: late._id }, { $set: { status: 'ended' }, $unset: { open: 1 } });
+  const old = await order();
+  await lakeOwner.post(`/api/vendors/lake-farm/boosts/${old._id}/cancel`).set(header).send({}).expect(200);
+  await ProductBoost.collection.updateOne({ _id: new mongoose.Types.ObjectId(old._id) }, { $set: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+  assert.equal((await remove(old._id).expect(200)).body.result, 'erased');
+  assert.equal(await ProductBoost.exists({ _id: old._id }), null);
+  await clearBoosts();
 });

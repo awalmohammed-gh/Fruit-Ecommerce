@@ -62,11 +62,11 @@ interface AdvertFields {
     method: 'momo' | 'earnings'; reference?: string | null; phone?: string | null; network?: string | null;
     paystackStatus?: string | null; paidAt?: Date | null; adjustment?: Types.ObjectId | null;
   };
-  note: string; by: string; stoppedBy?: string | null; createdAt: Date; updatedAt: Date;
+  note: string; by: string; stoppedBy?: string | null; hiddenAt?: Date | null; sellerHidden?: boolean | null; createdAt: Date; updatedAt: Date;
 }
 export type Advert = HydratedDocument<AdvertFields>;
 export type AdvertKind = 'product' | 'store';
-const MODELS: Record<AdvertKind, Model<AdvertFields>> = {
+export const MODELS: Record<AdvertKind, Model<AdvertFields>> = {
   product: ProductBoost as unknown as Model<AdvertFields>,
   store: StoreBoost as unknown as Model<AdvertFields>,
 };
@@ -77,6 +77,16 @@ const subject = (advert: Pick<AdvertFields, 'storeName' | 'product' | 'vendorId'
 /** "Kale" or "Lake Farm Official Store", in messages. */
 export const advertName = (advert: Pick<AdvertFields, 'storeName' | 'productName'>) =>
   advert.storeName ? `${advert.storeName} Official Store` : advert.productName ?? '';
+/**
+ * What deleting an advert does (services/advertDeletion.ts): nothing is left ("erased"), it leaves the list and its
+ * payment record stays ("hidden"), or it can't be deleted yet (null: running, or the seller is still paying).
+ * An unpaid one stays hidden for a day after it was asked for, in case its money still arrives.
+ */
+export function boostDeletion(advert: Pick<AdvertFields, 'status' | 'endsAt' | 'createdAt' | 'payment'>, now: Date) {
+  if (advert.status === 'awaiting-payment' || (advert.status === 'active' && (!advert.endsAt || advert.endsAt > now))) return null;
+  const unpaid = !advert.payment.paidAt && ['failed', 'cancelled'].includes(advert.status);
+  return unpaid && now.getTime() - advert.createdAt.getTime() >= DAY ? 'erased' as const : 'hidden' as const;
+}
 
 /** The saved settings, or the starting ones (boosts off, no packages) before the Super Admin saves any. */
 export async function boostSettings() {
@@ -147,8 +157,8 @@ export async function sellerBoosts(vendorId: Types.ObjectId) {
   await settleWaiting('product', { vendorId }).catch(() => undefined); // Paystack down: shown as still waiting
   await settleWaiting('store', { vendorId }).catch(() => undefined);
   const [boosts, stores] = await Promise.all([
-    ProductBoost.find({ vendorId }).sort({ createdAt: -1 }).limit(50).lean(),
-    StoreBoost.find({ vendorId }).sort({ createdAt: -1 }).limit(20).lean(),
+    ProductBoost.find({ vendorId, sellerHidden: { $ne: true } }).sort({ createdAt: -1 }).limit(50).select('-hiddenAt').lean(),
+    StoreBoost.find({ vendorId, sellerHidden: { $ne: true } }).sort({ createdAt: -1 }).limit(20).select('-hiddenAt').lean(),
   ]);
   return [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))]
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -345,6 +355,8 @@ export async function settleBoostPayment(reference: string, now = new Date()) {
     return transaction(async (session: ClientSession) => {
       const current = await model.findById(advert._id).session(session);
       if (!current || !['awaiting-payment', 'failed', 'cancelled'].includes(current.status)) return current?.status ?? null;
+      // Money came after all, so a deleted advert is back in both lists.
+      current.set({ hiddenAt: undefined, sellerHidden: undefined });
       const right = found!.reference === reference && found!.amount === pesewas && found!.currency === 'GHS';
       // Money for an advert the seller cancelled, or that lapsed, still starts it if nothing else is running for it.
       const clash = await model.exists({ ...subject(current), open: true, _id: { $ne: current._id } } as QueryFilter<AdvertFields>).session(session);

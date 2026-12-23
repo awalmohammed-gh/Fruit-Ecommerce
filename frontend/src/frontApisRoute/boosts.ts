@@ -3,8 +3,8 @@
  * Store" row on the home page). Module: promotions API.
  * - Sellers (/api/vendors/:slug/boosts): see packages and their boosts (catalog:read); buy, type a one-time code, check
  *   or cancel a payment (the owner only). Prices are never sent from here: the server takes them from the package.
- * - Staff (/api/admin/marketplace/boosts): the list and stopping a boost (marketplace:manage); packages and prices
- *   (Super Admin only).
+ * - Staff (/api/admin/marketplace/boosts): the list and stopping a boost (marketplace:manage); packages, prices and
+ *   deleting (Super Admin only).
  * - Shoppers: /api/home/sponsored (Sponsored Products) and /api/home/official-store (one paid store and its products).
  * Paystack is called by the server only; no payment key is ever in the browser.
  */
@@ -17,6 +17,8 @@ export interface BoostPackage { _id: string; name: string; days: number; price: 
 export interface ProductBoost {
   _id: string; kind: "product" | "store"; vendorId: string | { _id: string; name: string; slug: string };
   product?: string; productName?: string; storeName?: string;
+  /** Staff only: what deleting it does; null: it can't be deleted yet. */
+  deletion?: "erased" | "hidden" | null;
   package: { name: string; days: number; price: number }; status: BoostStatus; open?: boolean;
   startsAt: string | null; endsAt: string | null; note: string; by: string; createdAt: string;
   payment: { method: "momo" | "earnings"; reference?: string; phone?: string; network?: string; paystackStatus?: string; paidAt: string | null };
@@ -51,10 +53,14 @@ export const boostsApi = {
   code: (slug: string, id: string, code: string) => apiRequest<BoostAnswer>(`${workspace(slug)}/${id}/code`, post({ code })),
   check: (slug: string, id: string) => apiRequest<{ state: BoostStatus; message: string; boost: ProductBoost }>(`${workspace(slug)}/${id}/check`, post()),
   cancel: (slug: string, id: string) => apiRequest<{ state: BoostStatus; message: string }>(`${workspace(slug)}/${id}/cancel`, post()),
+  /** Takes an advert that is over off the seller's own list. */
+  remove: (slug: string, id: string) => apiRequest<{ message: string }>(`${workspace(slug)}/${id}`, { method: "DELETE" }),
   sponsored: (limit: number) => apiRequest<{ products: Product[] }>(`/home/sponsored?limit=${limit}`),
   officialStore: (limit: number) => apiRequest<OfficialStore>(`/home/official-store?limit=${limit}`),
   adminList: (status = "") => apiRequest<{ settings: BoostSettings; boosts: ProductBoost[]; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
   saveSettings: (settings: Omit<BoostSettings, "packages" | "storePackages"> & { packages: PackageInput[]; storePackages: PackageInput[] }) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),
+  deleteAdvert: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}`, { method: "DELETE" }),
+  restore: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/restore`, post()),
   stop: (id: string, reason: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/stop`, post({ reason })),
 };
 

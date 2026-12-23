@@ -6,6 +6,8 @@
  *   refund is decided by hand, in the finance pages or the Paystack dashboard).
  * - The Super Admin only: switching boosts on or off, the two lists of packages (name, days, price, on sale or not:
  *   one for Product Boosts, one for Official Store adverts) and how many boosts one seller may have at a time. Prices are only ever set here; sellers can't change them.
+ * - The Super Admin also deletes adverts that are over, after a question that says what will happen (lib/advertDeletion.ts),
+ *   and brings back paid ones from the "Deleted" filter.
  * API: frontApisRoute/boosts.ts. The server checks the Super Admin and every value again.
  */
 import { useState } from "react";
@@ -15,6 +17,8 @@ import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
 import Badge from "../../components/admin/Badge";
 import FormDialog, { TextField } from "../../components/admin/FormDialog";
+import { ConfirmDialog } from "../../components/admin/Modal";
+import toast, { errorMessage } from "../../components/toast/toast";
 import { Segmented, Toolbar } from "../../components/admin/Filters";
 import { ErrorState, LoadingState, Notice } from "../../components/admin/States";
 import ui from "../../components/admin/ui.module.css";
@@ -22,12 +26,14 @@ import { useAdminAuth } from "../../context/AdminAuthContext";
 import { advertName, BOOST_STATUS, boostsApi, type BoostPackage, type BoostSettings, type BoostStatus, type ProductBoost } from "../../frontApisRoute/boosts";
 import { useResource } from "../../hooks/useResource";
 import { useSubmit } from "../../hooks/useSubmit";
+import { deletionWords } from "./lib/advertDeletion";
 import { date, money, plural } from "./lib/format";
 
-type Filter = BoostStatus | "";
+type Filter = BoostStatus | "" | "deleted";
+// Hard spaces: on a phone the row scrolls sideways instead of breaking a name over several lines.
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: "", label: "All" }, { value: "active", label: "Running" }, { value: "awaiting-payment", label: "Waiting for payment" },
-  { value: "problem", label: "Payment to check" }, { value: "ended", label: "Ended" }, { value: "stopped", label: "Stopped" }, { value: "failed", label: "Failed" },
+  { value: "", label: "All" }, { value: "active", label: "Running" }, { value: "awaiting-payment", label: "Waiting\u00a0for\u00a0payment" },
+  { value: "problem", label: "Payment\u00a0to\u00a0check" }, { value: "ended", label: "Ended" }, { value: "stopped", label: "Stopped" }, { value: "failed", label: "Failed" },
 ];
 type Draft = { _id?: string; name: string; days: string; price: string; active: boolean };
 const toDraft = (entry: BoostPackage): Draft => ({ _id: entry._id, name: entry.name, days: String(entry.days), price: String(entry.price), active: entry.active !== false });
@@ -104,13 +110,24 @@ export default function AdminBoosts() {
   const superAdmin = admin?.platformRole === "super-admin";
   const [filter, setFilter] = useState<Filter>("");
   const [stopping, setStopping] = useState<ProductBoost | null>(null);
+  const [deleting, setDeleting] = useState<ProductBoost | null>(null);
+  const [busy, setBusy] = useState(false);
   const { data, error, reload } = useResource(`admin-boosts:${filter}`, () => boostsApi.adminList(filter));
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading boosts" />;
+  const run = async (action: () => Promise<{ message: string }>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      toast.success((await action()).message);
+      setDeleting(null);
+      reload();
+    } catch (failure) { toast.error(errorMessage(failure, "Unable to change this advert")); } finally { setBusy(false); }
+  };
   const { settings } = data;
   const seller = (boost: ProductBoost) => (typeof boost.vendorId === "object" ? boost.vendorId.name : "");
   const columns: Column<ProductBoost>[] = [
     { key: "product", header: "Advert", primary: true, render: (boost) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{advertName(boost)}</span><span className={ui.cellSecondary}>{boost.kind === "store" ? "Official Store advert" : "Product Boost"} · {seller(boost)}</span></div> },
-    { key: "package", header: "Package", render: (boost) => <div className={ui.cellStack}><span>{boost.package.name}</span><span className={ui.cellSecondary}>{plural(boost.package.days, "day")}</span></div> },
+    { key: "package", header: "Package", optional: true, render: (boost) => <div className={ui.cellStack}><span>{boost.package.name}</span><span className={ui.cellSecondary}>{plural(boost.package.days, "day")}</span></div> },
     { key: "price", header: "Paid", align: "right", render: (boost) => <strong className={ui.num}>{money(boost.package.price)}</strong> },
     { key: "status", header: "Status", render: (boost) => <Badge tone={BOOST_STATUS[boost.status].tone}>{BOOST_STATUS[boost.status].label}</Badge> },
     { key: "shown", header: "Shown", render: (boost) => boost.startsAt && boost.endsAt ? `${date(boost.startsAt)} to ${date(boost.endsAt)}` : "–" },
@@ -118,8 +135,10 @@ export default function AdminBoosts() {
       <span>{boost.payment.method === "earnings" ? "From earnings" : `Mobile money ${boost.payment.phone ?? ""}`}</span>
       {boost.payment.reference && <span className={`${ui.cellSecondary} ${ui.mono}`}>{boost.payment.reference}</span>}
     </div> },
-    { key: "note", header: "Note", render: (boost) => boost.note ? <span className={ui.cellSecondary}>{boost.note}</span> : "–" },
-    { key: "actions", header: "", render: (boost) => boost.status === "active" && <button type="button" className={`${ui.button} ${ui.dangerOutline} ${ui.small}`} onClick={() => setStopping(boost)}>Stop</button> },
+    { key: "note", header: "Note", optional: true, render: (boost) => boost.note ? <span className={ui.cellSecondary}>{boost.note}</span> : "–" },
+    { key: "actions", header: "", render: (boost) => filter === "deleted" ? superAdmin && <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={busy} onClick={() => { void run(() => boostsApi.restore(boost._id)); }}>Bring back</button>
+      : boost.status === "active" && !boost.deletion ? <button type="button" className={`${ui.button} ${ui.dangerOutline} ${ui.small}`} onClick={() => setStopping(boost)}>Stop</button>
+      : superAdmin && boost.deletion && <button type="button" className={ui.iconButton} title="Delete" aria-label={`Delete the advert for ${advertName(boost)}`} onClick={() => setDeleting(boost)}><Trash2Icon aria-hidden /></button> },
   ];
   return (
     <div className={ui.cellStack} style={{ gap: 20 }}>
@@ -131,9 +150,12 @@ export default function AdminBoosts() {
         <p className={ui.hint} style={{ marginBottom: 0 }}>Official Store adverts: {packageList(settings.storePackages ?? [])} One per seller at a time.</p>
       </Panel>}
       <Panel flush title="Adverts" description="Product Boosts and Official Store adverts: the latest 100, newest first.">
-        <Toolbar><Segmented label="Show" value={filter} onChange={setFilter} options={FILTERS} /></Toolbar>
+        <Toolbar><Segmented label="Show" value={filter} onChange={setFilter} options={superAdmin ? [...FILTERS, { value: "deleted", label: "Deleted" }] : FILTERS} /></Toolbar>
         <DataTable label="Boosts" columns={columns} rows={data.boosts} rowKey={(boost) => boost._id} empty={{ icon: MegaphoneIcon, title: "No adverts here" }} />
       </Panel>
+      <ConfirmDialog open={!!deleting} title={`Delete the advert for ${deleting ? advertName(deleting) : ""}?`} confirmLabel="Delete advert" busy={busy}
+        message={deleting && deletionWords(deleting.deletion ?? null, !["failed", "cancelled"].includes(deleting.status), "seller")}
+        onClose={() => setDeleting(null)} onConfirm={() => { if (deleting) void run(() => boostsApi.deleteAdvert(deleting._id)); }} />
       {stopping && <StopDialog boost={stopping} onClose={() => setStopping(null)} onDone={reload} />}
     </div>
   );

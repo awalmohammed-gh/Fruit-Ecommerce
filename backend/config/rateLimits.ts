@@ -13,6 +13,8 @@ export const requestLimits = {
   brandEnquiry: { max: 10, windowMs: 60 * MINUTE },
   // The prices and full days that form shows.
   brandOptions: { max: 300, windowMs: 15 * MINUTE },
+  // A brand's private payment page: opening it, asking whether the money has come, paying and renewing.
+  brandPay: { max: 120, windowMs: 15 * MINUTE },
   // A paid advert seen or clicked in the store: up to a few for each page opened.
   brandCount: { max: 600, windowMs: 15 * MINUTE },
   // Per signed-in customer.

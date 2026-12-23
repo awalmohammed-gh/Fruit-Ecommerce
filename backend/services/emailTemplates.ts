@@ -554,6 +554,31 @@ export function sellerMoneyEmail({ to, name, business, heading, lines, link }: S
   return { to, subject, text, html };
 }
 
+interface BrandEmail { to: string; name: string; subject: string; lines: string[]; button?: { label: string; link: string | null } }
+
+/** To a brand about its advert: approved and to be paid, sent back, paid, or about to end (services/brandEmails.ts). */
+export function brandEmail({ to, name, subject, lines, button }: BrandEmail): EmailMessage {
+  const greeting = name ? `Hi ${name},` : 'Hello,', link = button?.link;
+  const text = [greeting, '', ...lines.flatMap((line) => [line, '']), ...(link ? [`${button.label}: ${link}`, ''] : []), 'GreenFarm'].join('\n');
+  const html = layout({
+    subject, preview: escapeHtml(lines[0] ?? subject),
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(subject)}</h1>
+            <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
+            ${lines.map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
+            ${link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
+              <tr>
+                <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">
+                  <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">${escapeHtml(button.label)}</a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:${MUTED};">If the button doesn't work, copy this link into your browser:</p>
+            <p style="margin:0;font-size:13px;line-height:1.5;word-break:break-all;"><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:${LEAF};">${escapeHtml(link)}</a></p>` : ''}`,
+    footer: `You received this email because ${escapeHtml(to)} asked to advertise on GreenFarm.`,
+  });
+  return { to, subject, text, html };
+}
+
 interface SellerEmailCodeEmail { to: string; name: string; code: string; minutes: number }
 
 /**

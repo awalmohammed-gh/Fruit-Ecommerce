@@ -1,6 +1,7 @@
 /**
  * Brand Payments (/admin/finance/brand-payments, 2026-12-22): money brands pay for their adverts. Module: admin, finance.
- * Finance confirms a payment only after seeing it at the bank or on the phone; the advert can't run before that. The
+ * Money paid online is confirmed by Paystack itself and can't be undone here. Finance confirms any other payment, only
+ * after seeing it at the bank or on the phone; the advert can't run before that. The
  * people who prepare adverts can't confirm, and Finance doesn't see the brand's contact details.
  * API: GET /admin/finance/brand-payments (finance:read); confirming and undoing need finance:write.
  */
@@ -75,18 +76,18 @@ export default function FinanceBrandPayments() {
       <span>{methodName(row.payment.method)}, {day(row.payment.receivedOn)}</span><span className={`${ui.cellSecondary} ${ui.mono}`}>{row.payment.reference}</span>
       <span className={ui.cellSecondary}>Confirmed by {row.payment.confirmedBy}, {date(row.payment.confirmedAt, true)}</span></div> }] : []),
     { key: "state", header: "Status", render: (row) => <Badge tone={CAMPAIGN_STATE[row.state].tone}>{CAMPAIGN_STATE[row.state].label}</Badge> },
-    { key: "actions", header: "", align: "right", render: (row) => canWrite && (row.payment
+    { key: "actions", header: "", align: "right", render: (row) => canWrite && row.payment?.method !== "paystack" && (row.payment
       ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setDialog({ kind: "undo", campaign: row })}>Undo</button>
       : <button type="button" className={`${ui.button} ${ui.primary} ${ui.small}`} onClick={() => setDialog({ kind: "confirm", campaign: row })}>Confirm payment</button>) },
   ];
   const close = { onClose: () => setDialog(null), onSaved: list.reload };
   return (
     <>
-      <PageHeader title="Brand Payments" description="Brands pay the agreed price by bank, mobile money, cheque or cash. Their advert can only run after you confirm the money here." />
+      <PageHeader title="Brand Payments" description="Online payments confirm themselves. If a brand pays by bank, cheque, cash or straight to your mobile money, confirm it here and its advert can run." />
       <Panel flush>
-        <Toolbar><Segmented label="Show" value={show} onChange={setShow} options={[{ value: "waiting", label: "To confirm" }, { value: "paid", label: "Confirmed" }]} /></Toolbar>
+        <Toolbar><Segmented label="Show" value={show} onChange={setShow} options={[{ value: "waiting", label: "Not paid yet" }, { value: "paid", label: "Paid" }]} /></Toolbar>
         <DataTable label="Brand payments" columns={columns} rows={rows} rowKey={(row) => row._id} loading={list.loading} error={list.error} onRetry={list.reload}
-          empty={{ icon: HandCoinsIcon, title: show === "waiting" ? "No payments to confirm" : "No confirmed payments yet", text: show === "waiting" ? "Approved adverts waiting for money appear here." : undefined }} />
+          empty={{ icon: HandCoinsIcon, title: show === "waiting" ? "Nobody has to pay now" : "No payments yet", text: show === "waiting" ? "Approved adverts waiting for money appear here." : undefined }} />
       </Panel>
       {dialog?.kind === "confirm" && <ConfirmPayment campaign={dialog.campaign} {...close} />}
       {dialog?.kind === "undo" && <UndoPayment campaign={dialog.campaign} {...close} />}

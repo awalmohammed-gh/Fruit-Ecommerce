@@ -1,9 +1,9 @@
 /**
  * Brand advertising (services/brandAdverts.ts and brandCounts.ts) against an isolated in-memory MongoDB replica set, never the real
- * database: the public request form with its price and its picture or GIF, brands, campaigns, who may approve, Finance's
+ * database: the public request form with its package and its pictures or GIFs, brands, campaigns, who may approve, Finance's
  * confirmation, exact times, room in a place, late money, the audit log, and that shoppers get only the
  * adverts that run now, and the daily totals of views and clicks.
- * Cloudinary is replaced by a stand-in where a picture is sent.
+ * Cloudinary is replaced by a stand-in where a picture is sent. Approving requests, paying and renewing: brand-packages.test.ts.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -26,6 +26,7 @@ import PlatformOperation from '../models/PlatformOperation.js';
 import RateLimit from '../models/RateLimit.js';
 import UploadedFile from '../models/UploadedFile.js';
 import { campaignState } from '../services/brandAdverts.js';
+import { USUAL_PACKAGES } from '../models/BrandSettings.js';
 import { countPicture } from '../services/brandCounts.js';
 import { fullTimes } from '../services/brandSettings.js';
 import { browser } from './agent.js';
@@ -46,14 +47,21 @@ const campaign = (changes: object = {}) => ({
   brand: brandId, name: 'New year oil', places: ['home-banner', 'home-row'], start: at(-1), days: 11, wideImage: picture('wide'), phoneImage: picture('phone'),
   alt: 'Golden Oil, two litres for less', link: 'https://goldenoil.test/offer', price: 500, ...changes,
 });
-const enquiry = (changes: object = {}) => ({ company: 'Fresh Milk Ltd', contactName: 'Yaw Osei', email: 'yaw@freshmilk.test', phone: '0201112223', place: 'home-row', start: at(5), days: 7, price: null, message: 'We want to show our new milk.', ...changes });
+const enquiry = (changes: object = {}) => ({ company: 'Fresh Milk Ltd', contactName: 'Yaw Osei', email: 'yaw@freshmilk.test', phone: '0201112223', package: 'standard', design: true, start: at(5), days: 14, price: null, message: 'We want to show our new milk.', ...changes });
 /** The public form: its answers as JSON, and a picture if there is one. */
-const ask = (details: object, file?: { bytes: Buffer; name: string; type: string }) => {
+type Sent = { bytes: Buffer; name: string; type: string };
+const ask = (details: object, file?: Sent, phoneFile?: Sent) => {
   const request = visitor.post('/api/content/brand-enquiries').set(header).field('details', JSON.stringify(details));
-  return file ? request.attach('picture', file.bytes, { filename: file.name, contentType: file.type }) : request;
+  if (file) request.attach('picture', file.bytes, { filename: file.name, contentType: file.type });
+  if (phoneFile) request.attach('phonePicture', phoneFile.bytes, { filename: phoneFile.name, contentType: phoneFile.type });
+  return request;
 };
 const settings = '/api/admin/marketplace/brand-settings';
 const places = (homeBanner: number, homeRow: number, category: number) => ({ 'home-banner': homeBanner, 'home-row': homeRow, category });
+/** The four packages with these prices (none unless said) and this room. */
+const prices = (cost: Partial<Record<string, number>> = {}, room = places(10, 10, 10), changes: object = {}) => ({
+  packages: USUAL_PACKAGES.map((entry) => ({ ...entry, price: cost[entry.key] ?? 0 })), designFee: cost.design ?? 0, room, ...changes,
+});
 const savePrices = (agent: Agent, body: object) => agent.put(settings).set(header).send(body);
 const base = '/api/admin/marketplace/brand-campaigns', pay = '/api/admin/finance/brand-payments';
 const post = (agent: Agent, address: string, body: object = {}) => agent.post(address).set(header).send(body);
@@ -88,7 +96,7 @@ before(async () => {
   finance = await operator('finance@greenfarm.test', ['finance:read', 'finance:write']);
   orders = await operator('orders@greenfarm.test', ['orders:read', 'orders:write']);
   await Category.create([{ name: 'Oils', slug: 'oils' }, { name: 'Rice', slug: 'rice' }]);
-  await savePrices(admin, { prices: places(0, 0, 0), room: places(10, 10, 10) }).expect(200);
+  await savePrices(admin, prices()).expect(200);
   brandId = (await post(marketing, '/api/admin/marketplace/brands', brand).expect(201)).body.brand._id;
 });
 after(async () => { await mongoose.disconnect(); await database?.stop(); });
@@ -98,7 +106,8 @@ test('a business can ask to advertise; it is only kept, and the owner is told', 
   assert.deepEqual(Object.keys(sent), ['message'], 'nothing about the record goes back');
   const saved = await BrandEnquiry.findOne().lean();
   assert.deepEqual([saved!.company, saved!.status, saved!.handledBy, saved!.picture, saved!.pictureId, saved!.price], ['Fresh Milk Ltd', 'new', '', '', '', undefined]);
-  assert.deepEqual([saved!.startsAt!.toISOString(), saved!.endsAt!.toISOString()], [`${at(5)}:00.000Z`, `${at(12)}:00.000Z`], 'seven whole days, to the minute');
+  assert.deepEqual([saved!.startsAt!.toISOString(), saved!.endsAt!.toISOString()], [`${at(5)}:00.000Z`, `${at(19)}:00.000Z`], 'fourteen whole days, to the minute');
+  assert.deepEqual([saved!.package, saved!.packageName, saved!.places.join(), saved!.days, saved!.design], ['standard', 'Standard', 'home-row', 14, true]);
   assert.equal(await Notification.countDocuments({ recipient: 'admin', title: 'A brand wants to advertise' }), 1);
   assert.equal(await BrandCampaign.countDocuments(), 0);
   // A program that fills the hidden box gets the same answer, and nothing is kept.
@@ -106,7 +115,7 @@ test('a business can ask to advertise; it is only kept, and the owner is told', 
   assert.equal(await BrandEnquiry.countDocuments(), 1);
   for (const [bad, message] of [
     [{ company: '' }, /Company name is required/], [{ email: 'nope' }, /valid email/], [{ phone: 'abc' }, /valid phone/], [{ message: 'x'.repeat(1501) }, /at most 1500/],
-    [{ website: 'javascript:alert(1)' }, /https:\/\//], [{ place: 'sidebar' }, /where you want it/], [{ company: { $gt: '' } }, /isn't valid/],
+    [{ website: 'javascript:alert(1)' }, /https:\/\//], [{ package: 'gold' }, /Choose a package/], [{ package: undefined }, /Choose a package/], [{ design: 'yes' }, /who makes the picture/], [{ design: false }, /Add your picture/], [{ company: { $gt: '' } }, /isn't valid/],
   ] as const) assert.match((await ask(enquiry(bad)).expect(400)).body.message, message);
   let status = 0;
   for (let tries = 0; tries < 8 && status !== 429; tries += 1) status = (await ask(enquiry({ company: '' }))).status;
@@ -117,7 +126,6 @@ test('a business can ask to advertise; it is only kept, and the owner is told', 
 test('the times a business may ask for', async () => {
   for (const [bad, message] of [
     [{ start: at(1) }, /at least 2 days/], [{ start: at(400) }, /within 365 days/], [{ start: onDay(5) }, /day and time/], [{ start: '2027-02-31T08:00' }, /day and time/], [{ start: `${onDay(5)}T25:00` }, /day and time/],
-    [{ days: 0 }, /1 to 366 days/], [{ days: 367 }, /1 to 366 days/], [{ days: 2.5 }, /1 to 366 days/], [{ days: '7' }, /1 to 366 days/], [{ place: 'unsure' }, /Budget is required/],
   ] as const) assert.match((await ask(enquiry(bad)).expect(400)).body.message, message, JSON.stringify(bad));
   await RateLimit.deleteMany({});
   assert.match((await post(visitor, '/api/content/brand-enquiries', enquiry()).expect(400)).body.message, /couldn't be read/);
@@ -125,25 +133,29 @@ test('the times a business may ask for', async () => {
 });
 
 test('only the Super Admin sets prices; a business sees them and is charged what it saw', async () => {
-  const prices = { prices: places(50, 30.5, 0), room: places(3, 10, 3) };
-  await savePrices(marketing, prices).expect(403);
+  const good = prices({ starter: 90, standard: 200.5, full: 900, design: 50 }), with_ = (change: object) => ({ ...good, packages: good.packages.map((entry, index) => index ? entry : { ...entry, ...change }) });
+  await savePrices(marketing, good).expect(403);
   await visitor.get(settings).expect(401);
   for (const [bad, message] of [
-    [{ ...prices, prices: places(-1, 1, 1) }, /price must be/], [{ ...prices, prices: { 'home-row': 5 } }, /price must be/], [{ ...prices, prices: places(1.555, 1, 1) }, /price must be/],
-    [{ ...prices, room: places(0, 1, 1) }, /from 1 to 10/], [{ ...prices, room: places(1.5, 1, 1) }, /from 1 to 10/],
+    [with_({ price: -1 }), /price must be/], [with_({ price: '5' }), /price must be/], [with_({ price: 1.555 }), /price must be/], [with_({ name: ' ' }), /give it a name/], [with_({ places: ['sidebar'] }), /at least one place/],
+    [with_({ days: 0 }), /1 to 366 days/], [with_({ key: 'other' }), /Starter package is missing/], [{ ...good, packages: 'x' }, /Send the packages/], [{ ...good, designFee: -5 }, /design fee must be/],
+    [{ ...good, room: places(0, 1, 1) }, /from 1 to 10/], [{ ...good, room: places(1.5, 1, 1) }, /from 1 to 10/],
   ] as const) assert.match((await savePrices(admin, bad).expect(400)).body.message, message);
-  await savePrices(admin, prices).expect(200);
-  assert.deepEqual((await marketing.get(settings).expect(200)).body.settings.prices, prices.prices);
+  await savePrices(admin, { ...good, packages: good.packages.map((entry) => ({ ...entry, active: entry.key !== 'premium' })) }).expect(200);
+  assert.deepEqual((await marketing.get(settings).expect(200)).body.settings.packages.map((entry: { price: number }) => entry.price), [90, 200.5, 0, 900]);
   const options = (await visitor.get('/api/content/brand-options').expect(200)).body;
-  assert.deepEqual(options.places, [{ place: 'home-banner', dayPrice: 50, full: [] }, { place: 'home-row', dayPrice: 30.5, full: [] }, { place: 'category', dayPrice: null, full: [] }]);
+  assert.deepEqual(options.packages.map((entry: { key: string; price: number }) => [entry.key, entry.price]), [['starter', 90], ['standard', 200.5], ['full', 900]], 'one that is switched off is not offered');
+  assert.deepEqual([options.packages[1], options.designFee], [{ key: 'standard', name: 'Standard', places: ['home-row'], days: 14, price: 200.5, full: [] }, 50]);
   assert.ok(!JSON.stringify(options).includes('@'), 'not who set them');
-  assert.match((await ask(enquiry({ price: 100 })).expect(409)).body.message, /price has just changed/);
-  await ask(enquiry({ company: 'Priced', price: 213.5 })).expect(201);
-  await ask(enquiry({ company: 'Unsure', place: 'unsure', budget: 'About GH₵1,000' })).expect(201);
-  const rows = (await marketing.get('/api/admin/marketplace/brand-enquiries').expect(200)).body.enquiries as { company: string; price?: number; budget: string }[];
-  assert.deepEqual(['Priced', 'Unsure'].map((name) => rows.find((row) => row.company === name)).map((row) => [row!.price, row!.budget]), [[213.5, ''], [undefined, 'About GH₵1,000']]);
-  await savePrices(admin, { prices: places(0, 0, 0), room: places(10, 10, 10) }).expect(200);
-  assert.equal((await BrandEnquiry.findOne({ company: 'Priced' }).lean())!.price, 213.5, 'a new price never changes an old request');
+  assert.match((await ask(enquiry({ price: 200.5 })).expect(409)).body.message, /has just changed/, 'the design fee belongs in it');
+  assert.match((await ask(enquiry({ price: 250.5, days: 30 })).expect(409)).body.message, /has just changed/);
+  await ask(enquiry({ package: 'premium' })).expect(400);
+  await ask(enquiry({ company: 'Priced', price: 250.5 })).expect(201);
+  await ask(enquiry({ company: 'Unsure', package: '' })).expect(201);
+  const rows = (await marketing.get('/api/admin/marketplace/brand-enquiries').expect(200)).body.enquiries as { company: string; price?: number; package: string }[];
+  assert.deepEqual(['Priced', 'Unsure'].map((name) => rows.find((row) => row.company === name)).map((row) => [row!.price, row!.package]), [[250.5, 'standard'], [undefined, '']]);
+  await savePrices(admin, prices()).expect(200);
+  assert.equal((await BrandEnquiry.findOne({ company: 'Priced' }).lean())!.price, 250.5, 'a new price never changes an old request');
   await BrandEnquiry.deleteMany({ company: { $in: ['Priced', 'Unsure'] } });
   await RateLimit.deleteMany({});
 });
@@ -171,8 +183,9 @@ function storage(context: TestContext) {
 test('a request may carry a picture or a GIF, rebuilt here; a GIF still moves', async (context) => {
   const { stored, deleted } = storage(context);
   const gif = { bytes: await fixture.movingGif(60, 40, 5), name: 'offer.gif', type: 'image/gif' };
-  await ask(enquiry({ company: 'With GIF' }), gif).expect(201);
-  await ask(enquiry({ company: 'With photo' }), { bytes: fixture.jpeg, name: 'offer.jpg', type: 'image/jpeg' }).expect(201);
+  const photo = { bytes: fixture.jpeg, name: 'offer.jpg', type: 'image/jpeg' };
+  await ask(enquiry({ company: 'With GIF', design: false }), gif).expect(201);
+  await ask(enquiry({ company: 'With photo', design: false }), undefined, photo).expect(201);
   const moving = await sharp(stored[0]!.bytes).metadata();
   assert.deepEqual([stored[0]!.folder, moving.format, moving.pages, moving.width, moving.pageHeight ?? moving.height], ['greenfarm/brand-requests', 'webp', 5, 60, 40]);
   assert.deepEqual((await UploadedFile.find().sort({ createdAt: 1 }).lean()).map((file) => [file.owner!.kind, file.category, file.format, file.height]), [['brand', 'brand-picture', 'webp', 40], ['brand', 'brand-picture', 'jpg', 64]], 'the photo is turned upright');
@@ -181,18 +194,20 @@ test('a request may carry a picture or a GIF, rebuilt here; a GIF still moves', 
     [{ ...gif, bytes: fixture.exe }, /security checks/], [{ ...gif, name: 'offer.jpg' }, /verify this file/], [{ bytes: fixture.svg, name: 'a.svg', type: 'image/svg+xml' }, /WebP or GIF/],
     [{ ...gif, bytes: await fixture.movingGif(8, 8, 151) }, /at most 150 frames/],
   ] as const) assert.match((await ask(enquiry({ company: 'Bad file' }), file).expect(400)).body.message, message);
+  await ask(enquiry({ company: 'Bad file' }), gif, { ...gif, bytes: fixture.exe }).expect(400);
   await ask(enquiry({ company: '' }), gif).expect(400);
   await ask(enquiry({ company: 'A program', fax: 'x' }), gif).expect(201);
   assert.equal(stored.length, 2);
   assert.equal(await BrandEnquiry.countDocuments({ company: /Bad|program/ }), 0);
   // Closing a request deletes its picture, unless a campaign uses it.
-  const list = (await marketing.get('/api/admin/marketplace/brand-enquiries').expect(200)).body.enquiries as { _id: string; company: string; picture: string; pictureId?: string }[];
+  const list = (await marketing.get('/api/admin/marketplace/brand-enquiries').expect(200)).body.enquiries as { _id: string; company: string; picture: string; phonePicture: string; pictureId?: string }[];
   const [withGif, withPhoto] = ['With GIF', 'With photo'].map((name) => list.find((row) => row.company === name)!);
   assert.ok(withGif!.picture.startsWith('https://res.cloudinary.com/demo/') && withGif!.pictureId === undefined);
   await make({ wideImage: withGif!.picture });
   for (const row of [withGif!, withPhoto!]) await marketing.patch(`/api/admin/marketplace/brand-enquiries/${row._id}`).set(header).send({ status: 'closed' }).expect(200);
   assert.equal(deleted.length, 1);
-  assert.deepEqual([(await BrandEnquiry.findById(withGif!._id).lean())!.picture, (await BrandEnquiry.findById(withPhoto!._id).lean())!.picture], [withGif!.picture, '']);
+  assert.ok(withPhoto!.phonePicture && !withPhoto!.picture, 'only the phone picture was sent');
+  assert.deepEqual([(await BrandEnquiry.findById(withGif!._id).lean())!.picture, (await BrandEnquiry.findById(withPhoto!._id).lean())!.phonePicture], [withGif!.picture, '']);
   // Staff may upload a GIF for an advert, but nowhere else.
   const upload = (folder: string) => marketing.post(`/api/admin/uploads/image?folder=${folder}`).set(header).attach('image', gif.bytes, { filename: gif.name, contentType: gif.type });
   await upload('brands').expect(201);
@@ -344,7 +359,7 @@ test('marketing moves the start of an approved advert; days, price and approval 
 
 test('a place takes only as many adverts at the same time as it has room for', async () => {
   await RateLimit.deleteMany({});
-  await savePrices(admin, { prices: places(0, 0, 0), room: places(10, 10, 2) }).expect(200);
+  await savePrices(admin, prices({}, places(10, 10, 2))).expect(200);
   const one = (changes: object) => ({ places: ['category'], start: at(30), days: 5, ...changes });
   const submit = async (changes: object) => { const { _id } = await make(one(changes)); return { _id, answer: await post(marketing, `${base}/${_id}/submit`) }; };
   const first = await submit({ category: 'oils' }), second = await submit({ category: 'oils', start: at(33) });
@@ -356,10 +371,12 @@ test('a place takes only as many adverts at the same time as it has room for', a
   await post(marketing, `${base}/${second._id}/cancel`, { reason: 'Room for others' }).expect(200);
   assert.equal((await submit({ category: 'oils', start: at(32) })).answer.status, 200, 'a cancelled one leaves its room');
   // The public page is told when a place is full, not by whom.
-  await savePrices(admin, { prices: places(0, 0, 0), room: places(1, 10, 10) }).expect(200);
-  const { full } = (await visitor.get('/api/content/brand-options').expect(200)).body.places[0];
+  await savePrices(admin, prices({}, places(1, 10, 10))).expect(200);
+  const offered = (await visitor.get('/api/content/brand-options').expect(200)).body.packages as { key: string; full: object[] }[];
+  const { full } = offered.find((entry) => entry.key === 'premium')!;
+  assert.deepEqual([offered.find((entry) => entry.key === 'full')!.full, offered.find((entry) => entry.key === 'standard')!.full], [full, []], 'a package is full when one of its places is');
   assert.ok(full.length > 0 && full.every((span: object) => Object.keys(span).join() === 'from,to'));
-  await savePrices(admin, { prices: places(0, 0, 0), room: places(10, 10, 10) }).expect(200);
+  await savePrices(admin, prices()).expect(200);
   const span = (from: number, to: number) => ({ startsAt: new Date(from), endsAt: new Date(to) }), spans = (rows: ReturnType<typeof span>[], room: number) => fullTimes(rows, room).map(({ from, to }) => [from.getTime(), to.getTime()]);
   assert.deepEqual([spans([span(0, 10), span(5, 15)], 2), spans([span(0, 10), span(10, 20)], 2), spans([span(0, 10), span(10, 20)], 1), spans([], 1)], [[[5, 10]], [], [[0, 20]], []]);
 });

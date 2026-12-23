@@ -44,6 +44,7 @@ const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Categories = lazyPage(() => import("./pages/Categories"));
 const Wishlist = lazyPage(() => import("./pages/Wishlist"));
 const PromoteBrand = lazyPage(() => import("./pages/promoteBrand/PromoteBrand"));
+const BrandPay = lazyPage(() => import("./pages/promoteBrand/BrandPay"));
 const Notifications = lazyPage(() => import("./pages/Notifications"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
@@ -328,6 +329,7 @@ const App = () => {
         {/* Businesses that don't sell here ask to advertise: also outside the store, with only the form. */}
         <Route element={<BrandRequestLayout />}>
           <Route path="/promote-your-brand" element={<PromoteBrand />} />
+          <Route path="/promote-your-brand/pay" element={<BrandPay />} />
         </Route>
 
         {/* Delivery partners: their own accounts and sign-in, separate from customers. The layout checks the partner session. */}

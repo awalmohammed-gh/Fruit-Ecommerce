@@ -27,8 +27,9 @@ export const daysBetween = (from: string, to: string) => Math.max(1, Math.round(
 /** The date so many days from now, as a date box writes it. */
 export const dayFromNow = (days: number, now = Date.now()) => new Date(now + days * DAY).toISOString().slice(0, 10);
 
-/** What the days cost, or null while the place has no price. */
-export const totalFor = (dayPrice: number | null, days: number) => dayPrice && days >= 1 ? Math.round(dayPrice * days * 100) / 100 : null;
+/** What a package costs, with GreenFarm's design if it is asked for; null while one of the two has no price. */
+export const priceOf = (price: number | null, design: boolean, designFee: number | null) =>
+  price && (!design || designFee) ? Math.round((price + (design ? designFee! : 0)) * 100) / 100 : null;
 /** "GH₵350" or "GH₵213.50". */
 export const cedis = (value: number) => `GH₵${value.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
 

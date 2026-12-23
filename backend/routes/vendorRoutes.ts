@@ -118,6 +118,7 @@ export function vendorRoutes(config: AppConfig) {
   workspace.post('/boosts/:id/code', can('payouts:write', 'selling'), teamChanges, boostPayments, boosts.code);
   workspace.post('/boosts/:id/check', can('payouts:write', 'history'), teamChanges, boosts.check);
   workspace.post('/boosts/:id/cancel', can('payouts:write', 'history'), teamChanges, boosts.cancel);
+  workspace.delete('/boosts/:id', can('payouts:write', 'history'), teamChanges, boosts.remove);
   workspace.put('/payout-details', can('payouts:write', 'history'), perAccount('vendor-payout-details', { max: 10, windowMs: 15 * 60_000 }), sellerEarnings.payoutDetails);
   // The agreements: every member may read them, only the owner (payouts:write) accepts. Open while suspended, like the money.
   workspace.get('/agreements', can(null, 'history'), sellerAgreements.list);
