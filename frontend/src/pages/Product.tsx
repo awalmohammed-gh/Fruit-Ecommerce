@@ -12,7 +12,7 @@
  * name. The names come from GET /product-types (useProductTypes), requested only for such an address.
  * A category page shows one paid brand advert after its first four products (or under the message when it has none).
  * A category page and a search start with a Sponsored row when paid boosts belong there (components/landing/SponsoredRow.tsx,
- * utils/sponsoredPlaces.ts): the first page only, never on a filtered or sorted list. The list below doesn't change.
+ * utils/sponsoredPlaces.ts): the first page only, never on a filtered or sorted list. The list below leaves out what the row shows.
  * An address for one of the retired categories (e.g. /category/fruits-vegetables) leads to its main category
  * once the store no longer lists it, so saved links keep working.
  */
@@ -41,6 +41,7 @@ import {
 import CatalogProductCard from "../components/card/CatalogProductCard";
 import CatalogFilters from "../components/card/CatalogFilters";
 import BrandAdvert from "../components/brands/BrandAdvert";
+import { boostsApi } from "../frontApisRoute/boosts";
 import SponsoredRow from "../components/landing/SponsoredRow";
 import { sponsoredWhere } from "../utils/sponsoredPlaces";
 import PromoBanners from "../components/landing/PromoBanner";
@@ -290,11 +291,17 @@ function Catalogue({ search }: { search: boolean }) {
     </aside>
   );
   const sponsored = sponsoredWhere(searchParams, { category: slug && selectedCategory ? slug : "", search });
+  // The key is also the owner, so one list's paid products never show on another while it loads. An extra: if they can't be
+  // read, there is no row.
+  const sponsoredKey = sponsored && `sponsored-row:${JSON.stringify(sponsored)}`;
+  const paid = useResource(sponsoredKey, () => boostsApi.sponsoredFor(sponsored!), sponsoredKey).data?.products ?? [];
   const photo = heroImage && failedHero !== heroImage;
   const unavailableCategory =
     category &&
     !categoryPending &&
     (categoryResource.error || !selectedCategory);
+  const paidShown = paid.length > 0 && !unavailableCategory && !results.error;
+  const listed = paidShown ? visible.filter((product) => !paid.some((shown) => shown._id === product._id)) : visible;
   const labels: Record<string, string> = {
     category: nameOf(category),
     subcategory: subcategoryName,
@@ -538,7 +545,7 @@ function Catalogue({ search }: { search: boolean }) {
                 ))}
               </div>
             )}
-            {sponsored && !unavailableCategory && !results.error && <SponsoredRow where={sponsored} />}
+            {paidShown && <SponsoredRow products={paid} place={search ? "search" : "category"} />}
             {unavailableCategory ? (
               <div className="market-empty" role="alert">
                 <ShoppingBasket size={30} />
@@ -580,13 +587,15 @@ function Catalogue({ search }: { search: boolean }) {
                   <div key={index} className="catalog-card-skeleton" />
                 ))}
               </div>
+            ) : visible.length && !listed.length ? (
+              <p className="market-all-sponsored">Everything found here is in the Sponsored row above.</p>
             ) : visible.length && !badBudget ? (
               <div className="market-product-grid">
-                {visible.slice(0, 4).map((product) => (
+                {listed.slice(0, 4).map((product) => (
                   <CatalogProductCard key={product._id} product={product} />
                 ))}
                 {brandAdvert}
-                {visible.slice(4).map((product) => (
+                {listed.slice(4).map((product) => (
                   <CatalogProductCard key={product._id} product={product} />
                 ))}
               </div>
@@ -610,7 +619,7 @@ function Catalogue({ search }: { search: boolean }) {
                 )}
               </div>
             )}
-            {!productsLoading && !results.error && (!visible.length || badBudget) && brandAdvert}
+            {!productsLoading && !results.error && (!listed.length || badBudget) && brandAdvert}
             {!results.loading &&
               !results.error &&
               !unavailableCategory &&

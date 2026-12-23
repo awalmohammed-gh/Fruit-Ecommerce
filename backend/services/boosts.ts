@@ -47,7 +47,7 @@ import { siteContent } from './content.js';
 import { sellerBalance } from './sellerEarnings.js';
 import { notifyAdmin, notifyVendor } from './notifications.js';
 import { publicCardFields, publicListings, publicListingSummary, type PublicProduct } from './publicCatalogue.js';
-import { publicVendorsInOrder } from './publicVendors.js';
+import { publicVendorsInOrder, publicVendorText } from './publicVendors.js';
 import { resultsFor } from './boostCounts.js';
 import { chargeCall, maskPhone, MOMO_NETWORKS, paystackOn, verifyTransaction, type ChargeData, type MomoNetwork } from './paystack.js';
 
@@ -578,11 +578,12 @@ export async function sponsoredCards(place: BoostPlace, limit: number, now = new
 /**
  * "Sponsored stores" on the Vendors page: stores with a paid Official Store advert running now, open and with a product
  * in stock, as directory cards, taking turns like the products.
+ * name: a search on that page. Then only stores the search itself finds, and only boosts bought for vendor searches.
  */
-export async function sponsoredStores(limit: number, now = new Date()) {
-  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now }, ...inPlace('store', 'vendors') })
-    .select('vendorId').sort({ startsAt: 1, _id: 1 }).limit(50).lean();
-  const stores = await stockedStores(running.map(({ vendorId }) => vendorId));
+export async function sponsoredStores(limit: number, now = new Date(), name = '') {
+  const boosted = (await runningBoosts('store', name ? 'vendorsearch' : 'vendors', now)).map(({ vendorId }) => vendorId);
+  const named = name && boosted.length ? new Set((await Vendor.find({ _id: { $in: boosted }, name: publicVendorText(name) }).select('_id').lean()).map(({ _id }) => String(_id))) : null;
+  const stores = await stockedStores(named ? boosted.filter((id) => named.has(String(id))) : boosted);
   const shift = turn(now, stores.length);
   return publicVendorsInOrder([...stores.slice(shift), ...stores.slice(0, shift)].slice(0, limit));
 }

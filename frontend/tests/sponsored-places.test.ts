@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sponsoredWhere } from "../src/utils/sponsoredPlaces.ts";
+import { sponsoredStoresFor, sponsoredWhere } from "../src/utils/sponsoredPlaces.ts";
 
 const at = (query: string, category = "", search = false) => sponsoredWhere(new URLSearchParams(query), { category, search });
 
@@ -23,4 +23,11 @@ test("all products, later pages, and lists the shopper filtered or sorted have n
     assert.equal(at(`q=kale&${query}`, "", true), null, query);
   }
   assert.equal(at("q=kale&category=fruits", "", true), null, "a category chosen in a search is a filter");
+});
+
+test("the Vendors page has sponsored stores on its first page and on a search's, not on a filtered or sorted list", () => {
+  const plain = { q: "", category: "", location: "", minRating: "", sort: "", page: 1 };
+  assert.equal(sponsoredStoresFor(plain), "");
+  assert.equal(sponsoredStoresFor({ ...plain, q: "hill" }), "hill");
+  for (const change of [{ category: "fruits" }, { location: "Accra" }, { minRating: "4" }, { sort: "name" }, { page: 2 }]) assert.equal(sponsoredStoresFor({ ...plain, q: "hill", ...change }), null, JSON.stringify(change));
 });

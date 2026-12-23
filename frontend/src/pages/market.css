@@ -441,6 +441,7 @@
 .market-empty + .market-brand-row { margin-block-start: 16px; }
 /* Paid boosts above the list (components/landing/SponsoredRow.tsx). On small screens they slide, so the list stays near. */
 .market-sponsored { margin-block-end: 20px; padding: 14px; border: 1px solid #d8e8dc; border-radius: 20px; background: #f0f6ee; }
+.market-all-sponsored { margin: 0; padding: 20px 4px; color: var(--color-app-text-light); text-align: center; }
 .market-sponsored > h2 { margin: 0 0 10px; color: var(--color-app-green); font-size: 1rem; font-weight: 700; }
 .market-sponsored-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .market-sponsored-list > li { display: grid; min-width: 0; }

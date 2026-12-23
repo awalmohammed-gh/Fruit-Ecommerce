@@ -12,8 +12,8 @@ import { placesOf } from "./boostPlaces.ts";
 export const BOOST_COVERS: Record<BoostKind, string> = { product: "1 product", store: "Your whole store" };
 
 const BENEFITS: Record<BoostKind, Partial<Record<BoostPlace, string>>> = {
-  product: { home: "Sponsored Products on the home page", category: "Sponsored row in its category", search: "Sponsored row in searches that match it", suggest: "Sponsored in the search box, before and while shoppers type" },
-  store: { home: "Your own Official Store row on the home page", vendors: "Sponsored stores on the Vendors page", suggest: "Sponsored in the search box, before and while shoppers type" },
+  product: { home: "Sponsored Products on the home page", category: "Sponsored row in its category", search: "Sponsored row in searches that match it", detail: "On the pages of other products in its category", suggest: "Sponsored in the search box, before and while shoppers type" },
+  store: { home: "Your own Official Store row on the home page", vendors: "Sponsored stores on the Vendors page", vendorsearch: "Sponsored in vendor searches that match your name", suggest: "Sponsored in the search box, before and while shoppers type" },
 };
 /** The lines with a tick on a package card: its places (pack.places), then what is true of every boost of this kind. */
 export function packageBenefits(kind: BoostKind, places?: readonly BoostPlace[]): string[] {

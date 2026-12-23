@@ -1,6 +1,7 @@
 /**
- * Which paid boosts belong above a product list: those of a category page (or one part of it) or of a search. Module:
- * storefront; pure functions (tests/sponsored-places.test.ts). Used by pages/Product.tsx. BOOSTS_V2.md, step 5.
+ * Which paid boosts belong above a product list (a category page, one part of it, or a search) and above the vendors.
+ * Module: storefront; pure functions (tests/sponsored-places.test.ts). Used by pages/Product.tsx and VendorDirectory.tsx.
+ * BOOSTS_V2.md, step 5 and "Product pages, vendor searches and no repeats".
  */
 import { catalogFilterKeys } from "./catalogFilters.ts";
 
@@ -23,3 +24,7 @@ export function sponsoredWhere(params: URLSearchParams, { category, search }: { 
   const subcategory = params.get("subcategory")?.slice(0, 60), type = params.get("type")?.slice(0, 60);
   return { ...(search ? { q } : { category }), ...(subcategory && { subcategory }), ...(type && { type }) };
 }
+
+/** The words to find paid stores by on the Vendors page ("" without a search), or null where they don't belong: a later page, or a list the shopper filtered or sorted. */
+export const sponsoredStoresFor = ({ q, category, location, minRating, sort, page }: { q: string; category: string; location: string; minRating: string; sort: string; page: number }) =>
+  (category || location || minRating || sort || page !== 1 ? null : q);
