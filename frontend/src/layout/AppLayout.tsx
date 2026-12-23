@@ -2,9 +2,8 @@
  * AppLayout: the store's page frame: announcement bar, header, the page (or a loading skeleton while it downloads),
  * footer, the cart drawer, the cart sign-in dialog and, on phones, the bottom tab bar. Checkout gets its own slim header
  * and benefits strip instead. Module: layout; the parent route of every storefront page in App.tsx.
- * Props: children (a page shown without a route of its own, e.g. StoreNotFound).
  */
-import { Suspense, type ReactNode } from "react"
+import { Suspense } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { MotionConfig } from "motion/react"
 import Banner from "../components/common/Banner"
@@ -22,8 +21,7 @@ import { navCatalogPaths, storefrontLayout } from "../components/navbar/navConfi
 import { useCatalogPrefetch } from "../hooks/useCatalogPrefetch"
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard"
 
-// `children`: a page shown inside the store layout without a route of its own (StoreNotFound); otherwise the route's page.
-const AppLayout = ({ children }: { children?: ReactNode }) => {
+const AppLayout = () => {
   const { pathname } = useLocation();
   const { path: storePath, auth: signIn, checkout, mobileNavigation } = storefrontLayout(pathname);
   const keyboardOpen = useMobileKeyboard(mobileNavigation);
@@ -45,7 +43,7 @@ const AppLayout = ({ children }: { children?: ReactNode }) => {
       <main className="flex-1">
          {/* The header and footer stay while a page's code downloads the first time. */}
          <Suspense fallback={signIn ? <Loading fullScreen/> : <PageSkeleton/>}>
-           {children ?? <Outlet/>}
+           <Outlet/>
          </Suspense>
       </main>
       {checkout && <CheckoutBenefits/>}

@@ -8,7 +8,7 @@ import Loading from "../components/card/Loading";
 import { authApi } from "../frontApisRoute/auth";
 import { useAdminAuth } from "../context/AdminAuthContext";
 import { lazyPage } from "../utils/lazyPage";
-import StoreNotFound from "./StoreNotFound";
+import NotFound from "../pages/NotFound";
 
 const AdminLogin = lazyPage(() => import("../pages/admin/AdminLogin"));
 // Addresses the server confirmed during this visit, so coming back to the form doesn't ask again.
@@ -39,5 +39,5 @@ export default function AdminEntry() {
 
   if (known) return <AdminLogin entry={decoded(pathname)} />;
   if (answer?.pathname !== pathname) return <Loading fullScreen />;
-  return answer.entry ? <AdminLogin entry={decoded(pathname)} /> : <StoreNotFound />;
+  return answer.entry ? <AdminLogin entry={decoded(pathname)} /> : <NotFound />;
 }

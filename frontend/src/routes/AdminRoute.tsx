@@ -1,7 +1,7 @@
 /** Admin route shell. Makes first-password rotation and permission-aware landing discoverable. */
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAdminAuth } from "../context/AdminAuthContext";
-import StoreNotFound from "./StoreNotFound";
+import NotFound from "../pages/NotFound";
 import { adminLanding } from "../pages/admin/lib/navigation";
 
 // Admin pages. Reads only the admin session; a customer or delivery partner sign-in never counts.
@@ -21,5 +21,5 @@ export default function AdminRoute() {
       return <Navigate to={landing} replace />;
   }
   if (loading || admin) return <Outlet />;
-  return <StoreNotFound />;
+  return <NotFound />;
 }

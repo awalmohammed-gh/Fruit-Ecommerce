@@ -215,10 +215,12 @@ const App = () => {
               <Route path="notifications" element={<Notifications />} />
             </Route>
           </Route>
-          {/* Anything else: a proper not-found page (the server marks it 404 and noindex), never a redirect home.
-              On Vercel the status comes from the page list in vercel.json: add new pages there too (tests/not-found.test.ts). */}
-          <Route path="*" element={<NotFound />} />
         </Route>
+
+        {/* Anything else: a not-found page that fills the screen, without the store's header and footer (the server marks
+            it 404 and noindex), never a redirect home.
+            On Vercel the status comes from the page list in vercel.json: add new pages there too (tests/not-found.test.ts). */}
+        <Route path="*" element={<NotFound />} />
 
         {/* The admin sign-in has a secret address (ADMIN_LOGIN_PATH) that only the server knows: every one-segment
             address that isn't a store page asks it (store pages above win over this pattern), and shows the sign-in
