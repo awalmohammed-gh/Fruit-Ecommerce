@@ -1,8 +1,8 @@
 /**
  * HTTP handlers for the Phase 14 platform administration pages. Module: platform administration.
  * Routes (routes/adminRoutes.ts, all behind adminAuth; permissions are checked by the route before these run):
- * - GET /api/admin/overview: the dashboard's marketplace figures. Any operator; services/platformOverview.ts sends
- *   only the blocks their permissions cover.
+ * - GET /api/admin/overview?days=7|30|90|365 (30 when left out): the dashboard's marketplace figures. Any operator;
+ *   services/platformOverview.ts sends only the blocks their permissions cover.
  * - GET /api/admin/overview/badges: the sidebar's waiting-work counts. Any operator; services/navBadges.ts sends only
  *   the counts of the duties they work in.
  * - GET /api/admin/overview/attention?status=pending|in-progress|resolved&limit=1-50: the dashboard's "Needs Your
@@ -28,6 +28,7 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { id } from '../middleware/validate.js';
 import { platformOverview } from '../services/platformOverview.js';
+import { periodDays } from '../services/overviewTrends.js';
 import { adminBadges } from '../services/navBadges.js';
 import { adminActions, listQuery } from '../services/actionCenter.js';
 import { adminChanges } from '../services/liveChanges.js';
@@ -42,10 +43,10 @@ async function independentSeller(value: unknown) {
 }
 
 export const platformDashboardController = {
-  /** The marketplace overview for the signed-in operator. */
+  /** The marketplace overview for the signed-in operator. Errors: 400 for a period the dashboard doesn't offer. */
   overview: async (req: Request, res: Response) => {
     res.set('Cache-Control', 'private, no-store');
-    res.json({ overview: await platformOverview(req.admin) });
+    res.json({ overview: await platformOverview(req.admin, periodDays(req.query.days)) });
   },
   /** The sidebar badges for the signed-in operator's own duties. Counts only: no names, orders or money. */
   badges: async (req: Request, res: Response) => {

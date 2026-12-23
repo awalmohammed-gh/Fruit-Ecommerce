@@ -20,16 +20,22 @@ import type { AdminBadgeCounts } from "../utils/navBadges";
 import type { ActionList, TaskStatus } from "../utils/actionCenter";
 
 export interface SalesPeriod { grossSales: number; orders: number; greenFarmSales: number; sellerSales: number; commission: number; platformRevenue: number }
+/** One figure over the dashboard's period: its total, the total of the same length of time before, and its trend line. */
+export interface Trend { current: number; previous: number; line: number[] }
+/** How a total grew over the period: how many joined, and the total along the way. */
+export interface Growth { days: number; joined: number; line: number[] }
 export interface PlatformOverview {
   generatedAt: string;
-  sellers?: { registered: number; active: number; paused: number; suspended: number; pendingApplications: number; changesRequested: number };
+  sellers?: { registered: number; active: number; paused: number; suspended: number; pendingApplications: number; changesRequested: number; trend: Growth };
   catalogue?: { live: number; greenFarm: number; sellers: number; awaitingReview: number; reported: number };
-  customers?: { total: number; active: number; newThisMonth: number };
-  sales?: { totalOrders: number; commissionRate: number; allTime: SalesPeriod; thisMonth: SalesPeriod };
+  customers?: { total: number; active: number; newThisMonth: number; trend: Growth };
+  sales?: { totalOrders: number; commissionRate: number; allTime: SalesPeriod; thisMonth: SalesPeriod;
+    trend: { days: number; grossSales: Trend; platformRevenue: Trend; orders: Trend } };
   /** Orders by stage (orders:read or orders:write). */
   orders?: { stages: Record<"preorders" | "pending" | "processing" | "completed" | "cancelled", number> };
   delivery?: { windowDays: number; finished: number; delivered: number; cancelled: number; deliveredRate: number | null; cancellationRate: number | null;
-    averageDeliveryHours: number | null; failedAttempts: number; underWay: number; /** Confirmed orders nobody carries yet. */ waiting: number };
+    averageDeliveryHours: number | null; failedAttempts: number; underWay: number; /** Confirmed orders nobody carries yet. */ waiting: number;
+    /** Of those, the ones a rider already tried and failed to deliver. */ failedWaiting: number };
   recent?: AuditEntry[];
 }
 
@@ -72,7 +78,8 @@ export interface AdministratorEvent { _id: string; actorEmail: string; operatorI
 const json = (method: "POST" | "PATCH", input: unknown) => ({ method, body: JSON.stringify(input) });
 
 export const platformAdminApi = {
-  overview: () => apiRequest<{ overview: PlatformOverview }>("/admin/overview"),
+  /** @param days the dashboard's period: 7, 30, 90 or 365. */
+  overview: (days: number) => apiRequest<{ overview: PlatformOverview }>(`/admin/overview?days=${days}`),
   badges: () => apiRequest<{ badges: AdminBadgeCounts }>("/admin/overview/badges"),
   attention: (status: TaskStatus, limit: number) => apiRequest<ActionList>(`/admin/overview/attention?status=${status}&limit=${limit}`),
   changes: () => apiRequest<{ changes: ChangeMarks }>("/admin/overview/changes"),

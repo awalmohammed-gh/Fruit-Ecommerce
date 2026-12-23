@@ -67,6 +67,9 @@
   --gf-warning-bg: #4a3b1f;
   --gf-focus: #8dcc9e;
 }
+/* Its counts are all solid amber with a white number, so they stand out on the green. */
+.greenSidebar .linkBadge, .greenSidebar .linkBadge.linkBadgeUrgent { background: #9e691d; color: #fff; }
+.greenSidebar .linkDot { background: var(--gf-warning); }
 .greenSidebar .nav { scrollbar-color: #5d7665 transparent; }
 
 /* ---------- Tablet & mobile: the sidebar becomes a drawer ---------- */

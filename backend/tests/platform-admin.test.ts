@@ -118,7 +118,9 @@ test('platform administration: overview, seller performance, seller orders, audi
 
   // Overview: the super admin sees every block.
   const overview = (await admin.get('/api/admin/overview').expect(200)).body.overview;
-  assert.deepEqual(overview.sellers, { registered: 2, active: 1, paused: 0, suspended: 1, pendingApplications: 2, changesRequested: 0 });
+  const { trend: sellerTrend, ...sellerCounts } = overview.sellers;
+  assert.deepEqual(sellerCounts, { registered: 2, active: 1, paused: 0, suspended: 1, pendingApplications: 2, changesRequested: 0 });
+  assert.deepEqual([sellerTrend.days, sellerTrend.joined, sellerTrend.line.at(-1)], [30, 1, 1]);
   assert.deepEqual(overview.catalogue, { live: 3, greenFarm: 2, sellers: 1, awaitingReview: 1, reported: 1 });
   assert.equal(overview.customers.total, 2);
   assert.equal(overview.sales.totalOrders, 6);
@@ -131,6 +133,7 @@ test('platform administration: overview, seller performance, seller orders, audi
   assert.equal(overview.delivery.deliveredRate, 50);
   assert.equal(overview.delivery.averageDeliveryHours, 5);
   assert.equal(overview.delivery.waiting, 1, 'the confirmed order nobody carries');
+  assert.equal(overview.delivery.failedWaiting, 0, 'nobody has tried to deliver it yet');
   assert.ok(Array.isArray(overview.recent) && overview.recent.length > 0);
 
   // A catalogue-only operator gets only the catalogue block.

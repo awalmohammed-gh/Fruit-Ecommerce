@@ -12,11 +12,13 @@
  *   GreenFarm's own store sales and the commission earned from other sellers. Platform revenue is the two
  *   together. Commission is what orders carry (services/commission.ts); it is 0 until the Super Admin starts it.
  * - orders (orders:read or orders:write): how many orders are at each stage.
- * - delivery (delivery:read or delivery:write): orders waiting for a rider now, and orders placed in the last 30 days that were
- *   delivered or cancelled, the delivered and cancellation rates, the average time from order to delivery, failed
- *   delivery attempts and deliveries under way now.
+ * - delivery (delivery:read or delivery:write): orders waiting for a rider now (and how many of them because an attempt
+ *   failed), and orders placed in the period that were delivered or cancelled, the delivered and cancellation rates, the
+ *   average time from order to delivery, failed delivery attempts and deliveries under way now.
  * - recent (activity:read): the newest entries of the audit log (services/auditLog.ts).
- * Months and the 30-day window use UTC, which is Ghana's time all year.
+ * The dashboard's period (the last 7, 30, 90 or 365 days) sets the delivery figures and each block's "trend"
+ * (services/overviewTrends.ts); every other figure is as things stand now, or since the start.
+ * Months use UTC, which is Ghana's time all year.
  *
  * Phase 16 (query performance): sales are one pass over the { status, createdAt, vendorId, total } index (no order
  * document is read) and customers one pass over the users, instead of several full passes each. See
@@ -36,6 +38,8 @@ import { auditLog } from './auditLog.js';
 import { ruleAt } from './commission.js';
 import { commissionOn, financeSettings } from './finance.js';
 import CommissionRate, { rateKey } from '../models/CommissionRate.js';
+import User from '../models/User.js';
+import { growthTrend, salesTrend } from './overviewTrends.js';
 
 const DAY = 86_400_000;
 const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
@@ -48,13 +52,14 @@ export function operatorCan(admin: AdminProfile, ...permissions: PlatformPermiss
     (!admin.mustChangePassword && permissions.some((permission) => admin.permissions.includes(permission)));
 }
 
-async function sellers() {
+async function sellers(now: Date, days: number) {
+  const isLive = { _id: { $ne: GREENFARM_VENDOR_ID }, ...availableVendorStatus };
   const [counts, live, applications, legacyPending] = await Promise.all([
     Vendor.aggregate<{ _id: { status: string; operational: string | null } ; count: number }>([
       { $match: { _id: { $ne: GREENFARM_VENDOR_ID } } },
       { $group: { _id: { status: '$status', operational: '$operationalStatus' }, count: { $sum: 1 } } },
     ]),
-    Vendor.countDocuments({ _id: { $ne: GREENFARM_VENDOR_ID }, ...availableVendorStatus }),
+    Vendor.countDocuments(isLive),
     SellerApplication.aggregate<{ _id: string; count: number }>([
       { $match: { status: { $in: ['pending', 'under_review', 'changes_requested'] } } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -72,6 +77,7 @@ async function sellers() {
     suspended: total(({ status }) => status === 'suspended'),
     pendingApplications: applicationCount('pending') + applicationCount('under_review') + legacyPending,
     changesRequested: applicationCount('changes_requested'),
+    trend: await growthTrend(Vendor, isLive, live, now, days),
   };
 }
 
@@ -86,12 +92,12 @@ async function catalogue() {
   return { live: greenFarm + sellerListings, greenFarm, sellers: sellerListings, awaitingReview, reported };
 }
 
-async function customers(now: Date) {
+async function customers(now: Date, days: number) {
   const { total, active, joined } = await customerCounts(monthStart(now));
-  return { total, active, newThisMonth: joined };
+  return { total, active, newThisMonth: joined, trend: await growthTrend(User, {}, total, now, days) };
 }
 
-async function sales(now: Date) {
+async function sales(now: Date, days: number) {
   // One pass over every order, read from the revenue index alone: each row is one combination of sale or no sale (NOT_SALES),
   // GreenFarm or another seller, and this month or earlier. Every order has a status from ORDER_STATUSES.
   const rows = await Order.aggregate<{ _id: { noSale: boolean; seller: string; thisMonth: boolean }; total: number; orders: number }>([
@@ -106,12 +112,12 @@ async function sales(now: Date) {
     } },
   ]);
   // Only orders that carry some, from an index of their own, so the pass above stays inside the revenue index.
-  const [taken, settings, normal] = await Promise.all([
+  const [taken, settings, normal, trend] = await Promise.all([
     Order.aggregate<{ _id: boolean; total: number }>([
       { $match: { commission: { $gt: 0 }, status: { $nin: NOT_SALES } } },
       { $group: { _id: { $gte: ['$createdAt', monthStart(now)] }, total: { $sum: '$commission' } } },
     ]),
-    financeSettings(), CommissionRate.findById(rateKey.normal).select('rate sizes next').lean(),
+    financeSettings(), CommissionRate.findById(rateKey.normal).select('rate sizes next').lean(), salesTrend(now, days),
   ]);
   const commissionIn = (thisMonth: boolean) => taken.filter((row) => row._id || !thisMonth).reduce((sum, row) => sum + row.total, 0);
   const totalOrders = rows.reduce((sum, row) => sum + row.orders, 0);
@@ -129,7 +135,7 @@ async function sales(now: Date) {
       commission: roundMoney(commission), platformRevenue: roundMoney(greenFarm.total + commission),
     };
   };
-  return { totalOrders, commissionRate: commissionOn(settings, now) && normal ? ruleAt(normal, now).rate ?? 0 : 0,
+  return { totalOrders, trend, commissionRate: commissionOn(settings, now) && normal ? ruleAt(normal, now).rate ?? 0 : 0,
     allTime: period(result?.allTime ?? [], commissionIn(false)), thisMonth: period(result?.thisMonth ?? [], commissionIn(true)) };
 }
 
@@ -142,9 +148,9 @@ async function orderStages() {
     [stage, counts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)])) };
 }
 
-async function delivery(now: Date) {
-  const since = new Date(now.getTime() - 30 * DAY);
-  const [[closed], failedAttempts, underWay, waiting] = await Promise.all([
+async function delivery(now: Date, days: number) {
+  const since = new Date(now.getTime() - days * DAY);
+  const [[closed], failedAttempts, underWay, waitingOrders] = await Promise.all([
     Order.aggregate<{ delivered: number; cancelled: number; deliveryMs: number; timed: number }>([
       { $match: { status: { $in: ['Delivered', 'Cancelled'] }, createdAt: { $gte: since } } },
       { $addFields: { deliveredAt: { $first: { $filter: { input: '$statusHistory', as: 'entry', cond: { $eq: ['$$entry.status', 'Delivered'] } } } } } },
@@ -160,30 +166,32 @@ async function delivery(now: Date) {
     DeliveryAssignment.countDocuments({ status: 'Failed Delivery', updatedAt: { $gte: since } }),
     DeliveryAssignment.countDocuments({ status: { $in: ['Accepted', 'Picked Up', 'On The Way'] } }),
     // The same orders as NEEDS_RIDER in services/staffOrders.ts, which uses operatorCan from here.
-    Order.countDocuments({ status: { $in: READY_FOR_DELIVERY }, deliveryPartner: null }),
+    Order.find({ status: { $in: READY_FOR_DELIVERY }, deliveryPartner: null }).select('_id').lean(),
   ]);
+  const failedOrders = waitingOrders.length ? await DeliveryAssignment.distinct('order', { order: { $in: waitingOrders.map((order) => order._id) }, status: 'Failed Delivery' }) : [];
   const delivered = closed?.delivered ?? 0, cancelled = closed?.cancelled ?? 0, finished = delivered + cancelled;
   const rate = (count: number) => (finished ? Math.round((count / finished) * 1000) / 10 : null);
   return {
-    windowDays: 30, finished, delivered, cancelled, deliveredRate: rate(delivered), cancellationRate: rate(cancelled),
+    windowDays: days, finished, delivered, cancelled, deliveredRate: rate(delivered), cancellationRate: rate(cancelled),
     averageDeliveryHours: closed?.timed ? Math.round((closed.deliveryMs / closed.timed / 3_600_000) * 10) / 10 : null,
-    failedAttempts, underWay, waiting,
+    failedAttempts, underWay, waiting: waitingOrders.length, failedWaiting: failedOrders.length,
   };
 }
 
 /**
  * The overview for one operator: only the blocks their permissions cover; a missing block is left out entirely.
  * @param admin - The signed-in operator (from adminAuth, never from the request body).
+ * @param days - The dashboard's period, checked by periodDays.
  */
-export async function platformOverview(admin: AdminProfile) {
+export async function platformOverview(admin: AdminProfile, days: number) {
   const now = new Date();
   const [sellerBlock, catalogueBlock, customerBlock, salesBlock, orderBlock, deliveryBlock, recent] = await Promise.all([
-    operatorCan(admin, 'vendors:read', 'vendors:manage') ? sellers() : null,
+    operatorCan(admin, 'vendors:read', 'vendors:manage') ? sellers(now, days) : null,
     operatorCan(admin, 'catalog:read', 'catalog:write') ? catalogue() : null,
-    operatorCan(admin, 'customers:read', 'customers:write') ? customers(now) : null,
-    operatorCan(admin, 'reports:read') ? sales(now) : null,
+    operatorCan(admin, 'customers:read', 'customers:write') ? customers(now, days) : null,
+    operatorCan(admin, 'reports:read') ? sales(now, days) : null,
     operatorCan(admin, 'orders:read', 'orders:write') ? orderStages() : null,
-    operatorCan(admin, 'delivery:read', 'delivery:write') ? delivery(now) : null,
+    operatorCan(admin, 'delivery:read', 'delivery:write') ? delivery(now, days) : null,
     operatorCan(admin, 'activity:read') ? auditLog({}, admin.platformRole === 'super-admin', 8).then((page) => page.entries) : null,
   ]);
   return {
