@@ -20,7 +20,8 @@ export interface ProductBoost {
   product?: string; productName?: string; storeName?: string;
   /** Staff only: what deleting it does; null: it can't be deleted yet. */
   deletion?: "erased" | "hidden" | null;
-  package: { name: string; days: number; price: number }; status: BoostStatus; open?: boolean;
+  /** The plan as it was bought. packageId: which one, to find it again; missing in boosts bought before 2026-12-23. */
+  package: { packageId?: string; name: string; days: number; price: number }; status: BoostStatus; open?: boolean;
   startsAt: string | null; endsAt: string | null; note: string; by: string; createdAt: string;
   payment: { method: "momo" | "earnings"; reference?: string; phone?: string; network?: string; paystackStatus?: string; paidAt: string | null };
 }

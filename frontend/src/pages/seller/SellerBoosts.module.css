@@ -21,3 +21,23 @@
   .kinds { gap: 10px; }
   .kind { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
 }
+
+/* Running boosts (RunningBoosts.tsx) and the history's buttons (BoostHistory.tsx). */
+.running { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.runningCard { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--gf-border); border-radius: 16px; background: var(--gf-surface); }
+.runningTop { display: flex; align-items: flex-start; gap: 12px; }
+.runningName { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.runningName h3 { margin: 0; color: var(--gf-ink); font-size: 1rem; font-weight: 700; line-height: 1.35; }
+.runningName span { color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.left { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--gf-text-2); font-size: var(--gf-type-body); }
+.left strong { color: var(--gf-ink); font-size: 1.375rem; font-weight: 800; line-height: 1.2; }
+.bar { height: 8px; margin-top: -4px; overflow: hidden; border-radius: 999px; background: var(--gf-accent-soft); }
+.bar span { display: block; height: 100%; border-radius: inherit; background: var(--gf-accent); }
+.runningFacts { display: grid; gap: 6px; margin: 0; font-size: var(--gf-type-body); }
+.runningFacts div { display: flex; justify-content: space-between; gap: 12px; }
+.runningFacts dt { flex: none; color: var(--gf-text-2); }
+.runningFacts dd { margin: 0; color: var(--gf-ink); font-weight: 600; text-align: right; }
+.hidden { margin: 0; padding: 10px 12px; border: 1px solid var(--gf-warning-border); border-radius: 10px; background: var(--gf-warning-bg-soft); color: var(--gf-text); font-size: var(--gf-type-caption); line-height: 1.5; }
+.rowActions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.rowActions > button { flex: none; }
+.more { display: flex; justify-content: center; padding: 14px; border-top: 1px solid var(--gf-border-soft); }

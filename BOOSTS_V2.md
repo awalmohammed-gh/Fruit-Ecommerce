@@ -83,8 +83,37 @@ No new collection, field, index, migration, npm package or environment variable.
 | `frontend/src/utils/boostPackageList.ts` (new) | Moving, putting back, and what is wrong with a package being typed. |
 | `frontend/src/components/admin/BoostPackageCard.tsx` | Shows the badge and the description. |
 
+## Step 3: running boosts, history and Boost Again (built 2026-12-23)
+
+**Seller → Boosts**. The old "Your boosts" table is now two parts:
+
+- **Running now**: a card for each running boost: the time left (never rounded up), a bar of the time used, the start and
+  end, where it is shown and what was paid. It says so when shoppers can't see it now: the product is out of stock or not
+  live, the store has nothing in stock, or the row is hidden on the home page. A paid boost GreenFarm is still checking
+  has a card too.
+- **History**: boosts that are over, ten at first. Those never paid say "Nothing" under Paid.
+- **Boost Again** (owner only; ended, failed and cancelled boosts): opens the usual purchase with the plan and product
+  filled in. It is a **new payment at today's price**, and the page says so when the price or days have changed. Nothing
+  is charged before "Pay". The seller chooses how to pay again, because the full phone number is never stored.
+  - The plan is found by `package.packageId`, or by name and days for boosts bought before 2026-12-23. When it is no
+    longer on sale, the seller picks another plan and the product stays filled in.
+  - Not offered, with a few words why, when the product already has a boost, is out of stock or not live, or boosts can't
+    be bought now. Boosts stopped by GreenFarm never offer it: the seller reads the reason instead.
+
+There are no views, clicks or sales on the cards: nothing counts them yet (step 5).
+A running boost is never made longer: a new one can be bought only when it is over.
+The server is unchanged: every purchase check from before applies. No new field, index, migration, package or variable.
+
+| File | What it does |
+| --- | --- |
+| `frontend/src/utils/boostHistory.ts` (new) | Time left, whether it is shown, what Boost Again fills in. |
+| `frontend/src/pages/seller/RunningBoosts.tsx` (new) | The cards. Counted again every minute; loads the page again when one ends. |
+| `frontend/src/pages/seller/BoostHistory.tsx` (new) | The history table. |
+| `frontend/src/pages/seller/SellerBoosts.tsx` | Puts them together. |
+| `frontend/src/pages/seller/BoostPurchaseDialog.tsx` | Can open with a product filled in, and shows a changed price. |
+| `frontend/tests/boost-history.test.ts` (new) | Tests. |
+
 ## Not done yet (each needs approval)
 
-3. Cards for running boosts, history, and **Boost Again** (a new payment at today's price).
 4. Reminders one day before a boost ends and when it ends.
 5. More places (category pages, search, Vendors page), then views and clicks.

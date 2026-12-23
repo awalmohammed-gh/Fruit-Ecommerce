@@ -4,7 +4,9 @@
  * 1. The product (product boosts only) and how to pay: mobile money to the owner's phone, or from earnings GreenFarm
  *    holds. Every choice is in view (no drop-down lists).
  * 2. A summary of everything, then "Pay GH₵…". Nothing is sent before that button.
- * Props: slug, data (the page's; it reloads after every answer), kind, packageId, onClose, onDone (reload the page).
+ * Boost Again opens it with the plan and product of an earlier boost (last) filled in. The seller still chooses how to
+ * pay, and is told when the price or days are no longer the same.
+ * Props: slug, data (the page's; it reloads after every answer), kind, packageId, productId, last, onClose, onDone (reload the page).
  * API: boostsApi.buy. The server takes the price from the saved package. The price and days shown here go along, so a
  * package changed meanwhile is refused; the summary then shows the new price and the seller decides again.
  */
@@ -15,6 +17,7 @@ import { Notice } from "../../components/admin/States";
 import { errorMessage } from "../../components/toast/toast";
 import ui from "../../components/admin/ui.module.css";
 import { boostsApi, type BoostAnswer, type BoostKind, type SellerBoosts } from "../../frontApisRoute/boosts";
+import { changedSince } from "../../utils/boostHistory";
 import { BOOST_PLACE, expectedEnd } from "../../utils/boostPackages";
 import { date, money, plural } from "../admin/lib/format";
 import pages from "../admin/pages.module.css";
@@ -26,16 +29,18 @@ const SHOWN = 30;
 
 interface BoostPurchaseDialogProps {
   slug: string; storeName: string; data: SellerBoosts; kind: BoostKind; packageId: string;
+  /** Boost Again: the product to fill in, and what was bought last time. */
+  productId?: string; last?: { price: number; days: number };
   onClose: () => void; onDone: () => void; onAnswer: (answer: BoostAnswer) => void;
 }
 
-export default function BoostPurchaseDialog({ slug, storeName, data, kind, packageId, onClose, onDone, onAnswer }: BoostPurchaseDialogProps) {
+export default function BoostPurchaseDialog({ slug, storeName, data, kind, packageId, productId: chosen = "", last, onClose, onDone, onAnswer }: BoostPurchaseDialogProps) {
   const store = kind === "store";
   const pack = (store ? data.storePackages : data.packages).find((entry) => entry._id === packageId);
   const earnings = data.payWith.earnings;
   const [review, setReview] = useState(false);
   const [find, setFind] = useState("");
-  const [productId, setProductId] = useState("");
+  const [productId, setProductId] = useState(chosen);
   const [method, setMethod] = useState<"momo" | "earnings" | "">(data.payWith.momo && earnings === null ? "momo" : "");
   const [network, setNetwork] = useState("");
   const [phone, setPhone] = useState("");
@@ -85,6 +90,7 @@ export default function BoostPurchaseDialog({ slug, storeName, data, kind, packa
     }
   };
 
+  const changed = pack ? changedSince(pack, last, money) : "";
   const target = store ? storeName : product?.name ?? "";
   const step = (index: number) => (store ? index - 1 : index);
   const facts: [string, string][] = pack ? [
@@ -103,6 +109,7 @@ export default function BoostPurchaseDialog({ slug, storeName, data, kind, packa
       submitLabel={review && pack ? `Pay ${money(pack.price)}` : "Continue"}
       description={pack && !review ? <><strong>{pack.name}</strong>: {money(pack.price)} for {plural(pack.days, "day")}. One-time payment.</> : undefined}>
       {!pack && <Notice>This plan is no longer on sale. Close this and choose another.</Notice>}
+      {pack && changed && <Notice tone="info">{changed}</Notice>}
       {pack && !review && <>
         {!store && <>
           <TextField label="1. Choose the product" value={find} onChange={setFind} max={60} placeholder="Type to find a product"

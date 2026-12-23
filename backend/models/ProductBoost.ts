@@ -23,8 +23,8 @@ export type BoostStatus = typeof BOOST_STATUSES[number];
 export const BOOST_METHODS = ['momo', 'earnings'] as const;
 
 /**
- * The package bought, copied at purchase (also used by models/StoreBoost.ts). packageId: which one it was, only to count
- * how many were sold; missing in boosts bought before 2026-12-23.
+ * The package bought, copied at purchase (also used by models/StoreBoost.ts). packageId: which one it was, to count how
+ * many were sold and to offer it again; missing in boosts bought before 2026-12-23.
  */
 export const boostPackageSchema = new mongoose.Schema({ packageId: { type: mongoose.Schema.Types.ObjectId }, name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true } }, { _id: false });
 /** How it was paid (also used by models/StoreBoost.ts). */
