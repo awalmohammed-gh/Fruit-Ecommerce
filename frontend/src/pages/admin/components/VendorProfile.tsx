@@ -57,7 +57,7 @@ function TrustSeller({ vendorId, trusted, onChanged }: { vendorId: string; trust
   return <section className="space-y-3 border-t border-current/10 pt-4" aria-labelledby="trusted-seller-heading">
     <h3 id="trusted-seller-heading" className="font-semibold">Trusted seller: {trusted ? 'Yes' : 'No'}</h3>
     <p>{trusted
-      ? 'New listings and content edits from this seller go live without review. GreenFarm can still remove any listing.'
+      ? 'New listings and content edits from this seller go live without review, except a change that would lower GreenFarm\'s percentage. GreenFarm can still remove any listing.'
       : 'GreenFarm reviews this seller\'s new listings and content edits before they go live. Price and stock changes never need review.'}</p>
     <label className="block space-y-1">
       <span>Reason (required, shown to the seller)</span>
@@ -214,7 +214,7 @@ export default function VendorProfile({ id, detail, onChanged }: { id: string; d
             {vendor.logo && <img src={vendor.logo} alt="" className="h-10 w-10 rounded-lg object-cover" />}{vendor.name}</dd></div>
           <div><dt className="font-semibold">Status</dt><dd>{sellerStatusLabel[vendor.status]}</dd></div>
           <div><dt className="font-semibold">Shop address</dt><dd>/vendors/{vendor.slug}</dd></div>
-          <div><dt className="font-semibold">Trusted seller</dt><dd>{vendor.trustedSeller ? 'Yes, listings skip review' : 'No'}</dd></div>
+          <div><dt className="font-semibold">Trusted seller</dt><dd>{vendor.trustedSeller ? "Yes, listings skip review unless they lower GreenFarm's percentage" : 'No'}</dd></div>
           <div><dt className="font-semibold">Category</dt><dd>{vendor.businessCategory || '—'}</dd></div>
           <div><dt className="font-semibold">Public location</dt><dd>{vendor.location || '—'}</dd></div>
           {vendor.description && <div className="sm:col-span-2"><dt className="font-semibold">About the business</dt><dd className="whitespace-pre-line">{vendor.description}</dd></div>}

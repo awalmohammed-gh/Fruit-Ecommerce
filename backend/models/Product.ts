@@ -41,7 +41,8 @@ const schema = new mongoose.Schema({
   vendorId: vendorOwnerField(),
   publicationStatus: { type: String, enum: publicationStatuses },
   moderationStatus: { type: String, enum: moderationStatuses },
-  // GreenFarm's reason for the last rejection or removal; cleared on approval or resubmission. Never public.
+  // GreenFarm's reason for the last rejection or removal, or why a trusted seller's change waits for review
+  // (services/commissionDrop.ts, productController.ts); cleared on approval or resubmission. Never public.
   moderationNote: { type: String, trim: true, default: undefined, maxlength: 500 },
   // Following stores (services/followers.ts): "waiting" on products created from 2026-12-22, "sent" once the store's
   // followers were told the first time it was public. Older products have neither and are never announced.

@@ -25,7 +25,7 @@ Admins renaming a business or editing its details was left out of scope.
 
 ### For sellers
 
-- **Review before publishing.** New listings and edits to what shoppers read (name, description, photos, category) go to review. Price and stock changes never need review. A **trusted** seller's listings go live straight away.
+- **Review before publishing.** New listings and edits to what shoppers read (name, description, photos, category) go to review. Price and stock changes never need review. A **trusted** seller's listings go live straight away, except a change that would lower GreenFarm's percentage ([COMMISSION_RULES.md](COMMISSION_RULES.md)).
 - **Rejections and removals carry a reason.** The seller sees the reason on the listing, in a notice and in their activity feed. A listing GreenFarm **took down** can't be edited or republished by the seller; it can only be archived. Only GreenFarm can reinstate it.
 - **Categories.** Sellers must use one of the store's existing categories.
 - **Promotions.** When a GreenFarm campaign includes one of their listings, the seller gets a notice and an activity line naming the campaign and its dates. The notice says nothing about the listing was changed.

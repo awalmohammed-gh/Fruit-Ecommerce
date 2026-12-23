@@ -187,7 +187,7 @@ export default function SellerProducts() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Products" description={trusted ? "Your listings in the GreenFarm store. As a trusted seller, your listings go live without review."
+      <PageHeader title="Products" description={trusted ? "Your listings in the GreenFarm store. As a trusted seller, your listings go live without review, unless a change would lower GreenFarm's percentage."
         : "Your listings in the GreenFarm store. New and edited listings are reviewed by GreenFarm before they go live."}
         count={pagination ? `${number(pagination.total)} ${pagination.total === 1 ? "listing" : "listings"}` : undefined}
         actions={canWrite ? <Link to={path("products/new")} className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link> : undefined} />
