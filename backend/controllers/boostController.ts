@@ -29,9 +29,11 @@ import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { deleteBoost, removeFromSellerList, restoreBoost } from '../services/advertDeletion.js';
 import { isMomoNetwork, momoPhone, paystackOn } from '../services/paystack.js';
 import { rowSize } from '../services/homeDiscovery.js';
+import { typeFilter } from '../services/productTypes.js';
+import { searchFilter } from '../services/publicCatalogue.js';
 import {
   boostDeletion, boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, homeRows, kindOf, officialStore,
-  sellerBoosts, settleBoostPayment, soldPackages, sponsoredCards, stopBoost, submitBoostCode,
+  sellerBoosts, settleBoostPayment, soldPackages, sponsoredCards, stopBoost, submitBoostCode, sponsoredStores,
 } from '../services/boosts.js';
 
 /** One of this seller's adverts (a boost or a store advert), or 404 (another seller's is never found). */
@@ -162,11 +164,22 @@ export const sponsoredController = {
   /**
    * GET /api/home/sponsored?limit=: products with a paid boost running now. The CDN may keep it for 30 seconds, so a
    * boost appears or disappears within about a minute of starting, ending or being stopped.
+   * ?category= (with ?subcategory= or ?type=) and ?q= give only the ones that belong on that category page or in that
+   * search, found the same way as the products below them. A search is never kept, like the search itself.
    */
   list: async (req: Request, res: Response) => {
-    const products = await sponsoredCards(rowSize(req.query.limit));
-    sharedCache(res, 30, 30);
+    const text = (key: string) => (typeof req.query[key] === 'string' ? (req.query[key] as string).trim().slice(0, 100) : '');
+    const category = text('category').toLowerCase(), words = searchFilter(text('q'));
+    const shelf = await typeFilter(text('subcategory').toLowerCase(), text('type').toLowerCase());
+    const products = await sponsoredCards(rowSize(req.query.limit), new Date(), [...(category ? [{ category }] : []), ...(shelf ? [shelf] : []), ...(words ? [words] : [])]);
+    if (!words) sharedCache(res, 30, 30);
     res.json({ products });
+  },
+  /** GET /api/home/sponsored-stores: at most 3 stores with a paid Official Store advert running now, for the Vendors page. */
+  stores: async (_req: Request, res: Response) => {
+    const vendors = await sponsoredStores(3);
+    sharedCache(res, 30, 30);
+    res.json({ vendors });
   },
   /**
    * GET /api/home/official-store?limit=: one store with a paid Official Store advert running now ({ name, slug, logo })

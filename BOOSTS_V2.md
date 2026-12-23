@@ -20,7 +20,7 @@ When a kind can't be bought, the page says why and its buttons are off.
 ### Benefits
 
 The ticks on a card are written in the code (`frontend/src/utils/boostPackages.ts`) from what the server really does.
-Nobody can type a promise. Both kinds are shown on the home page only. Add a place there only when shoppers can see it.
+Nobody can type a promise. Step 5 below lists the places. Add a place there only when shoppers can see it.
 
 ### New server checks
 
@@ -137,6 +137,42 @@ New optional fields on ProductBoost and StoreBoost: `remindedAt`, `endNoticeAt`.
 | `frontend/src/pages/seller/SellerBoosts.tsx` | Opens at the history for `#boost-history`. |
 | `backend/tests/product-boosts.test.ts` | The reminder test. |
 
+## Step 5, part A: more places (built 2026-12-23)
+
+Running boosts are also shown here, marked Sponsored, at no extra charge:
+
+- **Category page**: a Sponsored row above the products, up to four boosted products of that category (or of the
+  subcategory or product type the shopper opened).
+- **Search**: the same row, only boosted products the search itself finds (words in the name or description).
+- **Vendors page**: "Sponsored stores" at the top, up to three stores with a running Store Boost.
+
+Rules:
+
+- First page only, and never on a list the shopper filtered or sorted. With no boost that belongs there, no row.
+- Only what shoppers can see and buy: live, in stock, the seller open. More boosts than places take turns every 10
+  minutes, like the home page.
+- The lists below keep their products, order and page numbers, so a boosted product can be there twice.
+- The admin's Homepage sections switch hides only the home page row. A kind whose home row is hidden still can't be
+  bought, but one that is running keeps its other places.
+- The price cards, the purchase dialog, the running cards, Admin → Boosts, Revenue and /sell name the new places.
+
+| Address | What it answers |
+| --- | --- |
+| `GET /api/home/sponsored` | As before; now also `?category=` (with `?subcategory=` or `?type=`) and `?q=`. Kept by the CDN for 30 seconds, except a search. |
+| `GET /api/home/sponsored-stores` | The store cards, with only what the vendor directory shows. |
+
+| File | What it does |
+| --- | --- |
+| `backend/services/boosts.ts` | `sponsoredCards` takes extra conditions; `sponsoredStores` (new). |
+| `backend/services/publicCatalogue.ts` | `searchFilter`: one rule for the words of a search, used by the list and the row. |
+| `frontend/src/utils/sponsoredPlaces.ts` (new) | When a page has a row, and what it asks for. |
+| `frontend/src/components/landing/SponsoredRow.tsx` (new) | The row. It slides on phones. |
+| `frontend/src/pages/Product.tsx`, `VendorDirectory.tsx` | Show them. |
+| `frontend/src/utils/boostPackages.ts`, `boostHistory.ts` | The words sellers read. |
+| `backend/tests/product-boosts.test.ts`, `frontend/tests/sponsored-places.test.ts` (new) | Tests. |
+
+No new field, index, collection, migration, package or variable. Brand adverts are unchanged.
+
 ## Not done yet (each needs approval)
 
-5. More places (category pages, search, Vendors page), then views and clicks.
+5. Part B: views and clicks (needs a new collection).

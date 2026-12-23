@@ -1,7 +1,7 @@
 ﻿/**
  * Product card for catalogue grids: browse, search (pages/Product.tsx) and vendor profiles
  * (pages/MarketplaceVendors.tsx). Feature: marketplace discovery. Reusable within those grids.
- * Props: product, a public listing that includes its seller and checkoutAvailable.
+ * Props: product, a public listing that includes its seller and checkoutAvailable; sponsored (the label, only for paid boosts).
  * Uses useCart() for the add button and quantity stepper. Shows the seller with VendorLink. When the seller
  * can't take online orders yet (checkoutAvailable === false), the cart controls are replaced with a note; the
  * server enforces the same rule. Out-of-stock items stay visible but can't be added.
@@ -31,7 +31,7 @@ import "./productCard.css";
 const STOCK_ICONS: Record<StockState, typeof CircleCheck> = { in: CircleCheck, low: CircleAlert, out: CircleX, preorder: Clock, closed: CircleX };
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-export default function CatalogProductCard({ product, showSeller = true }: { product: Product; showSeller?: boolean }) {
+export default function CatalogProductCard({ product, showSeller = true, sponsored = false }: { product: Product; showSeller?: boolean; sponsored?: boolean }) {
   const { items, addToCart, updateQuantity, saving } = useCart();
   const item = items.find(line => line.product._id === product._id);
   const { available, muted, badge, link, blocked, expected } = cardState(product);
@@ -48,6 +48,7 @@ export default function CatalogProductCard({ product, showSeller = true }: { pro
       {badge && <span className={`catalog-stock-label${muted ? "" : " is-preorder"}`}>{badge}</span>}
     </Link><WishlistButton product={product} /></div>
     <div className="catalog-card-content">
+      {sponsored && <p className="catalog-sponsored">Sponsored</p>}
       <Link to={productPath(product)} className="catalog-product-name"><h2>{product.name}</h2></Link>
       {showSeller && product.seller && <VendorLink seller={product.seller} />}
       {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}

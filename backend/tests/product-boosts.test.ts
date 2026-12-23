@@ -19,6 +19,7 @@
  * many of each were sold (old boosts without a package ID too), and an old page never undoing a newer change.
  * Reminders (services/boostReminders.ts, 2026-12-23): one day before the end and when it ended, each once however many
  * servers ask, for both kinds; not for stopped, removed, old or one-day boosts; tried again after a failure.
+ * More places (2026-12-23): the Sponsored row of a category page and of a search, and the sponsored stores.
  * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
@@ -579,6 +580,57 @@ test('reminders: a day before the end and when it ended, once each, and never ab
   assert.equal((await lines()).filter((line) => /^Boost ends soon: The boost of Later ends on 16 June at 18:00\. Nothing is renewed or charged by itself\.$/.test(line)).length, 1);
   assert.equal((await lines()).filter((line) => /Stopped|Deleted|Removed|Long over/.test(line)).length, 0);
   await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
+  await StoreBoost.deleteMany({});
+  await clearBoosts();
+});
+
+test('more places: a category page and a search show only the paid products that belong there, and the Vendors page the paid stores', async () => {
+  await clearBoosts();
+  await StoreBoost.deleteMany({});
+  await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10 } });
+  const HOUR = 3_600_000, base = (vendorId: mongoose.Types.ObjectId) => ({ vendorId, package: { name: 'Week', days: 7, price: 40 }, status: 'active' as const, open: true, startsAt: new Date(Date.now() - HOUR), endsAt: new Date(Date.now() + 24 * HOUR), payment: { method: 'momo' as const, paidAt: new Date() }, by: 'x' });
+  const hill = (await Vendor.findOne({ slug: 'hill-farm' }).lean())!;
+  await ProductBoost.create(['Kale', 'Okra', 'Pepper'].map((name) => ({ ...base(lakeId), product: new mongoose.Types.ObjectId(ids[name]!), productName: name })));
+  await Product.updateOne({ _id: ids.Pepper }, { $set: { category: 'fresh-fruits' } });
+  await Product.updateOne({ _id: ids.Okra }, { $set: { description: 'Good with (kale) stew' } });
+  const row = async (query: string) => {
+    const answer = await visitor.get(`/api/home/sponsored${query}`).expect(200);
+    return { names: answer.body.products.map((card: { name: string }) => card.name).sort() as string[], kept: String(answer.headers['cdn-cache-control'] ?? '') };
+  };
+  assert.deepEqual((await row('')).names, ['Kale', 'Okra', 'Pepper'], 'the home page has them all');
+  const herbs = await row('?category=vegetables-herbs&limit=4');
+  assert.deepEqual(herbs.names, ['Kale', 'Okra']);
+  assert.match(herbs.kept, /max-age=30/);
+  assert.deepEqual((await row('?category=fresh-fruits')).names, ['Pepper']);
+  for (const none of ['?category=meat-poultry', '?category=vegetables-herbs&type=no-such-type', '?q=yam', '?q=.*']) assert.deepEqual((await row(none)).names, [], none);
+  // A search finds them by name or description, like its results, and isn't kept by the CDN.
+  const words = await row('?q=KALE');
+  assert.deepEqual([words.names, words.kept], [['Kale', 'Okra'], '']);
+  assert.deepEqual((await row('?q=(kale)')).names, ['Okra'], 'signs are words, not a pattern');
+  const found = (await visitor.get('/api/products?q=KALE').expect(200)).body.products.map((card: { name: string }) => card.name);
+  assert.ok(words.names.every((name) => found.includes(name)), 'only products the search itself finds');
+  await visitor.get('/api/home/sponsored?category[$ne]=x&q[$gt]=').expect(200);
+  // Sold out, or over: gone from there too.
+  await Product.updateOne({ _id: ids.Kale }, { $set: { stock: 0 } });
+  assert.deepEqual((await row('?category=vegetables-herbs')).names, ['Okra']);
+
+  // The Vendors page: paid, open stores with something in stock, as public cards.
+  const stores = async () => (await visitor.get('/api/home/sponsored-stores').expect(200)).body.vendors as Record<string, unknown>[];
+  assert.deepEqual(await stores(), []);
+  await StoreBoost.create([{ ...base(lakeId), storeName: 'Lake Farm' }, { ...base(hill._id), storeName: 'Hill Farm' }]);
+  const cards = await stores();
+  assert.deepEqual(cards.map((card) => card.slug).sort(), ['hill-farm', 'lake-farm']);
+  const listed = (await visitor.get('/api/vendors?view=directory').expect(200)).body.vendors as Record<string, unknown>[];
+  const allowed = new Set(listed.flatMap((card) => Object.keys(card)));
+  assert.deepEqual(cards.flatMap((card) => Object.keys(card)).filter((key) => !allowed.has(key)), [], 'nothing the directory itself does not show');
+  assert.equal(listed.filter((card) => card.slug === 'lake-farm').length, 1, 'the list below is unchanged');
+  await Product.updateMany({ vendorId: hill._id }, { $set: { stock: 0 } });
+  assert.deepEqual((await stores()).map((card) => card.slug), ['lake-farm']);
+  await Vendor.updateOne({ _id: lakeId }, { $set: { status: 'suspended' } });
+  assert.deepEqual([await stores(), (await row('')).names], [[], []], 'a suspended seller is shown nowhere');
+  await Vendor.updateOne({ _id: lakeId }, { $set: { status: 'approved' } });
+  await StoreBoost.updateMany({}, { $set: { endsAt: new Date() } });
+  assert.deepEqual(await stores(), []);
   await StoreBoost.deleteMany({});
   await clearBoosts();
 });

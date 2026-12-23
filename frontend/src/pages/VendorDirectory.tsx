@@ -13,10 +13,12 @@
  * (the rating menu was dropped from the toolbar to match the design; "Top rated" sorting remains), and
  * FeaturedVendors still shows the admin's featured sellers (GET /api/content/featured/sellers) above the results on
  * the plain first page. It shows nothing while loading, on error, or when nothing is featured.
+ * Above them, "Sponsored stores": up to three stores whose Store Boost is running (GET /api/home/sponsored-stores), on
+ * the plain first page only (no search, filter or sort). The list below doesn't change.
  * Shows "Loading vendors…", a retry message on error, and an empty message with a link back to all vendors.
  * Security: the page shows public seller data only; nothing here decides what a visitor may see.
  */
-import { ArrowRight, ArrowUpDown, LayoutGrid, MapPin, Search, Sparkles, Store, X } from "lucide-react";
+import { ArrowRight, ArrowUpDown, LayoutGrid, MapPin, Megaphone, Search, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import VendorCard from "../components/common/VendorCard";
 import VendorMenu from "../components/vendor/VendorMenu";
@@ -24,6 +26,7 @@ import VendorPagination from "../components/vendor/VendorPagination";
 import { toQuery } from "../frontApisRoute/products";
 import { publicVendorsApi } from "../frontApisRoute/vendors";
 import { featuredApi } from "../frontApisRoute/featured";
+import { boostsApi } from "../frontApisRoute/boosts";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { categoryPhoto, inHomeOrder } from "../utils/categoryPhotos";
@@ -49,6 +52,20 @@ function FeaturedVendors() {
     <section className="vendor-featured" aria-labelledby="vendor-featured-heading">
       <h2 id="vendor-featured-heading"><Sparkles aria-hidden="true" /> Featured vendors</h2>
       <ul className="vendor-grid" aria-label="Featured vendors">
+        {data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
+      </ul>
+    </section>
+  );
+}
+
+/** Stores with a paid boost running now. Renders nothing until they load, or if there are none. */
+function SponsoredStores() {
+  const { data } = useResource("vendor-directory-sponsored", boostsApi.sponsoredStores);
+  if (!data?.vendors.length) return null;
+  return (
+    <section className="vendor-featured vendor-sponsored" aria-labelledby="vendor-sponsored-heading">
+      <h2 id="vendor-sponsored-heading"><Megaphone aria-hidden="true" /> Sponsored stores</h2>
+      <ul className="vendor-grid" aria-label="Sponsored stores">
         {data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
       </ul>
     </section>
@@ -136,6 +153,7 @@ export default function VendorDirectory() {
           </p>
         )}
 
+        {!filtered && !sort && page === 1 && <SponsoredStores />}
         {!filtered && page === 1 && <FeaturedVendors />}
 
         <section id="vendor-results" className="vendor-results" aria-label="Marketplace vendors" aria-busy={result.loading}>

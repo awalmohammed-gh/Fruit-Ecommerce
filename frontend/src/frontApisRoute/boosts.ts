@@ -5,11 +5,15 @@
  *   or cancel a payment (the owner only). Prices are never sent from here: the server takes them from the package.
  * - Staff (/api/admin/marketplace/boosts): the list and stopping a boost (marketplace:manage); packages, prices and
  *   deleting (Super Admin only).
- * - Shoppers: /api/home/sponsored (Sponsored Products) and /api/home/official-store (one paid store and its products).
+ * - Shoppers: /api/home/sponsored (Sponsored Products; also for one category or search), /api/home/official-store (one
+ *   paid store and its products) and /api/home/sponsored-stores (the Vendors page).
  * Paystack is called by the server only; no payment key is ever in the browser.
  */
 import type { Product } from "../types";
+import type { SponsoredWhere } from "../utils/sponsoredPlaces";
 import { apiRequest } from "./client";
+import { toQuery } from "./products";
+import type { PublicVendor } from "./vendors";
 
 export type BoostStatus = "awaiting-payment" | "active" | "ended" | "failed" | "cancelled" | "stopped" | "problem";
 export type BoostKind = "product" | "store";
@@ -66,6 +70,9 @@ export const boostsApi = {
   /** Takes an advert that is over off the seller's own list. */
   remove: (slug: string, id: string) => apiRequest<{ message: string }>(`${workspace(slug)}/${id}`, { method: "DELETE" }),
   sponsored: (limit: number) => apiRequest<{ products: Product[] }>(`/home/sponsored?limit=${limit}`),
+  /** The ones for a category page or a search. */
+  sponsoredFor: (where: SponsoredWhere) => apiRequest<{ products: Product[] }>(`/home/sponsored${toQuery({ ...where, limit: 4 })}`),
+  sponsoredStores: () => apiRequest<{ vendors: PublicVendor[] }>("/home/sponsored-stores"),
   officialStore: (limit: number) => apiRequest<OfficialStore>(`/home/official-store?limit=${limit}`),
   adminList: (status = "") => apiRequest<{ settings: BoostSettings; sold: SoldPackages; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
   saveSettings: (settings: BoostSettingsInput) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),

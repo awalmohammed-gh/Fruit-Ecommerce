@@ -86,7 +86,7 @@ export default function BoostPackageManager({ settings, sold, onSaved, onStale }
           ]} />
           <button type="button" className={`${ui.button} ${ui.primary}`} disabled={busy || list.length >= MOST} onClick={() => open(null)}><PlusIcon size={16} aria-hidden /> Add a package</button>
         </div>
-        <p className={ui.hint} style={{ margin: 0 }}>Shown in: {BOOST_PLACE[kind].replace("Your own", "The store's own")}. Sellers see the packages in this order{list.length >= MOST ? `. You have ${MOST}, the most there can be` : ""}.</p>
+        <p className={ui.hint} style={{ margin: 0 }}>Shown in: {BOOST_PLACE[kind]}. Sellers see the packages in this order{list.length >= MOST ? `. You have ${MOST}, the most there can be` : ""}.</p>
         {error && !editing && <Notice tone="error">{error}</Notice>}
         {!list.length && <p className={styles.empty}>No {kind === "store" ? "Store" : "Product"} Boost packages yet. Add the first one.</p>}
         {list.length > 0 && (

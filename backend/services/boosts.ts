@@ -33,17 +33,18 @@ import mongoose, { type ClientSession, type HydratedDocument, type Model, type Q
 import BoostSettings, { BOOST_LIMITS, MAX_DESCRIPTION, MAX_PACKAGES } from '../models/BoostSettings.js';
 import ProductBoost, { type BoostStatus } from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
-import Product, { listingAvailability } from '../models/Product.js';
+import Product, { listingAvailability, type ProductDocument } from '../models/Product.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import Vendor, { availableVendorStatus, lockSellingVendor } from '../models/Vendor.js';
-import { ownedByVendor } from '../config/vendorOwnership.js';
+import { GREENFARM_VENDOR_ID, ownedByVendor } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { transaction } from './orders.js';
 import { financeSettings } from './finance.js';
 import { siteContent } from './content.js';
 import { sellerBalance } from './sellerEarnings.js';
 import { notifyAdmin, notifyVendor } from './notifications.js';
-import { publicCardFields, publicListings, type PublicProduct } from './publicCatalogue.js';
+import { publicCardFields, publicListings, publicListingSummary, type PublicProduct } from './publicCatalogue.js';
+import { publicVendorsInOrder } from './publicVendors.js';
 import { chargeCall, maskPhone, MOMO_NETWORKS, paystackOn, verifyTransaction, type ChargeData, type MomoNetwork } from './paystack.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -482,19 +483,36 @@ const ROTATE_MS = 10 * 60_000;
 const turn = (now: Date, count: number) => (count ? Math.floor(now.getTime() / ROTATE_MS) % count : 0);
 
 /**
- * The Sponsored Products row: products with a boost running now that shoppers can see and buy (public, in stock),
- * starting at a different boost every 10 minutes. Two reads, whatever the number of boosts.
+ * A Sponsored row: products with a boost running now that shoppers can see and buy (public, in stock), starting at a
+ * different boost every 10 minutes. The home page has all of them; `only` (conditions on the product: a category, a
+ * search) makes the row of a category page or a search. Two reads, whatever the number of boosts.
  */
-export async function sponsoredCards(limit: number, now = new Date()) {
+export async function sponsoredCards(limit: number, now = new Date(), only: QueryFilter<ProductDocument>[] = []) {
   const running = await ProductBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now } })
     .select('product').sort({ startsAt: 1, _id: 1 }).limit(200).lean();
   if (!running.length) return [];
   const ids = running.map((boost) => boost.product);
-  const cards = await publicListings<Card>({ _id: { $in: ids }, stock: { $gt: 0 } }, [{ $project: publicCardFields }]);
+  const cards = await publicListings<Card>({ $and: [{ _id: { $in: ids }, stock: { $gt: 0 } }, ...only] }, [{ $project: publicCardFields }]);
   const byId = new Map(cards.map((card) => [String(card._id), card]));
   const ordered = ids.flatMap((id) => byId.get(String(id)) ?? []);
   const shift = turn(now, ordered.length);
   return [...ordered.slice(shift), ...ordered.slice(0, shift)].slice(0, limit);
+}
+
+/**
+ * "Sponsored stores" on the Vendors page: stores with a paid Official Store advert running now, open and with a product
+ * in stock, as directory cards, taking turns like the products.
+ */
+export async function sponsoredStores(limit: number, now = new Date()) {
+  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now } })
+    .select('vendorId').sort({ startsAt: 1, _id: 1 }).limit(50).lean();
+  if (!running.length) return [];
+  const stocked = await publicListingSummary<{ _id: Types.ObjectId }>({ $or: running.map(({ vendorId }) => ownedByVendor(vendorId)), stock: { $gt: 0 } },
+    [{ $group: { _id: { $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] } } }]);
+  const selling = new Set(stocked.map(({ _id }) => String(_id)));
+  const stores = running.map(({ vendorId }) => vendorId).filter((id) => selling.has(String(id)));
+  const shift = turn(now, stores.length);
+  return publicVendorsInOrder([...stores.slice(shift), ...stores.slice(0, shift)].slice(0, limit));
 }
 
 /** At most this many paid stores are tried for one answer (one whose products are all sold out is skipped). */

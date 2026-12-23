@@ -30,11 +30,11 @@ const inStock = (data: Pick<SellerBoosts, "products">, boost: Pick<ProductBoost,
 const missing = (data: Pick<SellerBoosts, "products">, boost: Pick<ProductBoost, "product">) => !inStock(data, boost) && data.products.length < LISTED;
 
 type Shown = Pick<SellerBoosts, "onHome" | "products" | "store">;
-/** Why shoppers can't see a running boost now, or "" when they can. */
+/** Why shoppers can't see a running boost now, or not everywhere, or "" when they can. */
 export function notShownNow(data: Shown, boost: Pick<ProductBoost, "kind" | "product">): string {
-  if (!data.onHome[boost.kind]) return "GreenFarm has hidden this row on the home page for now.";
-  if (boost.kind === "store") return data.store.hasProducts ? "" : "Not shown now: your store has no live product in stock.";
-  return missing(data, boost) ? "Not shown now: this product is out of stock or not live." : "";
+  if (boost.kind === "store" && !data.store.hasProducts) return "Not shown now: your store has no live product in stock.";
+  if (boost.kind === "product" && missing(data, boost)) return "Not shown now: this product is out of stock or not live.";
+  return data.onHome[boost.kind] ? "" : `GreenFarm has hidden this row on the home page for now. ${boost.kind === "store" ? "The Vendors page still shows your store." : "Its category and searches still show it."}`;
 }
 
 /** What "Boost Again" does for a boost that is over. */

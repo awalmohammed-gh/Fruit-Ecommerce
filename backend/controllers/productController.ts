@@ -48,7 +48,7 @@ import Category from "../models/Category.js";
 import { notifyVendor } from "../services/notifications.js";
 import Vendor, { availableVendorStatus, lockSellingVendor, vendorSlug } from "../models/Vendor.js";
 import { publicVendorText } from "../services/publicVendors.js";
-import { countPublicProducts, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, type PublicProduct } from "../services/publicCatalogue.js";
+import { countPublicProducts, productKey, publicCardFields, publicListingSummary, publicListings, publicProduct, searchFilter, type PublicProduct } from "../services/publicCatalogue.js";
 import { closeReportsAsActioned } from "./listingReportController.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 import { pageOffset } from "../middleware/pagination.js";
@@ -146,7 +146,6 @@ function lowStockThreshold(req: Request) {
   return Math.min(value, 100000);
 }
 
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function catalogueFilter(req: Request) {
   const filter: QueryFilter<ProductDocument> = {};
@@ -183,12 +182,8 @@ function catalogueFilter(req: Request) {
   if (min !== undefined || max !== undefined)
     filter.price = { ...(min !== undefined && { $gte: min }), ...(max !== undefined && { $lte: max }) };
 
-  const search = param(req, "q").slice(0, 100);
-  if (search) {
-    const pattern = new RegExp(escapeRegex(search), "i");
-    filter.$or = [{ name: pattern }, { description: pattern }];
-  }
-  return filter;
+  // The same words find a search's Sponsored row (services/boosts.ts).
+  return Object.assign(filter, searchFilter(param(req, "q")));
 }
 
 function productSort(req: Request) {

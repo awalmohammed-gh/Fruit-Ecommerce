@@ -42,13 +42,13 @@ export const SOURCE_INFO: Record<IncomeSource, SourceInfo> = {
   },
   "product-boosts": {
     name: "Product Boosts", color: "#f2a600",
-    what: "What sellers paid to show a product in Sponsored Products on the home page.",
+    what: "What sellers paid to show a product as Sponsored on the home page, in its category and in searches.",
     how: "Counted on the day the payment came through, by mobile money or from the seller's earnings. Unpaid boosts are not counted.",
     noun: ["boost", "boosts"], link: { to: "/admin/marketplace/boosts", label: "Boosts" },
   },
   "store-adverts": {
     name: "Official Store adverts", color: "#ee7fac",
-    what: "What sellers paid to show their whole store in the Official Store row on the home page.",
+    what: "What sellers paid to show their whole store on the home page and the Vendors page.",
     how: "Counted on the day the payment came through, by mobile money or from the seller's earnings. Unpaid adverts are not counted.",
     noun: ["advert", "adverts"], link: { to: "/admin/marketplace/boosts", label: "Boosts" },
   },

@@ -24,6 +24,8 @@ export function homeRoutes(config: AppConfig) {
   router.get('/products', homeController.products);
   // Paid Product Boosts running now (services/boosts.ts).
   router.get('/sponsored', sponsoredController.list);
+  // Paid Official Store adverts running now: up to three store cards for the Vendors page.
+  router.get('/sponsored-stores', sponsoredController.stores);
   // Paid Official Store adverts running now: one store and its products.
   router.get('/official-store', sponsoredController.officialStore);
   return router;

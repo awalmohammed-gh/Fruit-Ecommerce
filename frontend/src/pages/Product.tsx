@@ -11,6 +11,8 @@
  * The category menu also leads here: ?subcategory=rice-grains or ?type=rice shows only that part of a category, under its
  * name. The names come from GET /product-types (useProductTypes), requested only for such an address.
  * A category page shows one paid brand advert after its first four products (or under the message when it has none).
+ * A category page and a search start with a Sponsored row when paid boosts belong there (components/landing/SponsoredRow.tsx,
+ * utils/sponsoredPlaces.ts): the first page only, never on a filtered or sorted list. The list below doesn't change.
  * An address for one of the retired categories (e.g. /category/fruits-vegetables) leads to its main category
  * once the store no longer lists it, so saved links keep working.
  */
@@ -39,6 +41,8 @@ import {
 import CatalogProductCard from "../components/card/CatalogProductCard";
 import CatalogFilters from "../components/card/CatalogFilters";
 import BrandAdvert from "../components/brands/BrandAdvert";
+import SponsoredRow from "../components/landing/SponsoredRow";
+import { sponsoredWhere } from "../utils/sponsoredPlaces";
 import PromoBanners from "../components/landing/PromoBanner";
 import ContentLink from "../components/common/ContentLink";
 import { productsApi } from "../frontApisRoute/products";
@@ -285,6 +289,7 @@ function Catalogue({ search }: { search: boolean }) {
       <BrandAdvert key={brandPicture.id} advert={brandPicture} sizes="(max-width: 900px) 100vw, 60rem" />
     </aside>
   );
+  const sponsored = sponsoredWhere(searchParams, { category: slug && selectedCategory ? slug : "", search });
   const photo = heroImage && failedHero !== heroImage;
   const unavailableCategory =
     category &&
@@ -533,6 +538,7 @@ function Catalogue({ search }: { search: boolean }) {
                 ))}
               </div>
             )}
+            {sponsored && !unavailableCategory && !results.error && <SponsoredRow where={sponsored} />}
             {unavailableCategory ? (
               <div className="market-empty" role="alert">
                 <ShoppingBasket size={30} />
