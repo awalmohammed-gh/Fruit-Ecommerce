@@ -17,7 +17,7 @@ import type { PublicVendor } from "./vendors";
 
 export type BoostStatus = "awaiting-payment" | "active" | "ended" | "failed" | "cancelled" | "stopped" | "problem";
 export type BoostKind = "product" | "store";
-export type BoostPlace = "home" | "category" | "search" | "vendors" | "suggest";
+export type BoostPlace = "home" | "category" | "search" | "detail" | "vendors" | "vendorsearch" | "suggest";
 /** How often shoppers saw and opened a boost so far, in all and in each place where it was seen (utils/boostCounts.ts). */
 export interface BoostResults { views: number; clicks: number; places: { place: BoostPlace; views: number; clicks: number }[] }
 /** places: where its boosts are shown; missing in packages saved before 2026-12-23 (utils/boostPlaces.ts placesOf). */
@@ -85,7 +85,10 @@ export const boostsApi = {
   sponsored: (limit: number) => apiRequest<{ products: Product[] }>(`/home/sponsored?limit=${limit}`),
   /** The ones for a category page or a search. */
   sponsoredFor: (where: SponsoredWhere) => apiRequest<{ products: Product[] }>(`/home/sponsored${toQuery({ ...where, limit: 4 })}`),
-  sponsoredStores: () => apiRequest<{ vendors: PublicVendor[] }>("/home/sponsored-stores"),
+  /** At most one, for the page of this product. */
+  sponsoredBeside: (product: Pick<Product, "_id" | "category">) => apiRequest<{ products: Product[] }>(`/home/sponsored${toQuery({ category: product.category, beside: product._id })}`),
+  /** q: a search on the Vendors page. */
+  sponsoredStores: (q = "") => apiRequest<{ vendors: PublicVendor[] }>(`/home/sponsored-stores${toQuery({ q })}`),
   officialStore: (limit: number) => apiRequest<OfficialStore>(`/home/official-store?limit=${limit}`),
   adminList: (status = "") => apiRequest<{ settings: BoostSettings; sold: SoldPackages; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
   saveSettings: (settings: BoostSettingsInput) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),

@@ -14,7 +14,8 @@
  * FeaturedVendors still shows the admin's featured sellers (GET /api/content/featured/sellers) above the results on
  * the plain first page. It shows nothing while loading, on error, or when nothing is featured.
  * Above them, "Sponsored stores": up to three stores whose Store Boost is running (GET /api/home/sponsored-stores), on
- * the plain first page only (no search, filter or sort). The list below doesn't change.
+ * the plain first page; on a search's first page, up to two whose name matches it. Never on a filtered or sorted list.
+ * What is shown there is left out below, so no store is on the page twice.
  * Shows "Loading vendors…", a retry message on error, and an empty message with a link back to all vendors.
  * Security: the page shows public seller data only; nothing here decides what a visitor may see.
  */
@@ -25,13 +26,14 @@ import VendorCard from "../components/common/VendorCard";
 import VendorMenu from "../components/vendor/VendorMenu";
 import VendorPagination from "../components/vendor/VendorPagination";
 import { toQuery } from "../frontApisRoute/products";
-import { publicVendorsApi } from "../frontApisRoute/vendors";
+import { publicVendorsApi, type PublicVendor } from "../frontApisRoute/vendors";
 import { featuredApi } from "../frontApisRoute/featured";
 import { boostsApi } from "../frontApisRoute/boosts";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { categoryPhoto, inHomeOrder } from "../utils/categoryPhotos";
 import { responsiveImage } from "../utils/links";
+import { sponsoredStoresFor } from "../utils/sponsoredPlaces";
 import "./vendors.css";
 
 const sorts = [
@@ -46,28 +48,27 @@ const HERO_PHOTO = "/content/offers-basket.jpg";
 const RECRUIT_PHOTO = "/content/market-hero.jpg";
 
 /** The admin's featured sellers, in their order. Renders nothing until they load, or if none are featured. */
-function FeaturedVendors() {
+function FeaturedVendors({ without }: { without: ReadonlySet<string> }) {
   const { data } = useResource("vendor-directory-featured", featuredApi.sellers);
-  if (!data?.vendors.length) return null;
+  const vendors = data?.vendors.filter(vendor => !without.has(vendor.slug)) ?? [];
+  if (!vendors.length) return null;
   return (
     <section className="vendor-featured" aria-labelledby="vendor-featured-heading">
       <h2 id="vendor-featured-heading"><Sparkles aria-hidden="true" /> Featured vendors</h2>
       <ul className="vendor-grid" aria-label="Featured vendors">
-        {data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
+        {vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
       </ul>
     </section>
   );
 }
 
-/** Stores with a paid boost running now, counted when seen or opened (any link of the card). Renders nothing until they load, or if there are none. */
-function SponsoredStores() {
-  const { data } = useResource("vendor-directory-sponsored", boostsApi.sponsoredStores);
-  if (!data?.vendors.length) return null;
+/** Stores with a paid boost running now, counted when seen or opened (any link of the card). */
+function SponsoredStores({ vendors, place }: { vendors: PublicVendor[]; place: "vendors" | "vendorsearch" }) {
   return (
     <section className="vendor-featured vendor-sponsored" aria-labelledby="vendor-sponsored-heading">
       <h2 id="vendor-sponsored-heading"><Megaphone aria-hidden="true" /> Sponsored stores</h2>
       <ul className="vendor-grid" aria-label="Sponsored stores">
-        {data.vendors.map(vendor => <CountedBoost key={vendor.slug} boost={{ visit: vendor, shown: { place: "vendors", store: vendor.slug } }}><VendorCard vendor={vendor} /></CountedBoost>)}
+        {vendors.map(vendor => <CountedBoost key={vendor.slug} boost={{ visit: vendor, shown: { place, store: vendor.slug } }}><VendorCard vendor={vendor} /></CountedBoost>)}
       </ul>
     </section>
   );
@@ -91,6 +92,13 @@ export default function VendorDirectory() {
   // An older server without a page count: number the pages seen so far, plus the next one when there is one.
   const pages = result.data ? result.data.pages ?? page + (result.data.hasNext ? 1 : 0) : 1;
   const filtered = Boolean(q || category || location || minRating);
+  // The key is also the owner, so one search's paid stores never show on another. If they can't be read, there are none.
+  const paidFor = sponsoredStoresFor({ q, category, location, minRating, sort, page });
+  const paidKey = paidFor === null ? null : `vendor-directory-sponsored:${paidFor}`;
+  const paid = useResource(paidKey, () => boostsApi.sponsoredStores(paidFor!), paidKey).data?.vendors ?? [];
+  const paidSlugs = new Set(paid.map(vendor => vendor.slug));
+  const found = result.data?.vendors ?? [];
+  const listed = found.filter(vendor => !paidSlugs.has(vendor.slug));
   const filter = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -154,17 +162,17 @@ export default function VendorDirectory() {
           </p>
         )}
 
-        {!filtered && !sort && page === 1 && <SponsoredStores />}
-        {!filtered && page === 1 && <FeaturedVendors />}
+        {paid.length > 0 && <SponsoredStores vendors={paid} place={q ? "vendorsearch" : "vendors"} />}
+        {!filtered && page === 1 && <FeaturedVendors without={paidSlugs} />}
 
         <section id="vendor-results" className="vendor-results" aria-label="Marketplace vendors" aria-busy={result.loading}>
           {result.error ? <p className="vendor-directory-status" role="alert">Couldn’t load the vendors. <button type="button" className="vendor-text-link" onClick={result.reload}>Try again</button></p>
             : result.loading ? <p className="vendor-directory-status" role="status">Loading vendors…</p>
-            : result.data?.vendors.length ? (
+            : found.length ? (
               <>
-                <ul className="vendor-grid">
-                  {result.data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
-                </ul>
+                {listed.length ? <ul className="vendor-grid">
+                  {listed.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
+                </ul> : <p className="vendor-directory-status">{q ? "No other vendors match your search." : "Every vendor on this page is shown above."}</p>}
                 <VendorPagination page={page} pages={Math.min(pages, maxPage)} href={pageHref} onNavigate={showResults} />
               </>
             )

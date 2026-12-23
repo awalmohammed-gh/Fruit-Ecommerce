@@ -151,7 +151,8 @@ Rules:
 - First page only, and never on a list the shopper filtered or sorted. With no boost that belongs there, no row.
 - Only what shoppers can see and buy: live, in stock, the seller open. More boosts than places take turns every 10
   minutes, like the home page.
-- The lists below keep their products, order and page numbers, so a boosted product can be there twice.
+- The lists below keep their order and page numbers. Since the last section below, a search shows at most two, and what
+  is shown as Sponsored is left out of the list on that page.
 - The admin's Homepage sections switch hides only the home page row. A kind whose home row is hidden still can't be
   bought, but one that is running keeps its other places.
 - The price cards, the purchase dialog, the running cards, Admin → Boosts, Revenue and /sell name the new places.
@@ -218,8 +219,8 @@ a small picture of the page, how many fit at a time and the rule. The seller's c
 
 | Kind | Places |
 | --- | --- |
-| Product Boost | Home page (Sponsored Products), category pages, search results, search box |
-| Store Boost | Home page (Official Store row), Vendors page, search box |
+| Product Boost | Home page (Sponsored Products), category pages, search results, product pages, search box |
+| Store Boost | Home page (Official Store row), Vendors page, vendor searches, search box |
 
 - At least one place, checked by the server; a place of the other kind or an unknown one is refused.
 - Each boost keeps a copy (`package.places`) and is shown and counted only there. Changing a package is only for new boosts.
@@ -313,6 +314,42 @@ saved `places` and the daily counts accept one more value.
 | `frontend/src/utils/boostCounts.ts`, `hooks/useBoostCount.ts`, `components/navbar/useSellerLink.ts`, `common/CountedBoost.tsx` | A seller's own boosts aren't counted. |
 | `frontend/src/utils/boostPlaces.ts`, `boostPackages.ts`, `pages/admin/BoostPlacePicker.tsx`, `BoostPackageDialog.tsx`, `pages/sellerCenter/SellerWelcome.tsx` | The words and the picture. |
 | `backend/tests/search-suggestions.test.ts`, `product-boosts.test.ts`, `frontend/tests/boost-counts.test.ts`, `boost-packages.test.ts`, `search-box.test.ts` | Tests. |
+
+## Product pages, vendor searches and no repeats (built 2026-12-23)
+
+Last of the five steps. Two new places, which nobody has until the Super Admin ticks them in a package; older packages and
+boosts never get them.
+
+| Place | Saved as | What is shown |
+| --- | --- | --- |
+| Product pages | `detail` | At most one product, first in "You may also like": boosted, in stock, of the same category, never the one on the page. |
+| Vendor searches | `vendorsearch` | Up to two stores in "Sponsored stores" above the results, only when their name matches. First page, not filtered or sorted. |
+
+- **Search results** now show at most two sponsored products (four before). The server decides, whatever the page asks for.
+- **No repeats on a page:** a product or store shown as Sponsored is left out of the lists below it, on category pages,
+  searches, product pages and the Vendors page (also its Featured vendors). That page may then show a few fewer; the total
+  still counts it. When nothing else is left, the page says so. On a later page it is in its normal place.
+- **A seller's own store page** has no paid products or stores of others in it. The search box in the header is the same on every page.
+- If the paid ones can't be read, the pages show their normal lists.
+- Seen and opened are counted like the other places, and turns change every 10 minutes.
+
+| Address | What it answers |
+| --- | --- |
+| `GET /api/home/sponsored?category=&beside=<product ID>` | At most one product for that product's page. Kept by the CDN for 30 seconds. |
+| `GET /api/home/sponsored-stores?q=` | Up to two stores for that vendor search. Never kept. |
+
+| File | What it does |
+| --- | --- |
+| `backend/config/boostPlaces.ts` | The new places. |
+| `backend/services/boosts.ts`, `controllers/boostController.ts` | Finds them, and the limit of two in searches. |
+| `frontend/src/components/product/ProductShelves.tsx` | The one on product pages. |
+| `frontend/src/pages/VendorDirectory.tsx`, `Product.tsx`, `components/landing/SponsoredRow.tsx` | Vendor searches, and leaving out repeats. |
+| `frontend/src/utils/sponsoredPlaces.ts`, `frontApisRoute/boosts.ts` | When and what to ask for. |
+| `frontend/src/utils/boostPlaces.ts`, `boostPackages.ts`, `boostCounts.ts`, `pages/admin/BoostPlacePicker.tsx`, `pages/sellerCenter/SellerWelcome.tsx` | The words and the pictures. |
+| `backend/tests/product-boosts.test.ts`, `frontend/tests/sponsored-places.test.ts` | Tests. |
+
+No new field, index, collection, migration, package or variable: the saved `places` and the daily counts accept two more
+values.
 
 ## Left out on purpose
 

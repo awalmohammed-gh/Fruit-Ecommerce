@@ -18,6 +18,7 @@
  * The full phone number is sent to Paystack only and never stored or returned.
  */
 import type { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import ProductBoost, { BOOST_STATUSES } from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import BoostSettings from '../models/BoostSettings.js';
@@ -165,6 +166,9 @@ export const adminBoostController = {
   restore: async (req: Request, res: Response) => { await restoreBoost(String(req.params.id), req.admin); res.json({ message: 'Advert is back in the list' }); },
 };
 
+/** Paid products or stores above one search's results. */
+const SEARCH_SPOTS = 2;
+
 export const sponsoredController = {
   /** POST /api/home/shown: which sponsored products and stores were seen or opened. The same empty answer whether they counted or not. */
   count: async (req: Request, res: Response) => { await countBoosts(req.body, req.get('user-agent')); res.status(204).end(); },
@@ -172,22 +176,34 @@ export const sponsoredController = {
    * GET /api/home/sponsored?limit=: products with a paid boost running now. The CDN may keep it for 30 seconds, so a
    * boost appears or disappears within about a minute of starting, ending or being stopped.
    * ?category= (with ?subcategory= or ?type=) and ?q= give only the ones that belong on that category page or in that
-   * search, found the same way as the products below them. A search is never kept, like the search itself. Each of the
-   * three has only the boosts bought for that place.
+   * search, found the same way as the products below them. A search is never kept, like the search itself, and has at
+   * most 2. ?beside=<product ID>&category= gives at most one for that product's page: another product of its category.
+   * Each of the four has only the boosts bought for that place.
    */
   list: async (req: Request, res: Response) => {
     const text = (key: string) => (typeof req.query[key] === 'string' ? (req.query[key] as string).trim().slice(0, 100) : '');
     const category = text('category').toLowerCase(), words = searchFilter(text('q'));
+    const beside = text('beside');
+    if (beside) {
+      const products = category && mongoose.isObjectIdOrHexString(beside) ? await sponsoredCards('detail', 1, new Date(), [{ category }, { _id: { $ne: new mongoose.Types.ObjectId(beside) } }]) : [];
+      sharedCache(res, 30, 30);
+      res.json({ products });
+      return;
+    }
     const shelf = await typeFilter(text('subcategory').toLowerCase(), text('type').toLowerCase());
     const place = words ? 'search' : category || shelf ? 'category' : 'home';
-    const products = await sponsoredCards(place, rowSize(req.query.limit), new Date(), [...(category ? [{ category }] : []), ...(shelf ? [shelf] : []), ...(words ? [words] : [])]);
+    const products = await sponsoredCards(place, words ? SEARCH_SPOTS : rowSize(req.query.limit), new Date(), [...(category ? [{ category }] : []), ...(shelf ? [shelf] : []), ...(words ? [words] : [])]);
     if (!words) sharedCache(res, 30, 30);
     res.json({ products });
   },
-  /** GET /api/home/sponsored-stores: at most 3 stores with a paid Official Store advert running now, for the Vendors page. */
-  stores: async (_req: Request, res: Response) => {
-    const vendors = await sponsoredStores(3);
-    sharedCache(res, 30, 30);
+  /**
+   * GET /api/home/sponsored-stores: at most 3 stores with a paid Official Store advert running now, for the Vendors page.
+   * ?q=: for a search there, at most 2 whose name it finds; never kept, like the search.
+   */
+  stores: async (req: Request, res: Response) => {
+    const name = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    const vendors = await sponsoredStores(name ? SEARCH_SPOTS : 3, new Date(), name);
+    if (!name) sharedCache(res, 30, 30);
     res.json({ vendors });
   },
   /**

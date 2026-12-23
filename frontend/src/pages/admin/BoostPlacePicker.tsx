@@ -19,14 +19,23 @@ function PagePicture({ kind, place }: { kind: BoostKind; place: BoostPlace }) {
       {[18, 29, 40, 51].map((y, row) => <g key={y} className={row < 2 ? styles.boost : styles.block}><rect x="14" y={y} width="8" height="8" rx="2" /><rect x="26" y={y + 2} width={row % 2 ? 32 : 42} height="4" rx="2" /></g>)}
     </svg>
   );
+  if (place === "detail") return (
+    <svg className={styles.picture} viewBox="0 0 88 72" aria-hidden="true">
+      <rect x="1" y="1" width="86" height="70" rx="5" className={styles.page} />
+      <rect x="10" y="7" width="30" height="28" rx="3" className={styles.block} />
+      {[9, 17, 25].map((y) => <rect key={y} x="46" y={y} width={y === 9 ? 32 : 22} height="4" rx="2" className={styles.block} />)}
+      <rect x="10" y="41" width="26" height="4" rx="2" className={styles.block} />
+      {[10, 28, 46, 64].map((x) => <rect key={x} x={x} y="49" width="14" height="16" rx="2.5" className={x === 10 ? styles.boost : styles.block} />)}
+    </svg>
+  );
   const own = kind === "store" && place === "home";
-  const boosts = own ? [28, 46, 64] : place === "vendors" ? [10, 34, 58] : [10, 28, 46, 64];
-  const width = place === "vendors" ? 20 : 14;
+  const boosts = own ? [28, 46, 64] : place === "vendors" ? [10, 34, 58] : place === "vendorsearch" ? [10, 34] : place === "search" ? [10, 28] : [10, 28, 46, 64];
+  const width = place === "vendors" || place === "vendorsearch" ? 20 : 14;
   const top = place === "home" ? 34 : 24;
   return (
     <svg className={styles.picture} viewBox="0 0 88 72" aria-hidden="true">
       <rect x="1" y="1" width="86" height="70" rx="5" className={styles.page} />
-      <rect x="10" y="6" width={place === "search" ? 68 : 26} height="5" rx="2.5" className={styles.block} />
+      <rect x="10" y="6" width={place === "search" || place === "vendorsearch" ? 68 : 26} height="5" rx="2.5" className={styles.block} />
       {place === "home" ? <rect x="10" y="15" width="68" height="14" rx="3" className={styles.block} /> : <rect x="10" y="15" width="40" height="4" rx="2" className={styles.block} />}
       {own && <circle cx="17" cy={top + 7} r="6" className={styles.boost} />}
       {boosts.map((x) => <rect key={x} x={x} y={top} width={width} height="14" rx="2.5" className={styles.boost} />)}

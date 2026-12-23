@@ -37,6 +37,7 @@ import { createApp } from '../app.js';
 import { connectDatabase } from '../config/database.js';
 import Product from '../models/Product.js';
 import ProductBoost from '../models/ProductBoost.js';
+import type { BoostPlace } from '../config/boostPlaces.js';
 import RateLimit from '../models/RateLimit.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import Vendor from '../models/Vendor.js';
@@ -596,6 +597,7 @@ test('more places: a category page and a search show only the paid products that
   const HOUR = 3_600_000, base = (vendorId: mongoose.Types.ObjectId) => ({ vendorId, package: { name: 'Week', days: 7, price: 40 }, status: 'active' as const, open: true, startsAt: new Date(Date.now() - HOUR), endsAt: new Date(Date.now() + 24 * HOUR), payment: { method: 'momo' as const, paidAt: new Date() }, by: 'x' });
   const hill = (await Vendor.findOne({ slug: 'hill-farm' }).lean())!;
   await ProductBoost.create(['Kale', 'Okra', 'Pepper'].map((name) => ({ ...base(lakeId), product: new mongoose.Types.ObjectId(ids[name]!), productName: name })));
+  assert.equal((await visitor.get('/api/home/sponsored?q=a&limit=4').expect(200)).body.products.length, 2, 'at most two in a search, whatever the page asks for');
   await Product.updateOne({ _id: ids.Pepper }, { $set: { category: 'fresh-fruits' } });
   await Product.updateOne({ _id: ids.Okra }, { $set: { description: 'Good with (kale) stew' } });
   const row = async (query: string) => {
@@ -640,6 +642,54 @@ test('more places: a category page and a search show only the paid products that
   await clearBoosts();
 });
 
+test('product pages and vendor searches: only boosts bought for them, only what belongs there', async () => {
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+  await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10, category: 'vegetables-herbs' } });
+  const HOUR = 3_600_000, base = (vendorId: mongoose.Types.ObjectId, places?: BoostPlace[]) => ({ vendorId, package: { name: 'Week', days: 7, price: 40, ...(places && { places }) }, status: 'active' as const, open: true, counted: true, startsAt: new Date(Date.now() - HOUR), endsAt: new Date(Date.now() + 24 * HOUR), payment: { method: 'momo' as const, paidAt: new Date() }, by: 'x' });
+  const boost = (name: string, places?: BoostPlace[]) => ProductBoost.create({ ...base(lakeId, places), product: new mongoose.Types.ObjectId(ids[name]!), productName: name });
+  const beside = async (id: string, category = 'vegetables-herbs') => {
+    const answer = await visitor.get(`/api/home/sponsored?beside=${id}&category=${category}&limit=4`).expect(200);
+    return { names: answer.body.products.map((card: { name: string }) => card.name) as string[], kept: String(answer.headers['cdn-cache-control'] ?? '') };
+  };
+  // A boost from before places existed never gets the new ones.
+  await boost('Pepper');
+  assert.deepEqual((await beside(ids.Okra!)).names, []);
+  await boost('Kale', ['detail']);
+  const okra = await beside(ids.Okra!);
+  assert.deepEqual(okra.names, ['Kale']);
+  assert.match(okra.kept, /max-age=30/);
+  assert.deepEqual((await beside(ids.Kale!)).names, [], 'never the product on the page');
+  await boost('Garden egg', ['detail']);
+  assert.equal((await beside(ids.Okra!)).names.length, 1, 'one at a time');
+  assert.deepEqual((await beside(ids.Kale!)).names, ['Garden egg']);
+  assert.deepEqual([(await beside(ids.Okra!, 'fresh-fruits')).names, (await beside(ids.Okra!, '')).names, (await beside('okra')).names], [[], [], []], 'only its own category');
+  await Product.updateOne({ _id: ids['Garden egg'] }, { $set: { stock: 0 } });
+  assert.deepEqual((await beside(ids.Kale!)).names, [], 'sold out');
+  assert.deepEqual((await visitor.get('/api/home/sponsored').expect(200)).body.products.map((card: { name: string }) => card.name), ['Pepper'], 'not on the home page');
+
+  const hill = (await Vendor.findOne({ slug: 'hill-farm' }).lean())!;
+  await Product.updateMany({ vendorId: hill._id }, { $set: { stock: 10 } });
+  const stores = async (query = '') => {
+    const answer = await visitor.get(`/api/home/sponsored-stores${query}`).expect(200);
+    return { slugs: (answer.body.vendors as { slug: string }[]).map((card) => card.slug).sort(), kept: String(answer.headers['cdn-cache-control'] ?? '') };
+  };
+  await StoreBoost.create([{ ...base(lakeId), storeName: 'Lake Farm' }, { ...base(hill._id, ['vendorsearch']), storeName: 'Hill Farm' }]);
+  assert.deepEqual([(await stores('?q=lake')).slugs, (await stores()).slugs], [[], ['lake-farm']], 'an older boost stays on the Vendors page only');
+  assert.deepEqual(await stores('?q=HILL'), { slugs: ['hill-farm'], kept: '' });
+  assert.deepEqual((await stores('?q=farm')).slugs, ['hill-farm']);
+  for (const none of ['?q=.*', '?q=mountain']) assert.deepEqual((await stores(none)).slugs, [], none);
+  await visitor.get('/api/home/sponsored-stores?q[$ne]=x').expect(200);
+  await StoreBoost.updateOne({ vendorId: lakeId }, { $set: { 'package.places': ['vendorsearch'] } });
+  assert.deepEqual((await stores('?q=farm')).slugs, ['hill-farm', 'lake-farm']);
+  await Vendor.updateOne({ _id: hill._id }, { $set: { status: 'suspended' } });
+  assert.deepEqual((await stores('?q=farm')).slugs, ['lake-farm'], 'a suspended store is shown nowhere');
+  await Vendor.updateOne({ _id: hill._id }, { $set: { status: 'approved' } });
+
+  await countBoosts({ items: [{ what: 'seen', place: 'detail', product: ids.Kale }, { what: 'seen', place: 'detail', product: ids.Pepper }, { what: 'opened', place: 'vendorsearch', store: 'hill-farm' }, { what: 'seen', place: 'vendors', store: 'hill-farm' }] }, 'Mozilla/5.0 Chrome/140');
+  assert.deepEqual((await BoostCount.find().lean()).map((entry) => `${entry.kind} ${entry.place} ${entry.views} ${entry.clicks}`).sort(), ['product detail 1 0', 'store vendorsearch 0 1']);
+  await assert.rejects(countBoosts({ items: [{ what: 'seen', place: 'vendorsearch', product: ids.Kale }] }, 'Mozilla/5.0 Chrome/140'), 'a place of the other kind');
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+});
 test('places: chosen for each package, copied to each boost, and the only places where it is shown and counted', async () => {
   await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
   await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10, category: 'vegetables-herbs', description: 'Fresh from the farm' } });
@@ -693,8 +743,8 @@ test('places: chosen for each package, copied to each boost, and the only places
   // A boost from before places existed has none saved.
   await ProductBoost.collection.updateOne({ productName: 'Pepper' }, { $unset: { 'package.places': '' } });
   const row = async (query: string) => ((await visitor.get(`/api/home/sponsored${query}`).expect(200)).body.products as { name: string }[]).map((card) => card.name).sort();
-  const everyRow = async () => [await row(''), await row('?category=vegetables-herbs'), await row('?q=farm'), await row('?category=vegetables-herbs&q=farm')];
-  const expected = [['Kale', 'Pepper'], ['Kale', 'Pepper'], ['Kale', 'Okra', 'Pepper'], ['Kale', 'Okra', 'Pepper']];
+  const everyRow = async () => [await row(''), await row('?category=vegetables-herbs'), await row('?q=kale'), await row('?q=okra'), await row('?category=vegetables-herbs&q=pepper'), await row('?q=garden'), await row(`?category=vegetables-herbs&beside=${ids.Okra}`)];
+  const expected = [['Kale', 'Pepper'], ['Kale', 'Pepper'], ['Kale'], ['Okra'], ['Pepper'], [], []];
   assert.deepEqual(await everyRow(), expected);
   const stores = async () => [(await visitor.get('/api/home/official-store').expect(200)).body.store?.slug ?? null, ...((await visitor.get('/api/home/sponsored-stores').expect(200)).body.vendors as { slug: string }[]).map((card) => card.slug)];
   assert.deepEqual(await stores(), [null, 'lake-farm']);

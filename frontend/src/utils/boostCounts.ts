@@ -37,7 +37,7 @@ export function boostCounter(send: (items: BoostItem[]) => void, later: (run: ()
   return { count, flush };
 }
 
-const PLACE_NAMES: Record<BoostPlace, string> = { home: "Home page", category: "Category pages", search: "Searches", vendors: "Vendors page", suggest: "Search box" };
+const PLACE_NAMES: Record<BoostPlace, string> = { home: "Home page", category: "Category pages", search: "Searches", detail: "Product pages", vendors: "Vendors page", vendorsearch: "Vendor searches", suggest: "Search box" };
 const format = new Intl.NumberFormat("en-GH");
 export const number = (value: number) => format.format(value);
 /** "1,204 seen, 31 opened" */
