@@ -1,6 +1,6 @@
 /**
  * TwoStepSettings: an administrator's own second sign-in step: a code from an app on their phone. Module: pages/admin/settings.
- * Shown under the password form in AccountSettings. API: adminSettingsApi.twoStep, beginTwoStep, enableTwoStep, disableTwoStep.
+ * Shown under the password form in SecuritySettings. API: adminSettingsApi.twoStep, beginTwoStep, enableTwoStep, disableTwoStep.
  * Turning it on goes: password, add GreenFarm to the app, first code, backup codes. The key and the backup codes live only
  * in this component's state: nothing is stored in the browser, and leaving the page forgets them.
  */

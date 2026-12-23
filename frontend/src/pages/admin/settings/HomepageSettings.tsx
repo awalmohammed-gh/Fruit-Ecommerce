@@ -1,5 +1,5 @@
 /**
- * HomepageSettings: Storefront → Homepage sections: the four store highlights under the hero (their icons stay, in this
+ * HomepageSettings: Settings → Homepage sections: the four store highlights under the hero (their icons stay, in this
  * order), the headings of the home page sections, and (2026-12-22 redesign) the product sections themselves: which
  * are shown, how many cards each row has, the Affordable Finds price range and when a card says "Only N left".
  * Module: pages/admin/settings. Props: SectionProps. The server checks every value again (validateContent.home).

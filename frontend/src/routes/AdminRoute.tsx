@@ -14,7 +14,7 @@ export default function AdminRoute() {
   if (!loading && admin) {
     const landing = adminLanding(admin);
     const path = pathname.replace(/\/$/, "");
-    if (admin.mustChangePassword && (path !== "/admin/settings" || new URLSearchParams(search).get("section") !== "account"))
+    if (admin.mustChangePassword && (path !== "/admin/settings" || new URLSearchParams(search).get("section") !== "security"))
       return <Navigate to={landing} replace />;
     // The dashboard is everyone's, with the parts they are in charge of; without any permission there is nothing to show.
     if (path === "/admin" || (path === "/admin/dashboard" && landing !== path))

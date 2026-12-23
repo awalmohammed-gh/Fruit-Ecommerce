@@ -1,5 +1,5 @@
 /**
- * Banner: the announcement bar above every store page, set in Admin → Storefront → Announcements. Module:
+ * Banner: the announcement bar above every store page, set in Admin → Settings → Announcements. Module:
  * components/common. Dismissing it lasts for this browser session and only for that message, so a new message shows.
  * AnnouncementBar is the bar itself, also used by the admin preview with unsaved changes.
  * Rotating: when the admin adds more messages, the bar shows them in turn (the first message, then the others), each
@@ -28,7 +28,7 @@ const closedKey = (announcement: BarContent) => barMessages(announcement).map((i
 const SHOWN_KEY = 'greenfarm.announcement.shown'
 const lastShown = () => { try { return localStorage.getItem(SHOWN_KEY) } catch { return null } }
 
-// The announcement bar above every store page, set in Admin → Storefront → Announcements.
+// The announcement bar above every store page, set in Admin → Settings → Announcements.
 // Dismissing it lasts for this browser session, and only for this message: a new message shows again.
 const Banner = () => {
     const { pathname } = useLocation()

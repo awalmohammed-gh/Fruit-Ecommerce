@@ -6,7 +6,7 @@
  * Every row returns public product cards only (services/publicCatalogue.ts publicListings): published, approved
  * listings of sellers open for orders, with public fields. Each is one or two database reads, never one per product.
  *
- * - affordable: listings whose card price is in the admin's range (Admin → Storefront → Homepage sections), in stock,
+ * - affordable: listings whose card price is in the admin's range (Admin → Settings → Homepage sections), in stock,
  *   spread fairly across sellers: one from each seller in turn, starting with a different seller each day, so no
  *   seller fills the row and every seller gets the front in turn. No payment is involved (that is Sponsored).
  * - popular: what customers actually bought: units on delivered orders over the last 30 days, at most 3 cards per

@@ -98,7 +98,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
             <span className={styles.access}><ShieldCheckIcon size={14} aria-hidden="true" /> Admin access</span>
             <strong>{name}</strong><span>{admin?.email}</span>
           </div>
-          <Link to="/admin/settings?section=account" className={styles.dropdownAction} onClick={closeAccount}>Account <UserIcon size={16} aria-hidden="true" /></Link>
+          <Link to="/admin/settings?section=profile" className={styles.dropdownAction} onClick={closeAccount}>Profile <UserIcon size={16} aria-hidden="true" /></Link>
           <Link to="/admin/settings" className={styles.dropdownAction} onClick={closeAccount}>Settings <SettingsIcon size={16} aria-hidden="true" /></Link>
           <Link to="/" className={styles.dropdownAction}>View store <ArrowUpRightIcon size={16} aria-hidden="true" /></Link>
           <div className={styles.dropdownDivider} />

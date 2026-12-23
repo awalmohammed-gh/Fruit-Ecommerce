@@ -1,5 +1,5 @@
 /**
- * HeroSettings: Storefront → Hero: a single hero or a slider of slides (add, reorder, hide, delete with a confirmation),
+ * HeroSettings: Settings → Hero: a single hero or a slider of slides (add, reorder, hide, delete with a confirmation),
  * each with its text, picture and button, autoplay timing, and a scaled preview of the storefront's HeroView.
  * While nobody has saved a hero, it opens with the built-in slides shoppers see (utils/heroSlides.ts); the first save
  * makes them the shop's own. HeroAdverts lists the brand adverts that share the hero.

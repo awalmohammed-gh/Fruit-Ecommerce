@@ -1,5 +1,5 @@
 /**
- * Features: the four store highlights under the home page hero. The wording is set in Admin → Storefront → Homepage
+ * Features: the four store highlights under the home page hero. The wording is set in Admin → Settings → Homepage
  * Content; the icons stay. Module: components/landing. Hooks: useSiteContent.
  */
 import { Truck, Leaf, ShoppingBag, MapPin } from "lucide-react";
@@ -7,7 +7,7 @@ import * as m from "motion/react-m";
 import { fadeUp, revealOnScroll, stagger } from "../common/motion";
 import { useSiteContent } from "../../hooks/useSiteContent";
 
-// The four store highlights under the hero. The wording is set in Admin → Storefront → Homepage Content; the icons stay.
+// The four store highlights under the hero. The wording is set in Admin → Settings → Homepage Content; the icons stay.
 const ICONS = [Leaf, Truck, ShoppingBag, MapPin];
 
 const Features = () => {

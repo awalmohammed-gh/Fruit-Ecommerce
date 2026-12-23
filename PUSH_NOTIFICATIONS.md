@@ -36,7 +36,7 @@ Each device can switch categories on and off in its settings, and the bell's own
 | My Account → Notifications | Shopping | Orders and deliveries · Account and seller application · GreenFarm news · Offers and promotions (opt-in) |
 | Seller → Notifications | Business | Orders · Stock · Listing reviews · Payouts · Product promotions |
 | Delivery partner → Profile | Delivery | Deliveries · Payments and cash |
-| Admin → Settings → Preferences | Admin | New orders · Order updates · Failed or declined deliveries · Applications · Low stock · Payment and system alerts |
+| Admin → Settings → Notifications Settings | Admin | New orders · Order updates · Failed or declined deliveries · Applications · Low stock · Payment and system alerts |
 
 The list is in `backend/config/pushCategories.ts`.
 

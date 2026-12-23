@@ -1,6 +1,7 @@
 /**
- * SettingsPage: the frame of Marketing → Storefront and of My Settings: a heading, the list of sections on the left and the
- * open one beside it. Module: pages/admin/settings.
+ * SettingsPage: the frame of Settings: a heading, the sections in their groups on the left and the open one beside them.
+ * Module: pages/admin/settings. Parent: AdminSettings.tsx.
+ * Props: icon, title, description, groups (the first section opens without ?section=) and render, which draws a section
  * and is told how to report unsaved changes.
  * The open section is in the address (?section=). A section opened once stays mounted, so unsaved edits survive switching;
  * the list marks them, and closing the tab asks first.
@@ -12,14 +13,16 @@ import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
 export interface SettingsSection<Id extends string> { id: Id; label: string; icon: LucideIcon; description: string }
+export interface SettingsGroup<Id extends string> { title: string; sections: SettingsSection<Id>[] }
 export type ReportDirty = (section: string, dirty: boolean) => void;
 interface Props<Id extends string> {
   icon: LucideIcon; title: string; description: string;
-  sections: SettingsSection<Id>[]; render: (id: Id, onDirty: ReportDirty) => ReactNode;
+  groups: SettingsGroup<Id>[]; render: (id: Id, onDirty: ReportDirty) => ReactNode;
 }
 
-export default function SettingsPage<Id extends string>({ icon: Icon, title, description, sections, render }: Props<Id>) {
+export default function SettingsPage<Id extends string>({ icon: Icon, title, description, groups, render }: Props<Id>) {
   const [params, setParams] = useSearchParams();
+  const sections = groups.flatMap((group) => group.sections);
   const active = sections.find((section) => section.id === params.get("section")) ?? sections[0]!;
   const [opened, setOpened] = useState(() => new Set([active.id]));
   if (!opened.has(active.id)) setOpened(new Set(opened).add(active.id));
@@ -62,8 +65,9 @@ export default function SettingsPage<Id extends string>({ icon: Icon, title, des
 
       <div className={s.layout}>
         <nav ref={navRef} aria-label={`${title} sections`} className={s.nav}>
-          <div className={s.navGroup}>
-            {sections.map((section) => (
+          {groups.map((group) => <div key={group.title} className={s.navGroup}>
+            <p className={s.navGroupLabel}>{group.title}</p>
+            {group.sections.map((section) => (
               <button key={section.id} type="button" onClick={() => open(section.id)} aria-current={section.id === active.id ? "page" : undefined}
                 className={`${s.navItem} ${section.id === active.id ? s.navActive : ""}`}>
                 <section.icon aria-hidden="true" />
@@ -71,7 +75,7 @@ export default function SettingsPage<Id extends string>({ icon: Icon, title, des
                 {dirty[section.id] && <><span className={s.navDot} aria-hidden="true" /><span className="sr-only"> (unsaved changes)</span></>}
               </button>
             ))}
-          </div>
+          </div>)}
         </nav>
         <div className={s.workspace}>
           <div className={s.sectionHeading}>

@@ -1,7 +1,7 @@
 /**
  * Everything the admin edits about the storefront except promotional banners (see Banner.ts). Module: storefront
  * content. There is exactly one document, found by key "site" (services/content.ts creates it on first read).
- * The blocks in CONTENT_BLOCKS are saved one at a time from Admin → Storefront (controllers/contentController.ts).
+ * The blocks in CONTENT_BLOCKS are saved one at a time from Admin → Settings (controllers/contentController.ts).
  * Phase 10 step 4 adds `featured`: the marketplace's featured products and sellers, as ordered ID lists. It is not
  * a Settings block: only services/featured.ts writes it, behind marketplace:manage, with who saved it and when.
  * Featuring stores IDs only and never changes a product, a price or a seller's business record.
@@ -85,7 +85,7 @@ const schema = new mongoose.Schema({
     partner: { type: advert, default: () => ({}) },
     newsletter: { type: advert, default: () => ({}) },
   },
-  // Search and sharing defaults (Storefront → Search & sharing). Each field has a default, so older documents get them too.
+  // Search and sharing defaults (Settings → Search & sharing). Each field has a default, so older documents get them too.
   seo: {
     siteName: { type: String, trim: true, default: SEO_DEFAULTS.siteName, maxlength: 60 },
     defaultTitle: { type: String, trim: true, default: SEO_DEFAULTS.defaultTitle, maxlength: 70 },

@@ -1,7 +1,7 @@
 /**
- * The slides at the top of the home page until the admin saves others (Admin → Storefront → Hero). Module: utils.
+ * The slides at the top of the home page until the admin saves others (Admin → Settings → Hero). Module: utils.
  * The shop (components/landing/Hero.tsx) and the hero editor both read them here, so the editor always starts with what
- * shoppers see. Tested in tests/storefront.test.ts.
+ * shoppers see. Tested in tests/settings-pages.test.ts.
  */
 import type { HeroSettings, HeroSlide } from "../frontApisRoute/content";
 
