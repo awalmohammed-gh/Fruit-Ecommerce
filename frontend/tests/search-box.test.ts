@@ -1,7 +1,7 @@
 /** Tests for the search box's rules (src/utils/searchBox.ts). Pure functions, no browser. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askFor, fullestCategories, MAX_LETTERS, moveChoice, searchPath, visitOf } from "../src/utils/searchBox.ts";
+import { aroundTyped, askFor, MAX_LETTERS, moveChoice, searchesFrom, searchPath, visitOf } from "../src/utils/searchBox.ts";
 
 test("asks from two letters or numbers, with the spaces tidied", () => {
   assert.deepEqual(["", " t ", "%%", "t.", "to", "  red   tomato ", "ɛb", "5k"].map(askFor), ["", "", "", "", "to", "red tomato", "ɛb", "5k"]);
@@ -17,11 +17,16 @@ test("arrow keys go through the list and back to the box", () => {
   assert.equal(moveChoice(-1, 1, 0), -1);
 });
 
-test("before typing: the categories with the most products, never an empty one", () => {
-  const list = [{ slug: "a", productCount: 2 }, { slug: "b", productCount: 0 }, { slug: "c", productCount: 9 }, { slug: "d", productCount: 2 }];
-  assert.deepEqual(fullestCategories(list, 6).map((entry) => entry.slug), ["c", "a", "d"]);
-  assert.deepEqual(fullestCategories(list, 1).map((entry) => entry.slug), ["c"]);
-  assert.equal(list[0]!.slug, "a", "the shared list keeps its order");
+test("searches to choose from: each name once, without the text already typed", () => {
+  const names = ["Tomato", "Tomato paste", "tomato PASTE", "Cherry tomato", "Okra"];
+  assert.deepEqual(searchesFrom(names, " tomato ", 8), ["Tomato paste", "Cherry tomato", "Okra"]);
+  assert.deepEqual(searchesFrom(names, "", 2), ["Tomato", "Tomato paste"]);
+});
+
+test("what wasn't typed stands out", () => {
+  assert.deepEqual(aroundTyped("Cherry Tomato paste", "tomato"), ["Cherry ", "Tomato", " paste"]);
+  assert.deepEqual(aroundTyped("Mango", "mengo"), ["Mango", "", ""], "only sounds like it");
+  assert.deepEqual(aroundTyped("Mango", ""), ["Mango", "", ""]);
 });
 
 test("a paid spot is one visit while the list stays open, and a new one the next time", () => {

@@ -22,13 +22,13 @@ export const PLACES: Record<BoostKind, readonly PlaceInfo[]> = {
     { place: "category", name: "Category pages", where: "In a Sponsored row above the products", most: "Up to 4 at a time", rule: "Only on the page of the product's own category", words: "in its category" },
     { place: "search", name: "Search results", where: "In a Sponsored row above the results", most: "Up to 2 at a time", rule: "Only when the product matches the search", words: "in matching searches" },
     { place: "detail", name: "Product pages", where: "In \"You may also like\" on the pages of other products", most: "One at a time", rule: "Only beside products of the same category", words: "on product pages" },
-    { place: "suggest", name: "Search box", where: "In the list under the search box, on every page of the shop", most: "Up to 4 before typing, 2 while typing", rule: "While typing, only when its name matches; one seller gets at most half while others have boosts too", words: "in the search box" },
+    { place: "suggest", name: "Search box", where: "In the list under the search box, on every page of the shop", most: "Up to 4 before typing, 2 while typing", rule: "While typing, only when its name matches or sounds like the text; one seller gets at most half while others have boosts too", words: "in the search box" },
   ],
   store: [
     { place: "home", name: "Home page", where: "In its own Official Store row, with its products", most: "One store at a time", rule: "Boosted stores with products in stock take turns", words: "on the home page" },
     { place: "vendors", name: "Vendors page", where: "In Sponsored stores, above the list", most: "Up to 3 at a time", rule: "Boosted stores with products in stock take turns", words: "on the Vendors page" },
     { place: "vendorsearch", name: "Vendor searches", where: "In Sponsored stores above the results of a search on the Vendors page", most: "Up to 2 at a time", rule: "Only when the store's name matches the search", words: "in vendor searches" },
-    { place: "suggest", name: "Search box", where: "In the list under the search box, on every page of the shop", most: "Up to 4 before typing, 2 while typing", rule: "While typing, only when the store's name matches; one seller gets at most half while others have boosts too", words: "in the search box" },
+    { place: "suggest", name: "Search box", where: "In the list under the search box, on every page of the shop", most: "Up to 4 before typing, 2 while typing", rule: "While typing, only when the store's name matches or sounds like the text; one seller gets at most half while others have boosts too", words: "in the search box" },
   ],
 };
 

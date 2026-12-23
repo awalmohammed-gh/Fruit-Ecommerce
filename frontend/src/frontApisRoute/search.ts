@@ -11,7 +11,6 @@ export interface Suggestions {
   /** Not repeated in the lists below. */
   sponsored: PaidSpot[];
   products: SuggestedProduct[];
-  categories: { slug: string; name: string }[];
   stores: SuggestedStore[];
 }
 

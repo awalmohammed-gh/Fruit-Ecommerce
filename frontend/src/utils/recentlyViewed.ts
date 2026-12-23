@@ -4,7 +4,7 @@
  * the time each was opened, newest first. Nothing about the product is stored: the home row asks the server for the
  * current card (price, stock) each time. A signed-in customer's list is kept on the server instead (POST /api/home/
  * recent); on their first view after signing in, the browser's list is sent along and then removed from the browser.
- * Used by pages/ProductPage.tsx (recordView), components/landing/RecentlyViewed.tsx and the search box (loadRecent).
+ * Used by pages/ProductPage.tsx (recordView), components/landing/RecentlyViewed.tsx (loadRecent).
  */
 import { apiRequest } from "../frontApisRoute/client";
 import { homeApi } from "../frontApisRoute/home";

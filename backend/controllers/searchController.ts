@@ -1,5 +1,5 @@
 /**
- * GET /api/search/suggestions?q= : products, categories and stores for the store's search box (public, no sign-in).
+ * GET /api/search/suggestions?q= : products and stores for the store's search box (public, no sign-in).
  * The work is in services/searchSuggestions.ts. Never cached by the CDN or browser, like the full search.
  * GET /api/search/sponsored: the paid products and stores shown before typing, the same for everyone, so the CDN may keep
  * them for 30 seconds like the home page's Sponsored row.

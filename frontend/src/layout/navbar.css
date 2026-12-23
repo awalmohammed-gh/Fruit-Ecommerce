@@ -145,27 +145,28 @@
 @media(prefers-reduced-motion:reduce){.store-navbar,.nav-menu,.nav-search-row,.nav-link svg,.nav-acc-row>svg,.nav-acc-group>svg{transition:none}}
 
 .store-shell > .store-announcement { background: #093c21; }
-.nav-search-submit svg { display: none; }
+.nav-search-submit span { display: none; }
 
 @media (min-width: 1024px) {
   .nav-bar { height: auto; min-height: 68px; padding-block: .7rem; gap: clamp(.65rem, 2vw, 2rem); }
   .nav-bar > .nav-search { max-width: 34rem; margin-inline: auto; }
-  .nav-bar > .nav-search input { height: 42px; padding: 0 76px 0 14px; border-color: #d9ded8; border-radius: .75rem; }
-  .nav-bar > .nav-search > svg,
+  .nav-bar > .nav-search input { padding-right: 132px; border-color: #d9ded8; }
   .nav-bar > .nav-search kbd { display: none; }
   .nav-bar > .nav-search .nav-search-submit {
-    inset: 0 0 0 auto;
+    inset: 4px 4px 4px auto;
     display: grid;
     place-items: center;
-    width: 42px;
+    width: 84px;
     height: auto;
-    border-radius: 0 .75rem .75rem 0;
+    border-radius: 30px;
     background: #087331;
     color: white;
+    font-size: var(--gf-type-button);
+    font-weight: 600;
   }
   .nav-search-submit:hover { background: #0b562a; }
-  .nav-bar > .nav-search .nav-search-submit svg { display: block; width: 17px; height: 17px; }
-  .nav-bar > .nav-search .nav-search-clear { right: 44px; }
+  .nav-bar > .nav-search .nav-search-submit span { display: block; }
+  .nav-bar > .nav-search .nav-search-clear { right: 94px; }
   .nav-cart.has-items { background: transparent; }
   .nav-badge { background: #087331; }
 }

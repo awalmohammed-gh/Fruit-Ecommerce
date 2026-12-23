@@ -31,6 +31,19 @@ export function visitOf(opening: object, key: string): object {
   return seen.get(key)!;
 }
 
-/** Before typing: the categories with the most products. */
-export const fullestCategories = <T extends { productCount: number }>(categories: readonly T[], limit: number): T[] =>
-  categories.filter((category) => category.productCount > 0).sort((a, b) => b.productCount - a.productCount).slice(0, limit);
+/** Product names as searches to choose from: each name once, whatever its capitals, and never the text already typed. */
+export function searchesFrom(names: readonly string[], typed: string, limit: number): string[] {
+  const had = new Set([typed.trim().toLowerCase()]);
+  return names.filter((name) => {
+    const key = name.trim().toLowerCase();
+    if (had.has(key)) return false;
+    had.add(key);
+    return true;
+  }).slice(0, limit);
+}
+
+/** A suggestion in three parts, so what the shopper hasn't typed can stand out: before, the typed text, after. */
+export function aroundTyped(name: string, typed: string): [before: string, typed: string, after: string] {
+  const at = typed ? name.toLowerCase().indexOf(typed.toLowerCase()) : -1;
+  return at < 0 ? [name, "", ""] : [name.slice(0, at), name.slice(at, at + typed.length), name.slice(at + typed.length)];
+}
