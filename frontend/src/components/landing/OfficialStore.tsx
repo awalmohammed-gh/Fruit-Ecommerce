@@ -3,6 +3,7 @@
  * A seller that paid for an Official Store advert (Seller → Boosts) gets its own row: its name with "Official Store",
  * its logo, a Sponsored label, its products that are in stock (best rated first) and a link to its shop. When several
  * stores have paid, the server picks one, taking turns every 10 minutes. Nothing shows while no store has paid.
+ * The row is counted as a whole when it is seen or one of its links is opened (hooks/useBoostCount.ts).
  * Props: limit (cards in the row, the admin's row size). Loads only when it comes near the screen.
  * API: boostsApi.officialStore (GET /api/home/official-store, cached about 30 seconds).
  */
@@ -23,7 +24,7 @@ export default function OfficialStore({ limit }: { limit: number }) {
   if (!store || !products.length) return null;
   return (
     <ProductShelf id="official-store" eager tone="store" limit={limit} cacheKey={`official-store:${store.slug}:${limit}`}
-      title={`${store.name} Official Store`} load={() => Promise.resolve({ products })}
+      counted={{ visit: data, shown: { place: "home", store: store.slug } }} title={`${store.name} Official Store`} load={() => Promise.resolve({ products })}
       detail="Shop this seller's best products, all in stock."
       badge={<>
         {store.logo && <img {...responsiveImage(store.logo, 64, "2rem")} alt="" className="home-store-logo" width="32" height="32" loading="lazy" decoding="async" />}

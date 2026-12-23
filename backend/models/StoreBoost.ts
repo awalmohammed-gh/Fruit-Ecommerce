@@ -29,6 +29,7 @@ const schema = new mongoose.Schema({
   sellerHidden: { type: Boolean },
   remindedAt: { type: Date },
   endNoticeAt: { type: Date },
+  counted: { type: Boolean },
 }, { timestamps: true });
 
 // One advert waiting for payment or running per seller.

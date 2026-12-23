@@ -1,7 +1,7 @@
 /**
  * A seller's own boosts: the time left on a running one, whether shoppers can see it now, and buying it again.
  * Module: promotions; pure functions, used by pages/seller/SellerBoosts.tsx, RunningBoosts.tsx and BoostHistory.tsx
- * (tests/boost-history.test.ts). Only what the server sent is used: no views, clicks or sales, which nobody counts yet.
+ * (tests/boost-history.test.ts). Only what the server sent is used. Views and openings: utils/boostCounts.ts.
  */
 import type { BoostPackage, ProductBoost, SellerBoosts } from "../frontApisRoute/boosts";
 

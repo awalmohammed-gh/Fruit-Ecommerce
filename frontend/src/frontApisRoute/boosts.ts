@@ -17,6 +17,9 @@ import type { PublicVendor } from "./vendors";
 
 export type BoostStatus = "awaiting-payment" | "active" | "ended" | "failed" | "cancelled" | "stopped" | "problem";
 export type BoostKind = "product" | "store";
+export type BoostPlace = "home" | "category" | "search" | "vendors";
+/** How often shoppers saw and opened a boost so far, in all and in each place where it was seen (utils/boostCounts.ts). */
+export interface BoostResults { views: number; clicks: number; places: { place: BoostPlace; views: number; clicks: number }[] }
 export interface BoostPackage { _id: string; name: string; days: number; price: number; active?: boolean; description?: string; recommended?: boolean }
 /** A Product Boost (kind "product") or an Official Store advert (kind "store": no product, the store's name instead). */
 export interface ProductBoost {
@@ -27,6 +30,8 @@ export interface ProductBoost {
   /** The plan as it was bought. packageId: which one, to find it again; missing in boosts bought before 2026-12-23. */
   package: { packageId?: string; name: string; days: number; price: number }; status: BoostStatus; open?: boolean;
   startsAt: string | null; endsAt: string | null; note: string; by: string; createdAt: string;
+  /** The seller's own list only. null: it never started, or it started before counting existed. */
+  results?: BoostResults | null;
   payment: { method: "momo" | "earnings"; reference?: string; phone?: string; network?: string; paystackStatus?: string; paidAt: string | null };
 }
 export interface BoostProduct { _id: string; name: string; image: string; price: number; unit: string; stock: number; boosted: boolean }

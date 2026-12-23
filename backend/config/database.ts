@@ -16,6 +16,7 @@ import Order from "../models/Order.js";
 import CustomerOrder from "../models/CustomerOrder.js";
 import DeliveryRate from "../models/DeliveryRate.js";
 import DeliverySettings from "../models/DeliverySettings.js";
+import BoostCount from "../models/BoostCount.js";
 import BoostSettings from "../models/BoostSettings.js";
 import Brand from "../models/Brand.js";
 import BrandCampaign from "../models/BrandCampaign.js";
@@ -181,6 +182,7 @@ export async function prepareDatabase() {
       DeliveryAssignment,
       DeliveryRate,
       DeliverySettings,
+      BoostCount,
       BoostSettings,
       Brand,
       BrandCampaign,

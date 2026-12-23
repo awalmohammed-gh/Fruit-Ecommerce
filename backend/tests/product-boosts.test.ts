@@ -42,6 +42,8 @@ import { BOOST_PROMPT_MS, BOOST_REFERENCE, settleBoostPayment } from '../service
 import { remindBoosts } from '../services/boostReminders.js';
 import Notification, { NotificationCounter } from '../models/Notification.js';
 import StoreBoost from '../models/StoreBoost.js';
+import BoostCount from '../models/BoostCount.js';
+import { countBoosts, MAX_ITEMS } from '../services/boostCounts.js';
 import { browser } from './agent.js';
 import { header } from './partners.js';
 
@@ -632,5 +634,75 @@ test('more places: a category page and a search show only the paid products that
   await StoreBoost.updateMany({}, { $set: { endsAt: new Date() } });
   assert.deepEqual(await stores(), []);
   await StoreBoost.deleteMany({});
+  await clearBoosts();
+});
+
+test('views and openings: only of running, counted boosts, in their own places, and only the seller reads them', async () => {
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+  await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10 } });
+  const HOUR = 3_600_000, now = new Date('2026-06-15T10:00:00Z'), at = (hours: number) => new Date(now.getTime() + hours * HOUR);
+  const base = { vendorId: lakeId, package: { name: 'Week', days: 7, price: 40 }, status: 'active' as const, open: true, counted: true, startsAt: at(-24), endsAt: at(24), payment: { method: 'momo' as const, paidAt: now }, by: 'x' };
+  const boost = (name: string, change = {}) => ProductBoost.create({ ...base, product: new mongoose.Types.ObjectId(ids[name]!), productName: name, ...change });
+  const kale = await boost('Kale'), okra = await boost('Okra', { counted: undefined }), store = await StoreBoost.create({ ...base, storeName: 'Lake Farm' });
+  const phone = 'Mozilla/5.0 (Linux; Android 14) Chrome/140';
+  const item = (what: string, place: string, name = 'Kale') => ({ what, place, product: ids[name] });
+  const shop = (what: string, place: string, slug = 'lake-farm') => ({ what, place, store: slug });
+  const count = (items: unknown, agent = phone, when = now) => countBoosts({ items }, agent, when);
+  const rows = async (id: mongoose.Types.ObjectId) => (await BoostCount.find({ boost: id }).sort({ day: 1, place: 1 }).lean()).map((row) => [row.day.toISOString().slice(0, 10), row.kind, row.place, row.views, row.clicks]);
+
+  await count([item('seen', 'home'), item('seen', 'home'), item('opened', 'home'), item('seen', 'search'), shop('seen', 'vendors'), item('seen', 'home', 'Okra'), item('seen', 'home', 'Pepper'), shop('seen', 'home', 'hill-farm'), shop('seen', 'home', 'nobody')]);
+  assert.deepEqual(await rows(kale._id), [['2026-06-15', 'product', 'home', 1, 1], ['2026-06-15', 'product', 'search', 1, 0]], 'the same thing twice in one request is one');
+  assert.deepEqual(await rows(store._id), [['2026-06-15', 'store', 'vendors', 1, 0]]);
+  assert.equal(await BoostCount.countDocuments(), 3, 'nothing for an uncounted boost, one without a boost, or an unknown store');
+
+  // Many shoppers at once, on a day without a total yet.
+  await Promise.all(Array.from({ length: 12 }, () => count([item('seen', 'home'), item('seen', 'category'), shop('seen', 'home')], phone, at(20))));
+  assert.deepEqual((await rows(kale._id)).slice(2), [['2026-06-16', 'product', 'category', 12, 0], ['2026-06-16', 'product', 'home', 12, 0]]);
+  assert.deepEqual((await rows(store._id))[1], ['2026-06-16', 'store', 'home', 12, 0]);
+
+  // Robots, and moments outside the paid time.
+  const total = async () => (await BoostCount.aggregate<{ all: number }>([{ $group: { _id: null, all: { $sum: { $add: ['$views', '$clicks'] } } } }]))[0]!.all;
+  const before = await total();
+  for (const robot of ['', 'Googlebot/2.1', 'facebookexternalhit/1.1', 'HeadlessChrome/140']) await count([item('seen', 'home')], robot);
+  await count([item('seen', 'home')], phone, at(-25));
+  await count([item('seen', 'home')], phone, at(24.2));
+  assert.equal(await total(), before);
+  // A page left open: a few minutes after the end still count on the last day, unless GreenFarm stopped it.
+  await ProductBoost.updateOne({ _id: kale._id }, { $set: { status: 'ended', endsAt: new Date('2026-06-17T00:00:00Z') }, $unset: { open: 1 } });
+  await count([item('opened', 'search')], phone, new Date('2026-06-17T00:04:00Z'));
+  assert.deepEqual((await rows(kale._id)).at(-1), ['2026-06-16', 'product', 'search', 0, 1]);
+  await ProductBoost.updateOne({ _id: kale._id }, { $set: { status: 'stopped' } });
+  await count([item('seen', 'home')], phone, at(1));
+  assert.equal(await total(), before + 1);
+
+  // The public address: anyone, no answer, and nothing odd gets in.
+  const say = (body: object) => visitor.post('/api/home/shown').set(header).set('User-Agent', phone).send(body);
+  await StoreBoost.updateOne({ _id: store._id }, { $set: { startsAt: new Date(Date.now() - HOUR), endsAt: new Date(Date.now() + 48 * HOUR) } });
+  const answer = await say({ items: [shop('opened', 'vendors')] }).expect(204);
+  assert.equal(answer.text, '');
+  assert.equal(await total(), before + 2);
+  const bad: unknown[] = [undefined, [], 'x', [null], [{}], [item('bought', 'home')], [item('seen', 'vendors')], [shop('seen', 'search')], [item('seen', 'moon')], [{ what: 'seen', place: 'home', product: { $ne: '' } }], [{ what: 'seen', place: 'home', store: { $gt: '' } }],
+    [item('seen', 'home'), { what: 'seen' }], Array.from({ length: MAX_ITEMS + 1 }, () => item('seen', 'home'))];
+  for (const items of bad) await say({ items }).expect(400);
+  assert.equal(await total(), before + 2);
+
+  // The seller reads its own; boosts from before counting say null, and nobody else gets the numbers.
+  const listed = (await overview()).boosts as { _id: string; results: unknown }[];
+  const results = (id: unknown) => listed.find((entry) => entry._id === String(id))!.results;
+  assert.deepEqual(results(kale._id), { views: 26, clicks: 2, places: [{ place: 'home', views: 13, clicks: 1 }, { place: 'category', views: 12, clicks: 0 }, { place: 'search', views: 1, clicks: 1 }] });
+  assert.equal(results(okra._id), null);
+  assert.deepEqual(results(store._id), { views: 13, clicks: 1, places: [{ place: 'home', views: 12, clicks: 0 }, { place: 'vendors', views: 1, clicks: 1 }] });
+  await hillOwner.get('/api/vendors/lake-farm/boosts').expect(404);
+  assert.ok((await visitor.get('/api/home/sponsored').expect(200)).body.products.every((card: object) => !('results' in card) && !('counted' in card)));
+
+  // A new boost is counted from its first moment, and starts at nothing.
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+  await buy({ productId: ids.Kale, packageId: await packageId('One week'), ...momo }).expect(201);
+  const { payment } = (await ProductBoost.findOne({}).lean())!;
+  const waiting = (await overview()).boosts[0];
+  assert.equal(waiting.results, null, 'not started');
+  paystackSays(payment.reference!, { status: 'success' });
+  await settleBoostPayment(payment.reference!);
+  assert.deepEqual((await overview()).boosts[0].results, { views: 0, clicks: 0, places: [] });
   await clearBoosts();
 });

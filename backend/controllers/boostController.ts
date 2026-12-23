@@ -12,7 +12,7 @@
  * Staff (/api/admin/marketplace/boosts, routes/adminRoutes.ts): the list and stopping a boost (marketplace:manage); the packages
  * and prices, deleting an advert and bringing it back (Super Admin only; services/advertDeletion.ts).
  * Public (routes/homeRoutes.ts): /api/home/sponsored (the Sponsored Products row) and /api/home/official-store (one paid
- * store and its products).
+ * store and its products). POST /api/home/shown counts how often boosts are seen and opened (services/boostCounts.ts).
  * Security: the business always comes from vendorAuth, never from the request; a boost is looked up with its vendorId.
  * The full phone number is sent to Paystack only and never stored or returned.
  */
@@ -28,6 +28,7 @@ import { sharedCache } from '../middleware/cache.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { deleteBoost, removeFromSellerList, restoreBoost } from '../services/advertDeletion.js';
 import { isMomoNetwork, momoPhone, paystackOn } from '../services/paystack.js';
+import { countBoosts } from '../services/boostCounts.js';
 import { rowSize } from '../services/homeDiscovery.js';
 import { typeFilter } from '../services/productTypes.js';
 import { searchFilter } from '../services/publicCatalogue.js';
@@ -161,6 +162,8 @@ export const adminBoostController = {
 };
 
 export const sponsoredController = {
+  /** POST /api/home/shown: which sponsored products and stores were seen or opened. The same empty answer whether they counted or not. */
+  count: async (req: Request, res: Response) => { await countBoosts(req.body, req.get('user-agent')); res.status(204).end(); },
   /**
    * GET /api/home/sponsored?limit=: products with a paid boost running now. The CDN may keep it for 30 seconds, so a
    * boost appears or disappears within about a minute of starting, ending or being stopped.
