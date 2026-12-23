@@ -140,6 +140,7 @@ export const deliveryApi = {
     apiRequest<{ partner: PartnerApplication; message: string }>("/delivery/activate", json("POST", { email, reference, password })),
   login: (email: string, password: string) => apiRequest<{ partner: PartnerApplication; message: string }>("/delivery/login", json("POST", { email, password })),
   logout: () => apiRequest<{ message: string }>("/delivery/logout", json("POST")),
+  logoutEverywhere: () => apiRequest<{ message: string }>("/delivery/logout-everywhere", json("POST")),
   // The signed-in partner after a refresh, or null when nobody is signed in.
   me: () => apiRequest<{ partner: PartnerApplication | null }>("/delivery/me"),
   profile: () => partnerRequest<{ partner: PartnerApplication }>("/delivery/profile"),

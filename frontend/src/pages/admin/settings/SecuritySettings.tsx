@@ -1,6 +1,6 @@
 /**
- * SecuritySettings: Settings → Security: the operator's own password and second sign-in step. Module: pages/admin/settings.
- * Someone with a temporary password is brought here first (routes/AdminRoute.tsx) and sees only the password form; the
+ * SecuritySettings: Settings → Security: the operator's own password, second sign-in step and Sign out everywhere. Module: pages/admin/settings.
+ * Someone with a temporary password is brought here first (routes/AdminRoute.tsx) and doesn't see the second step yet; the
  * server refuses everything else until it is changed.
  */
 import { useState, type FormEvent } from "react";
@@ -9,6 +9,7 @@ import Panel from "../../../components/admin/Panel";
 import { Notice } from "../../../components/admin/States";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
+import SignOutEverywhere from "./SignOutEverywhere";
 import TwoStepSettings from "./TwoStepSettings";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
@@ -70,5 +71,6 @@ export default function SecuritySettings() {
   return <div className={s.stack}>
     <PasswordForm />
     {!admin?.mustChangePassword && <TwoStepSettings />}
+    <SignOutEverywhere />
   </div>;
 }

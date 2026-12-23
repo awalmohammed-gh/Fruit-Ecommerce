@@ -22,7 +22,7 @@ const ALERTS: { key: keyof AdminNotificationPreferences; label: string; hint: st
   { key: "lowStock", label: "Low stock", hint: "When a product drops below your low-stock limit or sells out" },
   { key: "deliveryApplications", label: "New delivery applications", hint: "When someone applies to deliver for GreenFarm" },
   { key: "failedDeliveries", label: "Failed deliveries", hint: "When a delivery fails or a partner declines it" },
-  { key: "systemAlerts", label: "Important system alerts", hint: "Sign-in lockouts, password changes and automatic cancellations" },
+  { key: "systemAlerts", label: "Important system alerts", hint: "Sign-ins, lockouts, password changes and automatic cancellations" },
 ];
 
 export default function AlertSettings({ onDirty }: { onDirty: ReportDirty }) {

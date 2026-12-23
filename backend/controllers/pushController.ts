@@ -21,6 +21,7 @@ import type { AccountType } from '../models/Session.js';
 import { HttpError } from '../middleware/errors.js';
 import { notificationIdentity } from './notificationController.js';
 import { categoriesFor } from '../config/pushCategories.js';
+import { deviceLabel } from '../services/deviceLabel.js';
 import { pushOn, vapidPublicKey } from '../services/pushConfig.js';
 import { sendTest } from '../services/pushDelivery.js';
 
@@ -46,15 +47,6 @@ function subscriptionKey(value: unknown, bytes: number, first?: number) {
   const decoded = typeof value === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(value) ? Buffer.from(value, 'base64url') : null;
   if (!decoded || decoded.length !== bytes || (first !== undefined && decoded[0] !== first)) throw new HttpError(400, 'This browser sent a subscription GreenFarm cannot use');
   return value as string;
-}
-
-/** "Chrome on Android": enough for a person to tell their devices apart; nothing else is kept from the User-Agent. */
-export function deviceLabel(agent = '') {
-  const browser = /Edg(?:e|A|iOS)?\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /SamsungBrowser\//.test(agent) ? 'Samsung Internet'
-    : /Firefox\/|FxiOS\//.test(agent) ? 'Firefox' : /Chrome\/|CriOS\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Browser';
-  const system = /Android/.test(agent) ? 'Android' : /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Windows/.test(agent) ? 'Windows'
-    : /Mac OS X|Macintosh/.test(agent) ? 'Mac' : /CrOS/.test(agent) ? 'ChromeOS' : /Linux/.test(agent) ? 'Linux' : '';
-  return system ? `${browser} on ${system}` : browser;
 }
 
 type Choices = { off: string[]; promotions: boolean };

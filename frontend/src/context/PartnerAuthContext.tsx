@@ -19,7 +19,8 @@ interface PartnerAuth {
   partner: PartnerApplication | null; isAuthenticated: boolean; loading: boolean; error: string | null;
   login: (email: string, password: string) => Promise<void>;
   activate: (email: string, reference: string, password: string) => Promise<void>;
-  logout: () => Promise<void>;
+  /** `everywhere`: on every device the account is signed in on, not only this one. */
+  logout: (everywhere?: boolean) => Promise<void>;
   updateProfile: (input: PartnerProfileInput) => Promise<string>;
   /** Re-reads the partner when the API refuses a request or a session check fails. */
   refresh: () => void;
@@ -82,10 +83,10 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
   };
   const login = async (email: string, password: string) => signedIn(await deliveryApi.login(email, password));
   const activate = async (email: string, reference: string, password: string) => signedIn(await deliveryApi.activate(email, reference, password));
-  const logout = async () => {
+  const logout = async (everywhere = false) => {
     // This browser stops receiving the account's push notifications, so the next person here doesn't see them.
     if (pushRemembered("partner")) await import("../pwa/push").then(({ forgetDevice }) => forgetDevice("partner")).catch(() => undefined);
-    await deliveryApi.logout();
+    await (everywhere ? deliveryApi.logoutEverywhere() : deliveryApi.logout());
     setPartner(null);
     setCheckedAttempt(attempt);
     announceSessionChange("partner");

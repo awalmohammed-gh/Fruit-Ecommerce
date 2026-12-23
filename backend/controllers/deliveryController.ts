@@ -41,7 +41,7 @@ import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedRef
 import { createNotification } from "../services/notifications.js";
 import { doorRequestFor, momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
 import { paymentReference, riderTrip, tripNumber, tripSummaries, type TripPart } from "../services/trips.js";
-import { endAllSessions, endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
+import { endAllSessions, endSession, partnerBlock, restorePartner, signOutEverywhere, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard, signInLock } from "../middleware/rateLimit.js";
 import { revokeResetTokens } from "../services/passwordReset.js";
 import type { AppConfig } from "../types.js";
@@ -237,6 +237,8 @@ export function deliveryController(config: AppConfig) {
       await endSession(req, res, config, "partner");
       res.json({ message: "Signed out" });
     },
+    /** POST /logout-everywhere: every phone and computer, this one included. */
+    logoutEverywhere: (req: Request, res: Response) => signOutEverywhere(res, config, "partner", req.deliveryPartner._id),
     // Restores the partner after a refresh; null when this browser has no delivery partner sign-in.
     me: async (req: Request, res: Response) => {
       const partner = await restorePartner(req, res, config);

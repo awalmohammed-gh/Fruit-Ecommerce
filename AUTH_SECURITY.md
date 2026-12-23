@@ -56,6 +56,31 @@ delivery. **To lock another action, add `requireRecentPassword` to its route**; 
 - Somebody who shops and delivers with one email has two accounts; a link for one never changes the other.
 - A rider who is suspended or hasn't activated their account gets no link.
 
+## Sign out everywhere
+
+For a lost phone, or a computer somebody forgot to sign out of. One button ends every sign-in of **your own** account,
+the browser you press it in included. It also stops phone notifications there: they are sent to a device whether or not
+anybody is signed in, so signing out alone would leave a lost phone showing them.
+
+| Who | Where |
+|---|---|
+| Customers and sellers | Account → Security |
+| Riders | Profile, under the password |
+| Administrators | Settings → Security |
+| The super admin, for another administrator | Administrators → Sign out |
+
+It asks for no password, as it only takes access away. If somebody may **know** your password, change it first.
+
+## The alert when an administrator signs in
+
+Every finished sign-in to a management account puts a notice in the bell (and on the phone, where push is on) with the
+kind of browser, such as "Chrome on Windows". The super admin hears about everybody; other administrators only about
+their own account.
+
+- The browser says what it is, and can lie. The notice shows *that* somebody signed in, not proof of the device.
+- It is one of the "Important system alerts", which each administrator can turn off for their own bell.
+- No address or location is recorded.
+
 ## Protection against other websites
 
 Every change must carry a header that other sites can't send, and requests from other addresses are refused
@@ -70,7 +95,10 @@ Every change must carry a header that other sites can't send, and requests from 
 | The second step | `backend/services/twoStep.ts`, `controllers/twoStepController.ts`; `frontend/src/pages/admin/settings/TwoStepSettings.tsx`, `pages/admin/AdminLogin.tsx` |
 | The password before money changes | `backend/middleware/recentPassword.ts`, locked routes in `routes/adminRoutes.ts`; `frontend/src/components/admin/PasswordPrompt.tsx` |
 | Password reset by email | `backend/services/passwordReset.ts`, `controllers/passwordResetController.ts`; `frontend/src/utils/resetAccounts.ts`, `pages/ForgotPassword.tsx`, `pages/ResetPassword.tsx` |
+| Sign out everywhere | `signOutEverywhere` in `backend/middleware/auth.ts`; `SignOutEverywhere.tsx` in `frontend/src/components/settings`, `components/Delivery` and `pages/admin/settings` |
+| The admin sign-in alert | `notifyAdminSignIn` in `backend/services/notifications.ts`, `services/deviceLabel.ts` |
 | Limits on guessing | `backend/middleware/rateLimit.ts` |
 | What administrators may do | `backend/middleware/platformAuth.ts` |
 
-Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`.
+Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`,
+`sign-out-everywhere.test.ts`.
