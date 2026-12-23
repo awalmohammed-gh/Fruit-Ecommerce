@@ -8,6 +8,8 @@ How GreenFarm knows who somebody is. No passwords, keys or private addresses are
 - The server sets the cookie. It is **HTTP-only** (JavaScript can't read it), **Secure** (HTTPS only) and **SameSite=Lax**, and it goes to `/api` only.
 - The cookie holds a signed token. Every request is also checked against a `Session` record, which keeps only a hash of the
   token's ID. Deleting that record signs the person out at once.
+- Signing in again in the same browser ends the sign-in it held before, 10 seconds later. Other devices, and the other
+  kinds of account in that browser, stay signed in.
 - Customers and riders stay signed in for 7 days, administrators for 24 hours.
 - There are **no refresh tokens**: every request already asks the server, so a second token would only be one more thing to steal.
 - Nothing about a sign-in is kept in `localStorage`, `sessionStorage` or the app's offline cache.
@@ -100,5 +102,5 @@ Every change must carry a header that other sites can't send, and requests from 
 | Limits on guessing | `backend/middleware/rateLimit.ts` |
 | What administrators may do | `backend/middleware/platformAuth.ts` |
 
-Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`,
+Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `replaced-session.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`,
 `sign-out-everywhere.test.ts`.
