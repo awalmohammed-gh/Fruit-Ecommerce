@@ -206,7 +206,7 @@ function ListingReview({ id, categoryName, next, onOpen, onChanged, onClose }: R
             {state.label === "Live" && !hold && product.slug && <div><dt>In the store</dt><dd><a className={styles.link} href={`/products/${product.slug}`} target="_blank" rel="noreferrer">Open product page <ArrowUpRightIcon aria-hidden="true" /></a></dd></div>}
           </dl>
 
-          {product.moderationNote && <div className={ui.notice} style={{ marginTop: 18 }}><span><strong>GreenFarm's note to the seller:</strong> {product.moderationNote}</span></div>}
+          {product.moderationNote && <div className={ui.notice} style={{ marginTop: 18 }}><span><strong>{product.moderationStatus === "pending" ? "Why it waits for you:" : "GreenFarm's note to the seller:"}</strong> {product.moderationNote}</span></div>}
 
           <ListingReports key={revision} productId={product._id} canDecide={canDecide} onChanged={onChanged} />
 

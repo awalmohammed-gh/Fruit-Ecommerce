@@ -14,6 +14,8 @@
  * Phase 10 moderation rules for seller listings:
  * - A trusted seller (Vendor.trustedSeller) publishes new listings and content edits without review; everyone else's
  *   go to "pending". Price and stock edits never need review.
+ * - A trusted seller's change is still reviewed when it would lower GreenFarm's percentage (services/commissionDrop.ts), and
+ *   while such a change waits, or after a rejection, another edit doesn't put the listing live.
  * - A listing GreenFarm removed ("removed") can't be edited or republished by the seller (409 with the reason); it can
  *   still be archived. Only moderateVendorProduct can reinstate it.
  * - Sellers must use an existing global category (400 otherwise).
@@ -38,6 +40,7 @@ import mongoose, { type ClientSession, type QueryFilter, type Types } from "mong
 import type { Request, Response } from "express";
 import Product, { moderationStatuses, publicationStatuses, type ProductDocument } from "../models/Product.js";
 import { announceLater } from "../services/followers.js";
+import { commissionDrop } from "../services/commissionDrop.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { removeReviewsFor } from "./reviewController.js";
@@ -267,6 +270,9 @@ function checkSellerPhotos(fields: validate.ProductFields, vendorId: string, kep
   fields.gallery?.forEach((photo, index) => validate.sellerImage(photo, `Extra photo ${index + 1}`, kept, vendorId));
 }
 
+/** Why a trusted seller's listing waits after a rejection. */
+const REJECTED_BEFORE = "GreenFarm didn't approve the last version, so it checks this one first.";
+
 /** The 409 a seller gets for a listing GreenFarm removed, with GreenFarm's reason. */
 const removedListing = (note?: string | null) => new HttpError(409,
   `GreenFarm removed this listing${note ? `: ${note}` : ""}. Contact GreenFarm if you think this is a mistake.`);
@@ -377,6 +383,8 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         // followersNotice: the store's followers hear about it the first time it is public (services/followers.ts).
         const created = new Product({ ...input, followersNotice: 'waiting', ...(trusted && { moderationStatus: 'approved' }) });
         await applyTypeAndPricing(created, { ...(variants && { variants }), ...(productType !== undefined && { productType }) }, session);
+        const drop = trusted ? await commissionDrop(vendorId, created, null, session ?? null) : null;
+        if (drop) created.set({ moderationStatus: 'pending', moderationNote: drop });
         return created.save({ session: session ?? null });
       });
       announceLater(product._id); // only if it is public now; otherwise when it first is
@@ -396,7 +404,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         if (!current) throw new HttpError(404, "Product not found");
         if (req.vendorAccess && current.moderationStatus === 'removed') throw removedListing(current.moderationNote);
         if (req.vendorAccess) checkSellerPhotos(fields, String(req.vendorAccess.id), [current.image, ...(current.gallery ?? [])]);
-        const before = optionsOf(current);
+        const before = optionsOf(current), { category } = current;
         Object.assign(current, fields);
         const { optionsChanged, typeChanged } = await applyTypeAndPricing(current, input, session);
         changes = optionChanges(before, optionsOf(current));
@@ -408,8 +416,11 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         // With saved options `unit` is only a copy of one's label: what counts is whether an option's text changed.
         const textChanged = moderatedFields.some(field => current.isModified(field));
         if (req.vendorAccess && (optionsChanged || textChanged || typeChanged)) {
-          current.moderationStatus = trusted ? 'approved' : 'pending';
-          current.set("moderationNote", undefined);
+          // A trusted seller's listing with a note waits, and keeps its note through later edits, until GreenFarm decides.
+          const waiting = current.moderationStatus === 'rejected' ? REJECTED_BEFORE : current.moderationStatus === 'pending' ? current.moderationNote : undefined;
+          const note = trusted ? await commissionDrop(vendorId, current, { category, options: before }, session ?? null) ?? waiting : undefined;
+          current.moderationStatus = trusted && !note ? 'approved' : 'pending';
+          current.set("moderationNote", note);
         }
         current.$where = scope;
         return current.save({ session: session ?? null });

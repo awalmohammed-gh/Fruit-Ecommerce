@@ -64,10 +64,17 @@ To undo a change, save the old values again (they are in the History). If that c
 
 ## Good to know
 
-- A rule for a **size** belongs to that exact size. A seller who deletes a size and adds it again gets a new size, which
-  uses the product's rule. A product they add again starts without its own rule, and a product moved to another category
-  uses that category's rule at once. GreenFarm reviews these changes first, **but not for a trusted seller**. So for a
-  higher percentage, prefer a rule for the product over one for a size, and look at it again after a seller's change.
+- A rule for a **size** or a **product** belongs to exactly that one. A different size uses the product's rule, a product
+  added again starts without its own, and a product moved to another category uses that category's rule.
+- GreenFarm reviews such changes before they go live. A **trusted seller** skips reviews, but **not when the change would
+  lower GreenFarm's percentage** for a size at its price, now or once an announced increase starts. The product then waits
+  under Vendors Products → In review and is not in the shop, and you and the seller both see why. It is checked when they:
+  - move a product to another category;
+  - add or change a size, on a product that has a size with its own rule;
+  - add a product, or rename one, with the name of another product of theirs that has its own rule.
+- After a rejection, a trusted seller's next version of that product is reviewed too.
+- A change of price alone is never reviewed. So a seller could move a product while its price is in a range where both
+  categories take the same, and change the price afterwards. A product added again under a different name can't be recognised.
 - A deleted category keeps its rule. A new category with the same address (slug) would use it again: check it there.
 - The History keeps the last 20 changes of each rule. The activity log keeps a short line about every change.
 
@@ -78,6 +85,7 @@ To undo a change, save the old values again (they are in the History). If that c
 | The one decision, the sums, and what counts as an increase | `backend/services/commission.ts` (`rateFor`, `commissionOf`, `raises`) |
 | Checking a range; the saved fields | `backend/models/commissionBands.ts`, `CommissionRate.ts` |
 | Reading and describing a saved rule | `backend/services/commissionRules.ts` |
+| Trusted sellers' changes that lower the percentage | `backend/services/commissionDrop.ts` |
 | The admin's requests; the seller's | `backend/controllers/financeController.ts`, `sellerEarningsController.ts` |
 | The same decision on screen | `frontend/src/utils/commissionRanges.ts`, `sellerCommission.ts` |
 | The page; the lines under a seller's price | `frontend/src/pages/admin/finance/commission/`, `pages/seller/PriceShare.tsx` |
@@ -98,5 +106,6 @@ To undo a change, save the old values again (they are in the History). If that c
 
 Sellers use `GET /api/vendors/:slug/commission?product=` (catalog:read), for their own business only.
 
-Tests: `backend/tests/commission-bands.test.ts`, `finance.test.ts`, `seller-agreements.test.ts`;
+Tests: `backend/tests/commission-bands.test.ts`, `commission-drop.test.ts`, `finance.test.ts`,
+`seller-agreements.test.ts`;
 `frontend/tests/commission.test.ts`, `commission-ranges.test.ts`, `seller-commission.test.ts`.

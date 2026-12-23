@@ -264,8 +264,9 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
     };
     try {
       const result = product ? await sellerApi.updateProduct(seller.slug, product._id, input) : await sellerApi.createProduct(seller.slug, input);
-      const { label } = listingState(result.product, trusted);
-      toast.success(product ? `${result.product.name} saved · ${label}` : `${result.product.name} added · ${label}`);
+      const { label, state: standing } = listingState(result.product, trusted);
+      const why = standing === "review" && result.product.moderationNote ? `. ${result.product.moderationNote}` : "";
+      toast.success(`${result.product.name} ${product ? "saved" : "added"} · ${label}${why}`);
       navigate(path("products"));
     } catch (failure) {
       // Stock sold or changed since the form opened: show the new figures beside what was typed.
@@ -327,6 +328,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
       {state?.state === "rejected" && product?.moderationNote && <Notice tone="warning">
         GreenFarm didn't approve this listing: <strong>{product.moderationNote}</strong> Fix it and save to send it for review again.
       </Notice>}
+      {state?.state === "review" && product?.moderationNote && <Notice tone="info">{product.moderationNote} It goes live once approved.</Notice>}
       {state?.state === "archived" && <Notice tone="warning">This listing is archived and hidden from the store. Restore it as a draft to edit and publish it again.</Notice>}
 
       {!product && canWrite && step === "product" && (
@@ -424,7 +426,7 @@ function ListingForm({ units, catalogue, product, onChanged }: { units: SellingU
                   </div>
                 )}
                 {product && !locked && <span className={ui.hint}>{trusted
-                  ? "As a trusted seller, your changes go live without a new review."
+                  ? "As a trusted seller, your changes go live without a new review, unless they would lower GreenFarm's percentage."
                   : "Changing the name, description, storage, category, product type, photo or organic label, adding a selling option, or changing an option's name, unit or size sends the listing back to GreenFarm for review."}</span>}
                 {!product && <span className={ui.hint}>{trusted
                   ? "Publish to put it in the store straight away, or save a draft to finish later."
