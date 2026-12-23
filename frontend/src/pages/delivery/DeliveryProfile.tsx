@@ -1,7 +1,7 @@
 /**
  * DeliveryProfile (/delivery-partner/profile): the partner's own details (feature: delivery partner portal). They can
  * change their phone, area, address and emergency contact; identity, vehicle and account status are checked by
- * management and shown read-only. Module: pages/delivery. API: through usePartner (deliveryApi.updateProfile).
+ * management and shown read-only. Their password is changed here too (ChangePassword). Module: pages/delivery. API: through usePartner (deliveryApi.updateProfile).
  */
 import { lazy, Suspense, useState, type ChangeEvent, type FormEvent } from "react";
 import { LoaderCircleIcon, LockIcon } from "lucide-react";
@@ -10,6 +10,7 @@ import { ghanaRegions } from "../../frontApisRoute/addresses";
 import type { Availability, PartnerProfileInput } from "../../frontApisRoute/delivery";
 import { AVAILABILITY_LABEL, TRANSPORT_LABEL, applicationStatusClass, shortDate } from "../../utils/delivery";
 import { inputClass } from "../../components/Delivery/ApplicationForm";
+import ChangePassword from "../../components/Delivery/ChangePassword";
 import { usePartner } from "./DeliveryLayout";
 
 // New deliveries on the rider's phone, even with the app closed: only downloaded with this page.
@@ -106,6 +107,7 @@ export default function DeliveryProfile() {
           </button>
         </div>
       </form>
+      <ChangePassword />
       <div className="bg-white rounded-2xl border border-app-border/60 shadow-sm p-5 sm:p-6 xl:col-start-2 [&>section]:mt-0 [&>section]:border-t-0 [&>section]:pt-0">
         <Suspense fallback={null}><PushSettings account="partner" group="delivery" /></Suspense>
       </div>

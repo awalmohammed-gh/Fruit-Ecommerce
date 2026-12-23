@@ -49,7 +49,7 @@ async function fakeSmtp({ auth = 'PLAIN LOGIN', user = 'mailer', pass = 'S3cret-
   return { port, commands, messages, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
-const message = passwordResetEmail({ to: 'ama@example.com', name: 'Ama', link: 'https://shop.greenfarm.test/reset-password#token=abc', minutes: 15 });
+const message = passwordResetEmail({ to: 'ama@example.com', account: 'customer', name: 'Ama', link: 'https://shop.greenfarm.test/reset-password#token=abc', minutes: 15 });
 const outgoing = { ...message, from: 'GreenFarm <no-reply@greenfarm.test>' };
 /** The decoded text of each MIME part of a raw message. */
 const parts = (raw: string) => [...raw.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((match) => Buffer.from(match[1]!.replace(/\r\n/g, ''), 'base64').toString('utf8'));

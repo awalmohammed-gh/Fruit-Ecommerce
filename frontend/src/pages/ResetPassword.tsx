@@ -1,18 +1,18 @@
 /**
- * ResetPassword (/reset-password): step two of a forgotten customer password, choosing a new one from the emailed link
- * (feature: authentication). Module: pages.
+ * ResetPassword (/reset-password, and /delivery-partner/reset-password with account="partner"): step two of a forgotten
+ * password, choosing a new one from the emailed link (feature: authentication). Module: pages.
  * The token is in the link's #fragment, so it never reaches a server log; it is read once and removed from the address.
  * The link is checked before the form shows. Saving ends every sign-in the account had, in this tab and the others.
- * API: authApi.validateResetToken and resetPassword.
+ * API: validateResetToken and resetPassword of that account (utils/resetAccounts.ts).
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangleIcon, CheckCircle2Icon, CheckIcon, CircleIcon, EyeIcon, EyeOffIcon, Loader2Icon, Lock, RefreshCwIcon } from "lucide-react";
 import AuthPageShell from "../components/auth/AuthPageShell";
-import { authApi } from "../frontApisRoute/auth";
 import { ApiError } from "../frontApisRoute/client";
 import { announceSessionChange, endLocalSession } from "../frontApisRoute/session";
 import { errorMessage } from "../components/toast/toast";
+import { RESET_ACCOUNTS, type ResetAccount } from "../utils/resetAccounts";
 
 type LinkProblem = "invalid" | "expired" | "used" | "replaced";
 const PROBLEM_TITLES: Record<LinkProblem, string> = {
@@ -41,7 +41,8 @@ const byteLength = (value: string) => new TextEncoder().encode(value).length;
 const REDIRECT_SECONDS = 5;
 
 // Step two of a forgotten password: the link from the email opens this page to choose a new password.
-export default function ResetPassword() {
+export default function ResetPassword({ account = "customer" }: { account?: ResetAccount }) {
+  const { api, signIn, forgot, use } = RESET_ACCOUNTS[account];
   const navigate = useNavigate();
   const [token] = useState(tokenFromAddress);
   const [status, setStatus] = useState<Status>(() => token
@@ -65,7 +66,7 @@ export default function ResetPassword() {
   useEffect(() => {
     if (!token) return;
     let current = true;
-    authApi.validateResetToken(token).then(
+    api.validateResetToken(token).then(
       () => { if (current) setStatus({ step: "ready" }); },
       (failure: unknown) => {
         if (!current) return;
@@ -74,14 +75,14 @@ export default function ResetPassword() {
       },
     );
     return () => { current = false; };
-  }, [token, attempt]);
+  }, [api, token, attempt]);
 
   // After a successful reset, on to the sign-in page.
   useEffect(() => {
     if (status.step !== "done") return;
-    const timer = window.setTimeout(() => navigate("/login", { replace: true, state: { passwordReset: true } }), REDIRECT_SECONDS * 1000);
+    const timer = window.setTimeout(() => navigate(signIn, { replace: true, state: { passwordReset: true } }), REDIRECT_SECONDS * 1000);
     return () => window.clearTimeout(timer);
-  }, [status.step, navigate]);
+  }, [status.step, navigate, signIn]);
 
   const rules = [
     { label: "At least 8 characters", met: password.length >= 8 },
@@ -98,10 +99,10 @@ export default function ResetPassword() {
     setSaving(true);
     setError("");
     try {
-      const { message } = await authApi.resetPassword(token, password);
+      const { message } = await api.resetPassword(token, password);
       // Every sign-in this account had has ended, this browser's too: forget it here and in other open tabs.
-      endLocalSession("customer");
-      announceSessionChange("customer");
+      endLocalSession(account);
+      announceSessionChange(account);
       setPassword(""); setConfirm("");
       setStatus({ step: "done", message });
     } catch (failure) {
@@ -169,10 +170,10 @@ export default function ResetPassword() {
           <h1 className="text-gray-800 mb-3">{PROBLEM_TITLES[status.problem]}</h1>
           <p role="alert" className="text-ui-body text-app-text-light leading-relaxed">{status.message}</p>
           <div className="mt-8 flex flex-col gap-3">
-            <Link to="/forgot-password" className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
+            <Link to={forgot} className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
               Request a new link
             </Link>
-            <Link to="/login" className="text-ui-button text-app-text-light hover:text-green-600 hover:underline">Back to sign in</Link>
+            <Link to={signIn} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline">Back to sign in</Link>
           </div>
         </div>
       )}
@@ -185,7 +186,7 @@ export default function ResetPassword() {
           <h1 className="text-gray-800 mb-3">Password reset</h1>
           <p role="status" className="text-ui-body text-gray-700 leading-relaxed">{status.message}</p>
           <p className="mt-3 text-ui-body text-app-text-light">For your security, you've been signed out on every device. Taking you to sign in...</p>
-          <Link to="/login" replace state={{ passwordReset: true }}
+          <Link to={signIn} replace state={{ passwordReset: true }}
             className="mt-8 flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
             Sign in now
           </Link>
@@ -196,7 +197,7 @@ export default function ResetPassword() {
         <>
           <div className="text-center mb-10">
             <h1 className="text-gray-800 mb-3">Choose a new password</h1>
-            <p className="text-ui-body text-app-text-light">You'll use it to sign in to GreenFarm from now on.</p>
+            <p className="text-ui-body text-app-text-light">You'll use it to {use} from now on.</p>
           </div>
           <form onSubmit={submit} noValidate className="space-y-6" aria-busy={saving}>
             {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-ui-body text-red-700">{error}</p>}
@@ -219,7 +220,7 @@ export default function ResetPassword() {
             </button>
           </form>
           <div className="mt-8 text-center">
-            <Link to="/login" className="text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">Back to sign in</Link>
+            <Link to={signIn} className="text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">Back to sign in</Link>
           </div>
         </>
       )}

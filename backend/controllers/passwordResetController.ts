@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
-import User from '../models/User.js';
+import type { ResetAccount } from '../models/PasswordReset.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { allowance, signInGuard } from '../middleware/rateLimit.js';
@@ -10,7 +10,7 @@ import { sendEmail } from '../services/email.js';
 import { passwordResetEmail } from '../services/emailTemplates.js';
 import { inBackground } from '../services/background.js';
 import {
-  RESET_MINUTES, checkResetToken, claimResetToken, createResetToken, releaseResetToken, resetPageUrl, resetProblem, revokeResetTokens,
+  RESET_MINUTES, checkResetToken, claimResetToken, createResetToken, releaseResetToken, resetPageUrl, resetProblem, resettableAccount, revokeResetTokens,
 } from '../services/passwordReset.js';
 import type { AppConfig } from '../types.js';
 
@@ -20,18 +20,18 @@ const UNAVAILABLE = "Password reset by email isn't available right now. Please c
 const addressKey = (email: string) => createHash('sha256').update(email).digest('hex');
 
 /**
- * Customer password reset:
- *   POST /api/auth/forgot-password          { email }            sends a reset link (always the same answer)
- *   POST /api/auth/reset-password/validate  { token }            whether a link can still be used
- *   POST /api/auth/reset-password           { token, password }  sets the new password, once per link
+ * Password reset by email, for customers (under /api/auth) and delivery partners (under /api/delivery):
+ *   POST …/forgot-password          { email }            sends a reset link (always the same answer)
+ *   POST …/reset-password/validate  { token }            whether a link can still be used
+ *   POST …/reset-password           { token, password }  sets the new password, once per link
  *
- * Only customer accounts (User) can be reset here. The admin email is treated like an unknown address (the
- * admin is recovered by rotating ADMIN_PSD), and delivery partner accounts are separate records that a
- * customer link can never reach.
+ * `account` is the one kind these three endpoints work for. Somebody who shops and delivers with the same email has two
+ * accounts, and each form reaches only its own. The admin email is treated like an unknown address among customers
+ * (the admin is recovered by rotating ADMIN_PSD).
  */
-export function passwordResetController(config: AppConfig) {
+export function passwordResetController(config: AppConfig, account: ResetAccount) {
   const emailsPerAddress = allowance('password-reset-email', config.requestLimits.passwordResetEmail);
-  // The sign-in lockout (authController's): a successful reset lifts it, so the customer can sign in at once.
+  // The sign-in lockout (authController's): a successful reset lifts it, so they can sign in at once.
   const signInAttempts = signInGuard('sign-in', config.loginLockout, config.accountLockout);
   const production = config.secureCookies;
 
@@ -39,15 +39,15 @@ export function passwordResetController(config: AppConfig) {
   // background means the answer takes the same time whether or not the address has an account.
   async function sendResetLink(email: string) {
     if (!config.email) return;
-    if (!(await emailsPerAddress(addressKey(email)))) return;
-    if (isAdminEmail(config, email)) return;
-    const user = await User.findOne({ email }).select('fullName isActive');
-    if (!user || !user.isActive) return;
-    const page = resetPageUrl(config.siteUrl, production);
+    if (!(await emailsPerAddress(addressKey(account === 'customer' ? email : `${account}:${email}`)))) return;
+    if (account === 'customer' && isAdminEmail(config, email)) return;
+    const owner = await resettableAccount(account, email);
+    if (!owner) return;
+    const page = resetPageUrl(config.siteUrl, production, account);
     if (!page) { console.error('Password reset email not sent: PUBLIC_SITE_URL must be an https:// address'); return; }
-    const token = await createResetToken(user._id);
+    const token = await createResetToken(account, owner._id);
     await sendEmail(config.email, passwordResetEmail({
-      to: email, name: user.fullName.trim().split(/\s+/)[0] ?? '', link: `${page}#token=${token}`, minutes: RESET_MINUTES,
+      to: email, account, name: owner.fullName.trim().split(/\s+/)[0] ?? '', link: `${page}#token=${token}`, minutes: RESET_MINUTES,
     }));
   }
 
@@ -64,7 +64,7 @@ export function passwordResetController(config: AppConfig) {
 
     validateToken: async (req: Request, res: Response) => {
       validate.bodyObject(req.body);
-      const { record } = await checkResetToken(req.body.token);
+      const { record } = await checkResetToken(account, req.body.token);
       res.json({ valid: true, expiresAt: record.expiresAt.toISOString() });
     },
 
@@ -72,29 +72,29 @@ export function passwordResetController(config: AppConfig) {
       validate.bodyObject(req.body);
       // The password rules are checked before the link is touched, so a rejected password never uses it up.
       const password = validate.password(req.body, 'password');
-      const { record, user } = await checkResetToken(req.body.token);
-      if (await bcrypt.compare(password, user.password)) throw new HttpError(400, 'Choose a different password from your current one');
+      const { record, owner } = await checkResetToken(account, req.body.token);
+      if (await bcrypt.compare(password, owner.password ?? '')) throw new HttpError(400, 'Choose a different password from your current one');
       if (!(await claimResetToken(record._id))) {
         // Another request used (or replaced) the link in the meantime; checkResetToken now names why.
-        await checkResetToken(req.body.token);
+        await checkResetToken(account, req.body.token);
         throw resetProblem('used');
       }
       try {
-        user.password = password;
+        owner.password = password;
         // A new token version ends every sign-in this account has, on every device, at once.
-        user.tokenVersion += 1;
-        await user.save();
+        owner.tokenVersion += 1;
+        await owner.save();
       } catch (error) {
         await releaseResetToken(record._id);
         throw error;
       }
       await Promise.all([
-        endAllSessions('customer', user._id),
-        revokeResetTokens(user._id),
-        signInAttempts.clearEverywhere(`customer:${user.email}`),
+        endAllSessions(account, owner._id),
+        revokeResetTokens(account, owner._id),
+        signInAttempts.clearEverywhere(`${account}:${owner.email}`),
       ]);
-      // This browser too: the customer signs in again with the new password.
-      await endSession(req, res, config, 'customer');
+      // This browser too: they sign in again with the new password.
+      await endSession(req, res, config, account);
       res.json({ message: 'Your password has been reset. Please sign in with your new password.' });
     },
   };

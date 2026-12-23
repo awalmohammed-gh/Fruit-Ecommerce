@@ -41,8 +41,9 @@ import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedRef
 import { createNotification } from "../services/notifications.js";
 import { doorRequestFor, momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
 import { paymentReference, riderTrip, tripNumber, tripSummaries, type TripPart } from "../services/trips.js";
-import { endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
-import { failureLock, signInGuard } from "../middleware/rateLimit.js";
+import { endAllSessions, endSession, partnerBlock, restorePartner, startSession } from "../middleware/auth.js";
+import { failureLock, signInGuard, signInLock } from "../middleware/rateLimit.js";
+import { revokeResetTokens } from "../services/passwordReset.js";
 import type { AppConfig } from "../types.js";
 import { securityLog } from "../services/securityLog.js";
 import { fieldName } from "../middleware/fieldName.js";
@@ -162,6 +163,7 @@ async function byReference(body: unknown) {
 export function deliveryController(config: AppConfig) {
   // Failed sign-ins per partner account, and wrong delivery codes per delivery.
   const attempts = signInGuard("sign-in", config.loginLockout, config.accountLockout);
+  const wrongPasswords = signInLock("partner-password", config.loginLockout);
   const wrongCodes = failureLock("delivery-code", CODE_ATTEMPTS, (minutes) => `Too many wrong codes for this delivery. Try again in ${minutes} minute${minutes === 1 ? "" : "s"} or contact GreenFarm.`);
   return {
     // ---------- Public: applying, checking status, activating ----------
@@ -249,6 +251,26 @@ export function deliveryController(config: AppConfig) {
       Object.assign(req.deliveryPartner, validate.partnerProfile(req.body));
       await req.deliveryPartner.save();
       res.json({ message: "Profile updated", partner: ownApplication(req.deliveryPartner) });
+    },
+    /** PATCH /password { currentPassword, newPassword }: signs out the partner's other phones; this one stays signed in. */
+    changePassword: async (req: Request, res: Response) => {
+      validate.bodyObject(req.body);
+      const current = validate.password(req.body, "currentPassword", false), next = validate.password(req.body, "newPassword");
+      const id = req.deliveryPartner._id;
+      await wrongPasswords.check(res, String(id));
+      const partner = await DeliveryPartner.findById(id).select("+password +tokenVersion");
+      if (!partner?.password || !(await bcrypt.compare(current, partner.password))) {
+        await wrongPasswords.fail(String(id));
+        throw new HttpError(400, "Current password is incorrect");
+      }
+      await wrongPasswords.clear(String(id));
+      if (current === next) throw new HttpError(400, "Choose a different new password");
+      partner.password = next;
+      partner.tokenVersion += 1;
+      await partner.save();
+      await Promise.all([endAllSessions("partner", id), revokeResetTokens("partner", id)]);
+      await startSession(res, config, "partner", id, partner.tokenVersion);
+      res.json({ message: "Password changed. Your other phones and computers have been signed out." });
     },
     /** GET /badges: the signed-in rider's own deliveries waiting to be accepted (the sidebar badge). */
     badges: async (req: Request, res: Response) => {

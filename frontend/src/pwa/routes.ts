@@ -10,7 +10,7 @@ const path = (pathname: string) => pathname.toLowerCase().replace(/\/+$/, "") ||
 const QUIET = [
   /^\/checkout$/, /^\/login$/, /^\/forgot-password$/, /^\/reset-password$/, /^\/account(?:\/|$)/, /^\/my-address$/,
   /^\/admin\/products\/(new|[^/]+\/edit)$/, /^\/admin\/settings$/,
-  /^\/delivery-partner\/(login|apply)$/, /^\/delivery-partner\/deliveries\/[^/]+$/,
+  /^\/delivery-partner\/(login|apply|forgot-password|reset-password)$/, /^\/delivery-partner\/deliveries\/[^/]+$/,
   /^\/sell$/, /^\/seller(?:\/|$)/, /^\/admin\/vendors$/,
 ];
 export const quietRoute = (pathname: string) => QUIET.some((pattern) => pattern.test(path(pathname)));

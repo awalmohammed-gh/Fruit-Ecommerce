@@ -156,7 +156,7 @@ export function authController(config: AppConfig) {
       await user.save();
       // Sign out every other browser and device, then give this one a fresh sign-in. Any password reset link
       // sent before the change stops working too.
-      await Promise.all([endAllSessions("customer", user._id), revokeResetTokens(user._id)]);
+      await Promise.all([endAllSessions("customer", user._id), revokeResetTokens("customer", user._id)]);
       await startSession(res, config, "customer", user._id, user.tokenVersion);
       res.json({ message: "Password changed. Other sessions have been signed out.", user: safeUser(user) });
     },

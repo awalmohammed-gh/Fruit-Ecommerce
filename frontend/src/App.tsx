@@ -336,6 +336,8 @@ const App = () => {
 
         {/* Delivery partners: their own accounts and sign-in, separate from customers. The layout checks the partner session. */}
         <Route path="/delivery-partner/login" element={<DeliveryLogin />} />
+        <Route path="/delivery-partner/forgot-password" element={<ForgotPassword account="partner" />} />
+        <Route path="/delivery-partner/reset-password" element={<ResetPassword account="partner" />} />
         <Route path="/delivery-partner" element={<DeliveryLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<DeliveryDashboard />} />

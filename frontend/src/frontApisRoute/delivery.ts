@@ -144,6 +144,12 @@ export const deliveryApi = {
   me: () => apiRequest<{ partner: PartnerApplication | null }>("/delivery/me"),
   profile: () => partnerRequest<{ partner: PartnerApplication }>("/delivery/profile"),
   updateProfile: (input: PartnerProfileInput) => partnerRequest<{ partner: PartnerApplication; message: string }>("/delivery/profile", json("PATCH", input)),
+  // Signs out the partner's other devices; this browser gets a fresh sign-in.
+  changePassword: (currentPassword: string, newPassword: string) => partnerRequest<{ message: string }>("/delivery/password", json("PATCH", { currentPassword, newPassword })),
+  // A forgotten password, as for customers (auth.ts): ask for a link, check it, then set a new password with it.
+  forgotPassword: (email: string) => apiRequest<{ message: string }>("/delivery/forgot-password", json("POST", { email })),
+  validateResetToken: (token: string) => apiRequest<{ valid: true; expiresAt: string }>("/delivery/reset-password/validate", json("POST", { token })),
+  resetPassword: (token: string, password: string) => apiRequest<{ message: string }>("/delivery/reset-password", json("POST", { token, password })),
   summary: () => partnerRequest<{ summary: DeliverySummary }>("/delivery/summary"),
   /** The sidebar badge: the rider's own deliveries waiting to be accepted. */
   badges: () => partnerRequest<{ badges: RiderBadgeCounts }>("/delivery/badges"),
