@@ -1,5 +1,5 @@
 /**
- * Hero: the home page's carousel of slides set in Admin → Settings → Hero. Module: components/landing.
+ * Hero: the home page's carousel of slides set in Admin → Storefront → Hero. Module: components/landing.
  * HeroView draws the slides (also used by the admin preview with unsaved changes): a seamless loop with swipe, arrows,
  * dots and autoplay that starts once the first photo has loaded. The slides follow a dragging finger. On phones the
  * home page shows each slide as a card with the next one peeking in and the dots underneath (pages/home.css).
@@ -17,6 +17,7 @@ import ContentLink from "../common/ContentLink";
 import { useBrandPicture } from "../../hooks/useBrandPicture";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import type { ShownPicture } from "../../frontApisRoute/brands";
+import { shownSlides } from "../../utils/heroSlides";
 import { responsiveImage } from "../../utils/links";
 import type { HeroSlide } from "../../frontApisRoute/content";
 import "./hero.css";
@@ -30,6 +31,7 @@ interface HeroViewProps {
 }
 
 const DEFAULT_AUTOPLAY_SECONDS = 5;
+const SEEN = ["image", "label", "heading", "highlight", "description", "primaryText", "primaryLink", "secondaryText", "secondaryLink"];
 // How wide the slide photo is drawn. It covers the banner. On phones each slide is a card about 12rem tall, so a
 // wide photo (up to 2.3:1) is drawn up to about 28rem wide. On wider screens it is the banner's width, which is the
 // store's (--gf-store-width, index.css).
@@ -39,72 +41,6 @@ const HERO_PARTNER_SIZES = "(max-width: 767px) 92vw, (min-width: 1786px) 96rem, 
 const PREVIOUS_HERO_IMAGE = "/content/greenfarm-hero.jpg";
 // How far a finger must drag a slide before letting go moves the carousel, in pixels.
 const SWIPE_DISTANCE = 48;
-
-// Shown until the admin saves slides of their own (Admin → Settings → Hero). The first photo is the page's largest
-// paint, so it is the lightest of the four.
-const DEFAULT_HERO_SLIDES: HeroSlide[] = [
-  {
-    image: "/content/hero-grocery-bags.jpg",
-    label: "Fresh & Healthy",
-    heading: "Fresh groceries, delivered to your",
-    highlight: "doorstep.",
-    description: "Crisp vegetables, ripe fruit and pantry staples at great prices.",
-    primaryText: "Shop now",
-    primaryLink: "/products",
-    secondaryText: "Shop Vegetables",
-    secondaryLink: "/category/vegetables-herbs",
-    active: true,
-  },
-  {
-    image: "/content/hero-tropical-fruits.jpg",
-    label: "Sun-Ripened Fruit",
-    heading: "Oranges, Limes",
-    highlight: "& Tropical Fruits.",
-    description: "Juicy oranges, zesty limes, passion fruit, kiwi, avocado and coconut, picked at peak ripeness.",
-    primaryText: "Shop Fresh Fruits",
-    primaryLink: "/category/fresh-fruits",
-    secondaryText: "Today's Deals",
-    secondaryLink: "/deals",
-    active: true,
-  },
-  {
-    image: "/content/hero-market-family.jpg",
-    label: "From the Market",
-    heading: "Your weekly market shop,",
-    highlight: "without the trip.",
-    description: "Fresh fruit, vegetables and everyday staples from trusted sellers, packed for your family.",
-    primaryText: "Shop now",
-    primaryLink: "/products",
-    secondaryText: "Browse Categories",
-    secondaryLink: "/categories",
-    active: true,
-  },
-  {
-    image: "/content/hero-plantain-yam.jpg",
-    label: "Kitchen Staples",
-    heading: "Plantain, Yam",
-    highlight: "& Fresh Roots.",
-    description: "Firm green plantain and fresh yam for ampesi, kelewele and everyday cooking.",
-    primaryText: "Shop Tubers & Plantain",
-    primaryLink: "/category/tubers-roots-plantain",
-    secondaryText: "All Produce",
-    secondaryLink: "/products",
-    active: true,
-  },
-  {
-    image: "/content/hero-seller-market.jpg",
-    label: "Sell on GreenFarm",
-    heading: "Grow your business",
-    highlight: "with GreenFarm.",
-    description:
-      "Farmers, market traders and shops: open your own store on GreenFarm and reach customers across Ghana.",
-    primaryText: "Become a Seller",
-    primaryLink: "/sell",
-    secondaryText: "Meet Our Sellers",
-    secondaryLink: "/vendors",
-    active: true,
-  },
-];
 
 // Where a built-in photo's subject is, when cropping it to the banner would cut it off (CSS object-position). The wide
 // desktop banner shows only a horizontal band of a photo, the middle one unless a focus says otherwise: the seller's
@@ -117,15 +53,6 @@ const LEGACY_HERO_IMAGES = new Set([
   "/content/hero-banner.jpg",
   "/content/hero-banner.webp",
 ]);
-
-function isFactorySingleHero(slides: HeroSlide[]) {
-  if (slides.length !== 1) return false;
-  const only = slides[0]!;
-  return (
-    (only.heading === "Fresh Produce," && only.highlight === "Better Living.") ||
-    (only.heading === "The market comes to" && only.highlight === "your kitchen.")
-  );
-}
 
 function resolveSlideImage(image: string) {
   if (!image) return "";
@@ -188,7 +115,6 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
     ? [slides[count - 1]!, ...slides, slides[0]!, slides[1]!]
     : slides;
 
-  const intervalSeconds = autoplaySeconds > 0 ? autoplaySeconds : DEFAULT_AUTOPLAY_SECONDS;
 
   // Pre-decode the slide photos once they may load, so the first transition never hitches on rasterization.
   // Decoding the <img> elements themselves reuses the copy their srcset picked: no second download.
@@ -253,8 +179,8 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
   };
 
   useEffect(() => {
-    // Autoplay starts once the first photo is in, so the next slide never arrives without its picture.
-    if (!isSlider || preview || tabHidden || !primed || dragging) return;
+    // Autoplay starts once the first photo is in, so the next slide never arrives without its picture. 0 seconds: off.
+    if (!isSlider || !autoplaySeconds || preview || tabHidden || !primed || dragging) return;
     const timer = window.setTimeout(() => {
       setTrackIndex((current) => {
         if (current >= count + 1) {
@@ -265,9 +191,9 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
         setInstant(false);
         return current + 1;
       });
-    }, intervalSeconds * 1000);
+    }, autoplaySeconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [isSlider, preview, tabHidden, primed, dragging, trackIndex, count, intervalSeconds]);
+  }, [isSlider, preview, tabHidden, primed, dragging, trackIndex, count, autoplaySeconds]);
 
   const handleTrackTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || !isSlider) return;
@@ -479,8 +405,9 @@ const Hero = () => {
   if (data?.hero.slides.length === 0) {
     return <><h1 className="sr-only">{data.seo?.defaultTitle || "GreenFarm"}</h1>{partner && <BrandAdvert advert={partner} />}</>;
   }
-  const slides = !data || isFactorySingleHero(data.hero.slides) ? DEFAULT_HERO_SLIDES : data.hero.slides;
-  return <HeroView key={JSON.stringify(slides)} slides={slides} partner={partner} autoplaySeconds={data?.hero.autoplaySeconds || DEFAULT_AUTOPLAY_SECONDS} />;
+  const slides = shownSlides(data?.hero.slides);
+  // The key holds only what shoppers see: the same slides coming back from the server with IDs don't start it again.
+  return <HeroView key={JSON.stringify(slides, SEEN)} slides={slides} partner={partner} autoplaySeconds={data?.hero.autoplaySeconds ?? DEFAULT_AUTOPLAY_SECONDS} />;
 };
 
 export default Hero;

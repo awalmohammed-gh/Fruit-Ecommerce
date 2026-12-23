@@ -1,7 +1,7 @@
 /**
  * The home page's sections that staff can hide (2026-12-22 redesign; "services" and "officialStore" and the new order
  * added the same day), in the order shoppers see them, and the starting values of
- * their settings (Admin → Settings → Homepage sections, SiteContent.home). The storefront has the same list
+ * their settings (Admin → Storefront → Homepage sections, SiteContent.home). The storefront has the same list
  * (frontend/src/utils/homeSections.ts). Changing a key here needs the same change there.
  */
 export const HOME_SECTIONS = [

@@ -1,5 +1,5 @@
 /**
- * AdvertSettings: Settings → Advertisements: the announcement bar, the delivery partner banner and the deals strip,
+ * AdvertSettings: Storefront → Announcements: the announcement bar, the delivery partner banner and the deals strip,
  * The announcement bar can rotate: up to MAX_MESSAGES more messages (none to start with), each with an optional link,
  * take turns with the first message every 3 to 15 seconds; the preview rotates the same way.
  * each with its own fields, a show/hide switch and a scaled preview of what shoppers would see (the storefront's own

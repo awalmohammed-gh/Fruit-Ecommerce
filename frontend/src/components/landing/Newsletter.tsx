@@ -1,5 +1,5 @@
 /**
- * Newsletter: the deals strip at the bottom of the home page, set in Admin → Settings → Advertisements.
+ * Newsletter: the deals strip at the bottom of the home page, set in Admin → Storefront → Announcements.
  * NewsletterView is the strip itself, also used by the admin preview with unsaved changes. Module: components/landing.
  */
 import { Mail, ArrowRight } from "lucide-react";
@@ -10,7 +10,7 @@ import { useSiteContent } from "../../hooks/useSiteContent";
 import type { Advert } from "../../frontApisRoute/content";
 import { sizedImage } from "../../utils/links";
 
-// The deals strip at the bottom of the home page, set in Admin → Settings → Advertisements.
+// The deals strip at the bottom of the home page, set in Admin → Storefront → Announcements.
 // The admin preview renders the view with unsaved changes.
 export const NewsletterView = ({ ad }: { ad: Advert }) => (
     <m.section {...revealOnScroll} variants={fadeUp} aria-labelledby="newsletter-heading" className="grid md:grid-cols-[1fr_auto] items-center gap-6 rounded-2xl border border-app-border bg-white p-6 sm:p-8">

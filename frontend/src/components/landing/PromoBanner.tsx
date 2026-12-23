@@ -1,5 +1,5 @@
 /**
- * Promotional banners set in Admin → Settings → Promotional Banners. Module: components/landing.
+ * Promotional banners set in Admin → Storefront → Banners. Module: components/landing.
  * BannerCard draws one banner (also the admin preview). PromoBanners shows every live banner for one placement on the
  * site; category banners show on their category, or on all categories when none is set.
  */
@@ -13,7 +13,7 @@ import { sizedImage } from "../../utils/links";
 
 type BannerContent = Pick<StoreBanner, "badge" | "title" | "highlight" | "description" | "image" | "buttonText" | "buttonLink">;
 
-// One promotional banner, as set in Admin → Settings → Promotional Banners. Also used for the admin preview.
+// One promotional banner, as set in Admin → Storefront → Banners. Also used for the admin preview.
 export const BannerCard = ({ banner }: { banner: BannerContent }) => (
   <m.section aria-label={banner.title} className="relative overflow-hidden rounded-3xl bg-app-green" {...revealOnScroll} variants={fadeUp}>
     <div className={`grid items-center gap-4 p-6 sm:p-10 lg:p-12 ${banner.image ? "md:grid-cols-2" : ""}`}>

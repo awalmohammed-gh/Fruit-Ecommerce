@@ -67,7 +67,7 @@ The reusable `backend/services/notifications.ts` service supports individual and
 
 ## Management notices and their switches
 
-The admin chooses which notices appear in their bell under **Settings → Preferences → Notifications**. Each switch has its own notice type, and all are on by default:
+The admin chooses which notices appear in their bell under **My Settings → Preferences → Notifications**. Each switch has its own notice type, and all are on by default:
 
 | Switch | Type | Sent when |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ The admin chooses which notices appear in their bell under **Settings → Prefer
 
 Switching a type off hides it from the admin's feed and unread count without deleting anything; switching it back on shows what arrived in the meantime. Other admin notices (delivered and customer-cancelled orders, which keep type `order`, and broadcasts) are always shown. Notices created before these types existed keep their old types and expire normally.
 
-The low-stock limit (**Settings → General**, default 10) is saved to the admin's account with the other preferences, so the dashboard and the notices use the same value. Low-stock and order notices are written in the order's transaction, so a failed order leaves none behind. Notices are in-app only; no email is sent for them.
+The low-stock limit (**My Settings → Preferences**, default 10) is saved to the admin's account with the other preferences, so the dashboard and the notices use the same value. Low-stock and order notices are written in the order's transaction, so a failed order leaves none behind. Notices are in-app only; no email is sent for them.
 
 The project has no separate manager role or inquiry submission flow. Existing admin permissions are reused; no new role or unrelated inquiry system has been introduced.
 

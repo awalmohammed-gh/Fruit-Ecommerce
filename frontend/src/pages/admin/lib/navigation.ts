@@ -7,8 +7,8 @@
  * (/admin/seller-applications, and /admin/seller-applications/:id for one application); the older page at
  * /admin/vendors is "Sellers" (approved businesses, and applications made before the redesign).
  * Phase 14 (platform administration): the sidebar follows the marketplace administration layout: Overview, Vendors
- * (Vendors and Vendor Applications), Catalogue, Orders & Delivery, Customers, Marketing, Reports & Analytics,
- * Notifications, and Administration (Marketplace Settings, Administrators & Permissions, Audit Logs, Moderation Log).
+ * (Vendors and Vendor Applications), Catalogue, Orders & Delivery, Customers, Marketing (Storefront first: how the shop looks),
+ * Reports & Analytics, Notifications, and Administration (My Settings, Administrators & Permissions, Audit Logs, Moderation Log).
  * Selling units (the units of products' selling options) and product types (what a product is, and so which units suit it)
  * are managed under Catalogue, with the categories permission.
  * Pre-orders (every seller's, and GreenFarm's own) are under Orders & Delivery, with the orders permission.
@@ -38,6 +38,7 @@ import {
   FileTextIcon,
   FolderTreeIcon,
   LayoutDashboardIcon,
+  PanelTopIcon,
   MapPinnedIcon,
   PackageIcon,
   RouteIcon,
@@ -113,6 +114,7 @@ export const adminNavigation: NavSection[] = [
   {
     title: "Marketing",
     items: [
+      { to: "/admin/storefront", label: "Storefront", icon: PanelTopIcon },
       { to: "/admin/marketplace/promotions", label: "Promotions", icon: MegaphoneIcon },
       { to: "/admin/marketplace/boosts", label: "Boosts", icon: RocketIcon },
       { to: "/admin/marketplace/brands", label: "Brand Advertising", icon: BuildingIcon, badge: "brandAdverts" },
@@ -131,7 +133,7 @@ export const adminNavigation: NavSection[] = [
   {
     title: "Administration",
     items: [
-      { to: "/admin/settings", label: "Marketplace Settings", icon: SettingsIcon },
+      { to: "/admin/settings", label: "My Settings", icon: SettingsIcon },
       { to: "/admin/administrators", label: "Administrators & Permissions", icon: UserCogIcon },
       { to: "/admin/audit-log", label: "Audit Logs", icon: HistoryIcon },
       { to: "/admin/marketplace/moderation-log", label: "Moderation Log", icon: ScrollTextIcon },
@@ -167,6 +169,7 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/inventory": ["catalog:read", "catalog:write"],
   "/admin/inventory/low-stock": ["catalog:read", "catalog:write"],
   "/admin/deals": ["catalog:read", "catalog:write"],
+  "/admin/storefront": ["marketplace:manage"],
   "/admin/marketplace/featured": ["marketplace:manage"],
   "/admin/marketplace/promotions": ["marketplace:manage"],
   "/admin/marketplace/boosts": ["marketplace:manage"],
@@ -178,16 +181,11 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/audit-log": ["activity:read"],
 };
 
-/** Without marketplace:manage the settings page holds only the person's own account and preferences, so it is named that. */
-const ownSettings = (admin: AdminAccount | null) => !!admin && !adminCan(admin, "marketplace:manage");
-const MY_SETTINGS = "My Settings";
-
 export function visibleAdminNavigation(admin: AdminAccount | null) {
   return adminNavigation.map(section => ({
     ...section, items: section.items.filter(item => item.to === "/admin/settings" ||
       (item.to === "/admin/dashboard" && !!admin && !admin.mustChangePassword && admin.permissions.length > 0) ||
-      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" : adminCan(admin, ...(pagePermissions[item.to] ?? []))))
-      .map(item => item.to === "/admin/settings" && ownSettings(admin) ? { ...item, label: MY_SETTINGS } : item),
+      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" : adminCan(admin, ...(pagePermissions[item.to] ?? [])))),
   })).filter(section => section.items.length);
 }
 
@@ -206,9 +204,9 @@ export function adminLanding(admin: AdminAccount) {
 
 export interface Crumb { label: string; to?: string }
 
-export function breadcrumbFor(pathname: string, admin: AdminAccount | null = null): Crumb[] {
+export function breadcrumbFor(pathname: string): Crumb[] {
   const path = pathname.replace(/\/+$/, "") || "/admin";
-  if (path === "/admin/settings" && ownSettings(admin)) return [{ label: MY_SETTINGS }];
+  if (path === "/admin/settings") return [{ label: "My Settings" }];
   if (path === "/admin" || path === "/admin/dashboard") return [{ label: "Overview" }, { label: "Dashboard" }];
   if (path === "/admin/products/new") return [{ label: "Products", to: "/admin/products" }, { label: "Add product" }];
   if (/^\/admin\/products\/[^/]+\/edit$/.test(path)) return [{ label: "Products", to: "/admin/products" }, { label: "Edit product" }];

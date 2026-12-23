@@ -107,7 +107,7 @@ export async function boostSettings() {
   return { ...saved, storePackages: saved.storePackages ?? [] };
 }
 
-/** Whether the home page shows each kind's row now (Admin → Settings → Homepage sections). */
+/** Whether the home page shows each kind's row now (Admin → Storefront → Homepage sections). */
 export async function homeRows(): Promise<Record<AdvertKind, boolean>> {
   const hidden: readonly string[] = (await siteContent()).home?.hidden ?? [];
   return { product: !hidden.includes('sponsored'), store: !hidden.includes('officialStore') };

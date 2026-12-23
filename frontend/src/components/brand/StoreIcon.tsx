@@ -1,6 +1,6 @@
 /**
  * StoreIcon: the store's logo mark, shown next to the "GreenFarm" name wherever the brand appears (headers, footers,
- * sign-in pages, the workspaces). Module: components/brand. It is the favicon saved in Admin → Settings → Search &
+ * sign-in pages, the workspaces). Module: components/brand. It is the favicon saved in Admin → Storefront → Search &
  * sharing, or the built-in icon. Props: size, tile (a white tile behind it for dark backgrounds), className.
  */
 import { useSiteContent } from "../../hooks/useSiteContent";
@@ -18,7 +18,7 @@ interface StoreIconProps {
 }
 
 /**
- * The store's logo mark: the favicon saved in Admin → Settings → Search & sharing, or the built-in icon.
+ * The store's logo mark: the favicon saved in Admin → Storefront → Search & sharing, or the built-in icon.
  * Shown next to the "GreenFarm" name wherever the brand appears. Until the settings arrive the space is held
  * empty, so a page never flashes the built-in icon and then swaps to the saved one.
  */
