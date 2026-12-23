@@ -88,3 +88,38 @@ test('what the database accepts, and percentages from before ranges', async () =
   assert.equal('bands' in old, false);
   assert.deepEqual(at([old as unknown as RateRow], 75), { rate: 8, from: 'normal' });
 });
+
+test('every price gets exactly one percentage, and the website works out the same one as the server', async () => {
+  // The website's own copy of the rule, so a seller is never shown another amount than the one an order carries.
+  const website = async (name: string) => import(new URL(`../../frontend/src/utils/${name}.ts`, import.meta.url).href);
+  const [{ rateAt }, { placesOf }, { split }] = await Promise.all([website('commissionRanges'), website('sellerCommission'), website('commission')]);
+  // The same made-up rules every time, so a failure can be repeated.
+  let seed = 20261223;
+  const random = (below: number) => { seed = (seed * 48271) % 2147483647; return seed % below; };
+  const place = () => {
+    const bands: CommissionBand[] = [];
+    for (let from = random(3) * 700; bands.length < random(5); from += random(2) * 500) {
+      const below = from + 1 + random(3000);
+      bands.push({ from, below: random(4) ? below : null, rate: random(5001) / 100 });
+      if (bands.at(-1)!.below === null) break;
+      from = below;
+    }
+    assert.equal(bandProblem(bands), null);
+    return { rate: random(3) ? random(5001) / 100 : null, bands };
+  };
+  for (let round = 0; round < 400; round += 1) {
+    const size = random(2) ? { variant: '1kg', ...place() } : null, [product, category, normal] = [place(), place(), place()];
+    const rows = [row('product', product.rate, product.bands, size ? [size as Size] : []), row('category', category.rate, category.bands), row('normal', normal.rate, normal.bands)];
+    const sheet = sheetAt(rows, now), seen = placesOf({ normal, categories: { rice: category }, product: { ...product, sizes: size ? { '1kg': size } : {} } }, 'rice', '1kg');
+    const edges = [size, product, category, normal].flatMap((entry) => entry?.bands.flatMap(({ from, below }) => [from, below ?? from]) ?? []);
+    for (const price of new Set([0, 1, random(20_000), ...edges.flatMap((edge) => [Math.max(0, edge - 1), edge, edge + 1])])) {
+      const found = rateFor(sheet, { _id: 'p1', category: 'rice' }, '1kg', price), shown = rateAt(seen, price);
+      assert.deepEqual([shown.rate, shown.from], [found.rate, found.from], `round ${round}, ${price} pesewas`);
+      const holding = [size, product, category, normal].flatMap((entry) => entry?.bands.filter((entry) => entry.from <= price && (entry.below == null || price < entry.below)).slice(1) ?? []);
+      assert.equal(holding.length, 0, 'no place has two ranges for one price');
+      const kept = commissionOf(price / 100, found.rate), parts = split(price / 100, found.rate);
+      assert.ok(kept >= 0 && kept <= price / 100);
+      assert.equal(Math.round(parts.receive * 100), price - Math.round(kept * 100), 'the seller is shown what the order leaves them');
+    }
+  }
+});

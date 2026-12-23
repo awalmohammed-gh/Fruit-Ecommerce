@@ -52,7 +52,7 @@ const schema = new mongoose.Schema({
     default: [], validate: (entries: unknown[]) => entries.length <= HISTORY_KEPT },
 }, { timestamps: true, optimisticConcurrency: true });
 
-// The Percentages page: products with their own percentage, last changed first.
+// The Commission page: finds the products with their own percentage.
 schema.index({ scope: 1, updatedAt: -1 });
 
 export const rateKey = {
