@@ -1,0 +1,10 @@
+/* The form for one boost package, with the card sellers will see beside it (BoostPackageDialog.tsx). */
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 24px; }
+.fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Stays in view while the places are ticked, since they change it. */
+.preview { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (max-width: 767px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .preview { position: static; align-self: auto; }
+}

@@ -1,6 +1,6 @@
 /**
  * Changes to a list of boost packages, on the Super Admin's Boosts page. Module: promotions; pure functions, used by
- * pages/admin/BoostPackageManager.tsx (tests/boost-packages.test.ts). The server checks the whole list again.
+ * pages/admin/boosts/BoostPackages.tsx (tests/boost-packages.test.ts). The server checks the whole list again.
  */
 import type { PackageInput } from "../frontApisRoute/boosts";
 

@@ -78,7 +78,7 @@ No new collection, field, index, migration, npm package or environment variable.
 | `backend/models/BoostSettings.ts`, `ProductBoost.ts` | The new fields. |
 | `backend/services/boosts.ts` | `cleanPackages` checks them, `soldPackages` counts, buying keeps the package ID. |
 | `backend/controllers/boostController.ts` | `sold`, `seenUpdatedAt`, and the description and badge for sellers. |
-| `frontend/src/pages/admin/BoostPackageManager.tsx`, `.module.css` (new) | The switch, the limit, the tabs and the lists. Replaces the old form in `AdminBoosts.tsx`. |
+| `frontend/src/pages/admin/boosts/PlatformSettings.tsx`, `BoostPackages.tsx`, `PackageRow.tsx`, `useBoostSettings.ts` | The switch, the limit, the tabs and the lists. Since the page's redesign (2026-12-23) in place of `BoostPackageManager.tsx`. |
 | `frontend/src/pages/admin/BoostPackageDialog.tsx` (new) | Adding and editing, with the preview. |
 | `frontend/src/utils/boostPackageList.ts` (new) | Moving, putting back, and what is wrong with a package being typed. |
 | `frontend/src/components/admin/BoostPackageCard.tsx` | Shows the badge and the description. |
@@ -244,7 +244,7 @@ running boosts would then be shown everywhere.
 | `backend/services/boostCounts.ts` | Counts only in a boost's own places. |
 | `frontend/src/utils/boostPlaces.ts` (new) | The words for each place. |
 | `frontend/src/pages/admin/BoostPlacePicker.tsx`, `.module.css` (new) | The cards to tick. |
-| `frontend/src/pages/admin/BoostPackageDialog.tsx`, `BoostPackageManager.tsx`, `.module.css`, `AdminBoosts.tsx` | The form, each package's places, wording. |
+| `frontend/src/pages/admin/BoostPackageDialog.tsx`, `.module.css`, `boosts/BoostPackages.tsx`, `AdminBoosts.tsx` | The form, each package's places, wording. |
 | `frontend/src/utils/boostPackages.ts`, `boostHistory.ts`, `boostPackageList.ts` | Benefits, what can be bought, warnings, Boost Again, form check. |
 | `frontend/src/pages/seller/SellerBoosts.tsx`, `BoostPurchaseDialog.tsx`, `RunningBoosts.tsx`, `sellerCenter/SellerWelcome.tsx` | Show the places of each plan and boost. |
 | `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-packages.test.ts`, `boost-history.test.ts` | Tests, also that server and store have the same places. |
