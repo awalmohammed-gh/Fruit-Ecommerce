@@ -173,6 +173,40 @@ Rules:
 
 No new field, index, collection, migration, package or variable. Brand adverts are unchanged.
 
-## Not done yet (each needs approval)
+## Step 5, part B: views and openings (built 2026-12-23)
 
-5. Part B: views and clicks (needs a new collection).
+Sellers see how often each boost was **seen** and **opened**, in all and place by place, on the running cards and in the
+history.
+
+- **Seen**: at least half of the card (for the Official Store row: of the row) was on the screen for a second, with the
+  page in front. **Opened**: a product boost, the product's own page; a store boost, any link of its card or row.
+- Each counts once for each time a page is opened. Opening counts as seen too. "Add to cart" is not an opening.
+- Only while the boost runs (and 5 minutes after, for pages still open). A stopped boost stops counting.
+- Boosts that started before this release say "Not counted", never 0 and never half of their numbers.
+- Robots and link previews are left out. Sellers and staff looking at the store do count.
+- Nothing about the shopper is sent or kept: no cookies, no sign-in, only the product or store and the place.
+- The address is public, so the numbers are a guide, not proof. No price depends on them.
+- Several cards go in one request; following a link or leaving the page sends what is waiting.
+
+| Address | What it does |
+| --- | --- |
+| `POST /api/home/shown` | `{ items: [{ place, what: "seen" or "opened", product: ID }, { ..., store: slug }] }`, at most 40. Always an empty 204, or 400. 600 in 15 minutes from one address. |
+| `GET /api/vendors/:slug/boosts` | Each boost now also has `results`: `{ views, clicks, places }`, or null (not counted). |
+
+| File | What it does |
+| --- | --- |
+| `backend/models/BoostCount.ts` (new) | The new collection: one total for each boost, day and place, with its own unique index. |
+| `backend/services/boostCounts.ts` (new) | The rules, adding up, and the results. |
+| `backend/models/ProductBoost.ts`, `StoreBoost.ts`, `services/boosts.ts` | A new optional field `counted`, set when a boost starts. |
+| `backend/config/database.ts`, `rateLimits.ts`, `routes/homeRoutes.ts`, `controllers/boostController.ts` | The collection's index, the limit and the address. |
+| `frontend/src/utils/boostCounts.ts`, `hooks/useBoostCount.ts`, `components/common/CountedBoost.tsx` (new) | Counting on the page, and the words sellers read. |
+| `frontend/src/components/landing/ProductShelf.tsx`, `OfficialStore.tsx`, `SponsoredRow.tsx`, `pages/VendorDirectory.tsx` | The places that count. |
+| `frontend/src/pages/seller/RunningBoosts.tsx`, `BoostHistory.tsx` | Show the numbers. |
+| `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-counts.test.ts` (new) | Tests. |
+
+Existing indexes, prices, payments and brand adverts are unchanged; no migration, package or variable. To undo: remove
+the code. The `boostcounts` collection and the `counted` field harm nothing if they stay.
+
+## Left out on purpose
+
+Orders or sales credited to a boost, paying per view or click, and bidding.

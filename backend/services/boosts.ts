@@ -45,6 +45,7 @@ import { sellerBalance } from './sellerEarnings.js';
 import { notifyAdmin, notifyVendor } from './notifications.js';
 import { publicCardFields, publicListings, publicListingSummary, type PublicProduct } from './publicCatalogue.js';
 import { publicVendorsInOrder } from './publicVendors.js';
+import { resultsFor } from './boostCounts.js';
 import { chargeCall, maskPhone, MOMO_NETWORKS, paystackOn, verifyTransaction, type ChargeData, type MomoNetwork } from './paystack.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -69,7 +70,7 @@ export interface AdvertFields {
     paystackStatus?: string | null; paidAt?: Date | null; adjustment?: Types.ObjectId | null;
   };
   note: string; by: string; stoppedBy?: string | null; hiddenAt?: Date | null; sellerHidden?: boolean | null;
-  remindedAt?: Date | null; endNoticeAt?: Date | null; createdAt: Date; updatedAt: Date;
+  remindedAt?: Date | null; endNoticeAt?: Date | null; counted?: boolean | null; createdAt: Date; updatedAt: Date;
 }
 export type Advert = HydratedDocument<AdvertFields>;
 export type AdvertKind = 'product' | 'store';
@@ -191,7 +192,10 @@ export async function earningsForBoosts(vendorId: Types.ObjectId) {
   return Math.max(0, Math.round((balance.holding.amount + balance.ready.amount + balance.corrections) * 100) / 100);
 }
 
-/** A seller's Product Boosts and Official Store adverts, newest first, brought up to date. */
+/**
+ * A seller's Product Boosts and Official Store adverts, newest first, brought up to date. results: how often each was
+ * seen and opened (services/boostCounts.ts); null when it never started or started before counting existed.
+ */
 export async function sellerBoosts(vendorId: Types.ObjectId) {
   await Promise.all([closeEnded('product', { vendorId }), closeEnded('store', { vendorId })]);
   await settleWaiting('product', { vendorId }).catch(() => undefined); // Paystack down: shown as still waiting
@@ -200,7 +204,9 @@ export async function sellerBoosts(vendorId: Types.ObjectId) {
     ProductBoost.find({ vendorId, sellerHidden: { $ne: true } }).sort({ createdAt: -1 }).limit(50).select('-hiddenAt').lean(),
     StoreBoost.find({ vendorId, sellerHidden: { $ne: true } }).sort({ createdAt: -1 }).limit(20).select('-hiddenAt').lean(),
   ]);
-  return [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))]
+  const found = await resultsFor([...boosts, ...stores].filter((advert) => advert.counted).map((advert) => advert._id));
+  const results = (advert: { _id: Types.ObjectId; counted?: boolean | null }) => (advert.counted ? found.get(String(advert._id)) ?? { views: 0, clicks: 0, places: [] } : null);
+  return [...boosts.map((boost) => ({ ...boost, kind: 'product' as const, results: results(boost) })), ...stores.map((store) => ({ ...store, kind: 'store' as const, results: results(store) }))]
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
@@ -311,7 +317,7 @@ async function payFromEarnings(base: Base): Promise<BoostAnswer> {
     }], { session });
     const [created] = await MODELS[base.kind].create([{
       ...base.fields, vendorId: base.vendorId, package: base.package, by: base.by,
-      _id: advertId, status: 'active', open: true, startsAt: now, endsAt: new Date(now.getTime() + base.package.days * DAY),
+      _id: advertId, status: 'active', open: true, counted: true, startsAt: now, endsAt: new Date(now.getTime() + base.package.days * DAY),
       payment: { method: 'earnings', paidAt: now, adjustment: adjustment!._id },
     }], { session });
     await notifyVendor(base.vendorId, { title: 'Boost started', message: `${started(created!)} ${cedis(base.package.price)} was taken from your earnings.`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
@@ -428,7 +434,7 @@ export async function settleBoostPayment(reference: string, now = new Date()) {
         }, session);
         return current.status;
       }
-      current.set({ status: 'active', open: true, startsAt: now, endsAt: new Date(now.getTime() + current.package.days * DAY), 'payment.paidAt': now, 'payment.paystackStatus': status });
+      current.set({ status: 'active', open: true, counted: true, startsAt: now, endsAt: new Date(now.getTime() + current.package.days * DAY), 'payment.paidAt': now, 'payment.paystackStatus': status });
       await current.save({ session });
       await notifyVendor(current.vendorId, { title: 'Boost started', message: `${started(current)} Paid ${cedis(current.package.price)} by mobile money.`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
       return current.status;

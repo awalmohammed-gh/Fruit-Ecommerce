@@ -20,6 +20,7 @@
  */
 import { ArrowRight, ArrowUpDown, LayoutGrid, MapPin, Megaphone, Search, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import CountedBoost from "../components/common/CountedBoost";
 import VendorCard from "../components/common/VendorCard";
 import VendorMenu from "../components/vendor/VendorMenu";
 import VendorPagination from "../components/vendor/VendorPagination";
@@ -58,7 +59,7 @@ function FeaturedVendors() {
   );
 }
 
-/** Stores with a paid boost running now. Renders nothing until they load, or if there are none. */
+/** Stores with a paid boost running now, counted when seen or opened (any link of the card). Renders nothing until they load, or if there are none. */
 function SponsoredStores() {
   const { data } = useResource("vendor-directory-sponsored", boostsApi.sponsoredStores);
   if (!data?.vendors.length) return null;
@@ -66,7 +67,7 @@ function SponsoredStores() {
     <section className="vendor-featured vendor-sponsored" aria-labelledby="vendor-sponsored-heading">
       <h2 id="vendor-sponsored-heading"><Megaphone aria-hidden="true" /> Sponsored stores</h2>
       <ul className="vendor-grid" aria-label="Sponsored stores">
-        {data.vendors.map(vendor => <li key={vendor.slug}><VendorCard vendor={vendor} /></li>)}
+        {data.vendors.map(vendor => <CountedBoost key={vendor.slug} boost={{ visit: vendor, shown: { place: "vendors", store: vendor.slug } }}><VendorCard vendor={vendor} /></CountedBoost>)}
       </ul>
     </section>
   );

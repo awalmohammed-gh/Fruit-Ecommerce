@@ -60,6 +60,8 @@ const schema = new mongoose.Schema({
   // When the seller was told it ends soon, and that it ended (services/boostReminders.ts). Missing: not told.
   remindedAt: { type: Date },
   endNoticeAt: { type: Date },
+  // Its views and openings are counted (services/boostCounts.ts). Missing: it started before counting existed.
+  counted: { type: Boolean },
 }, { timestamps: true });
 
 // One boost waiting for payment or running per product.

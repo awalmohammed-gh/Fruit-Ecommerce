@@ -5,7 +5,7 @@
  */
 import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
-import { perAccount } from '../middleware/rateLimit.js';
+import { ipLimit, perAccount } from '../middleware/rateLimit.js';
 import { homeController } from '../controllers/homeController.js';
 import { recentViewController as recent } from '../controllers/recentViewController.js';
 import type { AppConfig } from '../types.js';
@@ -28,5 +28,7 @@ export function homeRoutes(config: AppConfig) {
   router.get('/sponsored-stores', sponsoredController.stores);
   // Paid Official Store adverts running now: one store and its products.
   router.get('/official-store', sponsoredController.officialStore);
+  // Paid boosts seen or opened: daily totals only, nothing about the shopper (services/boostCounts.ts).
+  router.post('/shown', ipLimit('boost-count', config.requestLimits.boostCount), sponsoredController.count);
   return router;
 }

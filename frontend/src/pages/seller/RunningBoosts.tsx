@@ -1,5 +1,6 @@
 /**
- * RunningBoosts: the seller's boosts that run now, as cards: how long is left, the dates, what was paid, and a warning
+ * RunningBoosts: the seller's boosts that run now, as cards: how long is left, how often shoppers saw and opened it
+ * (as of when the page loaded), the dates, what was paid, and a warning
  * when shoppers can't see it (out of stock, or the row is hidden). A payment GreenFarm is checking has a card too.
  * Module: pages/seller. Parent: SellerBoosts.tsx. Words: utils/boostHistory.ts.
  * Props: data (the page's), boosts (running or being checked), onOver (one has just ended: load the page again).
@@ -11,12 +12,29 @@ import Badge from "../../components/admin/Badge";
 import Thumb from "../../components/admin/Thumb";
 import ui from "../../components/admin/ui.module.css";
 import { advertName, BOOST_STATUS, type ProductBoost, type SellerBoosts } from "../../frontApisRoute/boosts";
+import { byPlace, number, OPENED } from "../../utils/boostCounts";
 import { notShownNow, timeLeft, timeUsed } from "../../utils/boostHistory";
 import { BOOST_PLACE } from "../../utils/boostPackages";
 import { date, money, plural } from "../admin/lib/format";
 import styles from "./SellerBoosts.module.css";
 
 const MINUTE = 60_000;
+
+/** Seen and Opened in all, then each place where it was seen. */
+function Results({ boost }: { boost: ProductBoost }) {
+  if (!boost.results) return <p className={ui.hint} style={{ margin: 0 }}>Views: not counted. This boost started before GreenFarm began counting.</p>;
+  const { views, clicks, places } = boost.results;
+  return (
+    <div className={styles.results}>
+      <dl className={styles.resultPair}>
+        <div><dt>Seen</dt><dd>{number(views)}</dd></div>
+        <div><dt>Opened</dt><dd>{number(clicks)}</dd></div>
+      </dl>
+      {places.length > 0 && <ul className={styles.places}>{byPlace(boost.results).map(({ name, text }) => <li key={name}><span>{name}</span><span>{text}</span></li>)}</ul>}
+      <p>{views ? `Seen: on a shopper's screen. Opened: they ${OPENED[boost.kind]}.` : "No shopper has seen it yet."}</p>
+    </div>
+  );
+}
 
 export default function RunningBoosts({ data, boosts, onOver }: { data: SellerBoosts; boosts: ProductBoost[]; onOver: () => void }) {
   const [now, setNow] = useState(() => Date.now());
@@ -53,6 +71,7 @@ export default function RunningBoosts({ data, boosts, onOver }: { data: SellerBo
                 </div>
                 {/* The words above say the same, so the bar is only a picture of it. */}
                 <div className={styles.bar} aria-hidden="true"><span style={{ width: `${timeUsed(boost.startsAt, boost.endsAt, now)}%` }} /></div>
+                <Results boost={boost} />
                 <dl className={styles.runningFacts}>
                   <div><dt>Started</dt><dd>{date(boost.startsAt, true)}</dd></div>
                   <div><dt>Ends</dt><dd>{date(boost.endsAt, true)}</dd></div>
