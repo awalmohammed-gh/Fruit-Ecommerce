@@ -1,5 +1,5 @@
 /**
- * The Brands tab of Admin → Brand Adverts: the list, adding and editing (BrandForm.tsx), and suspending one, which stops
+ * The Brands tab of Admin → Brand Advertising: the list, adding and editing (BrandForm.tsx), and suspending one, which stops
  * all its adverts at once. The Super Admin can delete a brand that has no campaigns. Module: pages/admin/brands.
  * Props: brands (newest first), campaigns (to know which brands have one), onChanged (load the lists again).
  */

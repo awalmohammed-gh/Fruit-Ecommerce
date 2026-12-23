@@ -1,4 +1,4 @@
-/* Admin → Brand Adverts: the requests list, the preview and the campaign form. Uses the admin --gf-* tokens. */
+/* Admin → Brand Advertising: the requests list, the preview and the campaign form. Uses the admin --gf-* tokens. */
 .requests { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 0; padding: 0; list-style: none; }
 .request { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); }
 .requestHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -13,8 +13,6 @@
 .preview figcaption { margin-top: 6px; color: var(--gf-muted); font-size: var(--gf-type-caption); }
 .places { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .places legend { margin-bottom: 8px; padding: 0; }
-.thumb { width: 105px; aspect-ratio: 7 / 2; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--gf-surface-2); }
-.advert { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .history { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: var(--gf-type-body); }
 .history li { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid var(--gf-border); overflow-wrap: anywhere; }
 .link { overflow-wrap: anywhere; }

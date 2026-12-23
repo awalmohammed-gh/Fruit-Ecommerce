@@ -5,7 +5,7 @@
  * (layout/BrandRequestLayout.tsx).
  * Three steps: the package (or we choose), the pictures or GIFs (or GreenFarm designs them), and the start with the
  * business's details. The price is always in view.
- * Sending starts nothing: the Super Admin approves it in Admin → Brand Adverts → Requests, the business gets a private
+ * Sending starts nothing: the Super Admin approves it in Admin → Brand Advertising → Requests, the business gets a private
  * payment link by email (BrandPay.tsx), and once it has paid the advert shows by itself.
  * State: the answers, the step, the pictures, sending, and sent (a thank-you in its place). API: brandsApi.options and
  * brandsApi.enquire; the server works out the price again and refuses the request if it has changed meanwhile.

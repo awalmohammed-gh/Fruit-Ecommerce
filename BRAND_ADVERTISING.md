@@ -30,7 +30,7 @@ Finance never sees the brand's contact details, and marketing can't confirm mone
 - Places: a slide in the home banner (never the first), between home page rows, category pages (all or one).
 - Packages: Starter (category pages, 7 days), Standard (between home rows, 14), Premium (home banner, 30) and Full (all
   three, 30). Their names, places, days and prices, the design price, and how many adverts may share a place at a time
-  (3 unless changed) are saved by the Super Admin (Brand Adverts → Packages). No price: the page says "We send you the
+  (3 unless changed) are saved by the Super Admin (Brand Advertising → Packages and Settings). No price: the page says "We send you the
   price". Changes never touch old agreements. A business is charged what it saw; if that changed meanwhile, it is told.
 - One picture is enough: it is shown whole in the other shape too, over a blurred copy.
 - The payment link is `/promote-your-brand/pay#<id>.<key>`. The key is made from JWT_SECRET, so changing that secret
@@ -101,7 +101,8 @@ says what will happen; the server decides it (`backend/services/advertDeletion.t
 - Counting: POST `/api/content/brand-pictures/:id/seen` and `/opened`; `frontend/src/utils/brandCounts.ts`,
   `hooks/useSeen.ts`; `backend/services/brandCounts.ts`, `models/BrandCount.ts`; income in `services/income.ts`.
 - Results: `frontend/src/pages/admin/brands/AdvertResults.tsx`, `pages/admin/lib/advertResults.ts`.
-- Admin: `/admin/marketplace/brands` and `/admin/finance/brand-payments`.
+- Admin: `/admin/marketplace/brands` (`frontend/src/pages/admin/brands/`; its figures in `pages/admin/lib/brandStats.ts` and its
+  filters in `campaignList.ts`, tested in `frontend/tests/brand-stats.test.ts`) and `/admin/finance/brand-payments`.
 - Paying: `/promote-your-brand/pay` (`BrandPay.tsx`); POST `/api/content/brand-pay`, `/start` and `/renew`;
   `backend/services/brandPay.ts` and `brandEmails.ts`; Paystack's notices in `controllers/momoController.ts`; reminders
   in the servers' 15-minute sweep, in production only.

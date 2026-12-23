@@ -23,8 +23,9 @@ function Stat({ title, icon: Icon, value, children }: { title: string; icon: Luc
   );
 }
 
-/** The last 30 days beside the 30 before. Without anything before, a percentage would mean nothing, so it says so. */
-function RevenueNote({ revenue }: { revenue: Stats["revenue"] }) {
+/** The last 30 days beside the 30 before. Without anything before, a percentage would mean nothing, so it says so.
+ * Also used by the Brand Advertising page (brands/BrandStats.tsx). */
+export function RevenueNote({ revenue }: { revenue: { now: number; before: number } | null }) {
   if (!revenue) return <>See Revenue for the exact amount.</>;
   const percent = change(revenue.now, revenue.before);
   if (percent === null) return <>{revenue.now ? `Nothing in the ${REVENUE_DAYS} days before` : `Nothing in the ${REVENUE_DAYS} days before either`}</>;

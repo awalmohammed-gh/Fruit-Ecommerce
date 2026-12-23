@@ -115,7 +115,7 @@ export const adminNavigation: NavSection[] = [
     items: [
       { to: "/admin/marketplace/promotions", label: "Promotions", icon: MegaphoneIcon },
       { to: "/admin/marketplace/boosts", label: "Boosts", icon: RocketIcon },
-      { to: "/admin/marketplace/brands", label: "Brand Adverts", icon: BuildingIcon, badge: "brandAdverts" },
+      { to: "/admin/marketplace/brands", label: "Brand Advertising", icon: BuildingIcon, badge: "brandAdverts" },
       { to: "/admin/marketplace/featured", label: "Featured Sellers", icon: SparklesIcon },
       { to: "/admin/deals", label: "Deals & Discounts", icon: BadgePercentIcon },
     ],
