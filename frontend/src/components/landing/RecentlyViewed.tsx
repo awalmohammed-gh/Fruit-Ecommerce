@@ -9,19 +9,14 @@ import { useState } from "react";
 import ProductShelf from "./ProductShelf";
 import toast, { errorMessage } from "../toast/toast";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
-import { homeApi } from "../../frontApisRoute/home";
-import { clearRecent, mergeGuestList, readRecent, recentVersion } from "../../utils/recentlyViewed";
+import { clearRecent, loadRecent, recentVersion } from "../../utils/recentlyViewed";
 
 export default function RecentlyViewed({ limit }: { limit: number }) {
   const { user, loading } = useCustomerAuth();
   const [cleared, setCleared] = useState(0);
   if (loading) return null;
   const signedIn = !!user;
-  const load = async () => {
-    if (!signedIn) return homeApi.products(readRecent().map((entry) => entry.id));
-    await mergeGuestList().catch(() => undefined); // the account's list still shows if this fails
-    return homeApi.recent();
-  };
+  const load = () => loadRecent(signedIn);
   const clear = async () => {
     try { await clearRecent(signedIn); setCleared((count) => count + 1); } catch (failure) { toast.error(errorMessage(failure, "We couldn't clear the list. Try again.")); }
   };
