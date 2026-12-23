@@ -1,7 +1,7 @@
 /**
  * DeliveryLogin (/delivery-partner/login): delivery partner sign-in (feature: authentication). Module: pages/delivery.
- * Checks delivery partner accounts only; customer accounts can't sign in here. Links to applying and to checking an
- * application. API: through usePartnerAuth (sets the HTTP-only deliveryPartnerToken cookie).
+ * Checks delivery partner accounts only; customer accounts can't sign in here. Links to a forgotten password, applying
+ * and checking an application. API: through usePartnerAuth (sets the HTTP-only deliveryPartnerToken cookie).
  */
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -78,6 +78,7 @@ export default function DeliveryLogin() {
           </form>
 
           <div className="mt-6 space-y-2 text-center text-ui-body text-app-text-light">
+            <p>Forgot your password? <Link to="/delivery-partner/forgot-password" state={{ email: email.trim() }} className="font-semibold text-app-green hover:underline">Reset it</Link></p>
             <p>Approved but haven't set a password? <Link to="/delivery-partner/status" className="font-semibold text-app-green hover:underline">Activate your account</Link></p>
             <p>Not a partner yet? <Link to="/delivery-partner/apply" className="font-semibold text-app-green hover:underline">Become a delivery partner</Link></p>
           </div>

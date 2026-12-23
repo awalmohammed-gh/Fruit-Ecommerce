@@ -6,10 +6,11 @@ import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose'
  * (revokedAt), and expires after 15 minutes (expiresAt, always checked by the query itself). MongoDB removes
  * records a day after they expire.
  *
- * accountType keeps each account kind apart: a customer's link can only ever change a customer password.
- * Customers are the only kind with email resets today; the admin is recovered by rotating ADMIN_PSD.
+ * accountType keeps each account kind apart: a customer's link can only ever change a customer password, and a delivery
+ * partner's only theirs, also when both use the same email. The admin has no email reset (see AUTH_SECURITY.md).
  */
-export const RESET_ACCOUNT_TYPES = ['customer'] as const;
+export const RESET_ACCOUNT_TYPES = ['customer', 'partner'] as const;
+export type ResetAccount = (typeof RESET_ACCOUNT_TYPES)[number];
 
 const schema = new mongoose.Schema({
   accountType: { type: String, enum: RESET_ACCOUNT_TYPES, required: true },

@@ -42,6 +42,20 @@ The server refuses the request before doing anything and the website shows a pas
 again. Not locked: counting riders' cash and checking mobile money at the door (done all day), and prices of boosts, adverts and
 delivery. **To lock another action, add `requireRecentPassword` to its route**; no screen has to change.
 
+## Changing and resetting a password
+
+| Who | Change it while signed in | Forgotten |
+|---|---|---|
+| Customers and sellers | Account → Security | "Forgot password" on the sign-in page |
+| Riders | Profile → Password | "Reset it" on the rider sign-in page |
+| Administrators | Settings → Account | No email reset. The super admin gives a temporary password, or changes `ADMIN_PSD` in Vercel for their own. |
+
+- Changing asks for the current password first and signs out every other phone and computer.
+- A reset link is sent by email, works once and stops after 15 minutes. Only its hash is stored. Using it signs out everywhere.
+- The answer is the same whether or not the email has an account, so the form can't be used to find out who does.
+- Somebody who shops and delivers with one email has two accounts; a link for one never changes the other.
+- A rider who is suspended or hasn't activated their account gets no link.
+
 ## Protection against other websites
 
 Every change must carry a header that other sites can't send, and requests from other addresses are refused
@@ -55,7 +69,8 @@ Every change must carry a header that other sites can't send, and requests from 
 | Signing in and out | `backend/controllers/authController.ts`, `signUpController.ts`, `deliveryController.ts` |
 | The second step | `backend/services/twoStep.ts`, `controllers/twoStepController.ts`; `frontend/src/pages/admin/settings/TwoStepSettings.tsx`, `pages/admin/AdminLogin.tsx` |
 | The password before money changes | `backend/middleware/recentPassword.ts`, locked routes in `routes/adminRoutes.ts`; `frontend/src/components/admin/PasswordPrompt.tsx` |
+| Password reset by email | `backend/services/passwordReset.ts`, `controllers/passwordResetController.ts`; `frontend/src/utils/resetAccounts.ts`, `pages/ForgotPassword.tsx`, `pages/ResetPassword.tsx` |
 | Limits on guessing | `backend/middleware/rateLimit.ts` |
 | What administrators may do | `backend/middleware/platformAuth.ts` |
 
-Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`.
+Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`.

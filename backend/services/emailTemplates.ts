@@ -57,20 +57,23 @@ function layout({ subject, preview, content, footer }: { subject: string; previe
 
 interface PasswordResetEmail {
   to: string;
-  /** The customer's first name, for the greeting. */
+  /** Which account the link is for: somebody can shop and deliver with the same email. */
+  account: 'customer' | 'partner';
+  /** Their first name, for the greeting. */
   name: string;
   link: string;
   minutes: number;
 }
 
 /** The password reset email: plain text and a responsive HTML version. */
-export function passwordResetEmail({ to, name, link, minutes }: PasswordResetEmail): EmailMessage {
+export function passwordResetEmail({ to, account, name, link, minutes }: PasswordResetEmail): EmailMessage {
+  const accountName = account === 'partner' ? 'GreenFarm delivery partner account' : 'GreenFarm account';
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const subject = 'Reset your GreenFarm password';
   const text = [
     greeting,
     '',
-    'We received a request to reset the password for your GreenFarm account.',
+    `We received a request to reset the password for your ${accountName}.`,
     'Open this link to choose a new password:',
     '',
     link,
@@ -86,10 +89,10 @@ export function passwordResetEmail({ to, name, link, minutes }: PasswordResetEma
   const safeLink = escapeHtml(link);
   const html = layout({
     subject,
-    preview: `Choose a new password for your GreenFarm account. The link expires in ${minutes} minutes.`,
+    preview: `Choose a new password for your ${accountName}. The link expires in ${minutes} minutes.`,
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Reset your password</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
-            <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">We received a request to reset the password for your GreenFarm account. Use the button below to choose a new one.</p>
+            <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">We received a request to reset the password for your ${accountName}. Use the button below to choose a new one.</p>
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
               <tr>
                 <td align="center" bgcolor="${ORANGE}" style="border-radius:999px;">

@@ -36,7 +36,7 @@ export function authRoutes(config: AppConfig) {
   router.patch('/preferences', customer, owner, profileChanges, customerSettingsController.preferences);
   router.patch('/password', perIp('password', config.authLimit), customer, owner, controller.changePassword);
   // Forgotten password (customers): a link by email, then a new password with that link. See passwordResetController.
-  const reset = passwordResetController(config);
+  const reset = passwordResetController(config, 'customer');
   router.post('/forgot-password', ipLimit('password-reset-request', config.requestLimits.passwordResetRequest), reset.requestReset);
   router.post('/reset-password/validate', ipLimit('password-reset-validate', config.requestLimits.passwordResetToken), reset.validateToken);
   router.post('/reset-password', ipLimit('password-reset', config.requestLimits.passwordResetToken), reset.resetPassword);

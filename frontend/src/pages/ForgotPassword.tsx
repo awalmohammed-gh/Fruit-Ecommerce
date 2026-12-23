@@ -1,20 +1,22 @@
 /**
- * ForgotPassword (/forgot-password): step one of a forgotten customer password, asking for a reset link by email
- * (feature: authentication). Module: pages. API: POST /api/auth/forgot-password. The answer is the same whether or not
+ * ForgotPassword (/forgot-password, and /delivery-partner/forgot-password with account="partner"): step one of a
+ * forgotten password, asking for a reset link by email (feature: authentication). Module: pages. API: forgotPassword of
+ * that account (utils/resetAccounts.ts). The answer is the same whether or not
  * the address has an account, so the page can't be used to find out who shops here.
  */
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeftIcon, Loader2Icon, MailCheckIcon, MailIcon } from "lucide-react";
 import AuthPageShell from "../components/auth/AuthPageShell";
-import { authApi } from "../frontApisRoute/auth";
+import { RESET_ACCOUNTS, type ResetAccount } from "../utils/resetAccounts";
 import { errorMessage } from "../components/toast/toast";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Step one of a forgotten password: ask for a reset link by email. The answer is the same whether or not the
 // address has an account, so the page can't be used to find out who shops here.
-export default function ForgotPassword() {
+export default function ForgotPassword({ account = "customer" }: { account?: ResetAccount }) {
+  const { api, signIn, who } = RESET_ACCOUNTS[account];
   const location = useLocation();
   // Back at sign-in, the shopper still returns to the page they started from.
   const signInState = { from: location.state?.from };
@@ -34,7 +36,7 @@ export default function ForgotPassword() {
     setLoading(true);
     setError("");
     try {
-      const { message } = await authApi.forgotPassword(address);
+      const { message } = await api.forgotPassword(address);
       setSentMessage(message);
     } catch (failure) {
       setError(errorMessage(failure, "We couldn't send the reset link. Please try again."));
@@ -60,7 +62,7 @@ export default function ForgotPassword() {
             The link expires in 15 minutes. If it doesn't arrive in a few minutes, check your spam folder.
           </p>
           <div className="mt-8 flex flex-col gap-3">
-            <Link to="/login" state={signInState} className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
+            <Link to={signIn} state={signInState} className="flex items-center justify-center gap-2 w-full py-3.5 bg-green-950 text-white font-semibold rounded-xl hover:bg-green-900 transition-colors duration-300">
               Back to sign in
             </Link>
             <button type="button" onClick={() => setSentMessage("")} className="text-ui-button text-app-text-light hover:text-green-600 hover:underline">
@@ -72,7 +74,7 @@ export default function ForgotPassword() {
         <>
           <div className="text-center mb-10">
             <h1 className="text-gray-800 mb-3">Reset your password</h1>
-            <p className="text-ui-body text-app-text-light">Enter the email address you use for GreenFarm and we'll send you a link to reset your password.</p>
+            <p className="text-ui-body text-app-text-light">{who} and we'll send you a link to reset your password.</p>
           </div>
           <form onSubmit={submit} noValidate className="space-y-6" aria-busy={loading}>
             {error && <p role="alert" id="forgot-error" className="rounded-xl bg-red-50 p-3 text-ui-body text-red-700">{error}</p>}
@@ -106,7 +108,7 @@ export default function ForgotPassword() {
             </button>
           </form>
           <div className="mt-8 text-center">
-            <Link to="/login" state={signInState} className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">
+            <Link to={signIn} state={signInState} className="inline-flex items-center gap-2 text-ui-button text-app-text-light hover:text-green-600 transition-colors duration-300">
               <ArrowLeftIcon className="size-4" aria-hidden="true" />Back to sign in
             </Link>
           </div>
