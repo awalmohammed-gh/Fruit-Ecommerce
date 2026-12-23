@@ -6,9 +6,8 @@
  * Seller onboarding redesign: "Seller Applications" is now the review queue of the new onboarding
  * (/admin/seller-applications, and /admin/seller-applications/:id for one application); the older page at
  * /admin/vendors is "Sellers" (approved businesses, and applications made before the redesign).
- * Phase 14 (platform administration): the sidebar follows the marketplace administration layout: Overview, Vendors
- * (Vendors and Vendor Applications), Catalogue, Orders & Delivery, Customers, Marketing,
- * Reports & Analytics, Notifications, and Administration (Settings, Administrators & Permissions, Audit Logs, Moderation Log).
+ * The groups run from daily work to rare work (Orders & Delivery first, Administration last), and so do the pages inside
+ * a group: setting up categories, units or percentages comes after the pages people open every day.
  * Selling units (the units of products' selling options) and product types (what a product is, and so which units suit it)
  * are managed under Catalogue, with the categories permission.
  * Pre-orders (every seller's, and GreenFarm's own) are under Orders & Delivery, with the orders permission.
@@ -64,14 +63,19 @@ import type { AdminBadgeKey } from "../../../utils/navBadges";
 export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: AdminBadgeKey }
 export interface NavSection { title: string; items: NavItem[] }
 
-// Single source for the sidebar, the header breadcrumb and page titles.
+// Single source for the sidebar, the header breadcrumb and page titles. Notifications sends messages to customers, so it is
+// Marketing's; a person's own notices are under Settings.
 export const adminNavigation: NavSection[] = [
   { title: "Overview", items: [{ to: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboardIcon, end: true }] },
   {
-    title: "Vendors",
+    title: "Orders & Delivery",
     items: [
-      { to: "/admin/vendors", label: "Vendors", icon: StoreIcon },
-      { to: "/admin/seller-applications", label: "Vendor Applications", icon: ClipboardCheckIcon, badge: "vendorApplications" },
+      { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon, badge: "ordersToConfirm" },
+      { to: "/admin/preorders", label: "Pre-orders", icon: CalendarClockIcon },
+      { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon, badge: "needsRider" },
+      { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
+      { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
+      { to: "/admin/delivery/rates", label: "Delivery Fee & Rates", icon: MapPinnedIcon },
     ],
   },
   {
@@ -79,45 +83,42 @@ export const adminNavigation: NavSection[] = [
     items: [
       { to: "/admin/products", label: "Products", icon: PackageIcon },
       { to: "/admin/marketplace/products", label: "Vendors Products", icon: ShieldCheckIcon, badge: "listingsToCheck" },
+      { to: "/admin/inventory", label: "Stock Management", icon: BoxesIcon, end: true },
+      { to: "/admin/inventory/low-stock", label: "Low Stock", icon: TriangleAlertIcon, badge: "lowStock" },
       { to: "/admin/categories", label: "Categories", icon: FolderTreeIcon },
       { to: "/admin/product-types", label: "Product Types", icon: TagsIcon },
       { to: "/admin/selling-units", label: "Selling Units", icon: ScaleIcon },
-      { to: "/admin/inventory", label: "Stock Management", icon: BoxesIcon, end: true },
-      { to: "/admin/inventory/low-stock", label: "Low Stock", icon: TriangleAlertIcon, badge: "lowStock" },
     ],
   },
   {
-    title: "Orders & Delivery",
+    title: "Vendors & Customers",
     items: [
-      { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon, badge: "ordersToConfirm" },
-      { to: "/admin/preorders", label: "Pre-orders", icon: CalendarClockIcon },
-      { to: "/admin/delivery/partners", label: "Delivery Partners", icon: TruckIcon },
-      { to: "/admin/delivery/applications", label: "Delivery Applications", icon: ClipboardCheckIcon, badge: "pendingApplications" },
-      { to: "/admin/delivery/assignments", label: "Delivery Assignments", icon: RouteIcon, badge: "needsRider" },
-      { to: "/admin/delivery/rates", label: "Delivery Fee & Rates", icon: MapPinnedIcon },
+      { to: "/admin/vendors", label: "Vendors", icon: StoreIcon },
+      { to: "/admin/seller-applications", label: "Vendor Applications", icon: ClipboardCheckIcon, badge: "vendorApplications" },
+      { to: "/admin/customers", label: "Customers", icon: UsersIcon },
     ],
   },
   {
     title: "Finance",
     items: [
       { to: "/admin/finance", label: "Money Overview", icon: CoinsIcon, end: true },
-      { to: "/admin/finance/percentages", label: "Commission", icon: PercentIcon },
       { to: "/admin/finance/sellers", label: "Pay Sellers", icon: HandCoinsIcon },
       { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon, badge: "riderPayments" },
-      { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },
       { to: "/admin/finance/brand-payments", label: "Brand Payments", icon: ReceiptTextIcon, badge: "brandPayments" },
+      { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },
+      { to: "/admin/finance/percentages", label: "Commission", icon: PercentIcon },
       { to: "/admin/finance/settings", label: "Tax & Money Settings", icon: SlidersHorizontalIcon },
     ],
   },
-  { title: "Customers", items: [{ to: "/admin/customers", label: "Customers", icon: UsersIcon }] },
   {
     title: "Marketing",
     items: [
       { to: "/admin/marketplace/promotions", label: "Promotions", icon: MegaphoneIcon },
+      { to: "/admin/deals", label: "Deals & Discounts", icon: BadgePercentIcon },
       { to: "/admin/marketplace/boosts", label: "Boosts", icon: RocketIcon },
       { to: "/admin/marketplace/brands", label: "Brand Advertising", icon: BuildingIcon, badge: "brandAdverts" },
       { to: "/admin/marketplace/featured", label: "Featured Sellers", icon: SparklesIcon },
-      { to: "/admin/deals", label: "Deals & Discounts", icon: BadgePercentIcon },
+      { to: "/admin/notifications", label: "Notifications", icon: BellIcon },
     ],
   },
   {
@@ -127,7 +128,6 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/reports", label: "Reports", icon: FileTextIcon },
     ],
   },
-  { title: "Notifications", items: [{ to: "/admin/notifications", label: "Notifications", icon: BellIcon }] },
   {
     title: "Administration",
     items: [
