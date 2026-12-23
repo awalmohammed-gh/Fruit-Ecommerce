@@ -13,6 +13,8 @@
  * Official Store adverts (the same payments, models/StoreBoost.ts): their own packages, one per seller, from earnings
  * and by mobile money, the home page's Official Store row (public, in-stock products only), stopping, and a store with
  * nothing in stock unable to buy one.
+ * Buying (2026-12-23): a package changed after the page showed it is refused, nothing is sold while its home page row is
+ * hidden, and a boost that has just ended doesn't count towards the limit.
  * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
@@ -213,6 +215,50 @@ test('only the seller\'s own live, in-stock products, and at most the per-seller
   // Kale and Okra are running: a third is allowed, a fourth is not (limit 3).
   assert.equal((await buy({ productId: ids['Garden egg'], packageId: week, ...momo }).expect(201)).body.state, 'pending');
   assert.match((await buy({ productId: ids.Pepper, packageId: week, ...momo }).expect(409)).body.message, /3 boosts running or waiting/);
+  // One of them ends while the seller's page is still open: it no longer counts.
+  await ProductBoost.updateOne({ product: ids.Kale! }, { endsAt: new Date(Date.now() - 1000) });
+  assert.equal((await buy({ productId: ids.Pepper, packageId: week, ...momo }).expect(201)).body.state, 'pending');
+  assert.equal((await ProductBoost.findOne({ product: ids.Kale! }).lean())!.status, 'ended');
+  // So does a request that lapsed on the phone, when it was the one filling the last place.
+  await ProductBoost.collection.updateOne({ product: new mongoose.Types.ObjectId(ids['Garden egg']) }, { $set: { createdAt: new Date(Date.now() - BOOST_PROMPT_MS - 1000) } });
+  assert.equal((await buy({ productId: ids.Kale, packageId: week, ...momo }).expect(201)).body.state, 'pending');
+  await clearBoosts();
+});
+
+test('a package changed after the seller saw it is refused, and nothing is sold while its home page row is hidden', async () => {
+  await clearBoosts();
+  const storePackages = [{ name: 'Store trial', days: 5, price: 30 }];
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages, storePackages }).expect(200);
+  const seen = await overview();
+  const [week] = seen.packages, [trial] = seen.storePackages;
+  assert.deepEqual(seen.onHome, { product: true, store: true });
+  // The Super Admin raises the price and shortens the store plan while the seller is still reading.
+  const saved = (await admin.get('/api/admin/marketplace/boosts').expect(200)).body.settings;
+  await saveBoosts({
+    enabled: true, maxPerSeller: 3,
+    packages: saved.packages.map((entry: { _id: string; price: number }) => (entry._id === week._id ? { ...entry, price: 50 } : entry)),
+    storePackages: saved.storePackages.map((entry: object) => ({ ...entry, days: 3 })),
+  }).expect(200);
+  charges.length = 0;
+  const kale = { productId: ids.Kale, packageId: week._id, ...momo };
+  assert.match((await buy({ ...kale, seenPrice: 40, seenDays: 7 }).expect(409)).body.message, /One week has changed\. It is now GH₵50\.00 for 7 days\. Nothing was taken/);
+  assert.match((await buy({ kind: 'store', packageId: trial._id, ...momo, seenPrice: 30, seenDays: 5 }).expect(409)).body.message, /GH₵30\.00 for 3 days/);
+  assert.equal((await buy({ ...kale, method: 'earnings', seenPrice: '50', seenDays: 7 }).expect(409)).body.boost, undefined, 'only the exact number counts');
+  assert.deepEqual([charges.length, await ProductBoost.countDocuments({})], [0, 0], 'nobody was charged and nothing was saved');
+  // Hidden rows: neither kind is sold, and both pages know.
+  const { home } = (await admin.get('/api/admin/content').expect(200)).body.content;
+  const hide = (hidden: string[]) => admin.put('/api/admin/content/home').set(header).send({ ...home, hidden }).expect(200);
+  await hide(['sponsored', 'officialStore']);
+  assert.deepEqual((await overview()).onHome, { product: false, store: false });
+  assert.deepEqual((await admin.get('/api/admin/marketplace/boosts').expect(200)).body.onHome, { product: false, store: false });
+  assert.match((await buy({ ...kale, seenPrice: 50, seenDays: 7 }).expect(409)).body.message, /Sponsored Products isn't on the home page/);
+  assert.match((await buy({ kind: 'store', packageId: trial._id, ...momo }).expect(409)).body.message, /Official Store row isn't on the home page/);
+  assert.equal(charges.length, 0);
+  // Shown again, at the price the seller now sees: the exact amount is asked for, once.
+  await hide([]);
+  assert.equal((await buy({ ...kale, seenPrice: 50, seenDays: 7 }).expect(201)).body.state, 'pending');
+  assert.deepEqual(charges.map((charge) => charge.amount), [5000]);
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
   await clearBoosts();
 });
 

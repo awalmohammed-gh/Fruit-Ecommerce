@@ -144,6 +144,9 @@ export default function AdminBoosts() {
     <div className={ui.cellStack} style={{ gap: 20 }}>
       <PageHeader title="Boosts" description="Sellers pay to show a product in Sponsored Products, or their whole store in an Official Store row, on the home page. Only paid, running adverts are shown, marked Sponsored." />
       {!settings.enabled && <Notice tone="info">Boosts are off: sellers can't buy them.{superAdmin ? " Add packages below and switch them on." : " The Super Admin switches them on."}</Notice>}
+      {(["product", "store"] as const).filter((kind) => !data.onHome[kind]).map((kind) => (
+        <Notice key={kind} tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row is hidden on the home page, so sellers can't buy {kind === "store" ? "store" : "product"} boosts. Show it again under Settings → Homepage Content.</Notice>
+      ))}
       {!data.payWith.momo && <Notice tone="info">Mobile money isn't set up on the server, so sellers can only pay from their earnings.</Notice>}
       {superAdmin ? <SettingsForm key={settings.updatedAt ?? "new"} saved={settings} onSaved={reload} /> : <Panel title="Packages and prices" description="Set by the Super Admin.">
         <p className={ui.hint} style={{ margin: 0 }}>Product Boosts: {packageList(settings.packages)} At most {plural(settings.maxPerSeller, "boost")} per seller.</p>

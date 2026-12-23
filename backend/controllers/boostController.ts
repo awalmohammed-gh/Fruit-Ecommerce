@@ -5,7 +5,8 @@
  * - GET (catalog:read): the packages on sale, the seller's boosts, the products that can be boosted, and which ways of
  *   paying are open (mobile money set up; earnings held and seller payments open).
  * - POST (payouts:write, the owner, while selling): buy. Body { kind?: "store", productId (a Product Boost only),
- *   packageId, method: momo|earnings, phone, network }. The price always comes from the saved package.
+ *   packageId, method: momo|earnings, phone, network, seenPrice, seenDays }. The price always comes from the saved
+ *   package; seenPrice and seenDays are what the page showed, and a package changed since then is refused (409).
  * - POST /:id/code (one-time code), /:id/check (has the payment arrived), /:id/cancel (stop a waiting request).
  * - DELETE /:id (the owner): takes an advert that is over off the seller's own list; GreenFarm still has it.
  * Staff (/api/admin/marketplace/boosts, routes/adminRoutes.ts): the list and stopping a boost (marketplace:manage); the packages
@@ -29,7 +30,7 @@ import { deleteBoost, removeFromSellerList, restoreBoost } from '../services/adv
 import { isMomoNetwork, momoPhone, paystackOn } from '../services/paystack.js';
 import { rowSize } from '../services/homeDiscovery.js';
 import {
-  boostDeletion, boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, kindOf, officialStore,
+  boostDeletion, boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, homeRows, kindOf, officialStore,
   sellerBoosts, settleBoostPayment, sponsoredCards, stopBoost, submitBoostCode,
 } from '../services/boosts.js';
 
@@ -54,7 +55,7 @@ const STATE_MESSAGE: Record<string, string> = {
 export const sellerBoostController = {
   overview: async (req: Request, res: Response) => {
     const { id: vendorId } = authorizedVendor(req);
-    const [settings, boosts, earnings] = await Promise.all([boostSettings(), sellerBoosts(vendorId), earningsForBoosts(vendorId)]);
+    const [settings, boosts, earnings, onHome] = await Promise.all([boostSettings(), sellerBoosts(vendorId), earningsForBoosts(vendorId), homeRows()]);
     const busy = new Set(boosts.filter((boost) => boost.open && boost.kind === 'product').map((boost) => String('product' in boost ? boost.product : '')));
     const products = await Product.find({ ...ownedByVendor(vendorId), ...listingAvailability(vendorId), stock: { $gt: 0 } })
       .select('name image price unit stock').sort({ name: 1 }).limit(200).lean();
@@ -62,6 +63,7 @@ export const sellerBoostController = {
     res.json({
       enabled: settings.enabled,
       maxPerSeller: settings.maxPerSeller,
+      onHome,
       packages: forSale(settings.packages),
       storePackages: forSale(settings.storePackages),
       // An Official Store advert needs a live product in stock, and only one can be running or waiting at a time.
@@ -81,6 +83,7 @@ export const sellerBoostController = {
     const input = {
       vendorId, by: req.user.email, email: req.user.email, packageId: req.body.packageId, method: req.body.method,
       phone, network: momo && isMomoNetwork(req.body.network) ? req.body.network : null,
+      seenPrice: req.body.seenPrice, seenDays: req.body.seenDays,
     };
     const answer = req.body.kind === 'store' ? await buyStoreAd(input) : await buyBoost({ ...input, productId: req.body.productId });
     res.status(answer.state === 'failed' ? 200 : 201).json(answer);
@@ -111,15 +114,15 @@ export const adminBoostController = {
   list: async (req: Request, res: Response) => {
     const status = BOOST_STATUSES.find((entry) => entry === req.query.status) ?? null;
     const filter = req.query.status === 'deleted' ? { hiddenAt: { $exists: true } } : { hiddenAt: { $exists: false }, ...(status && { status }) };
-    const [settings, boosts, stores] = await Promise.all([
-      boostSettings(),
+    const [settings, onHome, boosts, stores] = await Promise.all([
+      boostSettings(), homeRows(),
       ProductBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
       StoreBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
     ]);
     const now = new Date();
     const adverts = [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 100)
       .map((advert) => ({ ...advert, deletion: boostDeletion(advert, now) }));
-    res.json({ settings, boosts: adverts, payWith: { momo: paystackOn() } });
+    res.json({ settings, boosts: adverts, onHome, payWith: { momo: paystackOn() } });
   },
   /** PUT /api/admin/marketplace/boosts/settings (Super Admin): packages, prices, on/off and the per-seller limit. */
   saveSettings: async (req: Request, res: Response) => {

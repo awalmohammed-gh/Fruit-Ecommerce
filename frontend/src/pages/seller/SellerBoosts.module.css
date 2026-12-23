@@ -1,0 +1,23 @@
+/* The seller Boosts page (SellerBoosts.tsx, BoostPurchaseDialog.tsx). Colours from pages/admin/adminTheme.css. */
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kind { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); color: var(--gf-ink); font: inherit; text-align: left; cursor: pointer; }
+.kind:hover { border-color: var(--gf-border-hover); }
+.kind[aria-pressed="true"] { border-color: var(--gf-focus); background: var(--gf-accent-soft); box-shadow: 0 0 0 1px var(--gf-focus); }
+.kind:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.kindIcon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--gf-accent-soft); color: var(--gf-accent); }
+.kind[aria-pressed="true"] .kindIcon { background: var(--gf-accent); color: var(--gf-surface); }
+.kindIcon svg { width: 22px; height: 22px; }
+.kindText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kindText strong { font-size: 1rem; font-weight: 700; }
+.kindText span { color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.45; }
+.plans { display: flex; flex-direction: column; gap: 14px; }
+.plansTitle { margin: 0; color: var(--gf-ink); font-size: 1.0625rem; font-weight: 700; }
+.steps { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding-left: 20px; list-style: decimal; color: var(--gf-text); font-size: var(--gf-type-body); line-height: 1.55; }
+.review { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; outline: none; }
+.review dl { width: 100%; }
+.total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--gf-accent-soft); color: var(--gf-ink); }
+.total strong { font-size: 1.375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) {
+  .kinds { gap: 10px; }
+  .kind { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+}
