@@ -1,11 +1,13 @@
 /* The adminTheme.css palette is inherited from the workspace theme. */
 .shell {
+  --sidebar: var(--gf-surface);
+  --sidebar-line: var(--gf-border);
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
   min-height: 100vh;
   min-height: 100svh;
   /* Paints the sidebar column full height, even past the sticky sidebar on long pages. */
-  background: linear-gradient(to right, var(--gf-surface) 0 251px, var(--gf-border) 251px 252px, var(--gf-page) 252px);
+  background: linear-gradient(to right, var(--sidebar) 0 251px, var(--sidebar-line) 251px 252px, var(--gf-page) 252px);
   color: var(--gf-text);
 }
 .main { display: flex; flex-direction: column; min-width: 0; }
@@ -44,6 +46,29 @@
 .scrim { display: none; }
 .link:focus-visible, .brand:focus-visible, .storeLink:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
 
+/* Management only (AdminLayout.tsx): the sidebar in the shop's dark green, in the light and the dark theme. It gives the
+   palette names other values inside the sidebar, so the rules above stay the same for sellers, who keep the light one. */
+.greenSidebar { --sidebar: #1b3022; --sidebar-line: #2c4933; }
+.greenSidebar .sidebar {
+  --gf-surface: var(--sidebar);
+  --gf-surface-2: #263f2f;
+  --gf-border: var(--sidebar-line);
+  --gf-border-soft: var(--sidebar-line);
+  --gf-ink: #fff;
+  --gf-text-2: #d3ded5;
+  --gf-muted: #a9bcad;
+  --gf-faint: #98ab9d;
+  --gf-solid: #326b48;
+  --gf-on-solid: #fff;
+  --gf-solid-icon: #d3e9b8;
+  --gf-accent: #a2deb0;
+  --gf-accent-soft: #2c4933;
+  --gf-warning: #e9c27e;
+  --gf-warning-bg: #4a3b1f;
+  --gf-focus: #8dcc9e;
+}
+.greenSidebar .nav { scrollbar-color: #5d7665 transparent; }
+
 /* ---------- Tablet & mobile: the sidebar becomes a drawer ---------- */
 @media (max-width: 1023px) {
   .shell { grid-template-columns: minmax(0, 1fr); background: var(--gf-page); }
@@ -67,7 +92,7 @@
 
 .collapseButton { border: 0; background: transparent; cursor: pointer; width: 100%; margin-bottom: 8px; }
 @media (min-width: 1024px) {
-  .collapsed { grid-template-columns: 76px minmax(0, 1fr); background: linear-gradient(to right, var(--gf-surface) 0 75px, var(--gf-border) 75px 76px, var(--gf-page) 76px); }
+  .collapsed { grid-template-columns: 76px minmax(0, 1fr); background: linear-gradient(to right, var(--sidebar) 0 75px, var(--sidebar-line) 75px 76px, var(--gf-page) 76px); }
   .collapsed .brandRow { padding: 0 20px; }
   .collapsed .brand > span:last-child, .collapsed .linkLabel, .collapsed .sectionTitle, .collapsed .linkBadge, .collapsed .storeLink span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .collapsed .link { justify-content: center; padding-left: 10px; padding-right: 10px; position: relative; }

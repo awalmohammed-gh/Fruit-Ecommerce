@@ -34,7 +34,7 @@ function AdminWorkspace() {
 
   return (
     <AdminStatsProvider>
-      <div className={`${styles.shell} ${preferences.sidebar === "collapsed" ? styles.collapsed : ""}`}>
+      <div className={`${styles.shell} ${styles.greenSidebar} ${preferences.sidebar === "collapsed" ? styles.collapsed : ""}`}>
         <AdminSidebar open={menuOpen} onClose={closeMenu} />
         <div className={styles.main}>
           <AdminNavbar menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />
