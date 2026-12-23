@@ -18,7 +18,9 @@
  * Rules:
  * - Prices come from the saved package, never from the request; an advert keeps a copy of what it was bought with. The
  *   page also sends the price and days the seller saw: when they are no longer the package's, nothing is bought.
- * - A kind can't be bought while the Super Admin hides its row on the home page (homeRows): nobody would see it.
+ * - The Super Admin chooses where each package's boosts are shown (config/boostPlaces.ts). A boost keeps a copy and is
+ *   shown only there, so changing a package is only for new boosts.
+ * - A package that includes the home page can't be bought while the Super Admin hides that kind's row there (homeRows).
  * - Product Boosts: only a live listing of the seller's own, in stock, with no other boost waiting or running; at most
  *   BoostSettings.maxPerSeller waiting or running per seller.
  * - Official Store adverts: only a business that can sell and has at least one live product in stock; one waiting or
@@ -36,6 +38,7 @@ import StoreBoost from '../models/StoreBoost.js';
 import Product, { listingAvailability, type ProductDocument } from '../models/Product.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import Vendor, { availableVendorStatus, lockSellingVendor } from '../models/Vendor.js';
+import { inPlace, KIND_PLACES, placesOf, placeWords, type BoostPlace } from '../config/boostPlaces.js';
 import { GREENFARM_VENDOR_ID, ownedByVendor } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { transaction } from './orders.js';
@@ -57,7 +60,7 @@ const cedis = (amount: number) => `GH₵${amount.toFixed(2)}`;
 const day = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
 
 /** The copy of a package an advert keeps. */
-interface Pack { packageId?: Types.ObjectId | null; name: string; days: number; price: number }
+interface Pack { packageId?: Types.ObjectId | null; name: string; days: number; price: number; places?: BoostPlace[] | null }
 /** What both kinds of advert have, so the payment code is written once. */
 export interface AdvertFields {
   vendorId: Types.ObjectId;
@@ -111,7 +114,8 @@ export async function homeRows(): Promise<Record<AdvertKind, boolean>> {
 }
 
 /** Checks one list of packages ("Package 1" or "Store package 1" in messages). */
-function cleanPackages(list: unknown, word: string) {
+function cleanPackages(list: unknown, kind: AdvertKind) {
+  const word = kind === 'store' ? 'Store package' : 'Package';
   if (list === undefined) return [];
   if (!Array.isArray(list) || list.length > MAX_PACKAGES) throw new HttpError(400, `Add at most ${MAX_PACKAGES} ${word.toLowerCase()}s`);
   const cleaned = list.map((raw, index) => {
@@ -126,8 +130,11 @@ function cleanPackages(list: unknown, word: string) {
       throw new HttpError(400, `${label}: the price must be from GH₵1 to GH₵100,000, with at most two decimal places`);
     const description = typeof entry.description === 'string' ? entry.description.trim() : '';
     if (description.length > MAX_DESCRIPTION) throw new HttpError(400, `${label}: the description must be at most ${MAX_DESCRIPTION} characters`);
+    // A package from before places existed stays without them until its places are chosen.
+    const chosen: unknown[] | undefined = entry.places === undefined ? undefined : Array.isArray(entry.places) ? entry.places : [];
+    if (chosen && (!chosen.length || chosen.some((place) => !KIND_PLACES[kind].includes(place as BoostPlace)))) throw new HttpError(400, `${label}: choose at least one place where it is shown`);
     const id = typeof entry._id === 'string' && mongoose.isObjectIdOrHexString(entry._id) ? entry._id : undefined;
-    return { ...(id && { _id: new mongoose.Types.ObjectId(id) }), name, days, price, active: entry.active !== false, description, recommended: entry.recommended === true };
+    return { ...(id && { _id: new mongoose.Types.ObjectId(id) }), name, days, price, active: entry.active !== false, description, recommended: entry.recommended === true, ...(chosen && { places: placesOf(kind, chosen as string[]) }) };
   });
   if (cleaned.filter((entry) => entry.recommended).length > 1) throw new HttpError(400, `Only one ${word.toLowerCase()} can be recommended`);
   return cleaned;
@@ -164,8 +171,8 @@ export function cleanSettings(body: unknown) {
   if (!Number.isInteger(max) || max < BOOST_LIMITS.maxPerSeller[0] || max > BOOST_LIMITS.maxPerSeller[1])
     throw new HttpError(400, `Boosts per seller must be a whole number from ${BOOST_LIMITS.maxPerSeller[0]} to ${BOOST_LIMITS.maxPerSeller[1]}`);
   if (!Array.isArray(input.packages)) throw new HttpError(400, `Add at most ${MAX_PACKAGES} packages`);
-  const packages = cleanPackages(input.packages, 'Package');
-  const storePackages = cleanPackages(input.storePackages, 'Store package');
+  const packages = cleanPackages(input.packages, 'product');
+  const storePackages = cleanPackages(input.storePackages, 'store');
   if (input.enabled && ![...packages, ...storePackages].some((entry) => entry.active))
     throw new HttpError(400, 'Boosts need at least one package on sale. Put one on sale, or switch boosts off first');
   return { enabled: input.enabled, maxPerSeller: max, packages, storePackages };
@@ -218,13 +225,21 @@ export async function findAdvert(filter: { _id: Types.ObjectId | string; vendorI
 export interface BuyInput {
   vendorId: Types.ObjectId; by: string; email: string;
   productId: unknown; packageId: unknown; method: unknown; phone?: string | null; network?: MomoNetwork | null;
-  /** The price and days on the seller's screen: only compared with the package, never charged. Missing from pages opened before 2026-12-23. */
-  seenPrice?: unknown; seenDays?: unknown;
+  /**
+   * The price, days and places on the seller's screen: only compared with the package, never used. A page opened before
+   * places existed sends none: it promised the places all boosts had then.
+   */
+  seenPrice?: unknown; seenDays?: unknown; seenPlaces?: unknown;
 }
-/** Refuses a purchase when the package was changed after the seller's page showed it. */
-function sameAsSeen(pack: { name: string; days: number; price: number }, { seenPrice, seenDays }: Pick<BuyInput, 'seenPrice' | 'seenDays'>) {
-  if ((seenPrice !== undefined && seenPrice !== pack.price) || (seenDays !== undefined && seenDays !== pack.days))
-    throw new HttpError(409, `${pack.name} has changed. It is now ${cedis(pack.price)} for ${pack.days} ${pack.days === 1 ? 'day' : 'days'}. Nothing was taken. Check it and pay again if you still want it.`);
+/** The copy a boost keeps. Refuses the purchase when the package was changed after the seller's page showed it. */
+function packAsSeen(kind: AdvertKind, chosen: { _id: Types.ObjectId; name: string; days: number; price: number; places?: string[] | null }, { seenPrice, seenDays, seenPlaces }: Pick<BuyInput, 'seenPrice' | 'seenDays' | 'seenPlaces'>) {
+  const places = placesOf(kind, chosen.places);
+  const pack = { packageId: chosen._id, name: chosen.name, days: chosen.days, price: chosen.price, places };
+  const seen: unknown[] = seenPlaces === undefined ? placesOf(kind) : Array.isArray(seenPlaces) ? seenPlaces : [];
+  const samePlaces = new Set(seen).size === places.length && places.every((place) => seen.includes(place));
+  if (!samePlaces || (seenPrice !== undefined && seenPrice !== pack.price) || (seenDays !== undefined && seenDays !== pack.days))
+    throw new HttpError(409, `${pack.name} has changed. It is now ${cedis(pack.price)} for ${pack.days} ${pack.days === 1 ? 'day' : 'days'}${samePlaces ? '' : `, shown ${placeWords(kind, places)}`}. Nothing was taken. Check it and pay again if you still want it.`);
+  return pack;
 }
 export type BoostAnswer = { state: 'active' | 'pending' | 'code' | 'failed' | 'problem'; message: string; boost: Advert | null };
 
@@ -241,8 +256,8 @@ export async function buyBoost(input: BuyInput): Promise<BoostAnswer> {
   if (typeof input.productId !== 'string' || !mongoose.isObjectIdOrHexString(input.productId)) throw new HttpError(400, 'Choose a product to boost');
   const chosen = settings.packages.find((entry) => String(entry._id) === input.packageId && entry.active !== false);
   if (!chosen) throw new HttpError(400, 'Choose one of the boost packages');
-  sameAsSeen(chosen, input);
-  if (!(await homeRows()).product) throw new HttpError(409, "Sponsored Products isn't on the home page right now, so product boosts can't be bought");
+  const pack = packAsSeen('product', chosen, input);
+  if (pack.places.includes('home') && !(await homeRows()).product) throw new HttpError(409, `Sponsored Products isn't on the home page right now, so ${pack.name} can't be bought`);
   if (input.method !== 'momo' && input.method !== 'earnings') throw new HttpError(400, 'Choose how to pay: mobile money or your earnings');
   const productId = new mongoose.Types.ObjectId(input.productId);
   const product = await Product.findOne({ _id: productId, ...ownedByVendor(input.vendorId), ...listingAvailability(input.vendorId) })
@@ -259,14 +274,12 @@ export async function buyBoost(input: BuyInput): Promise<BoostAnswer> {
     await settleWaiting('product', { vendorId: input.vendorId }).catch(() => undefined);
     if (await atLimit()) throw new HttpError(409, `You can have ${settings.maxPerSeller} boosts running or waiting at a time`);
   }
-  const pack = { packageId: chosen._id, name: chosen.name, days: chosen.days, price: chosen.price };
   const base: Base = { kind: 'product', vendorId: input.vendorId, fields: { product: productId, productName: product.name.slice(0, 200) }, package: pack, by: input.by };
   return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
 }
 
 /**
- * Buys an Official Store advert: the seller's store and its products in their own row on the home page. Paid like a
- * Product Boost. @throws as buyBoost; 409 when the business can't sell, has no live product in stock, or already has
+ * Buys an Official Store advert: the seller's store in the places of its package. Paid like a Product Boost. @throws as buyBoost; 409 when the business can't sell, has no live product in stock, or already has
  * an advert running or waiting.
  */
 export async function buyStoreAd(input: Omit<BuyInput, 'productId'>): Promise<BoostAnswer> {
@@ -274,8 +287,8 @@ export async function buyStoreAd(input: Omit<BuyInput, 'productId'>): Promise<Bo
   if (!settings.enabled) throw new HttpError(403, "GreenFarm isn't selling boosts right now");
   const chosen = settings.storePackages.find((entry) => String(entry._id) === input.packageId && entry.active !== false);
   if (!chosen) throw new HttpError(400, 'Choose one of the store packages');
-  sameAsSeen(chosen, input);
-  if (!(await homeRows()).store) throw new HttpError(409, "The Official Store row isn't on the home page right now, so store boosts can't be bought");
+  const pack = packAsSeen('store', chosen, input);
+  if (pack.places.includes('home') && !(await homeRows()).store) throw new HttpError(409, `The Official Store row isn't on the home page right now, so ${pack.name} can't be bought`);
   if (input.method !== 'momo' && input.method !== 'earnings') throw new HttpError(400, 'Choose how to pay: mobile money or your earnings');
   const vendor = await Vendor.findOne({ _id: input.vendorId, ...availableVendorStatus }).select('name').lean();
   if (!vendor) throw new HttpError(409, 'Your business must be open for orders to advertise its store');
@@ -285,7 +298,6 @@ export async function buyStoreAd(input: Omit<BuyInput, 'productId'>): Promise<Bo
   await closeEnded('store', { vendorId });
   await settleWaiting('store', { vendorId }).catch(() => undefined);
   if (await StoreBoost.exists({ vendorId, open: true })) throw new HttpError(409, 'Your store already has an advert running or waiting for payment');
-  const pack = { packageId: chosen._id, name: chosen.name, days: chosen.days, price: chosen.price };
   const base: Base = { kind: 'store', vendorId, fields: { storeName: vendor.name.slice(0, 120) }, package: pack, by: input.by };
   return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
 }
@@ -296,9 +308,12 @@ type Base = {
 };
 const nameOf = (base: Base) => ('storeName' in base.fields ? `${base.fields.storeName} Official Store` : base.fields.productName);
 
-const started = (advert: Pick<AdvertFields, 'productName' | 'storeName' | 'endsAt'>) => advert.storeName
-  ? `Your store is now in its own Official Store row on the home page until ${day(advert.endsAt!)}.`
-  : `${advert.productName} is now in Sponsored Products on the home page until ${day(advert.endsAt!)}.`;
+/** "Kale is now in Sponsored Products on the home page until 30 December 2026.", with the other places when it isn't there. */
+const started = (advert: Pick<AdvertFields, 'productName' | 'storeName' | 'endsAt' | 'package'>) => {
+  const kind = kindOf(advert), places = placesOf(kind, advert.package.places), until = `until ${day(advert.endsAt!)}.`;
+  if (!places.includes('home')) return `${advert.storeName ? 'Your store' : advert.productName} is now shown as Sponsored ${placeWords(kind, places)} ${until}`;
+  return advert.storeName ? `Your store is now in its own Official Store row on the home page ${until}` : `${advert.productName} is now in Sponsored Products on the home page ${until}`;
+};
 
 /** Takes the price from what GreenFarm holds for the seller and starts the advert, in one transaction. */
 async function payFromEarnings(base: Base): Promise<BoostAnswer> {
@@ -490,11 +505,11 @@ const turn = (now: Date, count: number) => (count ? Math.floor(now.getTime() / R
 
 /**
  * A Sponsored row: products with a boost running now that shoppers can see and buy (public, in stock), starting at a
- * different boost every 10 minutes. The home page has all of them; `only` (conditions on the product: a category, a
+ * different boost every 10 minutes. place: only boosts bought for it. `only` (conditions on the product: a category, a
  * search) makes the row of a category page or a search. Two reads, whatever the number of boosts.
  */
-export async function sponsoredCards(limit: number, now = new Date(), only: QueryFilter<ProductDocument>[] = []) {
-  const running = await ProductBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now } })
+export async function sponsoredCards(place: BoostPlace, limit: number, now = new Date(), only: QueryFilter<ProductDocument>[] = []) {
+  const running = await ProductBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now }, ...inPlace('product', place) })
     .select('product').sort({ startsAt: 1, _id: 1 }).limit(200).lean();
   if (!running.length) return [];
   const ids = running.map((boost) => boost.product);
@@ -510,7 +525,7 @@ export async function sponsoredCards(limit: number, now = new Date(), only: Quer
  * in stock, as directory cards, taking turns like the products.
  */
 export async function sponsoredStores(limit: number, now = new Date()) {
-  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now } })
+  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now }, ...inPlace('store', 'vendors') })
     .select('vendorId').sort({ startsAt: 1, _id: 1 }).limit(50).lean();
   if (!running.length) return [];
   const stocked = await publicListingSummary<{ _id: Types.ObjectId }>({ $or: running.map(({ vendorId }) => ownedByVendor(vendorId)), stock: { $gt: 0 } },
@@ -529,7 +544,7 @@ const STORES_TRIED = 3;
  * rated first. When several stores have paid, they take turns every 10 minutes. Nothing while none is running.
  */
 export async function officialStore(limit: number, now = new Date()) {
-  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now } })
+  const running = await StoreBoost.find({ status: 'active', startsAt: { $lte: now }, endsAt: { $gt: now }, ...inPlace('store', 'home') })
     .select('vendorId').sort({ startsAt: 1, _id: 1 }).limit(50).lean();
   const shift = turn(now, running.length);
   for (const { vendorId } of [...running.slice(shift), ...running.slice(0, shift)].slice(0, STORES_TRIED)) {

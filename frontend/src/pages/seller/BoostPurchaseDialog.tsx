@@ -7,8 +7,8 @@
  * Boost Again opens it with the plan and product of an earlier boost (last) filled in. The seller still chooses how to
  * pay, and is told when the price or days are no longer the same.
  * Props: slug, data (the page's; it reloads after every answer), kind, packageId, productId, last, onClose, onDone (reload the page).
- * API: boostsApi.buy. The server takes the price from the saved package. The price and days shown here go along, so a
- * package changed meanwhile is refused; the summary then shows the new price and the seller decides again.
+ * API: boostsApi.buy. The server takes the price and places from the saved package. The price, days and places shown here
+ * go along, so a package changed meanwhile is refused; the summary then shows the new ones and the seller decides again.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon } from "lucide-react";
@@ -16,9 +16,10 @@ import FormDialog, { RadioList, TextField } from "../../components/admin/FormDia
 import { Notice } from "../../components/admin/States";
 import { errorMessage } from "../../components/toast/toast";
 import ui from "../../components/admin/ui.module.css";
-import { boostsApi, type BoostAnswer, type BoostKind, type SellerBoosts } from "../../frontApisRoute/boosts";
+import { boostsApi, type BoostAnswer, type BoostKind, type ProductBoost, type SellerBoosts } from "../../frontApisRoute/boosts";
 import { changedSince } from "../../utils/boostHistory";
-import { BOOST_PLACE, expectedEnd } from "../../utils/boostPackages";
+import { expectedEnd } from "../../utils/boostPackages";
+import { placeLabel, placesOf } from "../../utils/boostPlaces";
 import { date, money, plural } from "../admin/lib/format";
 import pages from "../admin/pages.module.css";
 import styles from "./SellerBoosts.module.css";
@@ -30,7 +31,7 @@ const SHOWN = 30;
 interface BoostPurchaseDialogProps {
   slug: string; storeName: string; data: SellerBoosts; kind: BoostKind; packageId: string;
   /** Boost Again: the product to fill in, and what was bought last time. */
-  productId?: string; last?: { price: number; days: number };
+  productId?: string; last?: ProductBoost["package"];
   onClose: () => void; onDone: () => void; onAnswer: (answer: BoostAnswer) => void;
 }
 
@@ -78,7 +79,7 @@ export default function BoostPurchaseDialog({ slug, storeName, data, kind, packa
     setError("");
     try {
       const answer = await boostsApi.buy(slug, {
-        ...(store ? { kind: "store" as const } : { productId }), packageId, seenPrice: pack.price, seenDays: pack.days, method, ...(method === "momo" && { phone: phone.trim(), network }),
+        ...(store ? { kind: "store" as const } : { productId }), packageId, seenPrice: pack.price, seenDays: pack.days, seenPlaces: placesOf(kind, pack.places), method, ...(method === "momo" && { phone: phone.trim(), network }),
       });
       if (answer.state === "failed") setError(answer.message);
       else { onAnswer(answer); onClose(); }
@@ -90,13 +91,13 @@ export default function BoostPurchaseDialog({ slug, storeName, data, kind, packa
     }
   };
 
-  const changed = pack ? changedSince(pack, last, money) : "";
+  const changed = pack ? changedSince(kind, pack, last, money) : "";
   const target = store ? storeName : product?.name ?? "";
   const step = (index: number) => (store ? index - 1 : index);
   const facts: [string, string][] = pack ? [
     ["Plan", pack.name],
     [store ? "Store" : "Product", target],
-    ["Shown in", BOOST_PLACE[kind]],
+    ["Shown in", placeLabel(kind, pack.places)],
     ["Runs for", plural(pack.days, "day")],
     ["Starts", "As soon as your payment arrives"],
     ["Ends", `About ${date(expectedEnd(pack.days))}, if you pay today`],

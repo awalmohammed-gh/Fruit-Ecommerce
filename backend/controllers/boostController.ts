@@ -5,8 +5,8 @@
  * - GET (catalog:read): the packages on sale, the seller's boosts, the products that can be boosted, and which ways of
  *   paying are open (mobile money set up; earnings held and seller payments open).
  * - POST (payouts:write, the owner, while selling): buy. Body { kind?: "store", productId (a Product Boost only),
- *   packageId, method: momo|earnings, phone, network, seenPrice, seenDays }. The price always comes from the saved
- *   package; seenPrice and seenDays are what the page showed, and a package changed since then is refused (409).
+ *   packageId, method: momo|earnings, phone, network, seenPrice, seenDays, seenPlaces }. The price and places always
+ *   come from the saved package; the seen values are what the page showed, and a package changed since is refused (409).
  * - POST /:id/code (one-time code), /:id/check (has the payment arrived), /:id/cancel (stop a waiting request).
  * - DELETE /:id (the owner): takes an advert that is over off the seller's own list; GreenFarm still has it.
  * Staff (/api/admin/marketplace/boosts, routes/adminRoutes.ts): the list and stopping a boost (marketplace:manage); the packages
@@ -21,6 +21,7 @@ import ProductBoost, { BOOST_STATUSES } from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import BoostSettings from '../models/BoostSettings.js';
 import Product, { listingAvailability } from '../models/Product.js';
+import { placesOf } from '../config/boostPlaces.js';
 import { ownedByVendor } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
@@ -62,13 +63,14 @@ export const sellerBoostController = {
     const busy = new Set(boosts.filter((boost) => boost.open && boost.kind === 'product').map((boost) => String('product' in boost ? boost.product : '')));
     const products = await Product.find({ ...ownedByVendor(vendorId), ...listingAvailability(vendorId), stock: { $gt: 0 } })
       .select('name image price unit stock').sort({ name: 1 }).limit(200).lean();
-    const forSale = (list: typeof settings.packages) => list.filter((entry) => entry.active !== false).map(({ _id, name, days, price, description, recommended }) => ({ _id, name, days, price, description: description ?? '', recommended: !!recommended }));
+    const forSale = (kind: 'product' | 'store') => (kind === 'store' ? settings.storePackages : settings.packages).filter((entry) => entry.active !== false)
+      .map(({ _id, name, days, price, description, recommended, places }) => ({ _id, name, days, price, description: description ?? '', recommended: !!recommended, places: placesOf(kind, places) }));
     res.json({
       enabled: settings.enabled,
       maxPerSeller: settings.maxPerSeller,
       onHome,
-      packages: forSale(settings.packages),
-      storePackages: forSale(settings.storePackages),
+      packages: forSale('product'),
+      storePackages: forSale('store'),
       // An Official Store advert needs a live product in stock, and only one can be running or waiting at a time.
       store: { advertised: boosts.some((boost) => boost.open && boost.kind === 'store'), hasProducts: products.length > 0 },
       payWith: { momo: paystackOn(), earnings },
@@ -86,7 +88,7 @@ export const sellerBoostController = {
     const input = {
       vendorId, by: req.user.email, email: req.user.email, packageId: req.body.packageId, method: req.body.method,
       phone, network: momo && isMomoNetwork(req.body.network) ? req.body.network : null,
-      seenPrice: req.body.seenPrice, seenDays: req.body.seenDays,
+      seenPrice: req.body.seenPrice, seenDays: req.body.seenDays, seenPlaces: req.body.seenPlaces,
     };
     const answer = req.body.kind === 'store' ? await buyStoreAd(input) : await buyBoost({ ...input, productId: req.body.productId });
     res.status(answer.state === 'failed' ? 200 : 201).json(answer);
@@ -168,13 +170,15 @@ export const sponsoredController = {
    * GET /api/home/sponsored?limit=: products with a paid boost running now. The CDN may keep it for 30 seconds, so a
    * boost appears or disappears within about a minute of starting, ending or being stopped.
    * ?category= (with ?subcategory= or ?type=) and ?q= give only the ones that belong on that category page or in that
-   * search, found the same way as the products below them. A search is never kept, like the search itself.
+   * search, found the same way as the products below them. A search is never kept, like the search itself. Each of the
+   * three has only the boosts bought for that place.
    */
   list: async (req: Request, res: Response) => {
     const text = (key: string) => (typeof req.query[key] === 'string' ? (req.query[key] as string).trim().slice(0, 100) : '');
     const category = text('category').toLowerCase(), words = searchFilter(text('q'));
     const shelf = await typeFilter(text('subcategory').toLowerCase(), text('type').toLowerCase());
-    const products = await sponsoredCards(rowSize(req.query.limit), new Date(), [...(category ? [{ category }] : []), ...(shelf ? [shelf] : []), ...(words ? [words] : [])]);
+    const place = words ? 'search' : category || shelf ? 'category' : 'home';
+    const products = await sponsoredCards(place, rowSize(req.query.limit), new Date(), [...(category ? [{ category }] : []), ...(shelf ? [shelf] : []), ...(words ? [words] : [])]);
     if (!words) sharedCache(res, 30, 30);
     res.json({ products });
   },

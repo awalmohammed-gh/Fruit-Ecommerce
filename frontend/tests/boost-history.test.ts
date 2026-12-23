@@ -10,7 +10,7 @@ type Boost = Parameters<typeof splitBoosts>[0][number];
 const now = Date.parse("2026-12-23T10:00:00Z");
 const after = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
 const product = (id: string, boosted = false) => ({ _id: id, name: id, image: "", price: 5, unit: "kg", stock: 4, boosted });
-const data = { packages: [{ _id: "p1", name: "Week", days: 7, price: 50 }], storePackages: [{ _id: "s1", name: "Store week", days: 7, price: 100 }], products: [product("kale"), product("okra", true)] };
+const data = { packages: [{ _id: "p1", name: "Week", days: 7, price: 50 }], storePackages: [{ _id: "s1", name: "Store week", days: 7, price: 100 }], products: [product("kale"), product("okra", true)], onHome: { product: true, store: true } };
 const bought = (change = {}) => ({ kind: "product" as const, product: "kale", package: { packageId: "p1", name: "Week", days: 7, price: 40 }, ...change });
 
 test("the time left is never rounded up", () => {
@@ -26,11 +26,14 @@ test("a running boost says when shoppers can't see it", () => {
   const page = { onHome: { product: true, store: true }, products: data.products, store: { advertised: true, hasProducts: true } };
   assert.equal(notShownNow(page, bought()), "");
   assert.match(notShownNow(page, bought({ product: "yam" })), /out of stock or not live/);
-  assert.match(notShownNow({ ...page, onHome: { product: false, store: true } }, bought()), /hidden this row.*category and searches still show it/);
-  assert.match(notShownNow({ ...page, onHome: { product: true, store: false } }, { kind: "store" }), /hidden this row.*Vendors page still shows/);
+  const hidden = { ...page, onHome: { product: false, store: false } }, store = { kind: "store" as const, package: {} };
+  assert.match(notShownNow(hidden, bought()), /hidden this row.*still shown in its category and in matching searches\.$/);
+  assert.match(notShownNow(hidden, store), /hidden this row.*still shown on the Vendors page\.$/);
+  assert.match(notShownNow(hidden, bought({ package: { places: ["home"] } })), /^Not shown now: GreenFarm has hidden/);
+  assert.equal(notShownNow(hidden, bought({ package: { places: ["search"] } })), "", "it was never bought for the home page");
   assert.match(notShownNow({ ...page, onHome: { product: false, store: true } }, bought({ product: "yam" })), /out of stock or not live/, "nowhere at all comes first");
-  assert.equal(notShownNow(page, { kind: "store" }), "");
-  assert.match(notShownNow({ ...page, store: { advertised: true, hasProducts: false } }, { kind: "store" }), /no live product/);
+  assert.equal(notShownNow(page, store), "");
+  assert.match(notShownNow({ ...page, store: { advertised: true, hasProducts: false } }, store), /no live product/);
   // The server lists 200 products at most, so with a full list a missing one proves nothing.
   assert.equal(notShownNow({ ...page, products: Array.from({ length: 200 }, (_, at) => product(`x${at}`)) }, bought({ product: "yam" })), "");
 });
@@ -49,6 +52,10 @@ test("Boost Again says why not", () => {
   assert.equal(boostAgain(data, bought(), "Boosts are off").reason, "Not available now");
   assert.equal(boostAgain({ ...data, packages: [] }, bought(), "").reason, "Not available now");
   assert.equal(boostAgain({ ...data, storePackages: [] }, { kind: "store", package: { name: "x", days: 1, price: 1 } }, "").reason, "Not available now");
+  // Its home page row is hidden: only a plan that includes the home page can't be bought again.
+  const hidden = { ...data, onHome: { product: false, store: false } };
+  assert.equal(boostAgain(hidden, bought(), "").reason, "Not available now");
+  assert.equal(boostAgain({ ...hidden, packages: [{ ...data.packages[0]!, places: ["search"] }] }, bought(), "").reason, "");
   assert.deepEqual(["ended", "failed", "cancelled", "stopped", "problem", "active"].filter((status) => canRepeat({ status } as Boost)), ["ended", "failed", "cancelled"]);
 });
 
@@ -58,10 +65,11 @@ test("every boost is shown in one place only", () => {
   assert.deepEqual([current.map((boost) => boost.status), past.map((boost) => boost.status)], [["active", "problem"], ["ended", "stopped", "failed", "cancelled"]]);
 });
 
-test("a changed price or length is said before paying", () => {
+test("a changed price, length or place is said before paying", () => {
   const money = (value: number) => `GH₵${value}`;
   const plan = { price: 50, days: 7 };
-  assert.equal(changedSince(plan, undefined, money), "");
-  assert.equal(changedSince(plan, { price: 50, days: 7 }, money), "");
-  assert.equal(changedSince(plan, { price: 40, days: 1 }, money), "Last time it was GH₵40 for 1 day. Today it is GH₵50 for 7 days.");
+  assert.equal(changedSince("product", plan, undefined, money), "");
+  assert.equal(changedSince("product", { ...plan, places: ["home", "category", "search"] }, { price: 50, days: 7 }, money), "", "an older boost had all of these");
+  assert.equal(changedSince("product", plan, { price: 40, days: 1 }, money), "Last time it was GH₵40 for 1 day. Today it is GH₵50 for 7 days.");
+  assert.equal(changedSince("store", { ...plan, places: ["vendors"] }, { price: 50, days: 7 }, money), "It is now shown in other places. Last time: on the home page and on the Vendors page. Today: on the Vendors page.");
 });

@@ -6,7 +6,8 @@
  *   sale or not, edit, remove, how many were sold, and Add a package.
  * Every change is saved at once. The settings are one record, so each save sends all of them, with the version this page
  * showed: a change made meanwhile in another window is never overwritten (the server refuses, and the page reloads).
- * Props: settings, sold (paid boosts by package ID), onSaved (the settings the server saved), onStale (load them again).
+ * Each package says where its boosts are shown, chosen in BoostPackageDialog.tsx.
+ * Props: settings, sold (paid boosts by package ID), onHome (which rows the home page shows now), onSaved (the settings the server saved), onStale (load them again).
  * API: boostsApi.saveSettings. The server checks the Super Admin and every value again.
  */
 import { useState } from "react";
@@ -19,7 +20,7 @@ import { Notice } from "../../components/admin/States";
 import toast, { errorMessage } from "../../components/toast/toast";
 import ui from "../../components/admin/ui.module.css";
 import { boostsApi, type BoostKind, type BoostPackage, type BoostSettings, type BoostSettingsInput, type SoldPackages } from "../../frontApisRoute/boosts";
-import { BOOST_PLACE } from "../../utils/boostPackages";
+import { placeLabel } from "../../utils/boostPlaces";
 import { movePackage, putPackage } from "../../utils/boostPackageList";
 import BoostPackageDialog from "./BoostPackageDialog";
 import { money, plural } from "./lib/format";
@@ -28,9 +29,9 @@ import styles from "./BoostPackageManager.module.css";
 const MOST = 8;
 const LISTS = { product: "packages", store: "storePackages" } as const;
 
-interface BoostPackageManagerProps { settings: BoostSettings; sold: SoldPackages; onSaved: (settings: BoostSettings) => void; onStale: () => void }
+interface BoostPackageManagerProps { settings: BoostSettings; sold: SoldPackages; onHome: Record<BoostKind, boolean>; onSaved: (settings: BoostSettings) => void; onStale: () => void }
 
-export default function BoostPackageManager({ settings, sold, onSaved, onStale }: BoostPackageManagerProps) {
+export default function BoostPackageManager({ settings, sold, onHome, onSaved, onStale }: BoostPackageManagerProps) {
   const [kind, setKind] = useState<BoostKind>("product");
   const [max, setMax] = useState(String(settings.maxPerSeller));
   const [editing, setEditing] = useState<{ pack: BoostPackage | null } | null>(null);
@@ -64,7 +65,7 @@ export default function BoostPackageManager({ settings, sold, onSaved, onStale }
   const open = (pack: BoostPackage | null) => { setError(""); setEditing({ pack }); };
 
   return (
-    <Panel title="Package Management" description="Only you, the Super Admin, can change these. Every change is saved at once, and a boost keeps the price it was bought with.">
+    <Panel title="Package Management" description="Only you, the Super Admin, can change these. Every change is saved at once, and a boost keeps the price and places it was bought with.">
       <div className={styles.manager}>
         <label className={ui.switchRow}>
           <span className={ui.cellStack}><span className={ui.cellPrimary}>Sellers can buy boosts</span><span className={ui.cellSecondary}>Off: nobody can buy one. Boosts already running keep running.</span></span>
@@ -86,7 +87,7 @@ export default function BoostPackageManager({ settings, sold, onSaved, onStale }
           ]} />
           <button type="button" className={`${ui.button} ${ui.primary}`} disabled={busy || list.length >= MOST} onClick={() => open(null)}><PlusIcon size={16} aria-hidden /> Add a package</button>
         </div>
-        <p className={ui.hint} style={{ margin: 0 }}>Shown in: {BOOST_PLACE[kind]}. Sellers see the packages in this order{list.length >= MOST ? `. You have ${MOST}, the most there can be` : ""}.</p>
+        <p className={ui.hint} style={{ margin: 0 }}>Sellers see the packages in this order{list.length >= MOST ? `. You have ${MOST}, the most there can be` : ""}.</p>
         {error && !editing && <Notice tone="error">{error}</Notice>}
         {!list.length && <p className={styles.empty}>No {kind === "store" ? "Store" : "Product"} Boost packages yet. Add the first one.</p>}
         {list.length > 0 && (
@@ -103,6 +104,7 @@ export default function BoostPackageManager({ settings, sold, onSaved, onStale }
                     <span className={styles.name}>{pack.name} {pack.recommended && <Badge tone="success">Recommended</Badge>}</span>
                     {pack.description && <span className={ui.cellSecondary}>{pack.description}</span>}
                     <span className={styles.facts}><strong>{money(pack.price)}</strong> <span>{plural(pack.days, "day")}</span> <span>{sold[kind][pack._id] ?? 0} sold</span></span>
+                    <span className={ui.cellSecondary}>Shown: {placeLabel(kind, pack.places)}</span>
                   </div>
                   <label className={styles.sale}>
                     <span className={ui.cellSecondary}>{onSale ? "On sale" : "Not on sale"}</span>
@@ -120,7 +122,7 @@ export default function BoostPackageManager({ settings, sold, onSaved, onStale }
         )}
       </div>
       {editing && (
-        <BoostPackageDialog kind={kind} pack={editing.pack} busy={busy} error={error} onClose={() => { setError(""); setEditing(null); }}
+        <BoostPackageDialog kind={kind} pack={editing.pack} homeShown={onHome[kind]} busy={busy} error={error} onClose={() => { setError(""); setEditing(null); }}
           onSave={(pack) => {
             // Found again by ID: the list may have been loaded again since the dialog opened.
             const index = pack._id ? list.findIndex((entry) => entry._id === pack._id) : null;

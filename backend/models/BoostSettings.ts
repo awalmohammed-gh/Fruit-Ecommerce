@@ -6,6 +6,8 @@
  * - packages: fixed prices for a number of days ("7 days, GH₵40"); an inactive package can't be bought. Sellers see them
  *   in the saved order. description: who it suits, in a few words. recommended: a badge on at most one package of each
  *   list. Both are missing in packages saved before 2026-12-23. Benefits are never saved: they are what the code does.
+ *   places: where its boosts are shown (config/boostPlaces.ts); missing: everywhere boosts were shown before the Super
+ *   Admin could choose.
  * - maxPerSeller: boosts one seller may have waiting for payment or running at the same time.
  * - storePackages: the same, for an Official Store advert (models/StoreBoost.ts): the seller's store and its products
  *   in their own row on the home page. One per seller at a time. Missing in documents saved before it existed.
@@ -13,6 +15,7 @@
  * boost already paid for. Module: promotions.
  */
 import mongoose, { type InferSchemaType } from 'mongoose';
+import { BOOST_PLACES } from '../config/boostPlaces.js';
 
 export const MAX_PACKAGES = 8;
 export const MAX_DESCRIPTION = 120;
@@ -26,6 +29,7 @@ const pack = new mongoose.Schema({
   active: { type: Boolean, default: true },
   description: { type: String, trim: true, maxlength: MAX_DESCRIPTION },
   recommended: { type: Boolean },
+  places: { type: [{ type: String, enum: BOOST_PLACES }], default: undefined },
 });
 
 const schema = new mongoose.Schema({

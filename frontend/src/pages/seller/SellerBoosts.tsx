@@ -30,7 +30,7 @@ import toast, { errorMessage } from "../../components/toast/toast";
 import ui from "../../components/admin/ui.module.css";
 import { advertName, boostsApi, type BoostAnswer, type BoostKind, type ProductBoost } from "../../frontApisRoute/boosts";
 import { boostAgain, splitBoosts } from "../../utils/boostHistory";
-import { BOOST_COVERS, boostBlocked, openProductBoosts, packageBenefits } from "../../utils/boostPackages";
+import { BOOST_COVERS, boostBlocked, homeHidden, openProductBoosts, packageBenefits } from "../../utils/boostPackages";
 import { useResource } from "../../hooks/useResource";
 import { money } from "../admin/lib/format";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
@@ -174,10 +174,11 @@ export default function SellerBoosts() {
       <section className={styles.plans} aria-labelledby="boost-plans">
         <h2 id="boost-plans" ref={plansTitle} tabIndex={-1} className={styles.plansTitle}>{kind === "store" ? "Store Boost plans" : "Product Boost plans"}</h2>
         {blocked && <Notice tone="info">{blocked}</Notice>}
+        {!blocked && packages.some((pack) => homeHidden(data, kind, pack)) && <Notice tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row isn't on the home page right now, so plans that include it can't be bought.</Notice>}
         {picked && !blocked && <Notice tone="info">That plan is no longer on sale. Choose another plan for {picked.name}.</Notice>}
         {packages.length > 0
           ? <PackageGrid label={kind === "store" ? "Store Boost plans" : "Product Boost plans"}>{packages.map((pack) => (
-            <BoostPackageCard key={pack._id} pack={pack} covers={BOOST_COVERS[kind]} benefits={packageBenefits(kind)} blocked={!!blocked} onSelect={() => setBuying({ kind, packageId: pack._id, productId: picked?.productId })} />
+            <BoostPackageCard key={pack._id} pack={pack} covers={BOOST_COVERS[kind]} benefits={packageBenefits(kind, pack.places)} blocked={!!blocked || homeHidden(data, kind, pack)} onSelect={() => setBuying({ kind, packageId: pack._id, productId: picked?.productId })} />
           ))}</PackageGrid>
           : data.enabled && <Notice tone="info">There are no {kind === "store" ? "Store" : "Product"} Boost plans on sale yet.</Notice>}
       </section>

@@ -17,6 +17,7 @@
  * money GreenFarm holds for the seller, recorded as a SellerAdjustment of kind "boost").
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { BOOST_PLACES } from '../config/boostPlaces.js';
 
 export const BOOST_STATUSES = ['awaiting-payment', 'active', 'ended', 'failed', 'cancelled', 'stopped', 'problem'] as const;
 export type BoostStatus = typeof BOOST_STATUSES[number];
@@ -24,9 +25,13 @@ export const BOOST_METHODS = ['momo', 'earnings'] as const;
 
 /**
  * The package bought, copied at purchase (also used by models/StoreBoost.ts). packageId: which one it was, to count how
- * many were sold and to offer it again; missing in boosts bought before 2026-12-23.
+ * many were sold and to offer it again; missing in boosts bought before 2026-12-23. places: where this boost is shown,
+ * whatever happens to the package later; missing in boosts bought before places existed (config/boostPlaces.ts).
  */
-export const boostPackageSchema = new mongoose.Schema({ packageId: { type: mongoose.Schema.Types.ObjectId }, name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true } }, { _id: false });
+export const boostPackageSchema = new mongoose.Schema({
+  packageId: { type: mongoose.Schema.Types.ObjectId }, name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true },
+  places: { type: [{ type: String, enum: BOOST_PLACES }], default: undefined },
+}, { _id: false });
 /** How it was paid (also used by models/StoreBoost.ts). */
 export const boostPaymentSchema = new mongoose.Schema({
   method: { type: String, enum: BOOST_METHODS, required: true },
