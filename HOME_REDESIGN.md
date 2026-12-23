@@ -68,6 +68,7 @@ The home page, top to bottom (`frontend/src/pages/Home.tsx`):
 **Admin → Marketing → Boosts** (`/admin/marketplace/boosts`). Boosts are **off** until the Super Admin:
 
 1. Adds at least one package: a name, the number of days (1–60) and the price (GH₵1–100,000). There can be up to 8 packages.
+   Since 2026-12-23 also a short description, a "Recommended" badge and an order (BOOSTS_V2.md, step 2).
 2. Sets how many boosts one seller may have waiting or running at a time (1–20, starting at 3).
 3. Switches boosts on.
 
@@ -170,7 +171,7 @@ saved are kept.
 | `POST /api/vendors/:slug/boosts/:id/check` | Owner / payouts | Asks Paystack now. |
 | `POST /api/vendors/:slug/boosts/:id/cancel` | Owner / payouts | Cancels a boost still waiting for payment. |
 | `GET /api/admin/marketplace/boosts?status=` | Marketing staff | The newest 100 boosts, filtered by status. |
-| `PUT /api/admin/marketplace/boosts/settings` | Super Admin | Packages, the limit per seller and the on/off switch. |
+| `PUT /api/admin/marketplace/boosts/settings` | Super Admin | Packages, the limit per seller and the on/off switch. `seenUpdatedAt`: refused (409) when they were changed since. |
 | `POST /api/admin/marketplace/boosts/:id/stop` | Marketing staff | Stops a boost, with a reason. |
 
 ## Database

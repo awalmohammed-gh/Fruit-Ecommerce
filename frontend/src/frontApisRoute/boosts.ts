@@ -13,7 +13,7 @@ import { apiRequest } from "./client";
 
 export type BoostStatus = "awaiting-payment" | "active" | "ended" | "failed" | "cancelled" | "stopped" | "problem";
 export type BoostKind = "product" | "store";
-export interface BoostPackage { _id: string; name: string; days: number; price: number; active?: boolean }
+export interface BoostPackage { _id: string; name: string; days: number; price: number; active?: boolean; description?: string; recommended?: boolean }
 /** A Product Boost (kind "product") or an Official Store advert (kind "store": no product, the store's name instead). */
 export interface ProductBoost {
   _id: string; kind: "product" | "store"; vendorId: string | { _id: string; name: string; slug: string };
@@ -40,7 +40,12 @@ export type BoostAnswer = { state: "active" | "pending" | "code" | "failed" | "p
 export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; seenPrice: number; seenDays: number; method: "momo" | "earnings"; phone?: string; network?: string }
 export interface BoostSettings { enabled: boolean; maxPerSeller: number; packages: BoostPackage[]; storePackages: BoostPackage[]; updatedBy?: string; updatedAt?: string }
 
-type PackageInput = Omit<BoostPackage, "_id"> & { _id?: string };
+/** A package as the Super Admin saves it: a new one has no ID yet. */
+export type PackageInput = Omit<BoostPackage, "_id"> & { _id?: string };
+/** Always saved together. seenUpdatedAt: which saved version the page showed (null: none), so an old page can't undo a newer change. */
+export interface BoostSettingsInput { enabled: boolean; maxPerSeller: number; packages: PackageInput[]; storePackages: PackageInput[]; seenUpdatedAt: string | null }
+/** Paid boosts of each package, by its ID. */
+export type SoldPackages = Record<BoostKind, Record<string, number>>;
 /** The paid Official Store row: the store (null while none has paid) and its products. */
 export interface OfficialStore { store: { name: string; slug: string; logo: string } | null; products: Product[] }
 
@@ -61,8 +66,8 @@ export const boostsApi = {
   remove: (slug: string, id: string) => apiRequest<{ message: string }>(`${workspace(slug)}/${id}`, { method: "DELETE" }),
   sponsored: (limit: number) => apiRequest<{ products: Product[] }>(`/home/sponsored?limit=${limit}`),
   officialStore: (limit: number) => apiRequest<OfficialStore>(`/home/official-store?limit=${limit}`),
-  adminList: (status = "") => apiRequest<{ settings: BoostSettings; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
-  saveSettings: (settings: Omit<BoostSettings, "packages" | "storePackages"> & { packages: PackageInput[]; storePackages: PackageInput[] }) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),
+  adminList: (status = "") => apiRequest<{ settings: BoostSettings; sold: SoldPackages; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
+  saveSettings: (settings: BoostSettingsInput) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),
   deleteAdvert: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}`, { method: "DELETE" }),
   restore: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/restore`, post()),
   stop: (id: string, reason: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/stop`, post({ reason })),

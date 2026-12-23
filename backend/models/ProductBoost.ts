@@ -22,8 +22,11 @@ export const BOOST_STATUSES = ['awaiting-payment', 'active', 'ended', 'failed', 
 export type BoostStatus = typeof BOOST_STATUSES[number];
 export const BOOST_METHODS = ['momo', 'earnings'] as const;
 
-/** The package bought, copied at purchase (also used by models/StoreBoost.ts). */
-export const boostPackageSchema = new mongoose.Schema({ name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true } }, { _id: false });
+/**
+ * The package bought, copied at purchase (also used by models/StoreBoost.ts). packageId: which one it was, only to count
+ * how many were sold; missing in boosts bought before 2026-12-23.
+ */
+export const boostPackageSchema = new mongoose.Schema({ packageId: { type: mongoose.Schema.Types.ObjectId }, name: { type: String, required: true, maxlength: 40 }, days: { type: Number, required: true }, price: { type: Number, required: true } }, { _id: false });
 /** How it was paid (also used by models/StoreBoost.ts). */
 export const boostPaymentSchema = new mongoose.Schema({
   method: { type: String, enum: BOOST_METHODS, required: true },

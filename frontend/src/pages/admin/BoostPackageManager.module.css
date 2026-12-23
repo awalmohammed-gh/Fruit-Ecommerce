@@ -1,0 +1,28 @@
+/* Package Management on the admin Boosts page (BoostPackageManager.tsx, BoostPackageDialog.tsx). Colours from adminTheme.css. */
+.manager { display: flex; flex-direction: column; gap: 16px; }
+.limit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+.limit > label { flex: 0 1 380px; }
+.limit > span { flex-basis: 100%; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; border-top: 1px solid var(--gf-border-soft); }
+.empty { margin: 0; padding: 28px 16px; border: 1px dashed var(--gf-border); border-radius: 12px; color: var(--gf-text-2); font-size: var(--gf-type-body); text-align: center; }
+.list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--gf-border); border-radius: 12px; background: var(--gf-surface); }
+.row[data-off] { background: var(--gf-surface-2); }
+.move { display: flex; flex: none; flex-direction: column; gap: 2px; }
+.main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 600; }
+.facts { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--gf-text-2); font-size: var(--gf-type-body); font-variant-numeric: tabular-nums; }
+.facts strong { color: var(--gf-ink); }
+.sale { display: flex; flex: none; align-items: center; gap: 10px; cursor: pointer; white-space: nowrap; }
+.actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 24px; }
+.fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (max-width: 767px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .bar > :last-child { width: 100%; }
+  .row { flex-wrap: wrap; gap: 10px 12px; }
+  .main { flex-basis: calc(100% - 60px); flex-shrink: 1; width: 0; }
+  .sale { flex: 1 1 auto; padding-left: 6px; }
+}

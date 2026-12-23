@@ -31,7 +31,7 @@ import { isMomoNetwork, momoPhone, paystackOn } from '../services/paystack.js';
 import { rowSize } from '../services/homeDiscovery.js';
 import {
   boostDeletion, boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, homeRows, kindOf, officialStore,
-  sellerBoosts, settleBoostPayment, sponsoredCards, stopBoost, submitBoostCode,
+  sellerBoosts, settleBoostPayment, soldPackages, sponsoredCards, stopBoost, submitBoostCode,
 } from '../services/boosts.js';
 
 /** One of this seller's adverts (a boost or a store advert), or 404 (another seller's is never found). */
@@ -59,7 +59,7 @@ export const sellerBoostController = {
     const busy = new Set(boosts.filter((boost) => boost.open && boost.kind === 'product').map((boost) => String('product' in boost ? boost.product : '')));
     const products = await Product.find({ ...ownedByVendor(vendorId), ...listingAvailability(vendorId), stock: { $gt: 0 } })
       .select('name image price unit stock').sort({ name: 1 }).limit(200).lean();
-    const forSale = (list: typeof settings.packages) => list.filter((entry) => entry.active !== false).map(({ _id, name, days, price }) => ({ _id, name, days, price }));
+    const forSale = (list: typeof settings.packages) => list.filter((entry) => entry.active !== false).map(({ _id, name, days, price, description, recommended }) => ({ _id, name, days, price, description: description ?? '', recommended: !!recommended }));
     res.json({
       enabled: settings.enabled,
       maxPerSeller: settings.maxPerSeller,
@@ -109,26 +109,38 @@ export const sellerBoostController = {
 export const adminBoostController = {
   /**
    * GET /api/admin/marketplace/boosts?status= (a status, or "deleted"): the settings and the latest 100 adverts of both kinds, newest first,
-   * with the seller's name.
+   * with the seller's name; and how many of each package were sold.
    */
   list: async (req: Request, res: Response) => {
     const status = BOOST_STATUSES.find((entry) => entry === req.query.status) ?? null;
     const filter = req.query.status === 'deleted' ? { hiddenAt: { $exists: true } } : { hiddenAt: { $exists: false }, ...(status && { status }) };
-    const [settings, onHome, boosts, stores] = await Promise.all([
-      boostSettings(), homeRows(),
+    const [{ settings, sold }, onHome, boosts, stores] = await Promise.all([
+      boostSettings().then(async (saved) => ({ settings: saved, sold: await soldPackages(saved) })), homeRows(),
       ProductBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
       StoreBoost.find(filter).sort({ createdAt: -1 }).limit(100).populate('vendorId', 'name slug').lean(),
     ]);
     const now = new Date();
     const adverts = [...boosts.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((store) => ({ ...store, kind: 'store' as const }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 100)
       .map((advert) => ({ ...advert, deletion: boostDeletion(advert, now) }));
-    res.json({ settings, boosts: adverts, onHome, payWith: { momo: paystackOn() } });
+    res.json({ settings, sold, boosts: adverts, onHome, payWith: { momo: paystackOn() } });
   },
-  /** PUT /api/admin/marketplace/boosts/settings (Super Admin): packages, prices, on/off and the per-seller limit. */
+  /**
+   * PUT /api/admin/marketplace/boosts/settings (Super Admin): packages, prices, on/off and the per-seller limit, all
+   * together. seenUpdatedAt: the updatedAt of the settings the page showed (null: none saved yet). When they were saved
+   * again since, by another window or person, nothing changes (409), so an old page never puts an old price back.
+   */
   saveSettings: async (req: Request, res: Response) => {
     const values = cleanSettings(req.body);
-    const saved = await BoostSettings.findOneAndUpdate({ _id: 'boost' }, { $set: { ...values, updatedBy: req.admin.email } },
-      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }).lean();
+    const { seenUpdatedAt } = req.body;
+    if (seenUpdatedAt !== undefined && seenUpdatedAt !== null && (typeof seenUpdatedAt !== 'string' || Number.isNaN(Date.parse(seenUpdatedAt)))) throw new HttpError(400, 'Refresh the page and try again');
+    const unchanged = seenUpdatedAt === undefined ? {} : { updatedAt: seenUpdatedAt === null ? { $exists: false } : new Date(seenUpdatedAt) };
+    const saved = await BoostSettings.findOneAndUpdate({ _id: 'boost', ...unchanged }, { $set: { ...values, updatedBy: req.admin.email } },
+      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }).lean()
+      .catch((error: { code?: number }) => {
+        // The settings exist with another date, so the upsert tried to make a second document.
+        if (error.code === 11000) throw new HttpError(409, 'The packages were changed somewhere else. Nothing was saved. Check them and try again.');
+        throw error;
+      });
     res.json({ settings: saved, message: 'Boost packages saved' });
   },
   /** POST /api/admin/marketplace/boosts/:id/stop { reason }: takes a running boost down; the seller is told why. */
