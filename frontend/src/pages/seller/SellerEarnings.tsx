@@ -1,15 +1,16 @@
 /**
  * Seller earnings (/seller/:slug/earnings). Module: pages/seller. Parent: SellerLayout (SellerGate: earnings:read; also
  * open while suspended, because the money is still the seller's).
- * What the business sold, GreenFarm's percentage and what is left; once GreenFarm has opened payments also what is ready,
- * every payment, and where the money goes. Nothing here can ask for or start a payment: GreenFarm decides when.
+ * What the business sold, GreenFarm's percentage and what is left (SaleSplit, and per order in the table). Once GreenFarm
+ * has opened payments also what is ready, every payment, and where the money goes. Nothing here can ask for or start a
+ * payment: GreenFarm decides when.
  *
  * State: the payment-details dialog. Hooks: useSellerWorkspace, useResource (scoped to the business).
  * API: GET /api/vendors/:slug/earnings. The server scopes everything to this business and masks the account number.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BanknoteIcon, ClockIcon, HandCoinsIcon, PercentIcon, ShoppingBagIcon, WalletIcon } from "lucide-react";
+import { BanknoteIcon, ClockIcon, HandCoinsIcon, WalletIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
 import DataTable, { type Column } from "../../components/admin/DataTable";
@@ -22,6 +23,7 @@ import { useResource } from "../../hooks/useResource";
 import pages from "../admin/pages.module.css";
 import { date, money, plural } from "../admin/lib/format";
 import PayoutDetailsDialog from "./PayoutDetailsDialog";
+import SaleSplit from "./SaleSplit";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import styles from "./SellerLayout.module.css";
 
@@ -41,9 +43,9 @@ export default function SellerEarnings() {
 
   const orders: Column<Row>[] = [
     { key: "order", header: "Order", primary: true, render: (order) => <div className={ui.cellStack}>{orderLink(order._id, order.number)}<span className={ui.cellSecondary}>Paid {date(order.at, true)}</span></div> },
-    { key: "sales", header: "Your goods", align: "right", render: (order) => <span className={ui.num}>{money(order.sales)}</span> },
-    { key: "commission", header: "GreenFarm's part", align: "right", render: (order) => <span className={ui.num}>{order.commission ? `−${money(order.commission)}` : money(0)}</span> },
-    { key: "receive", header: "You receive", align: "right", render: (order) => <strong className={ui.num}>{money(order.receive)}</strong> },
+    { key: "sales", header: "Total sold", align: "right", render: (order) => <span className={ui.num}>{money(order.sales)}</span> },
+    { key: "commission", header: "GreenFarm's cut", align: "right", render: (order) => <span className={ui.num}>{order.commission ? `−${money(order.commission)}` : money(0)}</span> },
+    { key: "receive", header: "Your cut", align: "right", render: (order) => <strong className={ui.num}>{money(order.receive)}</strong> },
     ...(data.open ? [{ key: "state", header: "", render: (order: Row) => order.state && <Badge tone={STATE[order.state].tone}>{STATE[order.state].label}</Badge> }] : []),
   ];
   const payments: Column<SellerPayment>[] = [
@@ -64,16 +66,14 @@ export default function SellerEarnings() {
     <div className={styles.page}>
       <PageHeader title="Earnings" description="What you earn from orders that were delivered and paid." />
       {percentage.startsAt && !percentage.on && <Notice tone="info">From {date(percentage.startsAt)}, GreenFarm keeps a percentage of your prices on new orders. Open any of <Link className={pages.textLink} to={path("products")}>your products</Link> to see what you will receive.</Notice>}
-      <section className={ui.statGrid} aria-label="Your earnings">
-        {balance ? <>
-          <StatCard label="Ready for you" icon={HandCoinsIcon} value={balance.available < 0 ? signed(balance.available) : money(balance.available)} note={!details ? "Add below where to send it" : balance.payBy ? `GreenFarm sends this by ${date(balance.payBy)}` : "GreenFarm sends this next"} />
-          <StatCard label="Coming" icon={ClockIcon} value={money(Math.round((balance.waiting.amount + balance.holding.amount) * 100) / 100)} note={`Ready ${plural(data.holdDays, "day")} after the customer paid`} />
-        </> : <>
-          <StatCard label="Your sales" icon={ShoppingBagIcon} value={money(totals.sales)} note={plural(totals.orders, "paid order")} />
-          <StatCard label="GreenFarm's part" icon={PercentIcon} value={money(totals.commission)} note={percentage.on ? "Its percentage of your prices" : "Nothing is taken now"} />
-        </>}
+      {balance && <section className={ui.statGrid} aria-label="Your earnings">
+        <StatCard label="Ready for you" icon={HandCoinsIcon} value={balance.available < 0 ? signed(balance.available) : money(balance.available)} note={!details ? "Add below where to send it" : balance.payBy ? `GreenFarm sends this by ${date(balance.payBy)}` : "GreenFarm sends this next"} />
+        <StatCard label="Coming" icon={ClockIcon} value={money(Math.round((balance.waiting.amount + balance.holding.amount) * 100) / 100)} note={`Ready ${plural(data.holdDays, "day")} after the customer paid`} />
         <StatCard label="You earned" icon={WalletIcon} value={money(totals.earned)} note="Since the beginning, before refunds" />
-      </section>
+      </section>}
+      <Panel title="How your sales are shared" description={`${plural(totals.orders, "paid order")} since the beginning, before refunds. ${percentage.on ? "GreenFarm keeps its percentage of your prices." : "GreenFarm keeps no percentage of new orders now."}`}>
+        <SaleSplit total={totals.sales} greenfarm={totals.commission} seller={totals.earned} />
+      </Panel>
       {balance?.late && details && <Notice>GreenFarm should have sent your money by {date(balance.payBy!)}, {plural(data.paymentDays, "day")} after it was ready. Contact GreenFarm and ask about it.</Notice>}
       {!data.open && <Notice tone="info">GreenFarm doesn't pay sellers through this page yet. You will get a message when it starts.</Notice>}
 

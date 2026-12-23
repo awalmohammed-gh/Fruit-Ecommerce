@@ -1,7 +1,8 @@
 /**
  * Seller order page (Phase 9), at /seller/:slug/orders/:orderId: one order's items, product total, progress from
  * placed to delivered, status timeline, and who and where it is for (the customer's first name and delivery area
- * only), with the fulfilment actions the member's role allows.
+ * only), how the sale is shared between the seller and GreenFarm (SaleSplit), with the fulfilment actions the
+ * member's role allows.
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: orders:read; also open while suspended, read-only).
  * Children: PageHeader, Panel, DataTable, Thumb, OrderStatusBadge, Badge, Notice, SellerOrderActions.
@@ -27,6 +28,7 @@ import { expectedText } from "../../utils/preorders";
 import { percentText } from "../../utils/commission";
 import pages from "../admin/pages.module.css";
 import { date, money, number } from "../admin/lib/format";
+import SaleSplit from "./SaleSplit";
 import SellerOrderActions from "./SellerOrderActions";
 import { progressSteps, sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
@@ -65,6 +67,8 @@ export default function SellerOrderDetail() {
   const canUpdate = seller.status === "approved" && seller.permissions.includes("orders:write") && order.canUpdate;
   const waiting = order.status === "Pre-ordered" && !!order.preorder;
   const moved = waiting && (order.preorder!.agreedFrom !== order.preorder!.expectedFrom || (order.preorder!.agreedTo ?? null) !== (order.preorder!.expectedTo ?? null));
+  // The server sends the split only to members who may see earnings. A cancelled order earned nothing.
+  const showsSplit = !!order.earnings && order.status !== "Cancelled";
   const steps = progressSteps(order.status, order.fulfilment, order.timeline.map(entry => entry.status));
 
   return (
@@ -93,15 +97,13 @@ export default function SellerOrderDetail() {
             empty={{ title: "No items" }} />
           <dl className={pages.summaryList} style={{ padding: "12px 20px" }}>
             <div><dt>Products total</dt><dd><strong>{money(order.subtotal)}</strong></dd></div>
-            {order.earnings && (order.earnings.commission > 0 || order.earnings.refunds !== 0) && <>
-              {order.earnings.commission > 0 && <div><dt>GreenFarm's part{oneRate(order.items)}</dt><dd>−{money(order.earnings.commission)}</dd></div>}
-              {order.earnings.refunds !== 0 && <div><dt>Given back to the customer</dt><dd>−{money(-order.earnings.refunds)}</dd></div>}
-              <div><dt>You receive</dt><dd><strong>{money(order.earnings.receive)}</strong></dd></div>
-            </>}
             <div><dt>Payment</dt><dd>{order.isPaid ? <Badge tone="success">Paid</Badge> : <Badge tone="neutral">Pays on delivery</Badge>}</dd></div>
           </dl>
         </Panel>
         <div className={pages.stack16}>
+          {showsSplit && <Panel title="How this sale is shared" description={order.isPaid ? "Delivery and tax are not part of it." : "Yours once the customer has paid. Delivery and tax are not part of it."}>
+            <SaleSplit total={order.subtotal} greenfarm={order.earnings!.commission} rate={oneRate(order.items)} refunded={-order.earnings!.refunds} seller={order.earnings!.receive} />
+          </Panel>}
           <Panel title="Customer" description="GreenFarm handles delivery, so only what you need is shown.">
             <dl className={pages.summaryList}>
               <div><dt>Name</dt><dd>{order.customer.firstName || "Customer"}</dd></div>

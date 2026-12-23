@@ -1,0 +1,14 @@
+/* SaleSplit: a bar and a short list that share a sale between the seller and GreenFarm. */
+.split { display: flex; flex-direction: column; gap: 14px; }
+.bar { display: flex; gap: 2px; height: 14px; border-radius: 999px; background: var(--gf-surface-2); overflow: hidden; }
+.bar span { flex: 1 1 0; min-width: 3px; }
+.seller { background: var(--gf-accent); }
+.greenfarm { background: var(--gf-warning-strong); }
+.refunded { background: var(--gf-faint); }
+.split dl { display: flex; flex-direction: column; gap: 10px; margin: 0; font-size: var(--gf-type-body); }
+.split dl div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.split dt { display: flex; align-items: center; gap: 8px; color: var(--gf-text-2); }
+.split dt i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.split dd { margin: 0; color: var(--gf-ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.split .yours { padding-top: 10px; border-top: 1px dashed var(--gf-border); }
+.yours dt, .yours dd { color: var(--gf-ink); font-weight: 700; }
