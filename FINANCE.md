@@ -94,6 +94,14 @@ and say whether collecting money for sellers needs a licence from the Bank of Gh
 GreenFarm's income = its own goods + percentages + delivery fees − riders' part − refunds GreenFarm paid for − percentages given back on refunds. Sellers'
 goods and tax are never counted as income. Ask an accountant how tax must be registered and paid to the GRA.
 
+The page (redesigned 2026-12-23) only draws what `GET /api/admin/finance/overview` sends. `pages/admin/lib/moneyOverview.ts`
+groups those figures for the ring (adds up to the income) and the bar (adds up to what customers paid), and each section is
+a file in `pages/admin/finance/overview/`. The same money has the same colour in both; sellers' sales and GreenFarm's
+percentage of them share the blue. Tests: `frontend/tests/money-overview.test.ts`.
+
+Sellers see the same split on each order and on their Earnings page (`pages/seller/SaleSplit.tsx`): total sold, GreenFarm's
+cut, their cut. Only members who may see earnings get it, and it uses the percentage saved on the order when it was placed.
+
 ## For developers
 
 | Part | Where |
