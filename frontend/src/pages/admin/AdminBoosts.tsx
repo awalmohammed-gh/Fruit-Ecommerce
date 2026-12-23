@@ -58,7 +58,7 @@ export default function AdminBoosts() {
       </div>
       {!settings.enabled && <Notice tone="info">Boosts are off: sellers can't buy them.{superAdmin ? " Add packages below and switch them on." : " The Super Admin switches them on."}</Notice>}
       {(["product", "store"] as const).filter((kind) => !onHome[kind]).map((kind) => (
-        <Notice key={kind} tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row is hidden on the home page, so sellers can't buy {kind === "store" ? "Store" : "Product"} Boost packages that include the home page. Show it again under Storefront → Homepage sections.</Notice>
+        <Notice key={kind} tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row is hidden on the home page, so sellers can't buy {kind === "store" ? "Store" : "Product"} Boost packages that include the home page. Show it again under Settings → Homepage sections.</Notice>
       ))}
       {!payWith.momo && <Notice tone="info">Mobile money isn't set up on the server, so sellers can only pay from their earnings.</Notice>}
       <BoostStats stats={boostStats(boosts, deleted.data?.boosts ?? null, loadedAt)} showRevenue={superAdmin} />

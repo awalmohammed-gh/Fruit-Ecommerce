@@ -1,5 +1,5 @@
 /**
- * FaviconManager: puts the favicon saved in Admin → Storefront → Search & sharing in the browser tab on every page, and
+ * FaviconManager: puts the favicon saved in Admin → Settings → Search & sharing in the browser tab on every page, and
  * the built-in icon until it is known or when none is saved. Module: components/seo; rendered once in App. Renders
  * nothing. Hooks: useSiteContent (refetched after the admin saves, so a new icon shows straight away).
  */
@@ -13,7 +13,7 @@ const FALLBACK = "/favicon.png";
 // held up the page's own pictures. PNG rather than the automatic format: every browser shows a PNG icon.
 const tabIcon = (url: string) => sizedImage(url, 96).replace("f_auto", "f_png");
 
-// Puts the favicon saved in Admin → Storefront → Search & sharing in the browser tab, on every page.
+// Puts the favicon saved in Admin → Settings → Search & sharing in the browser tab, on every page.
 // Each page load asks the backend for the site settings once; the built-in icon shows until they arrive.
 // After the admin saves, the settings are fetched again, so the new icon appears straight away.
 export default function FaviconManager() {

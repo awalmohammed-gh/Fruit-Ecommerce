@@ -8,7 +8,7 @@
  * Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
  * Vendor → the delivery-partner advert (kept for now; the owner decides after seeing the page) → (bottom banner) →
  * More Products to Explore.
- * Settings (Admin → Storefront → Homepage sections, SiteContent.home): which sections are hidden, how many cards a row
+ * Settings (Admin → Settings → Homepage sections, SiteContent.home): which sections are hidden, how many cards a row
  * shows, the Affordable price range and when a card says "Only N left".
  * Every row loads its own data only when it comes near the screen, and is left out while it has nothing to show, so
  * the first view stays fast and the page never shows empty boxes. Prices and stock are checked again in the basket.

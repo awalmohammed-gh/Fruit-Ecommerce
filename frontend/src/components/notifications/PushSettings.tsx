@@ -1,7 +1,7 @@
 /**
  * PushSettings: push notifications on this device for one signed-in account. Module: components/notifications; shown
  * in My Account → Notifications (customer, "shopping" choices), the seller's Notifications page ("business"), the
- * rider's Profile ("delivery") and the admin's Preferences ("admin"). Loaded lazily by those pages only.
+ * rider's Profile ("delivery") and the admin's Notifications Settings ("admin"). Loaded lazily by those pages only.
  *
  * What it shows, in order of what applies: why this device can't receive push (with directions, such as adding the app
  * to the Home Screen on iPhone), that push isn't available yet, that the browser blocks it (with how to allow it), or

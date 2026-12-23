@@ -1,5 +1,5 @@
 /**
- * PartnerCallout: the home page banner recruiting delivery partners, set in Admin → Storefront → Announcements.
+ * PartnerCallout: the home page banner recruiting delivery partners, set in Admin → Settings → Announcements.
  * PartnerCalloutView is the banner itself, shared with the admin preview. Module: components/landing.
  * On the home page (pages/home.css) the photo is beside the text, or above it on phones.
  */

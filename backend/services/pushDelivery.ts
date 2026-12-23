@@ -162,7 +162,7 @@ async function customerMutes(ids: Set<string>) {
   return mutes;
 }
 
-/** The admin's own alert switches (Settings → Preferences → Notifications), as lowStockThreshold reads them. */
+/** The admin's own alert switches (Settings → Notifications Settings), as lowStockThreshold reads them. */
 async function adminMutes() {
   const settings = await AdminSettings.findOne({ managed: { $exists: false } }).sort({ lastLoginAt: -1 }).select('preferences.notifications').lean();
   return new Set(mutedAdminTypes((settings as { preferences?: { notifications?: Parameters<typeof mutedAdminTypes>[0] } } | null)?.preferences?.notifications));

@@ -15,7 +15,7 @@ How GreenFarm knows who somebody is. No passwords, keys or private addresses are
 ## The second step for administrators
 
 After the password, a 6-digit code from an app on the phone. **Optional:** each administrator turns it on under
-Settings → Account → Second sign-in step.
+Settings → Security → Second sign-in step.
 
 | If you | Then |
 |---|---|
@@ -48,7 +48,7 @@ delivery. **To lock another action, add `requireRecentPassword` to its route**; 
 |---|---|---|
 | Customers and sellers | Account → Security | "Forgot password" on the sign-in page |
 | Riders | Profile → Password | "Reset it" on the rider sign-in page |
-| Administrators | Settings → Account | No email reset. The super admin gives a temporary password, or changes `ADMIN_PSD` in Vercel for their own. |
+| Administrators | Settings → Security | No email reset. The super admin gives a temporary password, or changes `ADMIN_PSD` in Vercel for their own. |
 
 - Changing asks for the current password first and signs out every other phone and computer.
 - A reset link is sent by email, works once and stops after 15 minutes. Only its hash is stored. Using it signs out everywhere.

@@ -1,7 +1,7 @@
 import { apiRequest } from "./client";
 import type { HomeSettings } from "../utils/homeSections";
 
-// Storefront content managed from Admin → Storefront: hero, banners, section text, ads and store details.
+// Storefront content managed from Admin → Settings: hero, banners, section text, ads and store details.
 
 export interface HeroSlide {
   _id?: string;

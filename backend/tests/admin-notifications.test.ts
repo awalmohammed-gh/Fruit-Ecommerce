@@ -18,7 +18,7 @@ import { cancelUnconfirmedOrders } from '../services/orders.js';
 import { browser } from './agent.js';
 import { application, becomePartner, header } from './partners.js';
 
-// Settings → Preferences → Notifications: the five management notices, their switches and the low-stock limit.
+// Settings → Notifications Settings and Preferences: the five management notices, their switches and the low-stock limit.
 const adminLogin = { email: 'alerts@greenfarm.test', password: 'Admin-alerts-password' };
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), admin: adminLogin, authLimit: 1000, loginLockout: 3, accountLockout: 50, secureCookies: false, sameSite: 'lax' });
 const admin = browser(app), shopper = browser(app), kwame = browser(app), esi = browser(app);

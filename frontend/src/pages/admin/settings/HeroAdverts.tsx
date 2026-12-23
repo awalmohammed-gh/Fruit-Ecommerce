@@ -13,7 +13,7 @@ import { brandsApi, CAMPAIGN_STATE } from "../../../frontApisRoute/brands";
 import { useResource } from "../../../hooks/useResource";
 import { sizedImage } from "../../../utils/links";
 import { date } from "../lib/format";
-import { heroAdverts } from "../lib/storefront";
+import { heroAdverts } from "../lib/settingsPages";
 import s from "./settings.module.css";
 
 export default function HeroAdverts() {

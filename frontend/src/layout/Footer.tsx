@@ -2,7 +2,7 @@
  * Storefront footer (December 2026 design): the brand with social accounts and "Get the App", the Shop, My Account and
  * Partner With Us links, the store's contact details, and a last row with the copyright, policies and promises.
  * Module: layout; parent: AppLayout. Styles: footer.css.
- * The text under the name is the store description from Admin → Storefront → Store details; the phone, email and address
+ * The text under the name is the store description from Admin → Settings → Store details; the phone, email and address
  * come from useStoreContact, shared with the Help page and the product page.
  * Seller Center Phase D added "Seller Application Status" (/sell/status). Delivery partners reach their sign-in and
  * application status from the "Become a Delivery Partner" page.

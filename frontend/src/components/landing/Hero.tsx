@@ -1,5 +1,5 @@
 /**
- * Hero: the home page's carousel of slides set in Admin → Storefront → Hero. Module: components/landing.
+ * Hero: the home page's carousel of slides set in Admin → Settings → Hero. Module: components/landing.
  * HeroView draws the slides (also used by the admin preview with unsaved changes): a seamless loop with swipe, arrows,
  * dots and autoplay that starts once the first photo has loaded. The slides follow a dragging finger. On phones the
  * home page shows each slide as a card with the next one peeking in and the dots underneath (pages/home.css).

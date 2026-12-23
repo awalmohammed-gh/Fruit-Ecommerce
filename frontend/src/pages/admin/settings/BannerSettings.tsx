@@ -1,5 +1,5 @@
 /**
- * BannerSettings: Storefront → Banners: every banner with its placement, schedule and whether shoppers see it
+ * BannerSettings: Settings → Banners: every banner with its placement, schedule and whether shoppers see it
  * right now; add, edit (BannerEditor), turn on or off, preview and delete (asked first). Module: pages/admin/settings.
  * API: contentAdminApi.banners, setBannerActive and removeBanner (need the marketing settings permission, checked by
  * the server).

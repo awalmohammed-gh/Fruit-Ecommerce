@@ -135,7 +135,7 @@ export async function unreadCount(identity: NotificationIdentity) {
 }
 
 /**
- * The admin notices that have their own switch in Settings → Preferences → Notifications, by preference key.
+ * The admin notices that have their own switch in Settings → Notifications Settings, by preference key.
  * A switched-off type is hidden from the admin's bell and unread count (never deleted), so switching it back on
  * shows what arrived in the meantime. Other admin notices (type "order", "account", broadcasts) are always shown.
  */

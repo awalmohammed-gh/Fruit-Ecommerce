@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { heroAdverts, settingsMovedTo } from '../src/pages/admin/lib/storefront.ts';
+import { heroAdverts, settingsMovedTo } from '../src/pages/admin/lib/settingsPages.ts';
 import { DEFAULT_HERO_SLIDES, editableHero, shownSlides } from '../src/utils/heroSlides.ts';
 
 const slide = (heading: string, highlight = '') => ({ ...DEFAULT_HERO_SLIDES[0]!, heading, highlight });
@@ -41,11 +41,13 @@ test('the built-in slides can be saved as they are', () => {
 });
 
 test('old settings addresses open the page their section moved to', () => {
-  assert.equal(settingsMovedTo('hero'), '/admin/storefront?section=hero');
-  assert.equal(settingsMovedTo('banners'), '/admin/storefront?section=banners');
-  assert.equal(settingsMovedTo('general'), '/admin/settings?section=preferences');
-  assert.equal(settingsMovedTo('notifications'), '/admin/notifications');
-  for (const stays of [null, 'account', 'preferences', 'https://example.com']) assert.equal(settingsMovedTo(stays), null);
+  const settings = '/admin/settings', storefront = '/admin/storefront';
+  assert.equal(settingsMovedTo(storefront, null), '/admin/settings?section=hero');
+  assert.equal(settingsMovedTo(storefront, 'seo'), '/admin/settings?section=seo');
+  assert.equal(settingsMovedTo(settings, 'general'), '/admin/settings?section=preferences');
+  assert.equal(settingsMovedTo(settings, 'account'), '/admin/settings?section=profile');
+  assert.equal(settingsMovedTo(settings, 'notifications'), '/admin/notifications');
+  for (const stays of [null, 'hero', 'security', 'alerts', 'preferences', 'https://example.com']) assert.equal(settingsMovedTo(settings, stays), null);
 });
 
 test('the hero lists only adverts that show there now or are booked, soonest first', () => {
