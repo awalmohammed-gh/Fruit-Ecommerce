@@ -11,6 +11,7 @@
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  * Below the figures, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): orders to confirm, being packed and
  * recently packed, late pre-orders and stock to restock, by the member's permissions (GET /api/vendors/:slug/attention).
+ * Then the boost card (BoostPromo.tsx): the running boosts, or an invitation to boost.
  * Then "How shoppers see your store": the seller score, followers and the three scores with tips for any low one
  * (components/vendor/SellerScores.tsx), from the overview's standing.
  *
@@ -59,6 +60,7 @@ import { sellerStatusLabel } from "./lib/orders";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import GettingStarted from "./GettingStarted";
 import QuickTasks from "./QuickTasks";
+import BoostPromo from "./BoostPromo";
 import ActionCenter from "../../components/dashboard/ActionCenter";
 import SellerScores from "../../components/vendor/SellerScores";
 import { followersText } from "../../utils/sellerStanding";
@@ -265,6 +267,8 @@ export default function SellerOverview() {
           <ActionCenter cacheKey={`seller-attention:${seller.slug}:${round}`} load={(status, limit) => sellerApi.attention(seller.slug, status, limit)}
             scope={seller.slug} base={`/seller/${encodeURIComponent(seller.slug)}`} unreadTo={path("notifications")}
             description={`What ${seller.name} needs to do, newest first, with anything late or sold out on top.`} />
+
+          {sellerReady(seller) && seller.permissions.includes("catalog:read") && <BoostPromo key={seller.slug} seller={seller} path={path} />}
 
           {/* Following and seller scores: what shoppers see on the store's pages, with tips for any low score. */}
           {data?.standing && (

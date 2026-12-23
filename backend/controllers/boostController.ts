@@ -4,6 +4,7 @@
  * Seller (/api/vendors/:slug/boosts, routes/vendorRoutes.ts):
  * - GET (catalog:read): the packages on sale, the seller's boosts, the products that can be boosted, and which ways of
  *   paying are open (mobile money set up; earnings held and seller payments open).
+ * - GET /summary (catalog:read): the running boosts and what could be bought, for the card on the Home page.
  * - POST (payouts:write, the owner, while selling): buy. Body { kind?: "store", productId (a Product Boost only),
  *   packageId, method: momo|earnings, phone, network, seenPrice, seenDays, seenPlaces }. The price and places always
  *   come from the saved package; the seen values are what the page showed, and a package changed since is refused (409).
@@ -34,7 +35,7 @@ import { rowSize } from '../services/homeDiscovery.js';
 import { typeFilter } from '../services/productTypes.js';
 import { searchFilter } from '../services/publicCatalogue.js';
 import {
-  boostDeletion, boostSettings, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, homeRows, kindOf, officialStore,
+  boostDeletion, boostSettings, boostSummary, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, homeRows, kindOf, officialStore,
   sellerBoosts, settleBoostPayment, soldPackages, sponsoredCards, stopBoost, submitBoostCode, sponsoredStores,
 } from '../services/boosts.js';
 
@@ -57,6 +58,7 @@ const STATE_MESSAGE: Record<string, string> = {
 };
 
 export const sellerBoostController = {
+  summary: async (req: Request, res: Response) => { res.json(await boostSummary(authorizedVendor(req).id)); },
   overview: async (req: Request, res: Response) => {
     const { id: vendorId } = authorizedVendor(req);
     const [settings, boosts, earnings, onHome] = await Promise.all([boostSettings(), sellerBoosts(vendorId), earningsForBoosts(vendorId), homeRows()]);

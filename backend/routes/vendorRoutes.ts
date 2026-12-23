@@ -114,6 +114,7 @@ export function vendorRoutes(config: AppConfig) {
   // Product Boosts (paid Sponsored Products): every member sees them; only the owner pays, and only while selling.
   const boostPayments = perAccount('vendor-boost-payment', { max: 20, windowMs: 15 * 60_000 });
   workspace.get('/boosts', can('catalog:read'), boosts.overview);
+  workspace.get('/boosts/summary', can('catalog:read'), boosts.summary);
   workspace.post('/boosts', can('payouts:write', 'selling'), teamChanges, boostPayments, boosts.buy);
   workspace.post('/boosts/:id/code', can('payouts:write', 'selling'), teamChanges, boostPayments, boosts.code);
   workspace.post('/boosts/:id/check', can('payouts:write', 'history'), teamChanges, boosts.check);
