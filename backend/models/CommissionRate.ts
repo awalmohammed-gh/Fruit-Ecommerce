@@ -9,7 +9,8 @@
  * 0 is a real percentage: GreenFarm takes nothing. "Not set" is null (or no document), and then the next one counts.
  * An increase waits: sellers were promised notice, so it is kept in `next` with the day it starts, and the percentage above
  * it counts until then. Nothing has to run on that day; readers compare the date (services/commission.ts ruleAt).
- * Changes are kept in `history`; placed orders keep the percentage they were placed with (Order.items.commissionRate).
+ * The last changes are kept in `history`, newest last: what was saved, who by, when it starts and the reason they gave.
+ * Placed orders keep the percentage they were placed with (Order.items.commissionRate).
  */
 import mongoose, { type InferSchemaType } from 'mongoose';
 import { bandsField } from './commissionBands.js';
@@ -32,6 +33,10 @@ const values = {
 } as const;
 
 const planned = { ...values, from: { type: Date, required: true } } as const;
+const change = new mongoose.Schema({
+  ...values, from: Date, reason: { type: String, trim: true, maxlength: 300 },
+  by: { type: String, required: true, maxlength: 254 }, at: { type: Date, default: Date.now },
+}, { _id: false });
 
 const schema = new mongoose.Schema({
   _id: { type: String, required: true, maxlength: 80 },
@@ -43,7 +48,7 @@ const schema = new mongoose.Schema({
   /** The whole percentage and sizes that replace the ones above from `from` on. */
   next: { type: new mongoose.Schema(planned, { _id: false }), default: undefined },
   updatedBy: { type: String, required: true, maxlength: 254 },
-  history: { type: [new mongoose.Schema({ ...values, from: Date, by: { type: String, required: true, maxlength: 254 }, at: { type: Date, default: Date.now } }, { _id: false })],
+  history: { type: [change],
     default: [], validate: (entries: unknown[]) => entries.length <= HISTORY_KEPT },
 }, { timestamps: true, optimisticConcurrency: true });
 

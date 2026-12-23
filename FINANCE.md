@@ -32,6 +32,7 @@ Everything starts as it was before: tax 10%, no percentage, the whole delivery f
   7 whole days, because the seller agreement promises that. The old percentage counts until then, the sellers it matters
   to are told, and the product form shows both. Taking away a product's 5% when its category says 10% is an increase too.
 - A decrease counts at once. Saving another percentage replaces an increase that is still waiting.
+- If someone changed the same percentage after you opened the page, your save is refused. Reload and try again.
 
 ## Tax and delivery
 
@@ -108,7 +109,8 @@ cut, their cut. Only members who may see earnings get it, and it uses the percen
 | --- | --- |
 | Rules in force | `backend/services/finance.ts`, `models/FinanceSettings.ts` |
 | Which percentage counts, and the sums | `backend/services/commission.ts`, `models/CommissionRate.ts` |
-| Price ranges inside a percentage (the rules and the sums work; the admin page can't set them yet) | `backend/models/commissionBands.ts` |
+| Price ranges inside a percentage (the server saves and uses them; the admin and seller pages don't show them yet) | `backend/models/commissionBands.ts` |
+| Reading, comparing and describing a percentage that is saved | `backend/services/commissionRules.ts` |
 | Saved on each order at checkout | `backend/services/checkout.ts`, `models/Order.ts` (`taxRate`, `commission`, `riderShare`, per-item `commissionRate`, `commission` and `commissionRule`: which rule decided it) |
 | The agreement, and who accepted it | `backend/config/sellerAgreements.ts`, `services/vendorAgreements.ts`, `controllers/sellerAgreementController.ts` |
 | What sellers are owed, and paying once | `backend/services/sellerEarnings.ts`, `models/SellerPayout.ts`, `models/SellerAdjustment.ts` |

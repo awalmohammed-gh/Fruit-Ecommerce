@@ -66,7 +66,11 @@ async function operator(mail: string, permissions: string[]) {
 }
 const settings = { taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null as string | null, payoutsOpen: false, holdDays: 2 };
 const saveSettings = (body: object, agent = admin) => agent.put('/api/admin/finance/settings').set(header).send(body);
-const saveRate = (path: string, body: object, agent = admin) => agent.put(`/api/admin/finance/rates/${path}`).set(header).send(body);
+/** Saves a percentage as the page does, naming the version it was given; `body.version` pretends an older page. */
+const saveRate = (path: string, body: object, agent = admin) => {
+  const sent = CommissionRate.findById(path.replace('/', ':')).select('__v').lean().then((row) => agent.put(`/api/admin/finance/rates/${path}`).set(header).send({ version: row?.__v ?? null, ...body }));
+  return Object.assign(sent, { expect: async (status: number) => { const response = await sent; assert.equal(response.status, status, JSON.stringify(response.body)); return response; } });
+};
 const quote = async (slug: string) => (await ama.get(`/api/checkout/${slug}/quote?addressId=${addressId}`).expect(200)).body.quote;
 /** Ama buys from one seller; returns the saved order. */
 async function buy(slug: string, ...lines: [product: string, quantity: number, variant?: string][]) {
@@ -307,6 +311,76 @@ test('price ranges: the price of one unit decides, and the order remembers which
   await assert.rejects(CommissionRate.updateOne({ _id: 'normal' }, { $set: { bands: [{ from: 0, below: 5000, rate: 2 }, { from: 4000, below: null, rate: 3 }] } }, { runValidators: true }), /overlap/);
   for (const row of saved) await CommissionRate.replaceOne({ _id: row._id }, row);
   await Order.updateMany({ _id: { $in: [order._id, other._id] } }, { $set: { status: 'Cancelled' } });
+});
+
+test('the Super Admin saves price ranges, with notice, a reason and a history', async () => {
+  const before = await CommissionRate.find().lean(), path = 'category/fruits-vegetables', key = 'category:fruits-vegetables';
+  const range = (from: number, below: number | null, rate: number) => ({ from: from * 100, below: below === null ? null : below * 100, rate });
+  const shown = async () => (await admin.get('/api/admin/finance/rates').expect(200)).body.categories.find((entry: { slug: string }) => entry.slug === 'fruits-vegetables');
+  const told = (message: RegExp) => Notification.countDocuments({ vendorId: lakeId, type: 'vendor-money', message });
+  const charged = async () => { const order = await buy('lake-farm', [avocado, 1]); await Order.updateOne({ _id: order._id }, { $set: { status: 'Cancelled' } }); return order.items[0]!.commissionRate; };
+
+  // Less in one range and the same elsewhere counts at once. It is 8% now, and avocado costs GH₵20.
+  const cheaper = [range(0, 50, 2), range(50, 150, 4)];
+  assert.equal((await saveRate(path, { rate: 8, bands: cheaper, reason: 'Help small sales' }).expect(200)).body.message, 'Fruits & Vegetables: percentage saved');
+  assert.equal(await charged(), 2);
+  const first = await shown();
+  assert.deepEqual([first.rate, first.bands, first.next, first.history[0].bands, first.history[0].reason, first.history[0].by], [8, cheaper, null, cheaper, 'Help small sales', adminLogin.email]);
+  const logged = await PlatformOperation.findOne({ action: 'commission-rate-saved' }).sort({ createdAt: -1, _id: -1 }).lean();
+  assert.deepEqual([logged!.status, logged!.reason], ['8%, 2 ranges', 'Help small sales']);
+  await until(() => told(/on Fruits & Vegetables\. The percentage depends on the price of one unit: GH₵0\.00 to below GH₵50\.00: 2%; GH₵50\.00 to below GH₵150\.00: 4%\. Other prices: 8%\. It counts for new orders/));
+  assert.equal((await saveRate(path, { rate: 8, bands: cheaper }).expect(200)).body.message, 'Nothing changed');
+
+  // More in any range waits, even one no product is in today.
+  const dearer = [...cheaper, range(500, null, 9)];
+  assert.match((await saveRate(path, { rate: 8, bands: dearer }).expect(200)).body.message, /It starts on .+ 7 days' notice/);
+  const waiting = await shown();
+  assert.deepEqual([waiting.bands, waiting.next.bands, waiting.next.from], [cheaper, dearer, waiting.history[0].from]);
+  await until(() => told(/^From .+ GreenFarm changes its percentage on Fruits & Vegetables\. .+GH₵500\.00 and above: 9%/));
+  assert.equal(await charged(), 2);
+
+  // An older page, one that names no version, and two saves at once.
+  for (const version of [first.version, null, undefined, String(waiting.version)])
+    assert.match((await saveRate(path, { rate: 1, version }).expect(409)).body.message, /Someone else changed this/);
+  const both = await Promise.all([saveRate(path, { rate: 7, version: waiting.version }), saveRate(path, { rate: 6, version: waiting.version })]);
+  assert.deepEqual(both.map((response) => response.status).sort(), [200, 409], 'one of two saves at the same moment');
+  assert.deepEqual([(await shown()).bands.length, (await shown()).next?.bands.length], [2, 0], 'without its cheaper ranges it costs more, so taking them away waits');
+
+  // The planned rule's day passes and another is planned: ranges from before it must not come back.
+  await CommissionRate.updateOne({ _id: key }, { $set: { 'next.from': new Date(Date.now() - 1000) } });
+  const flat = await charged();
+  assert.ok(flat === 6 || flat === 7);
+  await saveRate(path, { rate: 20, bands: [range(0, 10, 0)] }).expect(200);
+  assert.deepEqual([(await shown()).rate, (await shown()).bands, (await shown()).next.rate, await charged()], [flat, [], 20, flat]);
+
+  // A size with only ranges, and the product's own. A gap in them would let the category's higher percentage in, and wait.
+  assert.match((await saveRate(`product/${rice}`, { rate: null, sizes: [{ variant: large, rate: null, bands: [range(200, null, 0)] }, { variant: small, rate: 1.5 }] }).expect(200)).body.message, /starts on/);
+  const rules = { rate: null, bands: [range(0, 100, 1)], sizes: [{ variant: large, rate: null, bands: [range(0, 200, 1), range(200, null, 0)] }, { variant: small, rate: 1.5 }] };
+  await saveRate(`product/${rice}`, rules).expect(200);
+  assert.equal((await saveRate(`product/${rice}`, { ...rules, sizes: [...rules.sizes].reverse() }).expect(200)).body.message, 'Nothing changed', 'the order of the sizes means nothing');
+  const { products } = (await admin.get('/api/admin/finance/rates/products?search=rice').expect(200)).body;
+  assert.deepEqual([products[0].rate, products[0].bands, products[0].sizes.map((size: { own: number | null; now: object }) => [size.own, size.now])],
+    [null, rules.bands, [[1.5, { rate: 1.5, from: 'size' }], [null, { rate: 0, from: 'size', band: range(200, null, 0) }]]]);
+
+  // Refused in plain words, and nothing is saved.
+  const version = (await shown()).version;
+  for (const [body, message] of [
+    [{ rate: 5, bands: [range(50, 150, 4), range(100, 200, 6)] }, /overlap: GH₵50\.00 to below GH₵150\.00, and GH₵100\.00 to below GH₵200\.00/], [{ rate: 5, bands: [range(50, 20, 4)] }, /higher than its start/],
+    [{ rate: 5, bands: [range(-1, 20, 4)] }, /Enter prices/], [{ rate: 5, bands: [{ from: '0', below: 100, rate: 1 }] }, /Enter prices/], [{ rate: 5, bands: [{ from: { $gt: 0 }, rate: 1 }] }, /Enter prices/],
+    [{ rate: 5, bands: [range(0, 20, 51)] }, /from 0 to 50%/], [{ rate: 5, bands: [{ from: 0, below: 100 }] }, /from 0 to 50%/], [{ rate: 5, bands: 'all' }, /price ranges again/], [{ bands: cheaper }, /from 0 to 50%/],
+  ] as const) assert.match((await saveRate(path, body).expect(400)).body.message, message);
+  for (const [sizes, message] of [
+    [[{ variant: large, rate: null }], /percentage or price ranges for 25kg bag/], [[{ variant: small, rate: 1 }, { variant: small, rate: 2 }], /each size once/], [[{ variant: large, rate: null, bands: [range(9, 9, 1)] }], /^25kg bag: The end/],
+  ] as const) assert.match((await saveRate(`product/${rice}`, { rate: 5, sizes }).expect(400)).body.message, message);
+  assert.equal((await shown()).version, version);
+
+  // Only the Super Admin, whatever else someone may do.
+  const accountant = await operator('ranges@greenfarm.test', ['finance:read', 'finance:write']);
+  for (const agent of [accountant, lakeOwner, ama, browser(app)]) assert.ok([401, 403].includes((await saveRate(path, { rate: 0 }, agent)).status));
+  assert.equal((await accountant.get('/api/admin/finance/rates').expect(200)).body.categories.length > 0, true, 'finance staff can look');
+  assert.equal((await shown()).version, version);
+  await CommissionRate.deleteMany({});
+  await CommissionRate.insertMany(before);
 });
 
 test("a seller's money waits for the cash, then for the waiting days, and is paid once", async () => {

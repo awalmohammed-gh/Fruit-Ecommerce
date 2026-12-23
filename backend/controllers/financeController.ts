@@ -36,6 +36,7 @@ import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import * as validate from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { noticeDay, pesewas, raises, rateFor, rateRows, ruleAt, sheetAt, type RateRow, type RateRule } from '../services/commission.js';
+import { isEmpty, rangesText, rateTarget, readRule, sameRule, shortRule } from '../services/commissionRules.js';
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { boostIncome, brandIncome, INCOME_DAYS, INCOME_SOURCES, incomeEntries, incomeOver, type IncomeSource } from '../services/income.js';
@@ -68,14 +69,14 @@ function yesNo(value: unknown, message: string) {
   return value;
 }
 
+const changedMeanwhile = () => new HttpError(409, 'Someone else changed this just now. Reload the page and try again.');
 /** Saves values on a settings document with a history entry; someone else's save in between is refused, never lost. */
 async function keep<T extends object>(document: { set: (values: object) => unknown; history: { push: (entry: never) => unknown; length: number; splice: (start: number, count: number) => unknown }; save: () => Promise<unknown> }, values: T, by: string, entry: object = values) {
   document.set({ ...values, updatedBy: by });
   document.history.push({ ...entry, by, at: new Date() } as never);
   if (document.history.length > HISTORY_KEPT) document.history.splice(0, document.history.length - HISTORY_KEPT);
   await document.save().catch((error: unknown) => {
-    if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000)
-      throw new HttpError(409, 'Someone else changed this just now. Reload the page and try again.');
+    if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000) throw changedMeanwhile();
     throw error;
   });
 }
@@ -127,7 +128,10 @@ function readPicks(body: Record<string, unknown>) {
 const increaseDay = (settings: FinanceValues, now = new Date()) => (settings.commissionStartsAt && settings.commissionStartsAt < noticeDay(now) ? noticeDay(now) : null);
 /** A planned increase that hasn't started, as the page shows it. */
 const plannedOf = (row: Pick<RateRow, 'next'> | undefined) =>
-  (row?.next && row.next.from > new Date() ? { rate: row.next.rate ?? null, sizes: row.next.sizes, from: row.next.from } : null);
+  (row?.next && row.next.from > new Date() ? { rate: row.next.rate ?? null, bands: row.next.bands ?? [], sizes: row.next.sizes, from: row.next.from } : null);
+/** Who changed a percentage and when, and the version a save must name (saveRate). */
+const changesOf = (row: { __v?: number; updatedBy: string; updatedAt?: Date; history: unknown[] } | undefined) =>
+  ({ version: row?.__v ?? null, updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse() });
 
 async function shownRates() {
   const [categories, rows, settings] = await Promise.all([
@@ -137,8 +141,8 @@ async function shownRates() {
   ]);
   const byKey = new Map(rows.map((row) => [row._id, row]));
   const shown = (key: string) => {
-    const row = byKey.get(key);
-    return { rate: row ? ruleAt(row, new Date()).rate : null, next: plannedOf(row), updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse() };
+    const row = byKey.get(key), rule = row && ruleAt(row, new Date());
+    return { rate: rule?.rate ?? null, bands: rule?.bands ?? [], next: plannedOf(row), ...changesOf(row) };
   };
   return {
     normal: shown(rateKey.normal), max: MAX_COMMISSION,
@@ -151,14 +155,17 @@ async function shownRates() {
  * Tells the sellers a changed percentage matters to, once a start date has been announced. `starts` is the day of an
  * increase that waits; `stopped` says an increase they were told about won't happen.
  */
-function announceRate(settings: FinanceValues, where: string, { rate, sizes: { length: sizes } }: RateRule, starts: Date | null, stopped: boolean, vendorIds?: Types.ObjectId[]) {
+function announceRate(settings: FinanceValues, where: string, { rate, bands, sizes }: RateRule, starts: Date | null, stopped: boolean, vendorIds?: Types.ObjectId[]) {
   if (!settings.commissionStartsAt || vendorIds?.length === 0) return;
-  if (starts) return void tellSellers({ title: "GreenFarm's percentage will change", message: sizes
-    ? `From ${day(starts)} GreenFarm changes its percentage for sizes of ${where}. Open the product to see what you will receive.` : rate === null ? `From ${day(starts)} ${where} no longer has its own percentage, so the more general one counts.` : `From ${day(starts)} GreenFarm keeps ${rate}% of your price on ${where}.`,
+  const when = starts ? `From ${day(starts)} ` : '', changes = `${when}GreenFarm ${starts ? 'changes' : 'changed'} its percentage`;
+  const what = sizes.length ? `${changes} for sizes of ${where}. Open the product to see what you will receive.`
+    : bands?.length ? `${changes} on ${where}. ${rangesText(bands, rate)}`
+    : rate === null ? `${when}${where} no longer has its own percentage, so the more general one counts.`
+    : `${when}GreenFarm keeps ${rate}% of your price on ${where}.`;
+  if (starts) return void tellSellers({ title: "GreenFarm's percentage will change", message: what,
     more: ['Orders placed before that day are not affected.', 'You decide whether to continue selling. If you have questions, contact GreenFarm before that day.'] }, vendorIds);
-  const from = (stopped ? 'The change planned before is cancelled. ' : '') + (commissionOn(settings) ? 'It counts for new orders from now on; orders already placed keep theirs.' : `It starts on ${day(settings.commissionStartsAt)}.`);
-  void tellSellers({ title: "GreenFarm's percentage changed", message: sizes
-    ? `GreenFarm changed its percentage for sizes of ${where}. Open the product to see what you will receive. ${from}` : rate === null ? `${where} no longer has its own percentage, so the more general one counts. ${from}` : `GreenFarm keeps ${rate}% of your price on ${where}. ${from}` }, vendorIds);
+  const counts = commissionOn(settings) ? 'It counts for new orders from now on; orders already placed keep theirs.' : `It starts on ${day(settings.commissionStartsAt)}.`;
+  void tellSellers({ title: "GreenFarm's percentage changed", message: `${what} ${stopped ? 'The change planned before is cancelled. ' : ''}${counts}` }, vendorIds);
 }
 
 export const financeController = {
@@ -311,7 +318,7 @@ export const financeController = {
     ]);
     const [rates, sellers, saved] = await Promise.all([
       rateRows(products), Vendor.find({ _id: { $in: products.map((product) => product.vendorId!) } }).select('name').lean(),
-      CommissionRate.find({ _id: { $in: products.map((product) => rateKey.product(product._id)) } }).select('next updatedBy updatedAt history').lean(),
+      CommissionRate.find({ _id: { $in: products.map((product) => rateKey.product(product._id)) } }).select('next updatedBy updatedAt history __v').lean(),
     ]);
     const sheet = sheetAt(rates, new Date());
     const names = new Map(sellers.map((seller) => [String(seller._id), seller.name])), rows = new Map(saved.map((row) => [row._id, row]));
@@ -319,58 +326,46 @@ export const financeController = {
       products: products.map((product) => {
         const row = rows.get(rateKey.product(product._id)), set = sheet.products.get(String(product._id));
         return {
-          _id: product._id, name: product.name, image: product.image, category: product.category, seller: names.get(String(product.vendorId)) ?? '', rate: set?.rate ?? null,
-          sizes: optionsOf(product).map((option) => ({ _id: option._id, label: option.label, price: option.price, own: set?.sizes.get(String(option._id))?.rate ?? null, now: rateFor(sheet, product, option._id, pesewas(option.price)) })),
-          next: plannedOf(row), updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null, history: [...(row?.history ?? [])].reverse(),
+          _id: product._id, name: product.name, image: product.image, category: product.category, seller: names.get(String(product.vendorId)) ?? '', rate: set?.rate ?? null, bands: set?.bands ?? [],
+          sizes: optionsOf(product).map((option) => {
+            const own = set?.sizes.get(String(option._id));
+            return { _id: option._id, label: option.label, price: option.price, own: own?.rate ?? null, bands: own?.bands ?? [], now: rateFor(sheet, product, option._id, pesewas(option.price)) };
+          }),
+          next: plannedOf(row), ...changesOf(row),
         };
       }), pagination: pagination(page, total),
     });
   },
   /**
-   * PUT (Super Admin) /rates/normal, /rates/category/:id or /rates/product/:id. Body: { rate: number | null, sizes? }.
-   * null takes the percentage away, so the more general one counts; 0 means GreenFarm takes nothing there. `sizes` (a
-   * product only): [{ variant, rate }] for the sizes with their own.
-   * While the percentages count, or start within days, a change that costs a seller more waits for noticeDay and the
-   * old one counts until then. Anything else counts at once and replaces an increase that was still waiting.
+   * PUT (Super Admin) /rates/normal, /rates/category/:id or /rates/product/:id.
+   * Body: { rate: number | null, bands?, sizes?, version, reason? } (services/commissionRules.ts readRule).
+   * null takes the percentage away, so the more general one counts; 0 means GreenFarm takes nothing there.
+   * `version` is the one the page was given with the percentage (null when there was none). Another one means someone
+   * changed it since, and the save is refused instead of undoing their work.
+   * While the percentages count, or start within days, a change that costs a seller more at any price waits for noticeDay
+   * and the old one counts until then. Anything else counts at once and replaces an increase that was still waiting.
    */
   saveRate: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
-    const scope = String(req.params.scope);
-    const rate = req.body.rate === null ? null : percentage(req.body.rate, MAX_COMMISSION, 'a percentage');
-    let key: string, where: string, fixed: { category?: string; product?: Types.ObjectId; vendorId?: Types.ObjectId | null | undefined } = {}, about = { _id: '' as unknown, category: '' }, parts: unknown[] = [''], sizes: { variant: Types.ObjectId; rate: number }[] = [], sellers: Types.ObjectId[] | undefined, label: string;
-    if (scope === 'normal') { key = rateKey.normal; where = 'products without another percentage'; label = 'All other products'; }
-    else if (scope === 'category') {
-      const category = await Category.findOne({ slug: String(req.params.id) }).select('name slug').lean();
-      if (!category) throw new HttpError(404, 'Category not found');
-      key = rateKey.category(category.slug); where = label = category.name; fixed = { category: category.slug }; about = { _id: '', category: category.slug };
-      sellers = (await Product.distinct('vendorId', { category: category.slug, vendorId: independent, publicationStatus: { $ne: 'archived' } })) as Types.ObjectId[];
-    } else if (scope === 'product') {
-      const product = await Product.findOne({ _id: validate.id(req.params.id, 'Product ID'), vendorId: independent }).select('name category vendorId unit price stock variants').lean();
-      if (!product) throw new HttpError(404, "Seller's product not found");
-      const options = optionsOf(product), given: unknown = req.body.sizes ?? [];
-      if (!Array.isArray(given) || given.length > options.length) throw new HttpError(400, 'Choose the sizes again');
-      sizes = given.map((size: unknown) => {
-        validate.bodyObject(size);
-        const option = options.find((entry) => String(entry._id) === size.variant);
-        if (!option) throw new HttpError(409, 'The sizes of this product changed. Close this and open it again.');
-        return { variant: new Types.ObjectId(String(option._id)), rate: percentage(size.rate, MAX_COMMISSION, `a percentage for ${option.label}`) };
-      });
-      if (new Set(sizes.map((size) => String(size.variant))).size !== sizes.length) throw new HttpError(400, 'Choose the sizes again');
-      key = rateKey.product(product._id); where = label = product.name; fixed = { product: product._id, vendorId: product.vendorId }; sellers = [product.vendorId!];
-      about = product; parts = options.map((option) => option._id);
-    } else throw new HttpError(404, 'Choose what the percentage is for');
+    const { place, label, where, about, options, sellers } = await rateTarget(String(req.params.scope), req.params.id);
+    const rule = readRule(req.body, options), reason = validate.text(req.body, 'reason', { max: 300 });
     const now = new Date();
-    const [existing, rows, settings] = await Promise.all([CommissionRate.findById(key), rateRows([about]), financeSettings()]);
-    const same = (rule: RateRule) => rule.rate === rate && rule.sizes.length === sizes.length && sizes.every((size) => rule.sizes.some((entry) => String(entry.variant) === String(size.variant) && entry.rate === size.rate));
-    const current: RateRule = existing ? ruleAt(existing, now) : { rate: null, sizes: [] };
-    const planned = existing?.next && existing.next.from > now ? existing.next : null;
-    if (planned ? same({ rate: planned.rate ?? null, sizes: planned.sizes }) : same(current)) return void res.json({ message: 'Nothing changed' });
-    const starts = raises(rows, { _id: key, scope: scope as 'normal', category: fixed.category ?? null, product: fixed.product ?? null }, { rate, sizes }, about, parts, now) ? increaseDay(settings, now) : null;
+    const [existing, rows, settings] = await Promise.all([CommissionRate.findById(place._id), rateRows([about]), financeSettings()]);
+    if (req.body.version !== (existing?.__v ?? null)) throw changedMeanwhile();
+    const saved = existing?.toObject();
+    const current: RateRule = saved ? ruleAt(saved, now) : { rate: null, sizes: [] };
+    const planned = saved?.next && saved.next.from > now ? ruleAt(saved.next, now) : null;
+    if (sameRule(rule, planned ?? current)) return void res.json({ message: 'Nothing changed' });
+    // A category or the normal percentage has no sizes of its own: any size stands for all.
+    const starts = raises(rows, place, rule, about, options.length ? options.map((option) => option._id) : [''], now) ? increaseDay(settings, now) : null;
     const by = req.admin.email;
-    await keep(existing ?? new CommissionRate({ _id: key, scope, ...fixed, updatedBy: by }), starts ? { ...current, next: { rate, sizes, from: starts } } : { rate, sizes, next: undefined }, by, { rate, sizes, ...(starts && { from: starts }) });
-    await recordOperation(req.admin, 'commission-rate-saved', { kind: 'finance', id: key.slice(0, 60), label }, `${rate === null ? 'not set' : `${rate}%`}${sizes.length ? `, ${sizes.length} sizes` : ''}${starts ? `, from ${starts.toISOString().slice(0, 10)}` : ''}`);
-    announceRate(settings, where, { rate, sizes }, starts, !!planned, sellers);
-    res.json({ message: `${label}: percentage ${rate === null && !sizes.length ? 'removed' : 'saved'}${starts ? `. It starts on ${day(starts)}, because sellers get ${COMMISSION_NOTICE_DAYS} days' notice` : ''}` });
+    // `bands` and `next` are named even when there are none, so earlier ones don't stay behind.
+    const kept = (value: RateRule) => ({ rate: value.rate, bands: value.bands, sizes: value.sizes });
+    await keep(existing ?? new CommissionRate({ ...place, updatedBy: by }), { ...kept(starts ? current : rule), next: starts ? { ...rule, from: starts } : undefined }, by,
+      { ...rule, ...(starts && { from: starts }), ...(reason && { reason }) });
+    await recordOperation(req.admin, 'commission-rate-saved', { kind: 'finance', id: place._id.slice(0, 60), label }, shortRule(rule, starts), undefined, reason);
+    announceRate(settings, where, rule, starts, !!planned, sellers);
+    res.json({ message: `${label}: percentage ${isEmpty(rule) ? 'removed' : 'saved'}${starts ? `. It starts on ${day(starts)}, because sellers get ${COMMISSION_NOTICE_DAYS} days' notice` : ''}` });
   },
 
   /** GET: every seller with something owed, being sent or set up, the most ready money first. */

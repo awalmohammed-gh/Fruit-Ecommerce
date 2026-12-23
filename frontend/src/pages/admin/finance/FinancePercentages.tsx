@@ -49,7 +49,7 @@ function RateDialog({ title, path, rate, general, max, raisesFrom, onClose, onSa
   const counts = typed ?? general ?? 0;
   return (
     <FormDialog title={title} description="GreenFarm's part of the price sellers set. The customer's price doesn't change." submitLabel="Save percentage" busy={busy} error={error} disabled={!empty && typed === null} onClose={onClose}
-      onSubmit={() => { void submit(() => financeApi.saveRate(path, { rate: empty ? null : typed }), onSaved); }}>
+      onSubmit={() => { void submit(() => financeApi.saveRate(path, { rate: empty ? null : typed, version: rate.version }), onSaved); }}>
       <NumberField label="Percentage" unit="%" value={text} onChange={setText} autoFocus disabled={busy} invalid={!empty && typed === null} placeholder={general === null ? "Not set" : `${general} (the normal one)`}
         hint={!empty && typed === null ? `From 0 to ${max}, with up to two decimals.` : <>{example(counts)} {empty ? (general === null ? "Empty: GreenFarm keeps nothing." : "Empty: the normal percentage counts.") : typed === 0 ? "0 means GreenFarm takes nothing here." : ""}</>} />
       <Timing raisesFrom={raisesFrom} next={rate.next} />
@@ -70,6 +70,7 @@ function ProductDialog({ product, rates, onClose, onSaved }: { product: ProductR
   const save = () => submit(() => financeApi.saveRate(`product/${product._id}`, {
     rate: whole.trim() ? readPercent(whole, rates.max) : null,
     sizes: product.sizes.flatMap((size) => { const rate = readPercent(own[size._id] ?? "", rates.max); return rate === null ? [] : [{ variant: size._id, rate }]; }),
+    version: product.version,
   }), onSaved);
   return (
     <FormDialog wide title={product.name} description={`Sold by ${product.seller}. Leave a box empty to use the more general percentage; 0 means GreenFarm takes nothing.`} submitLabel="Save percentages" busy={busy} error={error}

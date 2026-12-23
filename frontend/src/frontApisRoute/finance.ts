@@ -28,7 +28,8 @@ export interface FinanceOverview {
 }
 
 interface Rule { rate: number | null; sizes: { variant: string; rate: number }[] }
-interface Change { updatedBy: string | null; updatedAt: string | null; history: (Rule & { from?: string; by: string; at: string })[] }
+/** `version` goes back with a save, so an older page can't undo a newer change. */
+interface Change { version: number | null; updatedBy: string | null; updatedAt: string | null; history: (Rule & { from?: string; by: string; at: string })[] }
 /** `next`: an increase sellers were told about, with the day it starts. */
 export interface Rate extends Change { rate: number | null; next: (Rule & { from: string }) | null }
 export interface CategoryRate extends Rate { name: string; slug: string; isActive: boolean }
@@ -104,7 +105,7 @@ export const financeApi = {
   products: (query: { search?: string; own?: boolean; page?: number }) =>
     apiRequest<{ products: ProductRate[]; pagination: Pagination }>(`${base}/rates/products${toQuery({ search: query.search, own: query.own ? "true" : undefined, page: query.page })}`),
   /** `path`: "normal", "category/<slug>" or "product/<id>". A null rate takes the percentage away. */
-  saveRate: (path: string, input: { rate: number | null; sizes?: { variant: string; rate: number }[] }) => apiRequest<{ message: string }>(`${base}/rates/${path}`, send("PUT", input)),
+  saveRate: (path: string, input: { rate: number | null; sizes?: { variant: string; rate: number }[]; version: number | null }) => apiRequest<{ message: string }>(`${base}/rates/${path}`, send("PUT", input)),
   sellers: () => apiRequest<{ sellers: SellerRow[]; payoutsOpen: boolean; holdDays: number; paymentDays: number }>(`${base}/sellers`),
   seller: (seller: string) => apiRequest<SellerMoney>(`${base}/sellers/${id(seller)}`),
   pay: (seller: string, input: { expected: number; detailsAt: string }) => apiRequest<{ message: string; payout: Payout }>(`${base}/sellers/${id(seller)}/payouts`, send("POST", input)),
