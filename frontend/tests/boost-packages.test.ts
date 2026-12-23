@@ -1,10 +1,11 @@
 /**
  * Tests for the boost package cards' words (src/utils/boostPackages.ts): what each kind promises, and why a seller can't
- * buy one now. Pure functions, no browser.
+ * buy one now; and the Super Admin's changes to a list of packages (src/utils/boostPackageList.ts). Pure functions, no browser.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boostBlocked, expectedEnd, openProductBoosts, packageBenefits } from "../src/utils/boostPackages.ts";
+import { movePackage, packageProblem, putPackage } from "../src/utils/boostPackageList.ts";
 
 type Data = Parameters<typeof boostBlocked>[0];
 const product = (id: string, boosted = false) => ({ _id: id, name: id, image: "", price: 5, unit: "kg", stock: 4, boosted });
@@ -54,6 +55,29 @@ test("the cards promise only the home page rows, and never a place that doesn't 
   assert.match(all, /Sponsored Products on the home page/);
   assert.match(all, /Official Store row on the home page/);
   assert.doesNotMatch(all, /search|categor|recommend|vendors page|guarantee/i);
+});
+
+test("packages move one place, and never off the ends", () => {
+  const list = ["a", "b", "c"];
+  assert.deepEqual([movePackage(list, 1, -1), movePackage(list, 1, 1)], [["b", "a", "c"], ["a", "c", "b"]]);
+  for (const [index, by] of [[0, -1], [2, 1], [-1, 1], [3, -1]] as const) assert.deepEqual(movePackage(list, index, by), list);
+  assert.deepEqual(list, ["a", "b", "c"], "the list given is not changed");
+});
+
+test("adding or editing a package keeps the order, and the badge goes to one package only", () => {
+  const list = [{ _id: "1", name: "Week", days: 7, price: 40, recommended: true }, { _id: "2", name: "Month", days: 30, price: 120 }];
+  const names = (packs: { name: string; recommended?: boolean }[]) => packs.map((pack) => `${pack.name}${pack.recommended ? "*" : ""}`);
+  assert.deepEqual(names(putPackage(list, null, { name: "Day", days: 1, price: 5 })), ["Week*", "Month", "Day"]);
+  assert.deepEqual(names(putPackage(list, 1, { ...list[1]!, recommended: true })), ["Week", "Month*"]);
+  assert.deepEqual(names(putPackage(list, 0, { ...list[0]!, recommended: false })), ["Week", "Month"]);
+});
+
+test("what is wrong with a package being typed", () => {
+  const typed = { name: "Week", days: "7", price: "19.99" };
+  assert.equal(packageProblem(typed), "");
+  assert.match(packageProblem({ ...typed, name: "  " }), /name/);
+  for (const days of ["", "0", "61", "1.5"]) assert.match(packageProblem({ ...typed, days }), /1 to 60/);
+  for (const price of ["", "0.5", "100001", "10.555"]) assert.match(packageProblem({ ...typed, price }), /price/);
 });
 
 test("the expected end is whole days after today", () => {

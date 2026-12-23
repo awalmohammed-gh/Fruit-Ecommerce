@@ -15,6 +15,8 @@
  * nothing in stock unable to buy one.
  * Buying (2026-12-23): a package changed after the page showed it is refused, nothing is sold while its home page row is
  * hidden, and a boost that has just ended doesn't count towards the limit.
+ * Package Management (2026-12-23): the saved order, a description and at most one recommended package in each list, how
+ * many of each were sold (old boosts without a package ID too), and an old page never undoing a newer change.
  * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
@@ -475,5 +477,45 @@ test('deleting: running ones stay, paid ones only leave the list, unpaid ones ar
   await ProductBoost.collection.updateOne({ _id: new mongoose.Types.ObjectId(old._id) }, { $set: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
   assert.equal((await remove(old._id).expect(200)).body.result, 'erased');
   assert.equal(await ProductBoost.exists({ _id: old._id }), null);
+  await clearBoosts();
+});
+
+test('Package Management: order, description, one recommended, number sold, and an old page never undoes a newer change', async () => {
+  await clearBoosts();
+  type Saved = { _id: string; name: string; description?: string; recommended?: boolean };
+  const list = [{ name: 'One week', days: 7, price: 40, description: '  Good for a new product ', recommended: true }, { name: 'Two weeks', days: 14, price: 70 }];
+  const storePackages = [{ name: 'Store trial', days: 5, price: 30, recommended: true }];
+  const body = { enabled: true, maxPerSeller: 3, packages: list, storePackages };
+  assert.match((await saveBoosts({ ...body, packages: list.map((entry) => ({ ...entry, recommended: true })) }).expect(400)).body.message, /Only one package can be recommended/);
+  assert.match((await saveBoosts({ ...body, storePackages: [...storePackages, ...storePackages] }).expect(400)).body.message, /Only one store package can be recommended/);
+  assert.match((await saveBoosts({ ...body, packages: [{ ...list[0], description: 'x'.repeat(121) }] }).expect(400)).body.message, /at most 120 characters/);
+  const saved = (await saveBoosts(body).expect(200)).body.settings as { packages: Saved[]; storePackages: Saved[]; updatedAt: string };
+  assert.deepEqual(saved.storePackages.map((entry) => entry.recommended), [true], 'each list may have its own');
+  // Sellers see the saved order, the description and the badge.
+  await saveBoosts({ ...body, packages: [...saved.packages].reverse(), storePackages: saved.storePackages }).expect(200);
+  const shown = (await overview()).packages as Saved[];
+  assert.deepEqual(shown.map(({ name, description, recommended }) => [name, description, recommended]), [['Two weeks', '', false], ['One week', 'Good for a new product', true]]);
+  assert.deepEqual(shown.map((entry) => entry._id).sort(), saved.packages.map((entry) => entry._id).sort(), 'moving a package keeps its ID');
+
+  // Sold: only paid boosts count, by package ID; one from before 2026-12-23 counts by its name and days.
+  const sold = async () => (await admin.get('/api/admin/marketplace/boosts').expect(200)).body.sold as Record<'product' | 'store', Record<string, number>>;
+  const [week, two] = saved.packages, trial = saved.storePackages[0]!;
+  charges.length = 0;
+  for (const name of ['Kale', 'Okra']) await buy({ productId: ids[name], packageId: week!._id, ...momo }).expect(201);
+  paystackSays(charges[0]!.reference, { status: 'success' });
+  await webhook(charges[0]!.reference);
+  assert.equal(String((await ProductBoost.findOne({ product: ids.Kale! }).lean())!.package.packageId), week!._id);
+  assert.deepEqual(await sold(), { product: { [week!._id]: 1, [two!._id]: 0 }, store: { [trial._id]: 0 } }, 'the one still waiting is not sold');
+  await ProductBoost.collection.updateOne({ 'payment.reference': charges[0]!.reference }, { $unset: { 'package.packageId': '' } });
+  assert.equal((await sold()).product[week!._id], 1);
+
+  // A page that showed older settings can't save over newer ones; pages opened before this check still can.
+  const now = (await admin.get('/api/admin/marketplace/boosts').expect(200)).body.settings;
+  const again = (await saveBoosts({ ...now, maxPerSeller: 4, seenUpdatedAt: now.updatedAt }).expect(200)).body.settings;
+  for (const seenUpdatedAt of [now.updatedAt, null]) assert.match((await saveBoosts({ ...now, maxPerSeller: 9, seenUpdatedAt }).expect(409)).body.message, /changed somewhere else\. Nothing was saved/);
+  await saveBoosts({ ...now, seenUpdatedAt: 'yesterday' }).expect(400);
+  const kept = (await admin.get('/api/admin/marketplace/boosts').expect(200)).body.settings;
+  assert.deepEqual([kept.maxPerSeller, kept.updatedAt], [4, again.updatedAt]);
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
   await clearBoosts();
 });

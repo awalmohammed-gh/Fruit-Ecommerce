@@ -3,7 +3,9 @@
  * (controllers/boostController.ts). One document (_id "boost"). Until it is first saved boosts are off and there are
  * no packages, so nothing changes for sellers or shoppers.
  * - enabled: whether sellers can buy boosts now (running boosts keep running when it is switched off).
- * - packages: fixed prices for a number of days ("7 days, GH₵40"); an inactive package can't be bought.
+ * - packages: fixed prices for a number of days ("7 days, GH₵40"); an inactive package can't be bought. Sellers see them
+ *   in the saved order. description: who it suits, in a few words. recommended: a badge on at most one package of each
+ *   list. Both are missing in packages saved before 2026-12-23. Benefits are never saved: they are what the code does.
  * - maxPerSeller: boosts one seller may have waiting for payment or running at the same time.
  * - storePackages: the same, for an Official Store advert (models/StoreBoost.ts): the seller's store and its products
  *   in their own row on the home page. One per seller at a time. Missing in documents saved before it existed.
@@ -13,6 +15,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose';
 
 export const MAX_PACKAGES = 8;
+export const MAX_DESCRIPTION = 120;
 export const BOOST_LIMITS = { days: [1, 60], price: [1, 100_000], maxPerSeller: [1, 20] } as const;
 
 const twoDecimals = { validator: (value: number) => Number.isFinite(value) && Math.round(value * 100) / 100 === value, message: 'Use an amount with at most two decimal places' };
@@ -21,6 +24,8 @@ const pack = new mongoose.Schema({
   days: { type: Number, required: true, min: BOOST_LIMITS.days[0], max: BOOST_LIMITS.days[1], validate: { validator: Number.isInteger, message: 'Use whole days' } },
   price: { type: Number, required: true, min: BOOST_LIMITS.price[0], max: BOOST_LIMITS.price[1], validate: twoDecimals },
   active: { type: Boolean, default: true },
+  description: { type: String, trim: true, maxlength: MAX_DESCRIPTION },
+  recommended: { type: Boolean },
 });
 
 const schema = new mongoose.Schema({

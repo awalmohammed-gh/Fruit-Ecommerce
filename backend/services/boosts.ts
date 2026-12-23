@@ -30,7 +30,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import mongoose, { type ClientSession, type HydratedDocument, type Model, type QueryFilter, type Types } from 'mongoose';
-import BoostSettings, { BOOST_LIMITS, MAX_PACKAGES } from '../models/BoostSettings.js';
+import BoostSettings, { BOOST_LIMITS, MAX_DESCRIPTION, MAX_PACKAGES } from '../models/BoostSettings.js';
 import ProductBoost, { type BoostStatus } from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import Product, { listingAvailability } from '../models/Product.js';
@@ -54,12 +54,14 @@ export const BOOST_REFERENCE = /^GF-BST[A-F0-9]{8}-[A-F0-9]{10}$/;
 const cedis = (amount: number) => `GH₵${amount.toFixed(2)}`;
 const day = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
 
+/** The copy of a package an advert keeps. */
+interface Pack { packageId?: Types.ObjectId | null; name: string; days: number; price: number }
 /** What both kinds of advert have, so the payment code is written once. */
 interface AdvertFields {
   vendorId: Types.ObjectId;
   product?: Types.ObjectId | null; productName?: string | null;
   storeName?: string | null;
-  package: { name: string; days: number; price: number };
+  package: Pack;
   status: BoostStatus; open?: boolean | null; startsAt?: Date | null; endsAt?: Date | null;
   payment: {
     method: 'momo' | 'earnings'; reference?: string | null; phone?: string | null; network?: string | null;
@@ -109,7 +111,7 @@ export async function homeRows(): Promise<Record<AdvertKind, boolean>> {
 function cleanPackages(list: unknown, word: string) {
   if (list === undefined) return [];
   if (!Array.isArray(list) || list.length > MAX_PACKAGES) throw new HttpError(400, `Add at most ${MAX_PACKAGES} ${word.toLowerCase()}s`);
-  return list.map((raw, index) => {
+  const cleaned = list.map((raw, index) => {
     const entry = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const name = typeof entry.name === 'string' ? entry.name.trim() : '';
     const days = Number(entry.days);
@@ -119,9 +121,36 @@ function cleanPackages(list: unknown, word: string) {
     if (!Number.isInteger(days) || days < BOOST_LIMITS.days[0] || days > BOOST_LIMITS.days[1]) throw new HttpError(400, `${label}: days must be a whole number from 1 to 60`);
     if (!Number.isFinite(price) || price < BOOST_LIMITS.price[0] || price > BOOST_LIMITS.price[1] || Math.round(price * 100) / 100 !== price)
       throw new HttpError(400, `${label}: the price must be from GH₵1 to GH₵100,000, with at most two decimal places`);
+    const description = typeof entry.description === 'string' ? entry.description.trim() : '';
+    if (description.length > MAX_DESCRIPTION) throw new HttpError(400, `${label}: the description must be at most ${MAX_DESCRIPTION} characters`);
     const id = typeof entry._id === 'string' && mongoose.isObjectIdOrHexString(entry._id) ? entry._id : undefined;
-    return { ...(id && { _id: new mongoose.Types.ObjectId(id) }), name, days, price, active: entry.active !== false };
+    return { ...(id && { _id: new mongoose.Types.ObjectId(id) }), name, days, price, active: entry.active !== false, description, recommended: entry.recommended === true };
   });
+  if (cleaned.filter((entry) => entry.recommended).length > 1) throw new HttpError(400, `Only one ${word.toLowerCase()} can be recommended`);
+  return cleaned;
+}
+
+/**
+ * How many of each package were sold: paid adverts, whatever happened to them later, by package ID. Boosts bought before
+ * 2026-12-23 don't say which package it was; they count for the first one with the same name and days.
+ */
+export async function soldPackages(settings: Awaited<ReturnType<typeof boostSettings>>) {
+  type Sold = { _id: { packageId?: Types.ObjectId; name: string; days: number }; count: number };
+  const count = async (kind: AdvertKind) => {
+    const packages = kind === 'store' ? settings.storePackages : settings.packages;
+    const rows = await MODELS[kind].aggregate<Sold>([
+      { $match: { 'payment.paidAt': { $type: 'date' } } },
+      { $group: { _id: { packageId: '$package.packageId', name: '$package.name', days: '$package.days' }, count: { $sum: 1 } } },
+    ]);
+    const sold: Record<string, number> = Object.fromEntries(packages.map((entry) => [String(entry._id), 0]));
+    for (const { _id: bought, count: paid } of rows) {
+      const key = bought.packageId ? String(bought.packageId) : String(packages.find((entry) => entry.name === bought.name && entry.days === bought.days)?._id);
+      if (sold[key] !== undefined) sold[key] += paid;
+    }
+    return sold;
+  };
+  const [product, store] = await Promise.all([count('product'), count('store')]);
+  return { product, store };
 }
 
 /** Checks the Super Admin's packages and switches (controllers/boostController.ts). Returns the clean values. */
@@ -135,7 +164,7 @@ export function cleanSettings(body: unknown) {
   const packages = cleanPackages(input.packages, 'Package');
   const storePackages = cleanPackages(input.storePackages, 'Store package');
   if (input.enabled && ![...packages, ...storePackages].some((entry) => entry.active))
-    throw new HttpError(400, 'Add at least one active package before switching boosts on');
+    throw new HttpError(400, 'Boosts need at least one package on sale. Put one on sale, or switch boosts off first');
   return { enabled: input.enabled, maxPerSeller: max, packages, storePackages };
 }
 
@@ -222,7 +251,7 @@ export async function buyBoost(input: BuyInput): Promise<BoostAnswer> {
     await settleWaiting('product', { vendorId: input.vendorId }).catch(() => undefined);
     if (await atLimit()) throw new HttpError(409, `You can have ${settings.maxPerSeller} boosts running or waiting at a time`);
   }
-  const pack = { name: chosen.name, days: chosen.days, price: chosen.price };
+  const pack = { packageId: chosen._id, name: chosen.name, days: chosen.days, price: chosen.price };
   const base: Base = { kind: 'product', vendorId: input.vendorId, fields: { product: productId, productName: product.name.slice(0, 200) }, package: pack, by: input.by };
   return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
 }
@@ -248,13 +277,13 @@ export async function buyStoreAd(input: Omit<BuyInput, 'productId'>): Promise<Bo
   await closeEnded('store', { vendorId });
   await settleWaiting('store', { vendorId }).catch(() => undefined);
   if (await StoreBoost.exists({ vendorId, open: true })) throw new HttpError(409, 'Your store already has an advert running or waiting for payment');
-  const pack = { name: chosen.name, days: chosen.days, price: chosen.price };
+  const pack = { packageId: chosen._id, name: chosen.name, days: chosen.days, price: chosen.price };
   const base: Base = { kind: 'store', vendorId, fields: { storeName: vendor.name.slice(0, 120) }, package: pack, by: input.by };
   return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
 }
 
 type Base = {
-  kind: AdvertKind; vendorId: Types.ObjectId; by: string; package: { name: string; days: number; price: number };
+  kind: AdvertKind; vendorId: Types.ObjectId; by: string; package: Pack;
   fields: { product: Types.ObjectId; productName: string } | { storeName: string };
 };
 const nameOf = (base: Base) => ('storeName' in base.fields ? `${base.fields.storeName} Official Store` : base.fields.productName);
