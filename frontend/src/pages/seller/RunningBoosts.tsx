@@ -14,7 +14,7 @@ import ui from "../../components/admin/ui.module.css";
 import { advertName, BOOST_STATUS, type ProductBoost, type SellerBoosts } from "../../frontApisRoute/boosts";
 import { byPlace, number, OPENED } from "../../utils/boostCounts";
 import { notShownNow, timeLeft, timeUsed } from "../../utils/boostHistory";
-import { BOOST_PLACE } from "../../utils/boostPackages";
+import { placeLabel } from "../../utils/boostPlaces";
 import { date, money, plural } from "../admin/lib/format";
 import styles from "./SellerBoosts.module.css";
 
@@ -75,7 +75,7 @@ export default function RunningBoosts({ data, boosts, onOver }: { data: SellerBo
                 <dl className={styles.runningFacts}>
                   <div><dt>Started</dt><dd>{date(boost.startsAt, true)}</dd></div>
                   <div><dt>Ends</dt><dd>{date(boost.endsAt, true)}</dd></div>
-                  <div><dt>Shown in</dt><dd>{BOOST_PLACE[boost.kind]}</dd></div>
+                  <div><dt>Shown in</dt><dd>{placeLabel(boost.kind, boost.package.places)}</dd></div>
                   <div><dt>Paid</dt><dd>{money(boost.package.price)}</dd></div>
                 </dl>
                 {hidden && <p className={styles.hidden}>{hidden} Its days keep counting.</p>}

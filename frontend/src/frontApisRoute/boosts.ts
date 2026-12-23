@@ -20,7 +20,8 @@ export type BoostKind = "product" | "store";
 export type BoostPlace = "home" | "category" | "search" | "vendors";
 /** How often shoppers saw and opened a boost so far, in all and in each place where it was seen (utils/boostCounts.ts). */
 export interface BoostResults { views: number; clicks: number; places: { place: BoostPlace; views: number; clicks: number }[] }
-export interface BoostPackage { _id: string; name: string; days: number; price: number; active?: boolean; description?: string; recommended?: boolean }
+/** places: where its boosts are shown; missing in packages saved before 2026-12-23 (utils/boostPlaces.ts placesOf). */
+export interface BoostPackage { _id: string; name: string; days: number; price: number; active?: boolean; description?: string; recommended?: boolean; places?: BoostPlace[] }
 /** A Product Boost (kind "product") or an Official Store advert (kind "store": no product, the store's name instead). */
 export interface ProductBoost {
   _id: string; kind: "product" | "store"; vendorId: string | { _id: string; name: string; slug: string };
@@ -28,7 +29,7 @@ export interface ProductBoost {
   /** Staff only: what deleting it does; null: it can't be deleted yet. */
   deletion?: "erased" | "hidden" | null;
   /** The plan as it was bought. packageId: which one, to find it again; missing in boosts bought before 2026-12-23. */
-  package: { packageId?: string; name: string; days: number; price: number }; status: BoostStatus; open?: boolean;
+  package: { packageId?: string; name: string; days: number; price: number; places?: BoostPlace[] }; status: BoostStatus; open?: boolean;
   startsAt: string | null; endsAt: string | null; note: string; by: string; createdAt: string;
   /** The seller's own list only. null: it never started, or it started before counting existed. */
   results?: BoostResults | null;
@@ -37,7 +38,7 @@ export interface ProductBoost {
 export interface BoostProduct { _id: string; name: string; image: string; price: number; unit: string; stock: number; boosted: boolean }
 export interface SellerBoosts {
   enabled: boolean; maxPerSeller: number; packages: BoostPackage[]; storePackages: BoostPackage[];
-  /** Whether the home page shows each kind's row now; a kind whose row is hidden can't be bought. */
+  /** Whether the home page shows each kind's row now; a plan that includes a hidden row can't be bought. */
   onHome: Record<BoostKind, boolean>;
   /** advertised: an Official Store advert is running or waiting. hasProducts: a live product in stock (needed to advertise). */
   store: { advertised: boolean; hasProducts: boolean };
@@ -46,8 +47,8 @@ export interface SellerBoosts {
   products: BoostProduct[]; boosts: ProductBoost[];
 }
 export type BoostAnswer = { state: "active" | "pending" | "code" | "failed" | "problem"; message: string; boost: ProductBoost | null };
-/** seenPrice and seenDays: what the page showed. The server charges the saved package and refuses when they differ. */
-export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; seenPrice: number; seenDays: number; method: "momo" | "earnings"; phone?: string; network?: string }
+/** seenPrice, seenDays and seenPlaces: what the page showed. The server uses the saved package and refuses when they differ. */
+export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; seenPrice: number; seenDays: number; seenPlaces: BoostPlace[]; method: "momo" | "earnings"; phone?: string; network?: string }
 export interface BoostSettings { enabled: boolean; maxPerSeller: number; packages: BoostPackage[]; storePackages: BoostPackage[]; updatedBy?: string; updatedAt?: string }
 
 /** A package as the Super Admin saves it: a new one has no ID yet. */

@@ -3,7 +3,9 @@
  * Module: promotions; pure functions, used by pages/seller/SellerBoosts.tsx, RunningBoosts.tsx and BoostHistory.tsx
  * (tests/boost-history.test.ts). Only what the server sent is used. Views and openings: utils/boostCounts.ts.
  */
-import type { BoostPackage, ProductBoost, SellerBoosts } from "../frontApisRoute/boosts";
+import type { BoostKind, BoostPackage, BoostPlace, ProductBoost, SellerBoosts } from "../frontApisRoute/boosts";
+import { homeHidden } from "./boostPackages.ts";
+import { placesOf, placeWords } from "./boostPlaces.ts";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -31,10 +33,12 @@ const missing = (data: Pick<SellerBoosts, "products">, boost: Pick<ProductBoost,
 
 type Shown = Pick<SellerBoosts, "onHome" | "products" | "store">;
 /** Why shoppers can't see a running boost now, or not everywhere, or "" when they can. */
-export function notShownNow(data: Shown, boost: Pick<ProductBoost, "kind" | "product">): string {
+export function notShownNow(data: Shown, boost: Pick<ProductBoost, "kind" | "product"> & { package: { places?: BoostPlace[] } }): string {
   if (boost.kind === "store" && !data.store.hasProducts) return "Not shown now: your store has no live product in stock.";
   if (boost.kind === "product" && missing(data, boost)) return "Not shown now: this product is out of stock or not live.";
-  return data.onHome[boost.kind] ? "" : `GreenFarm has hidden this row on the home page for now. ${boost.kind === "store" ? "The Vendors page still shows your store." : "Its category and searches still show it."}`;
+  if (!homeHidden(data, boost.kind, boost.package)) return "";
+  const others = placesOf(boost.kind, boost.package.places).filter((place) => place !== "home");
+  return others.length ? `GreenFarm has hidden this row on the home page for now. It is still shown ${placeWords(boost.kind, others)}.` : "Not shown now: GreenFarm has hidden this row on the home page.";
 }
 
 /** What "Boost Again" does for a boost that is over. */
@@ -55,15 +59,16 @@ export const canRepeat = (boost: Pick<ProductBoost, "status">) => ["ended", "fai
  * plan it was, so those are matched by name and days.
  * @param blocked why this kind can't be bought at all now (boostBlocked), or "".
  */
-export function boostAgain(data: Pick<SellerBoosts, "packages" | "storePackages" | "products">, boost: Pick<ProductBoost, "kind" | "product" | "package">, blocked: string): Again {
+export function boostAgain(data: Pick<SellerBoosts, "packages" | "storePackages" | "products" | "onHome">, boost: Pick<ProductBoost, "kind" | "product" | "package">, blocked: string): Again {
   const plans: BoostPackage[] = boost.kind === "store" ? data.storePackages : data.packages;
   const bought = boost.package;
   const plan = plans.find((entry) => (bought.packageId ? entry._id === bought.packageId : entry.name === bought.name && entry.days === bought.days));
   const again = { packageId: plan?._id ?? null };
-  if (boost.kind === "store") return { ...again, reason: blocked || !plans.length ? "Not available now" : "" };
+  const unavailable = !!blocked || !plans.length || (!!plan && homeHidden(data, boost.kind, plan));
+  if (boost.kind === "store") return { ...again, reason: unavailable ? "Not available now" : "" };
   const product = inStock(data, boost);
   // The product's own reason first: it says more than "not available".
-  const reason = product?.boosted ? "Already boosted" : missing(data, boost) ? "Out of stock or not live" : blocked || !plans.length ? "Not available now" : "";
+  const reason = product?.boosted ? "Already boosted" : missing(data, boost) ? "Out of stock or not live" : unavailable ? "Not available now" : "";
   return { ...again, ...(product && { productId: product._id }), reason };
 }
 
@@ -73,9 +78,11 @@ export function splitBoosts(boosts: ProductBoost[]) {
   return { current: boosts.filter(now), past: boosts.filter((boost) => !now(boost) && boost.status !== "awaiting-payment") };
 }
 
-/** "You paid GH₵40.00 last time." when today's price or days differ from the boost being repeated, else "". */
-export function changedSince(plan: Pick<BoostPackage, "price" | "days">, last: { price: number; days: number } | undefined, money: (value: number) => string): string {
-  if (!last || (last.price === plan.price && last.days === plan.days)) return "";
-  return `Last time it was ${money(last.price)} for ${words(last.days, "day")}. Today it is ${money(plan.price)} for ${words(plan.days, "day")}.`;
+/** What the seller must know before repeating a boost: today's price, days or places aren't the ones they had. Else "". */
+export function changedSince(kind: BoostKind, plan: Pick<BoostPackage, "price" | "days" | "places">, last: { price: number; days: number; places?: BoostPlace[] } | undefined, money: (value: number) => string): string {
+  if (!last) return "";
+  const price = last.price === plan.price && last.days === plan.days ? "" : `Last time it was ${money(last.price)} for ${words(last.days, "day")}. Today it is ${money(plan.price)} for ${words(plan.days, "day")}.`;
+  const [before, today] = [placeWords(kind, last.places), placeWords(kind, plan.places)];
+  return [price, before === today ? "" : `It is now shown in other places. Last time: ${before}. Today: ${today}.`].filter(Boolean).join(" ");
 }
 

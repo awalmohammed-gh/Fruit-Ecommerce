@@ -20,6 +20,8 @@
  * Reminders (services/boostReminders.ts, 2026-12-23): one day before the end and when it ended, each once however many
  * servers ask, for both kinds; not for stopped, removed, old or one-day boosts; tried again after a failure.
  * More places (2026-12-23): the Sponsored row of a category page and of a search, and the sponsored stores.
+ * Places (2026-12-23): the Super Admin chooses them for each package, a boost keeps its own copy and is shown and counted
+ * only there, and packages and boosts from before places existed keep the places they had.
  * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
@@ -635,6 +637,74 @@ test('more places: a category page and a search show only the paid products that
   assert.deepEqual(await stores(), []);
   await StoreBoost.deleteMany({});
   await clearBoosts();
+});
+
+test('places: chosen for each package, copied to each boost, and the only places where it is shown and counted', async () => {
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+  await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10, category: 'vegetables-herbs', description: 'Fresh from the farm' } });
+  type Saved = { _id: string; name: string; places?: string[] };
+  const list = [{ name: 'Everywhere', days: 7, price: 60, places: ['search', 'home', 'category'] }, { name: 'Searches', days: 7, price: 20, places: ['search', 'search'] }, { name: 'Before', days: 7, price: 40 }];
+  const storePackages = [{ name: 'Vendors only', days: 7, price: 50, places: ['vendors'] }, { name: 'Store before', days: 7, price: 90 }];
+  const body = { enabled: true, maxPerSeller: 9, packages: list, storePackages };
+  // Only real places of that kind, and at least one.
+  for (const places of [[], ['vendors'], ['home', 'moon'], 'home', null, [['home']], [{ $ne: 1 }]])
+    assert.match((await saveBoosts({ ...body, packages: [{ ...list[0], places }] }).expect(400)).body.message, /Package 1: choose at least one place/, JSON.stringify(places));
+  assert.match((await saveBoosts({ ...body, storePackages: [{ ...storePackages[0], places: ['search'] }] }).expect(400)).body.message, /Store package 1: choose at least one place/);
+  const saved = (await saveBoosts(body).expect(200)).body.settings as { packages: Saved[]; storePackages: Saved[] };
+  assert.deepEqual(saved.packages.map((entry) => entry.places), [['home', 'category', 'search'], ['search'], undefined], 'in order, once, and not chosen for an older package');
+  // Sellers always see places; an older package has the places boosts had before.
+  const seen = await overview();
+  assert.deepEqual([seen.packages, seen.storePackages].map((entries: Saved[]) => entries.map((entry) => entry.places)), [[['home', 'category', 'search'], ['search'], ['home', 'category', 'search']], [['vendors'], ['home', 'vendors']]]);
+
+  // What the seller saw must still be so. A page from before places existed promised all of them.
+  const [everywhere, searches, before] = saved.packages, [vendorsOnly, storeBefore] = saved.storePackages;
+  charges.length = 0;
+  const okra = { productId: ids.Okra, packageId: searches!._id, ...momo, seenPrice: 20, seenDays: 7 };
+  for (const seenPlaces of [undefined, ['home', 'category', 'search'], ['category'], ['search', 'home'], 'search', null, []])
+    assert.match((await buy({ ...okra, seenPlaces }).expect(409)).body.message, /Searches has changed\. It is now GH₵20\.00 for 7 days, shown in matching searches\. Nothing was taken/, JSON.stringify(seenPlaces));
+  assert.deepEqual([charges.length, await ProductBoost.countDocuments({})], [0, 0]);
+
+  // A package without the home page is sold even while the row there is hidden; one with it is not.
+  const { home } = (await admin.get('/api/admin/content').expect(200)).body.content;
+  const hide = (hidden: string[]) => admin.put('/api/admin/content/home').set(header).send({ ...home, hidden }).expect(200);
+  await hide(['sponsored', 'officialStore']);
+  assert.match((await buy({ productId: ids.Kale, packageId: everywhere!._id, ...momo }).expect(409)).body.message, /isn't on the home page right now, so Everywhere can't be bought/);
+  assert.match((await buy({ kind: 'store', packageId: storeBefore!._id, ...momo }).expect(409)).body.message, /so Store before can't be bought/);
+  const pay = async (choice: object) => {
+    await buy(choice).expect(201);
+    const { reference } = charges.at(-1)!;
+    paystackSays(reference, { status: 'success' });
+    await webhook(reference);
+  };
+  await pay({ ...okra, seenPlaces: ['search'] });
+  await pay({ kind: 'store', packageId: vendorsOnly!._id, ...momo, seenPlaces: ['vendors'] });
+  await hide([]);
+  await pay({ productId: ids.Kale, packageId: everywhere!._id, ...momo });
+  await pay({ productId: ids.Pepper, packageId: before!._id, ...momo });
+  const notices = (await lakeOwner.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.map((row: { message: string }) => row.message).join('\n');
+  assert.match(notices, /Okra is now shown as Sponsored in matching searches until/);
+  assert.match(notices, /Your store is now shown as Sponsored on the Vendors page until/);
+
+  // A boost from before places existed has none saved.
+  await ProductBoost.collection.updateOne({ productName: 'Pepper' }, { $unset: { 'package.places': '' } });
+  const row = async (query: string) => ((await visitor.get(`/api/home/sponsored${query}`).expect(200)).body.products as { name: string }[]).map((card) => card.name).sort();
+  const everyRow = async () => [await row(''), await row('?category=vegetables-herbs'), await row('?q=farm'), await row('?category=vegetables-herbs&q=farm')];
+  const expected = [['Kale', 'Pepper'], ['Kale', 'Pepper'], ['Kale', 'Okra', 'Pepper'], ['Kale', 'Okra', 'Pepper']];
+  assert.deepEqual(await everyRow(), expected);
+  const stores = async () => [(await visitor.get('/api/home/official-store').expect(200)).body.store?.slug ?? null, ...((await visitor.get('/api/home/sponsored-stores').expect(200)).body.vendors as { slug: string }[]).map((card) => card.slug)];
+  assert.deepEqual(await stores(), [null, 'lake-farm']);
+
+  // Changing the packages changes nothing for boosts already bought.
+  const now = (await admin.get('/api/admin/marketplace/boosts').expect(200)).body.settings;
+  await saveBoosts({ ...now, packages: now.packages.map((entry: Saved) => ({ ...entry, places: ['category'] })), storePackages: now.storePackages.map((entry: Saved) => ({ ...entry, places: ['home'] })) }).expect(200);
+  assert.deepEqual([await everyRow(), await stores()], [expected, [null, 'lake-farm']]);
+
+  // Counted only in the places it was bought for.
+  const item = (name: string, place: string) => ({ what: 'seen', place, product: ids[name] });
+  await countBoosts({ items: [item('Okra', 'home'), item('Okra', 'category'), item('Okra', 'search'), item('Pepper', 'home'), { what: 'seen', place: 'home', store: 'lake-farm' }, { what: 'seen', place: 'vendors', store: 'lake-farm' }] }, 'Mozilla/5.0 Chrome/140');
+  assert.deepEqual((await BoostCount.find().lean()).map((entry) => `${entry.kind} ${entry.place}`).sort(), ['product home', 'product search', 'store vendors']);
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
 });
 
 test('views and openings: only of running, counted boosts, in their own places, and only the seller reads them', async () => {

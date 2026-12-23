@@ -20,10 +20,11 @@ export function putPackage(list: PackageInput[], index: number | null, pack: Pac
 }
 
 /** What is wrong with a package being typed, or "" when it can be saved. */
-export function packageProblem({ name, days, price }: { name: string; days: string; price: string }): string {
+export function packageProblem({ name, days, price, places }: { name: string; days: string; price: string; places: readonly string[] }): string {
   if (!name.trim()) return "Give the package a name.";
   const length = Number(days), amount = Number(price);
   if (!days.trim() || !Number.isInteger(length) || length < 1 || length > 60) return "Days must be a whole number from 1 to 60.";
   if (!price.trim() || !Number.isFinite(amount) || amount < 1 || amount > 100_000 || Math.round(amount * 100) / 100 !== amount) return "The price must be from GH₵1 to GH₵100,000, with at most two decimal places.";
+  if (!places.length) return "Choose at least one place where it is shown.";
   return "";
 }

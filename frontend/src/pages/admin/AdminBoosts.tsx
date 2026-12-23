@@ -24,6 +24,7 @@ import { ErrorState, LoadingState, Notice } from "../../components/admin/States"
 import ui from "../../components/admin/ui.module.css";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { advertName, BOOST_STATUS, boostsApi, type BoostPackage, type BoostStatus, type ProductBoost } from "../../frontApisRoute/boosts";
+import { placeLabel } from "../../utils/boostPlaces";
 import { useResource } from "../../hooks/useResource";
 import { useSubmit } from "../../hooks/useSubmit";
 import BoostPackageManager from "./BoostPackageManager";
@@ -45,7 +46,7 @@ function StopDialog({ boost, onClose, onDone }: { boost: ProductBoost; onClose: 
   const { busy, error, submit } = useSubmit("Unable to stop this boost");
   return (
     <FormDialog danger title={`Stop the advert for ${advertName(boost)}?`} submitLabel="Stop advert" busy={busy} error={error} disabled={reason.trim().length < 5} onClose={onClose}
-      description="It disappears from the home page at once and can't be started again. The seller reads your reason. If they should get money back, arrange it separately."
+      description="It disappears from the store at once and can't be started again. The seller reads your reason. If they should get money back, arrange it separately."
       onSubmit={() => { void submit(() => boostsApi.stop(boost._id, reason.trim()), () => { onDone(); onClose(); }); }}>
       <TextField label="Reason (the seller reads this)" value={reason} onChange={setReason} max={300} lines={3} disabled={busy} hint="5 to 300 characters, e.g. The photo shows a different product." />
     </FormDialog>
@@ -74,7 +75,7 @@ export default function AdminBoosts() {
   const seller = (boost: ProductBoost) => (typeof boost.vendorId === "object" ? boost.vendorId.name : "");
   const columns: Column<ProductBoost>[] = [
     { key: "product", header: "Advert", primary: true, render: (boost) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{advertName(boost)}</span><span className={ui.cellSecondary}>{boost.kind === "store" ? "Official Store advert" : "Product Boost"} · {seller(boost)}</span></div> },
-    { key: "package", header: "Package", optional: true, render: (boost) => <div className={ui.cellStack}><span>{boost.package.name}</span><span className={ui.cellSecondary}>{plural(boost.package.days, "day")}</span></div> },
+    { key: "package", header: "Package", optional: true, render: (boost) => <div className={ui.cellStack}><span>{boost.package.name}</span><span className={ui.cellSecondary}>{plural(boost.package.days, "day")}</span><span className={ui.cellSecondary}>{placeLabel(boost.kind, boost.package.places)}</span></div> },
     { key: "price", header: "Paid", align: "right", render: (boost) => <strong className={ui.num}>{money(boost.package.price)}</strong> },
     { key: "status", header: "Status", render: (boost) => <Badge tone={BOOST_STATUS[boost.status].tone}>{BOOST_STATUS[boost.status].label}</Badge> },
     { key: "shown", header: "Shown", render: (boost) => boost.startsAt && boost.endsAt ? `${date(boost.startsAt)} to ${date(boost.endsAt)}` : "–" },
@@ -89,13 +90,13 @@ export default function AdminBoosts() {
   ];
   return (
     <div className={ui.cellStack} style={{ gap: 20 }}>
-      <PageHeader title="Boosts" description="Sellers pay to show a product on the home page, in its category and in searches, or their whole store on the home page and the Vendors page. Only paid, running adverts are shown, marked Sponsored." />
+      <PageHeader title="Boosts" description="Sellers pay to show a product or their whole store to more shoppers, in the places each package includes. Only paid, running adverts are shown, marked Sponsored." />
       {!settings.enabled && <Notice tone="info">Boosts are off: sellers can't buy them.{superAdmin ? " Add packages below and switch them on." : " The Super Admin switches them on."}</Notice>}
       {(["product", "store"] as const).filter((kind) => !data.onHome[kind]).map((kind) => (
-        <Notice key={kind} tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row is hidden on the home page, so sellers can't buy {kind === "store" ? "store" : "product"} boosts. Show it again under Settings → Homepage Content.</Notice>
+        <Notice key={kind} tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row is hidden on the home page, so sellers can't buy {kind === "store" ? "Store" : "Product"} Boost packages that include the home page. Show it again under Settings → Homepage Content.</Notice>
       ))}
       {!data.payWith.momo && <Notice tone="info">Mobile money isn't set up on the server, so sellers can only pay from their earnings.</Notice>}
-      {superAdmin ? <BoostPackageManager settings={settings} sold={data.sold} onSaved={(saved) => update((shown) => ({ ...shown, settings: saved }))} onStale={reload} /> : <Panel title="Packages and prices" description="Set by the Super Admin.">
+      {superAdmin ? <BoostPackageManager settings={settings} sold={data.sold} onHome={data.onHome} onSaved={(saved) => update((shown) => ({ ...shown, settings: saved }))} onStale={reload} /> : <Panel title="Packages and prices" description="Set by the Super Admin.">
         <p className={ui.hint} style={{ margin: 0 }}>Product Boosts: {packageList(settings.packages)} At most {plural(settings.maxPerSeller, "boost")} per seller.</p>
         <p className={ui.hint} style={{ marginBottom: 0 }}>Official Store adverts: {packageList(settings.storePackages ?? [])} One per seller at a time.</p>
       </Panel>}

@@ -7,13 +7,15 @@
  *   It names the product or the store; which boost that is, is found here.
  * - It counts only while that boost runs. Pages stay open and are kept for a while, so a few minutes after the end
  *   still count, on the boost's last day.
+ * - Only in the places the boost was bought for (config/boostPlaces.ts).
  * - Boosts that started before counting existed have no `counted` mark: they are left out, so a seller never reads
  *   half a boost's numbers as all of them.
  * - Known robots and link previews are left out. Anyone can send these requests, so the totals are a good guide, not
  *   proof: no price may ever depend on them (boosts are paid by the day).
  */
 import mongoose, { type Types } from 'mongoose';
-import BoostCount, { BOOST_PLACES, type BoostPlace } from '../models/BoostCount.js';
+import { BOOST_PLACES, KIND_PLACES, placesOf, type BoostPlace } from '../config/boostPlaces.js';
+import BoostCount from '../models/BoostCount.js';
 import ProductBoost from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import Vendor from '../models/Vendor.js';
@@ -24,8 +26,6 @@ import { bodyObject } from '../middleware/validate.js';
 export const MAX_ITEMS = 40;
 const LATE_MS = 5 * 60_000;
 const ROBOT = /bot\b|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse/i;
-const PRODUCT_PLACES: readonly BoostPlace[] = ['home', 'category', 'search'];
-const STORE_PLACES: readonly BoostPlace[] = ['home', 'vendors'];
 const startOfDay = (date: Date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 
 interface Item { kind: 'product' | 'store'; subject: string; place: BoostPlace; what: 'views' | 'clicks' }
@@ -34,8 +34,8 @@ function readItem(raw: unknown): Item {
   const what = entry.what === 'seen' ? 'views' : entry.what === 'opened' ? 'clicks' : null;
   const place = BOOST_PLACES.find((name) => name === entry.place);
   if (what && place) {
-    if (typeof entry.product === 'string' && mongoose.isObjectIdOrHexString(entry.product) && PRODUCT_PLACES.includes(place)) return { kind: 'product', subject: entry.product.toLowerCase(), place, what };
-    if (typeof entry.store === 'string' && /^[a-z0-9-]{1,120}$/.test(entry.store) && STORE_PLACES.includes(place)) return { kind: 'store', subject: entry.store, place, what };
+    if (typeof entry.product === 'string' && mongoose.isObjectIdOrHexString(entry.product) && KIND_PLACES.product.includes(place)) return { kind: 'product', subject: entry.product.toLowerCase(), place, what };
+    if (typeof entry.store === 'string' && /^[a-z0-9-]{1,120}$/.test(entry.store) && KIND_PLACES.store.includes(place)) return { kind: 'store', subject: entry.store, place, what };
   }
   throw new HttpError(400, 'Nothing to count');
 }
@@ -58,18 +58,18 @@ export async function countBoosts(body: unknown, userAgent = '', now = new Date(
   const vendors = slugs.length ? await Vendor.find({ slug: { $in: slugs } }).select('slug').lean() : [];
   // Oldest first, so when one has just ended and another started, the newer one gets it.
   const [productBoosts, storeBoosts] = await Promise.all([
-    products.length ? ProductBoost.find({ ...running, product: { $in: products } }).select('product endsAt').sort({ startsAt: 1 }).lean() : [],
-    vendors.length ? StoreBoost.find({ ...running, vendorId: { $in: vendors.map(({ _id }) => _id) } }).select('vendorId endsAt').sort({ startsAt: 1 }).lean() : [],
+    products.length ? ProductBoost.find({ ...running, product: { $in: products } }).select('product endsAt package.places').sort({ startsAt: 1 }).lean() : [],
+    vendors.length ? StoreBoost.find({ ...running, vendorId: { $in: vendors.map(({ _id }) => _id) } }).select('vendorId endsAt package.places').sort({ startsAt: 1 }).lean() : [],
   ]);
   const slugOf = new Map(vendors.map(({ _id, slug }) => [String(_id), slug]));
-  const boosts = new Map<string, { _id: Types.ObjectId; endsAt?: Date | null }>([
+  const boosts = new Map<string, { _id: Types.ObjectId; endsAt?: Date | null; package: { places?: string[] | null } }>([
     ...productBoosts.map((boost) => [`product:${String(boost.product)}`, boost] as const),
     ...storeBoosts.map((boost) => [`store:${slugOf.get(String(boost.vendorId))}`, boost] as const),
   ]);
 
   const adds = items.flatMap(({ kind, subject, place, what }) => {
     const boost = boosts.get(`${kind}:${subject}`);
-    if (!boost?.endsAt) return [];
+    if (!boost?.endsAt || !placesOf(kind, boost.package.places).includes(place)) return [];
     const day = startOfDay(new Date(Math.min(now.getTime(), boost.endsAt.getTime() - 1)));
     return [{ updateOne: { filter: { boost: boost._id, day, place }, update: { $inc: { [what]: 1 }, $setOnInsert: { kind } }, upsert: true } }];
   });

@@ -27,7 +27,7 @@ Nobody can type a promise. Step 5 below lists the places. Add a place there only
 | Check | Why |
 | --- | --- |
 | The page sends the price and days the seller saw (`seenPrice`, `seenDays`). If the package has changed, the answer is 409 with the new price, and nothing is charged or saved. | A seller never pays a price they didn't see. The amount still comes only from the saved package. Pages opened before this change don't send them and are not checked. |
-| A kind can't be bought while its home page row is hidden (Settings → Homepage Content). | Nobody would see the boost. Running boosts are not changed. The staff Boosts page says so too. |
+| A package that includes the home page can't be bought while that row is hidden (Settings → Homepage Content). | Shoppers wouldn't see it there. Running boosts are not changed. The staff Boosts page says so too. |
 | Boosts that have just ended, and mobile money requests that lapsed, no longer count towards the seller's limit. | They used to count until the seller opened the page again. |
 
 No new collection, field, index, migration, npm package or environment variable.
@@ -206,6 +206,46 @@ history.
 
 Existing indexes, prices, payments and brand adverts are unchanged; no migration, package or variable. To undo: remove
 the code. The `boostcounts` collection and the `counted` field harm nothing if they stay.
+
+## Places in each package (built 2026-12-23)
+
+The Super Admin chooses where the boosts of each package are shown. First of five steps of "Boost placements and smart
+search"; next: the seller dashboard card, search suggestions, sponsored suggestions, and product pages with vendor search.
+
+**Admin → Marketing → Boosts → Add a package or Edit**: "Where it is shown" has one card to tick for each real place, with
+a small picture of the page, how many fit at a time and the rule. The seller's card beside it changes at once.
+
+| Kind | Places |
+| --- | --- |
+| Product Boost | Home page (Sponsored Products), category pages, search results |
+| Store Boost | Home page (Official Store row), Vendors page |
+
+- At least one place, checked by the server; a place of the other kind or an unknown one is refused.
+- Each boost keeps a copy (`package.places`) and is shown and counted only there. Changing a package is only for new boosts.
+- **Older packages and boosts have no places saved and keep every place they had on 2026-12-23.** New places added later
+  must never be given to them (`FIRST_PLACES`). Saving a package from the form saves its places.
+- The ticks on the seller's card, "Shown in" and the "Boost started" notice follow the places.
+- The page also sends the places the seller saw (`seenPlaces`). If they changed, nothing is charged (409). A page opened
+  before this release sends none and is taken to have promised all of them.
+- While a home page row is hidden, only packages that include the home page can't be bought. The others can.
+- Boost Again says so when the plan's places are no longer the ones the seller had.
+
+New optional fields: `places` in `BoostSettings` packages and in the package copy of `ProductBoost` and `StoreBoost`. No
+migration, index, collection, npm package or variable. To undo: remove the code; the field harms nothing if it stays, but
+running boosts would then be shown everywhere.
+
+| File | What it does |
+| --- | --- |
+| `backend/config/boostPlaces.ts` (new) | The places of each kind, those of older packages, and the database condition. |
+| `backend/models/BoostSettings.ts`, `ProductBoost.ts`, `BoostCount.ts` | The new field; the list of places moved to the file above. |
+| `backend/services/boosts.ts`, `controllers/boostController.ts` | Checking, buying, showing each place's boosts, messages. |
+| `backend/services/boostCounts.ts` | Counts only in a boost's own places. |
+| `frontend/src/utils/boostPlaces.ts` (new) | The words for each place. |
+| `frontend/src/pages/admin/BoostPlacePicker.tsx`, `.module.css` (new) | The cards to tick. |
+| `frontend/src/pages/admin/BoostPackageDialog.tsx`, `BoostPackageManager.tsx`, `.module.css`, `AdminBoosts.tsx` | The form, each package's places, wording. |
+| `frontend/src/utils/boostPackages.ts`, `boostHistory.ts`, `boostPackageList.ts` | Benefits, what can be bought, warnings, Boost Again, form check. |
+| `frontend/src/pages/seller/SellerBoosts.tsx`, `BoostPurchaseDialog.tsx`, `RunningBoosts.tsx`, `sellerCenter/SellerWelcome.tsx` | Show the places of each plan and boost. |
+| `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-packages.test.ts`, `boost-history.test.ts` | Tests, also that server and store have the same places. |
 
 ## Left out on purpose
 

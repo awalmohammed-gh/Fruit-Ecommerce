@@ -4,10 +4,7 @@
  * Totals only: nothing about the shopper, their device or the page before is ever kept.
  */
 import mongoose from 'mongoose';
-
-/** Where shoppers see a boost: a Product Boost in the first three, a Store Boost on the home and Vendors pages. */
-export const BOOST_PLACES = ['home', 'category', 'search', 'vendors'] as const;
-export type BoostPlace = typeof BOOST_PLACES[number];
+import { BOOST_PLACES } from '../config/boostPlaces.js';
 
 const schema = new mongoose.Schema({
   // A ProductBoost or a StoreBoost, by kind.
