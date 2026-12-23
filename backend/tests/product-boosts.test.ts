@@ -22,6 +22,7 @@
  * More places (2026-12-23): the Sponsored row of a category page and of a search, and the sponsored stores.
  * Places (2026-12-23): the Super Admin chooses them for each package, a boost keeps its own copy and is shown and counted
  * only there, and packages and boosts from before places existed keep the places they had.
+ * Home page summary (2026-12-23): running boosts, the one ending first on top, and which kinds the seller could buy now.
  * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
@@ -705,6 +706,59 @@ test('places: chosen for each package, copied to each boost, and the only places
   assert.deepEqual((await BoostCount.find().lean()).map((entry) => `${entry.kind} ${entry.place}`).sort(), ['product home', 'product search', 'store vendors']);
   await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
   await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+});
+
+test('the Home page summary: running boosts, and only what the seller could really buy now', async () => {
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+  await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10 } });
+  const summary = async (agent = lakeOwner) => (await agent.get('/api/vendors/lake-farm/boosts/summary').expect(200)).body;
+  const can = async () => (await summary()).canBoost;
+  const storePackages = [{ name: 'Store week', days: 7, price: 90 }], both = { enabled: true, maxPerSeller: 3, packages, storePackages };
+  await saveBoosts(both).expect(200);
+  assert.deepEqual(await summary(), { canBoost: { product: true, store: true }, runningCount: 0, running: [] });
+  // Who may see it.
+  await summary(lakeManager);
+  await lakePacker.get('/api/vendors/lake-farm/boosts/summary').expect(403);
+  await hillOwner.get('/api/vendors/lake-farm/boosts/summary').expect(404);
+  await visitor.get('/api/vendors/lake-farm/boosts/summary').expect(401);
+
+  // Off, nothing on sale, or only plans for a home page row that is hidden.
+  await saveBoosts({ ...both, enabled: false }).expect(200);
+  assert.deepEqual(await can(), { product: false, store: false });
+  await saveBoosts({ ...both, storePackages: [{ ...storePackages[0], active: false }] }).expect(200);
+  assert.deepEqual(await can(), { product: true, store: false });
+  const { home } = (await admin.get('/api/admin/content').expect(200)).body.content;
+  const hide = (hidden: string[]) => admin.put('/api/admin/content/home').set(header).send({ ...home, hidden }).expect(200);
+  await hide(['sponsored', 'officialStore']);
+  await saveBoosts({ ...both, storePackages: [{ ...storePackages[0], places: ['vendors'] }] }).expect(200);
+  assert.deepEqual(await can(), { product: false, store: true });
+  await hide([]);
+  await saveBoosts(both).expect(200);
+
+  // Running ones: ending first on top, two at most, with their numbers; one that is over is not running.
+  const HOUR = 3_600_000, from = (hours: number) => new Date(Date.now() + hours * HOUR);
+  const base = { vendorId: lakeId, package: { name: 'Week', days: 7, price: 40 }, status: 'active' as const, open: true, counted: true, startsAt: from(-24), payment: { method: 'momo' as const, paidAt: new Date() }, by: 'esi@example.com' };
+  const boost = (name: string, change: object) => ProductBoost.create({ ...base, product: new mongoose.Types.ObjectId(ids[name]!), productName: name, ...change });
+  await boost('Kale', { endsAt: from(50) });
+  await boost('Okra', { endsAt: from(-1) });
+  await StoreBoost.create({ ...base, storeName: 'Lake Farm', endsAt: from(20) });
+  await countBoosts({ items: [{ what: 'opened', place: 'vendors', store: 'lake-farm' }, { what: 'seen', place: 'home', store: 'lake-farm' }] }, 'Mozilla/5.0 Chrome/140');
+  const two = await summary();
+  assert.deepEqual([two.runningCount, two.canBoost, two.running.map((entry: { storeName?: string; productName?: string }) => entry.storeName ?? entry.productName)], [2, { product: true, store: false }, ['Lake Farm', 'Kale']]);
+  assert.deepEqual([two.running[0].results, two.running[1].results, two.running[0].package], [{ views: 1, clicks: 1 }, { views: 0, clicks: 0 }, { name: 'Week', days: 7 }]);
+  assert.deepEqual(Object.keys(two.running[1]).sort(), ['_id', 'endsAt', 'kind', 'package', 'productName', 'results', 'startsAt'], 'nothing about the payment or who bought it');
+  await boost('Pepper', { endsAt: from(90), counted: undefined });
+  await boost('Garden egg', { status: 'awaiting-payment', endsAt: null, startsAt: null });
+  const full = await summary();
+  assert.deepEqual([full.runningCount, full.running.length, full.canBoost], [3, 2, { product: false, store: false }], 'three open boosts: the limit');
+  assert.equal((await ProductBoost.findOne({ productName: 'Okra' }).lean())!.status, 'active', 'it only reads');
+
+  // Nothing in stock: nothing to offer.
+  await Promise.all([clearBoosts(), StoreBoost.deleteMany({}), BoostCount.deleteMany({})]);
+  await Product.updateMany({ vendorId: lakeId }, { $set: { stock: 0 } });
+  assert.deepEqual(await can(), { product: false, store: false });
+  await Product.updateMany({ _id: { $in: Object.values(ids) } }, { $set: { stock: 10 } });
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
 });
 
 test('views and openings: only of running, counted boosts, in their own places, and only the seller reads them', async () => {

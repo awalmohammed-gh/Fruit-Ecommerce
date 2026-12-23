@@ -46,6 +46,12 @@ export interface SellerBoosts {
   payWith: { momo: boolean; earnings: number | null };
   products: BoostProduct[]; boosts: ProductBoost[];
 }
+/** The card on the seller's Home page: running boosts (two at most, ending first on top) and what could be bought now. */
+export interface BoostSummary {
+  canBoost: Record<BoostKind, boolean>;
+  runningCount: number;
+  running: (Pick<ProductBoost, "_id" | "kind" | "productName" | "storeName"> & { package: { name: string; days: number }; startsAt: string; endsAt: string; results: { views: number; clicks: number } | null })[];
+}
 export type BoostAnswer = { state: "active" | "pending" | "code" | "failed" | "problem"; message: string; boost: ProductBoost | null };
 /** seenPrice, seenDays and seenPlaces: what the page showed. The server uses the saved package and refuses when they differ. */
 export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; seenPrice: number; seenDays: number; seenPlaces: BoostPlace[]; method: "momo" | "earnings"; phone?: string; network?: string }
@@ -69,6 +75,7 @@ const post = (body: object = {}) => ({ method: "POST", body: JSON.stringify(body
 
 export const boostsApi = {
   mine: (slug: string) => apiRequest<SellerBoosts>(workspace(slug)),
+  summary: (slug: string) => apiRequest<BoostSummary>(`${workspace(slug)}/summary`),
   buy: (slug: string, input: BuyBoost) => apiRequest<BoostAnswer>(workspace(slug), post(input)),
   code: (slug: string, id: string, code: string) => apiRequest<BoostAnswer>(`${workspace(slug)}/${id}/code`, post({ code })),
   check: (slug: string, id: string) => apiRequest<{ state: BoostStatus; message: string; boost: ProductBoost }>(`${workspace(slug)}/${id}/check`, post()),

@@ -247,6 +247,33 @@ running boosts would then be shown everywhere.
 | `frontend/src/pages/seller/SellerBoosts.tsx`, `BoostPurchaseDialog.tsx`, `RunningBoosts.tsx`, `sellerCenter/SellerWelcome.tsx` | Show the places of each plan and boost. |
 | `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-packages.test.ts`, `boost-history.test.ts` | Tests, also that server and store have the same places. |
 
+## Card on the seller's Home page (built 2026-12-23)
+
+Second of the five steps. It sits below "Needs Your Attention", so waiting work always comes first. No pop-ups.
+
+| When | What the seller sees |
+| --- | --- |
+| Boosts are running | Up to two, the one ending first on top: name, package, time left, seen and opened, "View campaign". Older boosts say their views aren't counted. |
+| A boost is in its last day | The time left is marked, with "It doesn't renew by itself. You can boost again when it is over." |
+| None is running | "Get More Visibility for Your Products and Store" with **Boost a Product** and **Boost My Store**. |
+| Nothing can be bought | Nothing. |
+
+- The invitation is only for the owner, because only the owner can pay. Staff who may see products see the running boosts.
+- Each button shows only if it could really be used now: boosting on, a plan on sale (not one for a hidden home page row), a
+  way to pay, a public product in stock that isn't boosted yet, below the limit, and for the store no open Store Boost.
+- Closing the invitation hides it for 14 days, for that business on that device. Running boosts can't be closed.
+- The Home page never waits for the card. If its request fails, the card is left out.
+
+`GET /api/vendors/:slug/boosts/summary` (`catalog:read`) only reads: it never asks Paystack, ends a boost or sends a notice.
+Buying checks everything again. No database field, index, migration, package or variable.
+
+| File | What it does |
+| --- | --- |
+| `backend/services/boosts.ts` (`boostSummary`), `controllers/boostController.ts`, `routes/vendorRoutes.ts` | The summary and its address. |
+| `frontend/src/pages/seller/BoostPromo.tsx`, `.module.css` (new), `SellerOverview.tsx` | The card and its place. |
+| `frontend/src/utils/boostPromo.ts` (new), `frontApisRoute/boosts.ts` | The 14 days, "ends soon", the request. |
+| `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-promo.test.ts` (new) | Tests. |
+
 ## Left out on purpose
 
 Orders or sales credited to a boost, paying per view or click, and bidding.

@@ -217,6 +217,47 @@ export async function sellerBoosts(vendorId: Types.ObjectId) {
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
+/** At most this many running boosts on the seller's Home page; the Boosts page has them all. */
+const SUMMARY_SHOWN = 2;
+
+/**
+ * For the card on the seller's Home page: its running boosts, the one ending first on top, and which kinds it could buy
+ * now (a plan on sale, a way to pay, and a product or store that qualifies). Only reads, and never asks Paystack: the
+ * Boosts page brings payments up to date, and buying checks everything again.
+ */
+export async function boostSummary(vendorId: Types.ObjectId, now = new Date()) {
+  const fields = 'product productName storeName package status startsAt endsAt counted';
+  const [settings, rows, finance, products, stores] = await Promise.all([
+    boostSettings(), homeRows(), financeSettings(),
+    ProductBoost.find({ vendorId, open: true }).select(fields).lean(), StoreBoost.find({ vendorId, open: true }).select(fields).lean(),
+  ]);
+  // One whose days are over is still "active" until something looks at it.
+  const open = [...products.map((boost) => ({ ...boost, kind: 'product' as const })), ...stores.map((boost) => ({ ...boost, kind: 'store' as const }))]
+    .filter((boost) => boost.status !== 'active' || (boost.endsAt && boost.endsAt > now));
+  const running = open.filter((boost) => boost.status === 'active').sort((a, b) => a.endsAt!.getTime() - b.endsAt!.getTime());
+  const shown = running.slice(0, SUMMARY_SHOWN);
+  const counts = await resultsFor(shown.filter((boost) => boost.counted).map((boost) => boost._id));
+
+  const selling = settings.enabled && (paystackOn() || finance.payoutsOpen);
+  const forSale = (kind: AdvertKind) => selling && (kind === 'store' ? settings.storePackages : settings.packages)
+    .some((pack) => pack.active !== false && (rows[kind] || !placesOf(kind, pack.places).includes('home')));
+  const own = { ...ownedByVendor(vendorId), ...listingAvailability(vendorId), stock: { $gt: 0 } };
+  const boosted = open.flatMap((boost) => ('product' in boost ? [boost.product] : []));
+  const [product, store] = await Promise.all([
+    forSale('product') && boosted.length < settings.maxPerSeller ? Product.exists({ ...own, _id: { $nin: boosted } }) : null,
+    forSale('store') && !open.some((boost) => boost.kind === 'store') ? Product.exists(own) : null,
+  ]);
+  return {
+    canBoost: { product: !!product, store: !!store },
+    runningCount: running.length,
+    running: shown.map(({ _id, kind, package: pack, startsAt, endsAt, counted, ...boost }) => ({
+      _id, kind, ...('storeName' in boost ? { storeName: boost.storeName } : { productName: boost.productName }),
+      package: { name: pack.name, days: pack.days }, startsAt, endsAt,
+      results: counted ? { views: counts.get(String(_id))?.views ?? 0, clicks: counts.get(String(_id))?.clicks ?? 0 } : null,
+    })),
+  };
+}
+
 /** One advert of either kind (the controllers look one up by ID, always with its vendorId). */
 export async function findAdvert(filter: { _id: Types.ObjectId | string; vendorId?: Types.ObjectId }) {
   return (await MODELS.product.findOne(filter)) ?? MODELS.store.findOne(filter);
