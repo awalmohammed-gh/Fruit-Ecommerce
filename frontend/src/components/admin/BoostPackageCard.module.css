@@ -1,0 +1,16 @@
+/* Boost packages as price cards (BoostPackageCard.tsx). Colours from pages/admin/adminTheme.css. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; flex-direction: column; min-width: 0; padding: 20px; border: 1px solid var(--gf-border); border-radius: 16px; background: var(--gf-surface); }
+.card:not([data-blocked]):hover { border-color: var(--gf-border-hover); }
+.name { margin: 0; color: var(--gf-accent); font-size: 1.0625rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.price { margin: 10px 0 0; color: var(--gf-ink); font-size: 1.875rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.once { margin: 4px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.facts { display: grid; gap: 6px; margin: 16px 0; padding: 12px 0; border-block: 1px solid var(--gf-border-soft); font-size: var(--gf-type-body); }
+.facts div { display: flex; justify-content: space-between; gap: 12px; }
+.facts dt { color: var(--gf-text-2); }
+.facts dd { margin: 0; color: var(--gf-ink); font-weight: 600; text-align: right; }
+.benefits { display: flex; flex-direction: column; gap: 9px; margin: 0 0 20px; padding: 0; list-style: none; color: var(--gf-text); font-size: var(--gf-type-body); line-height: 1.45; }
+.benefits li { display: flex; align-items: flex-start; gap: 9px; }
+.benefits svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--gf-accent); stroke-width: 3; }
+/* The button sits at the bottom, so it lines up across cards of the same row. */
+.select { width: 100%; min-height: 44px; margin-top: auto; }

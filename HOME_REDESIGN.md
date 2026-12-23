@@ -77,11 +77,12 @@ a boost already paid for. Other marketing staff can see the list of boosts and s
 ### Buying a boost (seller)
 
 **Seller → Boosts** (`/seller/boosts`). Only the owner or a team member allowed to handle payouts can buy. Everyone in
-the team can see the page. The form shows every choice at once, with no drop-down lists:
+the team can see the page. Since 2026-12-23 each package is a price card with **Select Plan** (BOOSTS_V2.md). The form
+shows every choice at once, with no drop-down lists:
 
-1. **Product:** one of the seller's own live, in-stock products (search box, 30 shown at a time). One product can
+1. **Package:** a card from the Super Admin's list. The price is the package's price, never a figure from the form.
+2. **Product:** one of the seller's own live, in-stock products (search box, 30 shown at a time). One product can
    have only one boost waiting or running.
-2. **Package:** from the Super Admin's list. The price is the package's price, never a figure from the form.
 3. **How to pay:**
    - **Mobile money:** the seller picks the network and types the phone number. Paystack sends an approval request
      to that phone. If Paystack asks for a code (OTP), the seller types it in the box that appears. The page checks
@@ -106,7 +107,7 @@ the team can see the page. The form shows every choice at once, with no drop-dow
 | Staff stop a running boost | It stops showing at once. The money is **not** returned automatically. A refund, if agreed, is done by hand (a correction on the seller's earnings, or a mobile money transfer). |
 | Seller cancels while waiting, or the 10 minutes pass | The boost is cancelled or failed. If Paystack still confirms the right amount afterwards, the boost starts after all (the seller paid for it), unless another boost now runs for that product: then it is marked problem and the office is notified. Cancelling first asks Paystack, so money already taken starts the boost instead. |
 
-The Paystack notice address is the existing one (`/api/payments/momo/webhook`). Boost references look like
+The Paystack notice address is the existing one (`/api/payments/paystack/webhook`). Boost references look like
 `GF-BST` + 8 + 10 hexadecimal characters, so the existing signature check and reference check apply. No new key or
 environment variable is needed. The Paystack secret key stays on the server.
 
@@ -118,7 +119,7 @@ The same Boosts pages, the same two ways to pay and the same rules as Product Bo
 
 - **Packages:** the Super Admin keeps a second list, "Official Store packages" (name, days 1–60, price), next to the
   Product Boost packages. The same switch turns both on and off.
-- **Buying:** on Seller → Boosts, the owner presses **Advertise my store**. The form has no product step: how long,
+- **Buying:** on Seller → Boosts, the owner chooses **Boost Store** and a plan. The form has no product step:
   how to pay, then the network and number for mobile money. The store needs at least one live product in stock and
   must be open for orders. Only **one** advert per store can be waiting or running at a time.
 - **Paying:** mobile money (Paystack, exact amount, started only when Paystack confirms) or from earnings (a
@@ -163,11 +164,11 @@ saved are kept.
 | `POST /api/home/recent` `{ ids }` | Signed-in customer | Adds viewed products (240 requests per 15 minutes). Answers 204. |
 | `DELETE /api/home/recent` | Signed-in customer | Clears their list. Answers 204. |
 | `GET /api/products?category=a,b` | Public | The product list now accepts up to 5 categories at once (used by Meat/Fish/Seafood). |
-| `GET /api/vendor/boosts` | Seller team | The packages, the seller's boosts and what can be paid from earnings. |
-| `POST /api/vendor/boosts` | Owner / payouts | Buy a boost: `{ productId, packageId, method, phone?, network? }`, or an Official Store advert with `kind: "store"` and no product. 20 per 15 minutes. |
-| `POST /api/vendor/boosts/:id/code` | Owner / payouts | The Paystack code, when asked for. |
-| `POST /api/vendor/boosts/:id/check` | Owner / payouts | Asks Paystack now. |
-| `POST /api/vendor/boosts/:id/cancel` | Owner / payouts | Cancels a boost still waiting for payment. |
+| `GET /api/vendors/:slug/boosts` | Seller team | The packages, the seller's boosts and what can be paid from earnings. |
+| `POST /api/vendors/:slug/boosts` | Owner / payouts | Buy a boost: `{ productId, packageId, method, phone?, network? }`, or an Official Store advert with `kind: "store"` and no product. 20 per 15 minutes. |
+| `POST /api/vendors/:slug/boosts/:id/code` | Owner / payouts | The Paystack code, when asked for. |
+| `POST /api/vendors/:slug/boosts/:id/check` | Owner / payouts | Asks Paystack now. |
+| `POST /api/vendors/:slug/boosts/:id/cancel` | Owner / payouts | Cancels a boost still waiting for payment. |
 | `GET /api/admin/marketplace/boosts?status=` | Marketing staff | The newest 100 boosts, filtered by status. |
 | `PUT /api/admin/marketplace/boosts/settings` | Super Admin | Packages, the limit per seller and the on/off switch. |
 | `POST /api/admin/marketplace/boosts/:id/stop` | Marketing staff | Stops a boost, with a reason. |

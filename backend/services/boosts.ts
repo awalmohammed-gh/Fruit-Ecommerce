@@ -16,7 +16,9 @@
  *   or ready to pay, less corrections), as a "boost" SellerAdjustment that counts in the next payout. Only while seller
  *   payments are open (Finance), and only up to what GreenFarm holds. The advert starts at once.
  * Rules:
- * - Prices come from the saved package, never from the request; an advert keeps a copy of what it was bought with.
+ * - Prices come from the saved package, never from the request; an advert keeps a copy of what it was bought with. The
+ *   page also sends the price and days the seller saw: when they are no longer the package's, nothing is bought.
+ * - A kind can't be bought while the Super Admin hides its row on the home page (homeRows): nobody would see it.
  * - Product Boosts: only a live listing of the seller's own, in stock, with no other boost waiting or running; at most
  *   BoostSettings.maxPerSeller waiting or running per seller.
  * - Official Store adverts: only a business that can sell and has at least one live product in stock; one waiting or
@@ -38,6 +40,7 @@ import { ownedByVendor } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { transaction } from './orders.js';
 import { financeSettings } from './finance.js';
+import { siteContent } from './content.js';
 import { sellerBalance } from './sellerEarnings.js';
 import { notifyAdmin, notifyVendor } from './notifications.js';
 import { publicCardFields, publicListings, type PublicProduct } from './publicCatalogue.js';
@@ -94,6 +97,12 @@ export async function boostSettings() {
   if (!saved) return { _id: 'boost', enabled: false, packages: [], storePackages: [], maxPerSeller: 3, updatedBy: '' };
   // Settings saved before Official Store adverts existed have no store packages.
   return { ...saved, storePackages: saved.storePackages ?? [] };
+}
+
+/** Whether the home page shows each kind's row now (Admin → Settings → Homepage sections). */
+export async function homeRows(): Promise<Record<AdvertKind, boolean>> {
+  const hidden: readonly string[] = (await siteContent()).home?.hidden ?? [];
+  return { product: !hidden.includes('sponsored'), store: !hidden.includes('officialStore') };
 }
 
 /** Checks one list of packages ("Package 1" or "Store package 1" in messages). */
@@ -172,6 +181,13 @@ export async function findAdvert(filter: { _id: Types.ObjectId | string; vendorI
 export interface BuyInput {
   vendorId: Types.ObjectId; by: string; email: string;
   productId: unknown; packageId: unknown; method: unknown; phone?: string | null; network?: MomoNetwork | null;
+  /** The price and days on the seller's screen: only compared with the package, never charged. Missing from pages opened before 2026-12-23. */
+  seenPrice?: unknown; seenDays?: unknown;
+}
+/** Refuses a purchase when the package was changed after the seller's page showed it. */
+function sameAsSeen(pack: { name: string; days: number; price: number }, { seenPrice, seenDays }: Pick<BuyInput, 'seenPrice' | 'seenDays'>) {
+  if ((seenPrice !== undefined && seenPrice !== pack.price) || (seenDays !== undefined && seenDays !== pack.days))
+    throw new HttpError(409, `${pack.name} has changed. It is now ${cedis(pack.price)} for ${pack.days} ${pack.days === 1 ? 'day' : 'days'}. Nothing was taken. Check it and pay again if you still want it.`);
 }
 export type BoostAnswer = { state: 'active' | 'pending' | 'code' | 'failed' | 'problem'; message: string; boost: Advert | null };
 
@@ -188,17 +204,24 @@ export async function buyBoost(input: BuyInput): Promise<BoostAnswer> {
   if (typeof input.productId !== 'string' || !mongoose.isObjectIdOrHexString(input.productId)) throw new HttpError(400, 'Choose a product to boost');
   const chosen = settings.packages.find((entry) => String(entry._id) === input.packageId && entry.active !== false);
   if (!chosen) throw new HttpError(400, 'Choose one of the boost packages');
+  sameAsSeen(chosen, input);
+  if (!(await homeRows()).product) throw new HttpError(409, "Sponsored Products isn't on the home page right now, so product boosts can't be bought");
   if (input.method !== 'momo' && input.method !== 'earnings') throw new HttpError(400, 'Choose how to pay: mobile money or your earnings');
   const productId = new mongoose.Types.ObjectId(input.productId);
   const product = await Product.findOne({ _id: productId, ...ownedByVendor(input.vendorId), ...listingAvailability(input.vendorId) })
     .select('name stock').lean();
   if (!product) throw new HttpError(409, 'Only your products that are live in the store can be boosted');
   if (!(product.stock > 0)) throw new HttpError(409, `${product.name} is out of stock. Add stock before boosting it`);
-  await closeEnded('product', { product: productId });
+  // All of the seller's boosts, so one that has just ended doesn't count towards the limit below.
+  await Promise.all([closeEnded('product', { product: productId }), closeEnded('product', { vendorId: input.vendorId })]);
   await settleWaiting('product', { product: productId }).catch(() => undefined);
   if (await ProductBoost.exists({ product: productId, open: true })) throw new HttpError(409, `${product.name} already has a boost running or waiting for payment`);
-  if (await ProductBoost.countDocuments({ vendorId: input.vendorId, open: true }) >= settings.maxPerSeller)
-    throw new HttpError(409, `You can have ${settings.maxPerSeller} boosts running or waiting at a time`);
+  const atLimit = async () => await ProductBoost.countDocuments({ vendorId: input.vendorId, open: true }) >= settings.maxPerSeller;
+  if (await atLimit()) {
+    // A request that lapsed on the phone doesn't count either.
+    await settleWaiting('product', { vendorId: input.vendorId }).catch(() => undefined);
+    if (await atLimit()) throw new HttpError(409, `You can have ${settings.maxPerSeller} boosts running or waiting at a time`);
+  }
   const pack = { name: chosen.name, days: chosen.days, price: chosen.price };
   const base: Base = { kind: 'product', vendorId: input.vendorId, fields: { product: productId, productName: product.name.slice(0, 200) }, package: pack, by: input.by };
   return input.method === 'earnings' ? payFromEarnings(base) : payByMomo(base, input);
@@ -214,6 +237,8 @@ export async function buyStoreAd(input: Omit<BuyInput, 'productId'>): Promise<Bo
   if (!settings.enabled) throw new HttpError(403, "GreenFarm isn't selling boosts right now");
   const chosen = settings.storePackages.find((entry) => String(entry._id) === input.packageId && entry.active !== false);
   if (!chosen) throw new HttpError(400, 'Choose one of the store packages');
+  sameAsSeen(chosen, input);
+  if (!(await homeRows()).store) throw new HttpError(409, "The Official Store row isn't on the home page right now, so store boosts can't be bought");
   if (input.method !== 'momo' && input.method !== 'earnings') throw new HttpError(400, 'Choose how to pay: mobile money or your earnings');
   const vendor = await Vendor.findOne({ _id: input.vendorId, ...availableVendorStatus }).select('name').lean();
   if (!vendor) throw new HttpError(409, 'Your business must be open for orders to advertise its store');

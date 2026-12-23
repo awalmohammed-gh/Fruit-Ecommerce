@@ -12,6 +12,7 @@ import type { Product } from "../types";
 import { apiRequest } from "./client";
 
 export type BoostStatus = "awaiting-payment" | "active" | "ended" | "failed" | "cancelled" | "stopped" | "problem";
+export type BoostKind = "product" | "store";
 export interface BoostPackage { _id: string; name: string; days: number; price: number; active?: boolean }
 /** A Product Boost (kind "product") or an Official Store advert (kind "store": no product, the store's name instead). */
 export interface ProductBoost {
@@ -26,6 +27,8 @@ export interface ProductBoost {
 export interface BoostProduct { _id: string; name: string; image: string; price: number; unit: string; stock: number; boosted: boolean }
 export interface SellerBoosts {
   enabled: boolean; maxPerSeller: number; packages: BoostPackage[]; storePackages: BoostPackage[];
+  /** Whether the home page shows each kind's row now; a kind whose row is hidden can't be bought. */
+  onHome: Record<BoostKind, boolean>;
   /** advertised: an Official Store advert is running or waiting. hasProducts: a live product in stock (needed to advertise). */
   store: { advertised: boolean; hasProducts: boolean };
   /** momo: mobile money is set up. earnings: what GreenFarm holds that a boost can be taken from, null while seller payments aren't open. */
@@ -33,7 +36,8 @@ export interface SellerBoosts {
   products: BoostProduct[]; boosts: ProductBoost[];
 }
 export type BoostAnswer = { state: "active" | "pending" | "code" | "failed" | "problem"; message: string; boost: ProductBoost | null };
-export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; method: "momo" | "earnings"; phone?: string; network?: string }
+/** seenPrice and seenDays: what the page showed. The server charges the saved package and refuses when they differ. */
+export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; seenPrice: number; seenDays: number; method: "momo" | "earnings"; phone?: string; network?: string }
 export interface BoostSettings { enabled: boolean; maxPerSeller: number; packages: BoostPackage[]; storePackages: BoostPackage[]; updatedBy?: string; updatedAt?: string }
 
 type PackageInput = Omit<BoostPackage, "_id"> & { _id?: string };
@@ -57,7 +61,7 @@ export const boostsApi = {
   remove: (slug: string, id: string) => apiRequest<{ message: string }>(`${workspace(slug)}/${id}`, { method: "DELETE" }),
   sponsored: (limit: number) => apiRequest<{ products: Product[] }>(`/home/sponsored?limit=${limit}`),
   officialStore: (limit: number) => apiRequest<OfficialStore>(`/home/official-store?limit=${limit}`),
-  adminList: (status = "") => apiRequest<{ settings: BoostSettings; boosts: ProductBoost[]; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
+  adminList: (status = "") => apiRequest<{ settings: BoostSettings; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
   saveSettings: (settings: Omit<BoostSettings, "packages" | "storePackages"> & { packages: PackageInput[]; storePackages: PackageInput[] }) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),
   deleteAdvert: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}`, { method: "DELETE" }),
   restore: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/restore`, post()),
