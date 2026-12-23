@@ -46,6 +46,9 @@ const LIFETIME_SECONDS: Record<AccountType, number> = { customer: 7 * 86_400, ad
 // The admin is also signed out after this long without a request. As long as the sign-in itself, so a dashboard left
 // open between tasks stays signed in; on a shared computer, sign out when done.
 const ADMIN_IDLE_MS = 24 * 3_600_000;
+// How much longer the old sign-in works after a new one in the same browser. Not zero: a request another tab sent a
+// moment earlier would come back as signed out, and that answer clears the cookie, which by then is the new one.
+const REPLACED_MS = 10_000;
 const ISSUER = 'greenfarm-api';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const UNKNOWN_ACCOUNT_HASH = bcrypt.hashSync('greenfarm-unregistered-identity', 12);
@@ -64,7 +67,10 @@ function cookieOptions(config: AppConfig): CookieOptions {
 }
 const clearCookie = (res: Response, config: AppConfig, account: AccountType) => res.clearCookie(COOKIE[account], cookieOptions(config));
 
-/** Signs `account` in: a Session record plus a fresh JWT in that type's cookie. Nothing is added to the response body. */
+/**
+ * Signs `account` in: a Session record plus a fresh JWT in that type's cookie. Nothing is added to the response body.
+ * The sign-in this browser held before (same account type) ends, so it doesn't stay usable for days with nobody using it.
+ */
 export async function startSession(res: Response, config: AppConfig, account: AccountType, accountId: unknown, version: unknown) {
   const tokenId = randomBytes(32).toString('base64url');
   const lifetime = LIFETIME_SECONDS[account];
@@ -76,6 +82,15 @@ export async function startSession(res: Response, config: AppConfig, account: Ac
     algorithm: 'HS256', subject: String(accountId), audience: audience(account), issuer: ISSUER, jwtid: tokenId, expiresIn: lifetime,
   });
   res.cookie(COOKIE[account], token, { ...cookieOptions(config), maxAge: lifetime * 1000 });
+  await replaceSession(res.req, config, account);
+}
+/** Ends the sign-in this request arrived with, REPLACED_MS from now. A failure is logged and never stops the new sign-in. */
+async function replaceSession(req: Request, config: AppConfig, account: AccountType) {
+  const old = cookieClaims(req, config, account);
+  if (!old) return;
+  // $min: it may only end sooner than it would have, never later.
+  await Session.updateOne({ tokenHash: hash(old.jti), accountType: account }, { $min: { expiresAt: new Date(Date.now() + REPLACED_MS) } })
+    .catch((error: unknown) => console.error('Could not end the replaced sign-in:', error instanceof Error ? error.message : 'unknown error'));
 }
 
 // A 401 names the account type, so the browser clears only that sign-in and goes to the right sign-in page.
@@ -91,6 +106,12 @@ function verifyToken(config: AppConfig, account: AccountType, token: string, ign
   } catch {
     return null;
   }
+}
+
+/** The claims of this request's cookie for `account`, expired or not; null when there is none or it isn't genuine. */
+function cookieClaims(req: Request, config: AppConfig, account: AccountType) {
+  const token: unknown = req.cookies?.[COOKIE[account]];
+  return typeof token === 'string' && token.length <= 2048 ? verifyToken(config, account, token, true) : null;
 }
 
 /**
@@ -116,9 +137,8 @@ function stale(res: Response, config: AppConfig, account: AccountType): never {
 
 /** Signs out the sign-in this request's cookie belongs to (and only that one), and clears the cookie. */
 export async function endSession(req: Request, res: Response, config: AppConfig, account: AccountType) {
-  const token: unknown = req.cookies?.[COOKIE[account]];
   // An expired token can still be signed out; its record may outlive it by a few seconds.
-  const claims = typeof token === 'string' && token.length <= 2048 ? verifyToken(config, account, token, true) : null;
+  const claims = cookieClaims(req, config, account);
   if (claims) await Session.deleteOne({ tokenHash: hash(claims.jti), accountType: account });
   clearCookie(res, config, account);
 }
