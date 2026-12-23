@@ -38,6 +38,8 @@
 .runningFacts dt { flex: none; color: var(--gf-text-2); }
 .runningFacts dd { margin: 0; color: var(--gf-ink); font-weight: 600; text-align: right; }
 .hidden { margin: 0; padding: 10px 12px; border: 1px solid var(--gf-warning-border); border-radius: 10px; background: var(--gf-warning-bg-soft); color: var(--gf-text); font-size: var(--gf-type-caption); line-height: 1.5; }
+/* Opened from a notice: clear of the header that stays at the top. */
+.history { scroll-margin-top: 88px; outline: none; }
 .rowActions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .rowActions > button { flex: none; }
 .more { display: flex; justify-content: center; padding: 14px; border-top: 1px solid var(--gf-border-soft); }

@@ -6,6 +6,7 @@ import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
 import { sweepPreorders } from "./services/preorderFulfilment.js";
 import { remindBrands } from "./services/brandPay.js";
+import { remindBoosts } from "./services/boostReminders.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 
@@ -63,6 +64,9 @@ server.use(async (req, res, next) => {
       // Brands whose advert ends within three days are told once how to renew it.
       .then(() => remindBrands())
       .catch(() => console.error("Unable to remind brands"))
+      // Sellers whose boost ends within a day, or has just ended, are told once.
+      .then(() => remindBoosts())
+      .catch(() => console.error("Unable to remind sellers about boosts"))
       // Documents stored while no malware scanner was available are scanned once one is configured.
       .then(() => scanPendingDocuments())
       .catch(() => console.error("Unable to scan pending documents")));

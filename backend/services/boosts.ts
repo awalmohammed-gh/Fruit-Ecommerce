@@ -57,7 +57,7 @@ const day = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', m
 /** The copy of a package an advert keeps. */
 interface Pack { packageId?: Types.ObjectId | null; name: string; days: number; price: number }
 /** What both kinds of advert have, so the payment code is written once. */
-interface AdvertFields {
+export interface AdvertFields {
   vendorId: Types.ObjectId;
   product?: Types.ObjectId | null; productName?: string | null;
   storeName?: string | null;
@@ -67,7 +67,8 @@ interface AdvertFields {
     method: 'momo' | 'earnings'; reference?: string | null; phone?: string | null; network?: string | null;
     paystackStatus?: string | null; paidAt?: Date | null; adjustment?: Types.ObjectId | null;
   };
-  note: string; by: string; stoppedBy?: string | null; hiddenAt?: Date | null; sellerHidden?: boolean | null; createdAt: Date; updatedAt: Date;
+  note: string; by: string; stoppedBy?: string | null; hiddenAt?: Date | null; sellerHidden?: boolean | null;
+  remindedAt?: Date | null; endNoticeAt?: Date | null; createdAt: Date; updatedAt: Date;
 }
 export type Advert = HydratedDocument<AdvertFields>;
 export type AdvertKind = 'product' | 'store';
@@ -172,7 +173,7 @@ export function cleanSettings(body: unknown) {
  * Brings adverts up to date: running ones whose days are over become "ended", which frees the product (or the store)
  * for a new one. Mobile money requests are settled by settleBoostPayment.
  */
-async function closeEnded(kind: AdvertKind, filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }, now = new Date()) {
+export async function closeEnded(kind: AdvertKind, filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }, now = new Date()) {
   await MODELS[kind].updateMany({ ...filter, status: 'active', endsAt: { $lte: now } }, { $set: { status: 'ended' }, $unset: { open: 1 } });
 }
 

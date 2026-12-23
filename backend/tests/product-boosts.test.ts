@@ -17,6 +17,8 @@
  * hidden, and a boost that has just ended doesn't count towards the limit.
  * Package Management (2026-12-23): the saved order, a description and at most one recommended package in each list, how
  * many of each were sold (old boosts without a package ID too), and an old page never undoing a newer change.
+ * Reminders (services/boostReminders.ts, 2026-12-23): one day before the end and when it ended, each once however many
+ * servers ask, for both kinds; not for stopped, removed, old or one-day boosts; tried again after a failure.
  * Deleting: who may, what is erased, what only leaves a list, and that its money stays in the income report.
  */
 import assert from 'node:assert/strict';
@@ -36,6 +38,9 @@ import SellerAdjustment from '../models/SellerAdjustment.js';
 import Vendor from '../models/Vendor.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { BOOST_PROMPT_MS, BOOST_REFERENCE, settleBoostPayment } from '../services/boosts.js';
+import { remindBoosts } from '../services/boostReminders.js';
+import Notification, { NotificationCounter } from '../models/Notification.js';
+import StoreBoost from '../models/StoreBoost.js';
 import { browser } from './agent.js';
 import { header } from './partners.js';
 
@@ -517,5 +522,63 @@ test('Package Management: order, description, one recommended, number sold, and 
   const kept = (await admin.get('/api/admin/marketplace/boosts').expect(200)).body.settings;
   assert.deepEqual([kept.maxPerSeller, kept.updatedAt], [4, again.updatedAt]);
   await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
+  await clearBoosts();
+});
+
+test('reminders: a day before the end and when it ended, once each, and never about stopped, removed, old or one-day boosts', async () => {
+  await clearBoosts();
+  await StoreBoost.deleteMany({});
+  await Notification.deleteMany({ type: 'vendor-promotion' });
+  const HOUR = 3_600_000, now = new Date('2026-06-15T12:00:00Z'), at = (hours: number) => new Date(now.getTime() + hours * HOUR);
+  const base = (days: number, ends: number) => ({ vendorId: lakeId, package: { name: 'Plan', days, price: 40 }, status: 'active' as const, open: true, startsAt: at(ends - days * 24), endsAt: at(ends), payment: { method: 'momo' as const, paidAt: at(ends - days * 24) }, by: 'x' });
+  const product = (name: string, days: number, ends: number, more: { status?: 'ended' | 'stopped'; open?: boolean; hiddenAt?: Date; sellerHidden?: boolean } = {}) => ({ ...base(days, ends), product: new mongoose.Types.ObjectId(), productName: name, ...more });
+  const over = { status: 'ended' as const, open: false };
+  await ProductBoost.create([
+    product('Soon', 7, 20), product('Later', 7, 30), product('One day', 1, 20), product('Just over', 7, -1), product('Closed by a page', 3, -30, over), product('Long over', 7, -100, over),
+    product('Stopped', 7, 20, { status: 'stopped', open: false }), product('Stopped, now over', 7, -1, { status: 'stopped', open: false }),
+    product('Deleted', 7, -1, { ...over, hiddenAt: now }), product('Removed', 7, -1, { ...over, sellerHidden: true }),
+  ]);
+  await StoreBoost.create({ ...base(7, 10), storeName: 'Lake Farm' });
+  const notices = async () => (await Notification.find({ type: 'vendor-promotion' }).sort({ sequence: 1 }).lean());
+  const lines = async () => (await notices()).map((notice) => `${notice.title}: ${notice.message}`).sort();
+
+  // A notice that can't be saved leaves no mark behind, so the next sweep sends it.
+  const counter = await NotificationCounter.findById('feed').lean();
+  await NotificationCounter.deleteOne({ _id: 'feed' });
+  const log = console.error;
+  console.error = () => undefined;
+  try { assert.equal(await remindBoosts(now), 0); } finally { console.error = log; await NotificationCounter.create(counter!); }
+  assert.deepEqual([await ProductBoost.countDocuments({ $or: [{ remindedAt: { $exists: true } }, { endNoticeAt: { $exists: true } }] }), (await notices()).length], [0, 0]);
+
+  // Three servers at the same moment send each notice once.
+  const sent = await Promise.all([remindBoosts(now), remindBoosts(now), remindBoosts(now)]);
+  assert.equal(sent[0]! + sent[1]! + sent[2]!, 4);
+  assert.deepEqual(await lines(), [
+    "Boost ended: The boost of Closed by a page ended on 14 June at 06:00, after 3 days. To carry on, choose Boost Again: a new payment at today's price.",
+    "Boost ended: The boost of Just over ended on 15 June at 11:00, after 7 days. To carry on, choose Boost Again: a new payment at today's price.",
+    'Boost ends soon: The boost of Soon ends on 16 June at 08:00. Nothing is renewed or charged by itself. You can boost again when it is over.',
+    'Boost ends soon: Your Official Store boost ends on 15 June at 22:00. Nothing is renewed or charged by itself. You can boost again when it is over.',
+  ]);
+  const [first] = await notices();
+  assert.deepEqual([...new Set((await notices()).map((notice) => notice.link))].sort(), ['/seller/lake-farm/boosts', '/seller/lake-farm/boosts#boost-history']);
+  assert.deepEqual([String(first!.vendorId), first!.permission, first!.audience], [String(lakeId), 'catalog:read', 'vendor']);
+  const over1 = await ProductBoost.findOne({ productName: 'Just over' }).lean();
+  assert.deepEqual([over1!.status, over1!.open], ['ended', undefined], 'the product is free for a new boost');
+  assert.equal(await remindBoosts(now), 0);
+
+  // Only its own team sees them.
+  const seen = async (agent: Agent, slug: string) => (await agent.get(`/api/vendors/${slug}/notifications`).expect(200)).body.notifications.filter((notice: { type: string }) => notice.type === 'vendor-promotion').length;
+  assert.equal(await seen(lakeOwner, 'lake-farm'), 4);
+  assert.equal(await seen(hillOwner, 'hill-farm'), 0);
+
+  // Later the same boosts end: one notice each. With boosts switched off, nobody is told to buy another.
+  const { settings } = (await admin.get('/api/admin/marketplace/boosts').expect(200)).body;
+  await saveBoosts({ ...settings, enabled: false }).expect(200);
+  assert.equal(await remindBoosts(at(21)), 4); // Soon, One day and the store ended; Later ends in 9 hours
+  assert.equal((await lines()).filter((line) => /^Boost ended: The boost of One day ended on 16 June at 08:00, after 1 day\.$/.test(line)).length, 1);
+  assert.equal((await lines()).filter((line) => /^Boost ends soon: The boost of Later ends on 16 June at 18:00\. Nothing is renewed or charged by itself\.$/.test(line)).length, 1);
+  assert.equal((await lines()).filter((line) => /Stopped|Deleted|Removed|Long over/.test(line)).length, 0);
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
+  await StoreBoost.deleteMany({});
   await clearBoosts();
 });

@@ -113,7 +113,30 @@ The server is unchanged: every purchase check from before applies. No new field,
 | `frontend/src/pages/seller/BoostPurchaseDialog.tsx` | Can open with a product filled in, and shows a changed price. |
 | `frontend/tests/boost-history.test.ts` (new) | Tests. |
 
+## Step 4: reminders (built 2026-12-23)
+
+The seller's team (members who may see the products) gets a Seller Center notice, and web push where it is on:
+
+- **Boost ends soon**: once, within the last day. Not for one-day boosts.
+- **Boost ended**: once, when its days are over. It opens the Boosts page at the history, with Boost Again.
+
+Never about a boost GreenFarm stopped, one deleted or removed from the seller's list, or one that ended more than three
+days ago. While boosts are switched off, the notices don't suggest buying another. No email is sent, nothing is charged.
+
+**When they go out.** The existing 15-minute sweep (`backend/serverless.ts`, `backend/server.ts`) sends them; there is no
+new timed job. On Vercel the sweep runs after a visit to the site, so with no visitors a notice waits for the next one.
+On a developer's computer it is off. Previews use the live database, so a preview may send a due notice: still only once.
+
+The notice type is `vendor-promotion`, so sellers switch it on their devices under "Product promotions".
+New optional fields on ProductBoost and StoreBoost: `remindedAt`, `endNoticeAt`. No index, migration, package or variable.
+
+| File | What it does |
+| --- | --- |
+| `backend/services/boostReminders.ts` (new) | Finds what is due, marks it and sends the notice in one transaction. |
+| `backend/services/boosts.ts` | `closeEnded` and `AdvertFields` are shared with it; nothing else changed. |
+| `frontend/src/pages/seller/SellerBoosts.tsx` | Opens at the history for `#boost-history`. |
+| `backend/tests/product-boosts.test.ts` | The reminder test. |
+
 ## Not done yet (each needs approval)
 
-4. Reminders one day before a boost ends and when it ends.
 5. More places (category pages, search, Vendors page), then views and clicks.
