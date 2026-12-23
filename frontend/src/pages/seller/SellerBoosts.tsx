@@ -10,35 +10,38 @@
  * A mobile money request waits for the owner's PIN on their phone; this page asks the server every 15 seconds while
  * one waits (at most 12 minutes, only while the page is in view) and shows a box for a one-time code when the network
  * sends one. The packages and prices come from the server, which checks everything again.
+ * Boosts that run now are cards with the time left (RunningBoosts.tsx); those that are over are the history
+ * (BoostHistory.tsx). Boost Again opens the same purchase with the product and plan filled in, at today's price; when that
+ * plan is no longer on sale, the seller picks another here and the product stays filled in.
  * The owner can take adverts that are over off this list, after a question; GreenFarm keeps them.
  * API: frontApisRoute/boosts.ts.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { MegaphoneIcon, StoreIcon, Trash2Icon } from "lucide-react";
+import { MegaphoneIcon, StoreIcon } from "lucide-react";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
-import DataTable, { type Column } from "../../components/admin/DataTable";
-import Badge from "../../components/admin/Badge";
+
 import BoostPackageCard, { PackageGrid } from "../../components/admin/BoostPackageCard";
 import { ConfirmDialog } from "../../components/admin/Modal";
 import { ErrorState, LoadingState, Notice } from "../../components/admin/States";
 import toast, { errorMessage } from "../../components/toast/toast";
 import ui from "../../components/admin/ui.module.css";
-import { advertName, BOOST_STATUS, boostsApi, type BoostAnswer, type BoostKind, type ProductBoost } from "../../frontApisRoute/boosts";
+import { advertName, boostsApi, type BoostAnswer, type BoostKind, type ProductBoost } from "../../frontApisRoute/boosts";
+import { boostAgain, splitBoosts } from "../../utils/boostHistory";
 import { BOOST_COVERS, boostBlocked, openProductBoosts, packageBenefits } from "../../utils/boostPackages";
 import { useResource } from "../../hooks/useResource";
-import { date, money, plural } from "../admin/lib/format";
+import { money } from "../admin/lib/format";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import { sellerReady } from "./lib/navigation";
+import BoostHistory from "./BoostHistory";
 import BoostPurchaseDialog from "./BoostPurchaseDialog";
+import RunningBoosts from "./RunningBoosts";
 import layout from "./SellerLayout.module.css";
 import styles from "./SellerBoosts.module.css";
 
 const CHECK_EVERY_MS = 15_000;
 const CHECK_FOR_MS = 12 * 60_000;
-/** Adverts that are over: the owner may take these off the list. */
-const OVER: ProductBoost["status"][] = ["ended", "failed", "cancelled", "stopped"];
 
 /** The two services, each with its own packages. */
 const KINDS: { kind: BoostKind; icon: typeof StoreIcon; title: string; text: string }[] = [
@@ -86,8 +89,11 @@ export default function SellerBoosts() {
   const { data, error, reload } = useResource(`seller-boosts:${seller.slug}`, () => boostsApi.mine(seller.slug), seller.slug);
   const [query, setQuery] = useSearchParams();
   const kind: BoostKind = query.get("type") === "store" ? "store" : "product";
-  /** The plan being bought. */
-  const [buying, setBuying] = useState<string | null>(null);
+  /** The plan being bought, with the product and the earlier boost when it is bought again. */
+  const [buying, setBuying] = useState<{ kind: BoostKind; packageId: string; productId?: string; last?: ProductBoost["package"] } | null>(null);
+  /** Boost Again for a plan no longer on sale: the seller picks another plan for this product. */
+  const [picking, setPicking] = useState<{ kind: BoostKind; name: string; productId?: string } | null>(null);
+  const plansTitle = useRef<HTMLHeadingElement>(null);
   const [removing, setRemoving] = useState<ProductBoost | null>(null);
   const [busy, setBusy] = useState(false);
   const owner = seller.permissions.includes("payouts:write");
@@ -123,22 +129,28 @@ export default function SellerBoosts() {
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <LoadingState label="Loading your boosts" />;
   const packages = kind === "store" ? data.storePackages : data.packages;
   const blocked = boostBlocked(data, kind, { owner, ready: sellerReady(seller) });
-  const columns: Column<ProductBoost>[] = [
-    { key: "product", header: "Advert", primary: true, render: (boost) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{advertName(boost)}</span><span className={ui.cellSecondary}>{boost.kind === "store" ? "Official Store advert" : "Product Boost"} · {boost.package.name}, {plural(boost.package.days, "day")}</span></div> },
-    { key: "status", header: "Status", render: (boost) => <Badge tone={BOOST_STATUS[boost.status].tone}>{BOOST_STATUS[boost.status].label}</Badge> },
-    { key: "when", header: "Shown", render: (boost) => boost.startsAt && boost.endsAt ? `${date(boost.startsAt)} to ${date(boost.endsAt)}` : "–" },
-    { key: "paid", header: "Paid", align: "right", render: (boost) => <div className={ui.cellStack}><strong className={ui.num}>{money(boost.package.price)}</strong><span className={ui.cellSecondary}>{boost.payment.method === "earnings" ? "From earnings" : `Mobile money ${boost.payment.phone ?? ""}`}</span></div> },
-    { key: "note", header: "Note", render: (boost) => boost.note ? <span className={ui.cellSecondary}>{boost.note}</span> : "–" },
-    ...(owner ? [{ key: "actions", header: "", render: (boost: ProductBoost) => OVER.includes(boost.status) && <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} aria-label={`Remove the advert for ${advertName(boost)}`} onClick={() => setRemoving(boost)}><Trash2Icon size={16} aria-hidden /> Remove</button> }] : []),
-  ];
+  const { current, past } = splitBoosts(data.boosts);
+  const picked = picking?.kind === kind ? picking : null;
+  const again = (boost: ProductBoost) => boostAgain(data, boost, boostBlocked(data, boost.kind, { owner, ready: sellerReady(seller) }));
+  const repeat = (boost: ProductBoost) => {
+    const { packageId, productId } = again(boost);
+    if (packageId) { setBuying({ kind: boost.kind, packageId, productId, last: boost.package }); return; }
+    // The plans are higher up the page: show them, and continue there with the keyboard or a screen reader.
+    setPicking({ kind: boost.kind, name: advertName(boost), productId });
+    setQuery(boost.kind === "store" ? { type: "store" } : {}, { replace: true });
+    plansTitle.current?.scrollIntoView({ block: "center" });
+    plansTitle.current?.focus({ preventScroll: true });
+  };
 
   return (
     <div className={layout.page}>
       <PageHeader title="Boost Your Business" description="Get more visibility for your products and store with GreenFarm promotional packages." />
 
+      {current.length > 0 && <RunningBoosts data={data} boosts={current} onOver={reload} />}
+
       <div className={styles.kinds} role="group" aria-label="What to boost">
         {KINDS.map(({ kind: value, icon: Icon, title, text }) => (
-          <button key={value} type="button" className={styles.kind} aria-pressed={value === kind} onClick={() => setQuery(value === "store" ? { type: "store" } : {}, { replace: true })}>
+          <button key={value} type="button" className={styles.kind} aria-pressed={value === kind} onClick={() => { setPicking(null); setQuery(value === "store" ? { type: "store" } : {}, { replace: true }); }}>
             <span className={styles.kindIcon} aria-hidden="true"><Icon /></span>
             <span className={styles.kindText}><strong>{title}</strong><span>{text}</span></span>
           </button>
@@ -150,19 +162,18 @@ export default function SellerBoosts() {
       </Panel>}
 
       <section className={styles.plans} aria-labelledby="boost-plans">
-        <h2 id="boost-plans" className={styles.plansTitle}>{kind === "store" ? "Store Boost plans" : "Product Boost plans"}</h2>
+        <h2 id="boost-plans" ref={plansTitle} tabIndex={-1} className={styles.plansTitle}>{kind === "store" ? "Store Boost plans" : "Product Boost plans"}</h2>
         {blocked && <Notice tone="info">{blocked}</Notice>}
+        {picked && !blocked && <Notice tone="info">That plan is no longer on sale. Choose another plan for {picked.name}.</Notice>}
         {packages.length > 0
           ? <PackageGrid label={kind === "store" ? "Store Boost plans" : "Product Boost plans"}>{packages.map((pack) => (
-            <BoostPackageCard key={pack._id} pack={pack} covers={BOOST_COVERS[kind]} benefits={packageBenefits(kind)} blocked={!!blocked} onSelect={() => setBuying(pack._id)} />
+            <BoostPackageCard key={pack._id} pack={pack} covers={BOOST_COVERS[kind]} benefits={packageBenefits(kind)} blocked={!!blocked} onSelect={() => setBuying({ kind, packageId: pack._id, productId: picked?.productId })} />
           ))}</PackageGrid>
           : data.enabled && <Notice tone="info">There are no {kind === "store" ? "Store" : "Product"} Boost plans on sale yet.</Notice>}
       </section>
 
-      <Panel flush title="Your boosts" description="Newest first.">
-        <DataTable label="Boosts" columns={columns} rows={data.boosts} rowKey={(boost) => boost._id}
-          empty={{ icon: MegaphoneIcon, title: "No boosts yet", text: blocked ? undefined : "Select a plan above to get started." }} />
-      </Panel>
+      <BoostHistory boosts={past} owner={owner} again={again} onAgain={repeat} onRemove={setRemoving}
+        empty={blocked || data.boosts.length ? "Boosts that are over are kept here." : "Select a plan above to get started."} />
       <ConfirmDialog open={!!removing} title={`Remove the advert for ${removing ? advertName(removing) : ""}?`} confirmLabel="Remove" busy={busy}
         message="It leaves your list and you can't bring it back. GreenFarm keeps its record. No money is sent back." onClose={() => setRemoving(null)} onConfirm={() => { if (removing) void remove(removing); }} />
 
@@ -175,7 +186,7 @@ export default function SellerBoosts() {
         </ol>
         <p className={ui.hint} style={{ marginBottom: 0 }}>A product that is out of stock isn't shown until you add stock, and its days keep counting. You have {openProductBoosts(data)} of {data.maxPerSeller} product boosts running or waiting, and a store can have one at a time.</p>
       </Panel>
-      {buying && <BoostPurchaseDialog slug={seller.slug} storeName={seller.name} data={data} kind={kind} packageId={buying} onClose={() => setBuying(null)} onDone={reload} onAnswer={announce} />}
+      {buying && <BoostPurchaseDialog slug={seller.slug} storeName={seller.name} data={data} {...buying} onClose={() => setBuying(null)} onDone={reload} onAnswer={(answer) => { setPicking(null); announce(answer); }} />}
     </div>
   );
 }
