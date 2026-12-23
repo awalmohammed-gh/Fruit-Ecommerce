@@ -4,9 +4,10 @@
  * the time each was opened, newest first. Nothing about the product is stored: the home row asks the server for the
  * current card (price, stock) each time. A signed-in customer's list is kept on the server instead (POST /api/home/
  * recent); on their first view after signing in, the browser's list is sent along and then removed from the browser.
- * Used by pages/ProductPage.tsx (recordView) and components/landing/RecentlyViewed.tsx.
+ * Used by pages/ProductPage.tsx (recordView), components/landing/RecentlyViewed.tsx and the search box (loadRecent).
  */
 import { apiRequest } from "../frontApisRoute/client";
+import { homeApi } from "../frontApisRoute/home";
 import { parseRecent, productId, RECENT_LIMIT, withView, type Seen } from "./recentList";
 
 export const RECENT_KEY = "greenfarm.recently-viewed";
@@ -33,6 +34,13 @@ export async function mergeGuestList(extra: string[] = []) {
   await apiRequest<void>("/home/recent", { method: "POST", body: JSON.stringify({ ids }) });
   version++;
   if (readRecent().length) save([]);
+}
+
+/** The list as current product cards, newest first: the account's when signed in, otherwise this browser's. */
+export async function loadRecent(signedIn: boolean) {
+  if (!signedIn) return homeApi.products(readRecent().map((entry) => entry.id));
+  await mergeGuestList().catch(() => undefined); // the account's list still shows if this fails
+  return homeApi.recent();
 }
 
 /** Records that a product page was opened: on the account when signed in, otherwise in this browser. */

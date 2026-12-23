@@ -51,6 +51,10 @@ test('only product searches count towards the search limit', async () => {
   await request(app).get('/api/products?category=fruits').expect(200);
 });
 
+test('search suggestions have their own limit, so typing never uses up the searches', async () => {
+  await allowsTwo(() => request(app).get('/api/search/suggestions?q=kontomire'));
+});
+
 test('cart changes are limited per customer, not per address, and reading the cart is not', async () => {
   const product = new mongoose.Types.ObjectId().toString();
   const refused = await allowsTwo(() => ama.patch(`/api/cart/${product}`).set(header).send({ quantity: 1 }));

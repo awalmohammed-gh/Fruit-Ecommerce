@@ -1,5 +1,5 @@
 /**
- * The storefront header: logo, search, notifications, the selling button, the account menu and the basket, and the row
+ * The storefront header: logo, search with suggestions (components/navbar/SearchBox.tsx), notifications, the selling button, the account menu and the basket, and the row
  * of links (components/navbar/CategoryNav.tsx: All Products, Vendors, Deals and the categories). Module: layout.
  * Phones: only the search box, which stays at the top while the page scrolls. Everything else is in the bottom tabs
  * (components/navbar/MobileBottomNav.tsx).
@@ -7,13 +7,14 @@
  * Seller" by default, "Seller Dashboard" for a member of an approved seller business, "Seller Application" while an
  * application is being reviewed. Display only; the seller pages check membership on the server.
  */
-import { LogInIcon, MenuIcon, SearchIcon, ShoppingCartIcon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { LogInIcon, MenuIcon, ShoppingCartIcon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
 import { useClickOutside } from "../hooks/useClickOutside";
 import CategoryNav from "../components/navbar/CategoryNav";
+import SearchBox from "../components/navbar/SearchBox";
 import MobileMenu from "../components/navbar/MobileMenu";
 import UserMenu from "../components/navbar/UserMenu";
 import type { useSellerLink } from "../components/navbar/useSellerLink";
@@ -24,33 +25,6 @@ import StoreIcon from "../components/brand/StoreIcon";
 import "./navbar.css";
 
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
-
-function NavSearch({ onSearched, query, setQuery, showSubmit = false }: {
-  onSearched: () => void;
-  query: string;
-  setQuery: (value: string) => void;
-  showSubmit?: boolean;
-}) {
-  const navigate = useNavigate();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const text = query.trim();
-    if (!text) return;
-    navigate(`/search?q=${encodeURIComponent(text)}`);
-    setQuery("");
-    onSearched();
-  };
-  return (
-    <form onSubmit={submit} role="search" className="nav-search">
-      <input type="search" enterKeyHint="search" placeholder="Search fresh produce, dairy, pantry…" aria-label="Search products" aria-keyshortcuts="/"
-        value={query} onChange={(event) => setQuery(event.target.value)} />
-      <SearchIcon aria-hidden="true" />
-      {showSubmit && <button type="submit" className="nav-search-submit" aria-label="Submit search"><SearchIcon aria-hidden="true" /></button>}
-      {query ? <button type="button" className="nav-search-clear" onClick={() => setQuery("")} aria-label="Clear search"><XIcon aria-hidden="true" /></button>
-        : <kbd aria-hidden="true">/</kbd>}
-    </form>
-  );
-}
 
 const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; selling: ReturnType<typeof useSellerLink> }) => {
   const { user, isAuthenticated, loading: authLoading, error: authError, retrySession } = useCustomerAuth();
@@ -129,7 +103,7 @@ const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; sell
           <StoreIcon size={36} /><span aria-hidden="true">GreenFarm</span>
         </Link>
 
-        <NavSearch query={desktopQuery} setQuery={setDesktopQuery} onSearched={closeMobileMenu} showSubmit />
+        <SearchBox query={desktopQuery} setQuery={setDesktopQuery} onSearched={closeMobileMenu} showSubmit />
 
         <div className="nav-actions">
           {user && !authLoading && <NotificationBell key={user._id} account="customer" ownerId={user._id} version={noticeVersion(user)} />}
@@ -156,7 +130,7 @@ const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; sell
     </nav>
     <div ref={searchSlotRef} className="nav-search-slot">
       <div className={`nav-search-row${hideSearch ? " is-hidden" : ""}${scrolled ? " is-scrolled" : ""}`} inert={hideSearch}>
-        <NavSearch query={mobileQuery} setQuery={setMobileQuery} showSubmit={mobileNavigation} onSearched={onMobileSearched} />
+        <SearchBox query={mobileQuery} setQuery={setMobileQuery} showSubmit={mobileNavigation} onSearched={onMobileSearched} />
       </div>
     </div>
     </>
