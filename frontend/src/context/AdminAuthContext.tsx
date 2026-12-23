@@ -21,7 +21,8 @@ interface AdminAuth {
   enterSignIn: (path: string) => void;
   /** The current page is the confirmed secret sign-in address (its address can't be listed anywhere in the app). */
   onSignInPage: boolean;
-  logout: () => Promise<void>;
+  /** `everywhere`: on every device the account is signed in on, not only this one. */
+  logout: (everywhere?: boolean) => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
   changePassword: (current: string, next: string, confirmation: string) => Promise<string>;
 }
@@ -91,10 +92,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     announceSessionChange("admin");
     return result.admin;
   };
-  const logout = async () => {
+  const logout = async (everywhere = false) => {
     // This browser stops receiving the account's push notifications, so the next person here doesn't see them.
     if (pushRemembered("admin")) await import("../pwa/push").then(({ forgetDevice }) => forgetDevice("admin")).catch(() => undefined);
-    await authApi.adminLogout();
+    await (everywhere ? authApi.adminLogoutEverywhere() : authApi.adminLogout());
     setAdmin(null);
     setCheckedAttempt(attempt);
     announceSessionChange("admin");

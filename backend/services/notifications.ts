@@ -8,7 +8,7 @@
 import mongoose, { type ClientSession, type PipelineStage, type QueryFilter } from 'mongoose';
 import Notification, { NotificationCounter, type NotificationDocument } from '../models/Notification.js';
 import NotificationReceipt from '../models/NotificationReceipt.js';
-import AdminSettings, { ADMIN_ALERT_KEYS, DEFAULT_LOW_STOCK, type AdminAlertKey } from '../models/AdminSettings.js';
+import AdminSettings, { ADMIN_ALERT_KEYS, DEFAULT_LOW_STOCK, type AdminAlertKey, type AdminSettingsDocument } from '../models/AdminSettings.js';
 import type { AccountType } from '../models/Session.js';
 import type { OrderDocument } from '../models/Order.js';
 import Vendor from '../models/Vendor.js';
@@ -157,6 +157,24 @@ export function notifyAdmin(alert: AdminAlertKey | 'order', notice: { title: str
     audience: 'individual', recipient: 'admin', recipientAccount: 'admin',
     type: alert === 'order' ? 'order' : ADMIN_ALERTS[alert], ...notice,
   }, session);
+}
+
+/**
+ * Tells whose account was used about a finished admin sign-in, so one they didn't make is noticed. The super admin hears
+ * about everybody's; another administrator only about their own.
+ * @param device where from, e.g. "Chrome on Windows" (services/deviceLabel.ts)
+ */
+export async function notifyAdminSignIn(account: Pick<AdminSettingsDocument, '_id' | 'fullName' | 'managed'>, device: string) {
+  const own = {
+    title: 'New sign-in to your account', message: `Your management account was opened with ${device}. If this wasn't you, change your password now.`,
+    link: '/admin/settings?section=security',
+  };
+  if (!account.managed) return void await notifyAdmin('systemAlerts', own);
+  await createNotification({ audience: 'individual', recipient: String(account._id), recipientAccount: 'admin', type: ADMIN_ALERTS.systemAlerts, ...own });
+  await notifyAdmin('systemAlerts', {
+    title: 'An administrator signed in', message: `${account.fullName} signed in with ${device}. If this looks wrong, sign them out under Administrators.`,
+    link: '/admin/administrators',
+  });
 }
 
 /**

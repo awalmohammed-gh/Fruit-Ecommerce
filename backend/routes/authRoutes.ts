@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { customerAuth, requireAdminEntry } from '../middleware/auth.js';
+import { adminAuth, customerAuth, requireAdminEntry } from '../middleware/auth.js';
 import { ipLimit, perAccount, perIp } from '../middleware/rateLimit.js';
 import { authController } from '../controllers/authController.js';
 import { passwordResetController } from '../controllers/passwordResetController.js';
@@ -25,6 +25,7 @@ export function authRoutes(config: AppConfig) {
   router.post('/register/resend', ipLimit('register-resend', config.requestLimits.signUpResend), signUp.resend);
   router.post('/login', perIp('login', config.authLimit), controller.login);
   router.post('/logout', controller.logout);
+  router.post('/logout-everywhere', customer, owner, controller.logoutEverywhere);
   // Restores the sign-in after a refresh: { user: null } when nobody is signed in.
   router.get('/me', controller.current);
   // Phase 17: a budget per customer for profile, preference and photo-removal changes.
@@ -45,6 +46,7 @@ export function authRoutes(config: AppConfig) {
   router.post('/admin/entry', perIp('admin-entry', 60), controller.adminEntry);
   router.post('/admin/login', requireAdminEntry(config), perIp('admin-login', config.authLimit), controller.adminLogin);
   router.post('/admin/logout', controller.adminLogout);
+  router.post('/admin/logout-everywhere', adminAuth(config), controller.adminLogoutEverywhere);
   router.get('/admin/me', controller.adminCurrent);
   return router;
 }

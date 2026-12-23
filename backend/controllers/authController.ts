@@ -2,7 +2,7 @@
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
 import User, { safeUser } from "../models/User.js";
-import AdminSettings from "../models/AdminSettings.js";
+import AdminSettings, { type AdminSettingsDocument } from "../models/AdminSettings.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError, NOT_FOUND_MESSAGE } from "../middleware/errors.js";
 import { signInGuard, signInLock } from "../middleware/rateLimit.js";
@@ -10,6 +10,7 @@ import {
   startSession,
   endSession,
   endAllSessions,
+  signOutEverywhere,
   isAdminEmail,
   isAdminEntry,
   authenticateAdmin,
@@ -20,7 +21,8 @@ import {
   restoreCustomer,
 } from "../middleware/auth.js";
 import { revokeResetTokens } from "../services/passwordReset.js";
-import { notifyAdmin } from "../services/notifications.js";
+import { deviceLabel } from "../services/deviceLabel.js";
+import { notifyAdmin, notifyAdminSignIn } from "../services/notifications.js";
 import { twoStepStatus, useCode } from "../services/twoStep.js";
 import { WRONG_CODE } from "./twoStepController.js";
 import type { AppConfig } from "../types.js";
@@ -42,6 +44,9 @@ export function authController(config: AppConfig) {
     }).catch(() => console.error("Unable to record the admin sign-in alert"));
     throw new HttpError(401, message);
   }
+  /** The alert for a finished admin sign-in. When it can't be saved that is logged, and the sign-in still goes ahead. */
+  const tellSignIn = (req: Request, account: AdminSettingsDocument) =>
+    notifyAdminSignIn(account, deviceLabel(req.get("user-agent"))).catch(() => console.error("The admin sign-in alert could not be saved"));
   return {
     register: async (req: Request, res: Response) => {
       validate.bodyObject(req.body);
@@ -103,12 +108,14 @@ export function authController(config: AppConfig) {
         }, { $set: { lastLoginAt: new Date() } }, { returnDocument: 'after' });
         if (!account) throw new HttpError(401, 'Admin email or password is incorrect');
         await startSession(res, config, 'admin', account._id, identity.version);
+        await tellSignIn(req, account);
         return void res.json({ message: 'Signed in', admin: adminProfile(config, account, 'platform-admin') });
       }
       const account = await AdminSettings.findOneAndUpdate({ email: config.admin!.email }, {
         $set: { lastLoginAt: new Date() }, $setOnInsert: { bootstrapVersion: adminVersion(config) },
       }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true });
       await startSession(res, config, 'admin', 'admin', identity.version);
+      await tellSignIn(req, account);
       res.json({ message: "Signed in", admin: adminProfile(config, account) });
     },
     // Restores the admin after a refresh; null when this browser has no admin sign-in.
@@ -120,6 +127,9 @@ export function authController(config: AppConfig) {
       await endSession(req, res, config, "admin");
       res.json({ message: "Signed out" });
     },
+    // Every device at once, for a lost phone or a shared computer. Needs no password: it only takes access away.
+    adminLogoutEverywhere: (req: Request, res: Response) => signOutEverywhere(res, config, "admin", req.admin._id),
+    logoutEverywhere: (req: Request, res: Response) => signOutEverywhere(res, config, "customer", req.user._id),
     logout: async (req: Request, res: Response) => {
       await endSession(req, res, config, "customer");
       res.json({ message: "Signed out" });

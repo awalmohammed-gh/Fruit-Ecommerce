@@ -69,6 +69,10 @@ export const authApi = {
     }),
   adminCurrent: () => apiRequest<{ admin: AdminAccount | null }>("/auth/admin/me"),
   adminLogout: () => apiRequest<{ message: string }>("/auth/admin/logout", { method: "POST" }),
+  // Every device the account is signed in on, this one included; phone notifications stop there too.
+  adminLogoutEverywhere: () => apiRequest<{ message: string }>("/auth/admin/logout-everywhere", { method: "POST" }),
+  logoutEverywhere: (ownerId: string) =>
+    apiRequest<{ message: string }>("/auth/logout-everywhere", { method: "POST", headers: { 'X-Profile-Owner': ownerId } }),
   login: (email: string, password: string) =>
     apiRequest<SignedIn<UserResponse>>("/auth/login", {
       method: "POST",

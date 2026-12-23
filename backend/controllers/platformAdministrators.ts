@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 import { isPlatformPermission, platformPermissions } from '../config/platformPermissions.js';
 import AdminSettings, { type AdminSettingsDocument } from '../models/AdminSettings.js';
 import Session from '../models/Session.js';
+import PushSubscription from '../models/PushSubscription.js';
 import PlatformAccessEvent from '../models/PlatformAccessEvent.js';
 import { isAdminEmail } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
@@ -35,7 +36,10 @@ async function changeOperator(
     if (action) {
       account.managed.tokenVersion += 1;
       await account.save({ session });
-      await Session.deleteMany({ accountType: 'admin', accountId: String(account._id) }).session(session);
+      const theirs = { accountType: 'admin' as const, accountId: String(account._id) };
+      await Session.deleteMany(theirs).session(session);
+      // Signed out everywhere means their phone stops showing the shop's notices too (middleware/auth.ts signOutEverywhere).
+      if (action === 'sessions-revoked' || !account.isActive) await PushSubscription.deleteMany(theirs).session(session);
       await PlatformAccessEvent.create([{ actorEmail: req.admin.email, operatorId: account._id, action }], { session });
     }
     return operatorSummary(account);

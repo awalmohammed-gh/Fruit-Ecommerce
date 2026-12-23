@@ -30,7 +30,8 @@ interface CustomerAuth {
   /** Creates the account with the emailed code and signs in. */
   verifySignUp: (email: string, code: string) => Promise<AuthUser>;
   resendSignUpCode: (email: string) => Promise<SignUpVerification>;
-  logout: () => Promise<void>;
+  /** `everywhere`: on every device the account is signed in on, not only this one. */
+  logout: (everywhere?: boolean) => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
   uploadAvatar: (file: File, onProgress?: (percent: number) => void) => Promise<void>;
   removeAvatar: () => Promise<void>;
@@ -106,10 +107,10 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   };
   const verifySignUp = async (email: string, code: string) => signedIn(await authApi.verifySignUp(email, code));
   const resendSignUpCode = async (email: string) => (await authApi.resendSignUpCode(email)).verification;
-  const logout = async () => {
+  const logout = async (everywhere = false) => {
     // This browser stops receiving the account's push notifications, so the next person here doesn't see them.
     if (pushRemembered("customer")) await import("../pwa/push").then(({ forgetDevice }) => forgetDevice("customer")).catch(() => undefined);
-    await authApi.logout();
+    await (everywhere && user ? authApi.logoutEverywhere(user._id) : authApi.logout());
     setCheckedAttempt(attempt);
     setLoading(false);
     setSignedOut(true);

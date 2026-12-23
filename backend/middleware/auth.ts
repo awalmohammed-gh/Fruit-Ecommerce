@@ -15,6 +15,7 @@ import type { CookieOptions, Request, RequestHandler, Response } from 'express';
 import User, { type UserDocument } from '../models/User.js';
 import DeliveryPartner, { type DeliveryPartnerDocument } from '../models/DeliveryPartner.js';
 import Session, { type AccountType } from '../models/Session.js';
+import PushSubscription from '../models/PushSubscription.js';
 import bcrypt from 'bcryptjs';
 import AdminSettings, { type AdminSettingsData, type AdminSettingsDocument } from '../models/AdminSettings.js';
 import { isPlatformPermission, platformPermissions } from '../config/platformPermissions.js';
@@ -123,6 +124,15 @@ export async function endSession(req: Request, res: Response, config: AppConfig,
 }
 /** Ends every sign-in an account has, e.g. after a password change or suspension. */
 export const endAllSessions = (account: AccountType, accountId: unknown) => Session.deleteMany({ accountType: account, accountId: String(accountId) });
+/**
+ * "Sign out everywhere", this browser included. Push notifications are sent to a device whether or not anybody is signed
+ * in there, so they are switched off too: a lost phone would otherwise go on showing them.
+ */
+export async function signOutEverywhere(res: Response, config: AppConfig, account: AccountType, accountId: unknown) {
+  await Promise.all([endAllSessions(account, accountId), PushSubscription.deleteMany({ accountType: account, accountId: String(accountId) })]);
+  clearCookie(res, config, account);
+  res.json({ message: 'You are signed out on every device.' });
+}
 
 // ---------- Customers ----------
 async function currentCustomer(req: Request, res: Response, config: AppConfig): Promise<UserDocument | null> {
