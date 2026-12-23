@@ -1,6 +1,6 @@
 /**
  * The search box's suggestions (GET /api/search/suggestions), through HTTP against a temporary in-memory replica set.
- * Covers: the order of matches, limits, plain words (accents, symbols, odd input), only public products, categories and
+ * Covers: the order of matches, limits, plain words (accents, symbols, odd input), only public products and
  * stores, fresh prices and stock with names kept for a minute, "nothing" meaning the full search finds nothing either,
  * and that private fields never leave the server.
  * Paid spots (2026-12-23): only running boosts bought for the search box, at most 4 before typing and 2 while typing,
@@ -22,13 +22,13 @@ import ProductBoost from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import { fairShare, forgetSpots } from '../services/searchSponsored.js';
 import { forgetSuggestions, sponsoredStart, suggestions } from '../services/searchSuggestions.js';
-import { best, fit, plain } from '../services/searchText.js';
+import { best, fit, plain, soundsLike } from '../services/searchText.js';
 
 let database: MongoMemoryReplSet;
 let app: ReturnType<typeof createApp>;
 const administration = { phone: '0201234567', address: '12 Market Road', city: 'Accra', region: 'Greater Accra', digitalAddress: 'GA-123-4567' };
 const listing = { description: 'From the farm', image: 'https://example.com/item.png', unit: '1kg', category: 'vegetables-herbs', publicationStatus: 'published', moderationStatus: 'approved', price: 10, stock: 5 } as const;
-const ask = async (q: string) => (await request(app).get('/api/search/suggestions').query({ q }).expect(200)).body as { products: { name: string; price: number; stock: number }[]; categories: { slug: string }[]; stores: { slug: string }[] };
+const ask = async (q: string) => (await request(app).get('/api/search/suggestions').query({ q }).expect(200)).body as { products: { name: string; price: number; stock: number }[]; stores: { slug: string }[] };
 const products = async (q: string) => (await ask(q)).products.map((product) => product.name);
 
 before(async () => {
@@ -68,18 +68,25 @@ test('how well a name fits', () => {
   assert.deepEqual(best([{ key: 'b yam' }, { key: 'a yam' }, { key: 'yam' }], 'yam', 2).map((entry) => entry.key), ['yam', 'a yam']);
 });
 
-test('the best names first, in stock before sold out, five at most', async () => {
-  assert.deepEqual(await products('tomato'), ['Tomato', 'Tomato leaves', 'Tomato seeds', 'Tomato paste', 'Big red tomato']);
+test('how a name sounds', () => {
+  const heard = (name: string, ...typed: string[]) => typed.map((query) => soundsLike(plain(name), plain(query)));
+  assert.deepEqual(heard('Phone holder', 'fone', 'phon', 'phnoe holdr', 'fone stand'), [4, 4, null, null], 'two slips in a short word are too many');
+  assert.deepEqual(heard('Fresh tomatoes', 'tomatto', 'tometo', 'tomatos', 'frsh tomatto'), [4, 4, 4, 4]);
+  assert.deepEqual(heard('Cassava', 'kasava', 'casava', 'cassv'), [4, 4, 4], 'also before the word is finished');
+  assert.deepEqual([...heard('Corn', 'cord', 'yarn'), ...heard('Yam', 'yaz', 'jam'), ...heard('Mango', 'onion', 'tango'), ...heard('Rice', ''), ...heard('Salt', 'zzzz')], [4, null, null, null, null, null, null, null], '"zzzz" is one sound, too little to go by');
+});
+
+test('the best names first, in stock before sold out', async () => {
+  assert.deepEqual(await products('tomato'), ['Tomato', 'Tomato leaves', 'Tomato seeds', 'Tomato paste', 'Big red tomato', 'Cherry tomato', 'Supertomatoes']);
   assert.deepEqual(await products('TOM red'), ['Big red tomato']);
   assert.deepEqual(await products('supert'), ['Supertomatoes']);
   assert.deepEqual(await products('creme fr'), ['Crème fraîche']);
 });
 
-test('only public products, categories with products and open stores', async () => {
-  for (const hidden of ['draft', 'waiting', 'closed']) assert.deepEqual(await ask(hidden), { sponsored: [], products: [], categories: [], stores: [] }, hidden);
+test('only public products and open stores', async () => {
+  for (const hidden of ['draft', 'waiting', 'closed']) assert.deepEqual(await ask(hidden), { sponsored: [], products: [], stores: [] }, hidden);
   const farm = await ask('farm');
-  assert.deepEqual([farm.categories, farm.stores], [[], [{ slug: 'lake-farm', name: 'Lake Farm', logo: '' }, { slug: 'greenfarm', name: 'GreenFarm', logo: '' }]], 'an empty or switched-off category would lead nowhere');
-  assert.deepEqual((await ask('herb')).categories, [{ slug: 'vegetables-herbs', name: 'Vegetables & Herbs' }]);
+  assert.deepEqual(farm.stores, [{ slug: 'lake-farm', name: 'Lake Farm', logo: '' }, { slug: 'greenfarm', name: 'GreenFarm', logo: '' }]);
 });
 
 test('nothing here means nothing in the full search either', async () => {
@@ -91,7 +98,7 @@ test('nothing here means nothing in the full search either', async () => {
 });
 
 test('short, long and odd input is safe', async () => {
-  const none = { sponsored: [], products: [], categories: [], stores: [] };
+  const none = { sponsored: [], products: [], stores: [] };
   for (const q of ['', ' ', 't', '%%', '..']) assert.deepEqual(await ask(q), none, JSON.stringify(q));
   await request(app).get('/api/search/suggestions').expect(200, none);
   await request(app).get('/api/search/suggestions?q[$ne]=x').expect(200, none);
@@ -148,9 +155,9 @@ test('one seller gets at most half of the spots while another seller could be sh
 test('while typing: up to two paid ones that fit, never repeated below, and the rest in the same order', async () => {
   await clear();
   const before = await typed('tomato');
-  assert.deepEqual([before.paid, before.products], [[], ['Tomato', 'Tomato leaves', 'Tomato seeds', 'Tomato paste', 'Big red tomato']]);
+  assert.deepEqual([before.paid, before.products], [[], ['Tomato', 'Tomato leaves', 'Tomato seeds', 'Tomato paste', 'Big red tomato', 'Cherry tomato', 'Supertomatoes']]);
   await boost('Tomato seeds');
-  assert.deepEqual(await typed('tomato'), { paid: ['Tomato seeds'], products: ['Tomato', 'Tomato leaves', 'Tomato paste', 'Big red tomato', 'Cherry tomato'], stores: [] }, 'the next match takes its place');
+  assert.deepEqual(await typed('tomato'), { paid: ['Tomato seeds'], products: ['Tomato', 'Tomato leaves', 'Tomato paste', 'Big red tomato', 'Cherry tomato', 'Supertomatoes'], stores: [] });
   assert.deepEqual((await typed('mango')).paid, [], 'only when the name fits');
   assert.deepEqual((await typed('somanya')).paid, []);
   await boost('Big red tomato'); await boost('Tomato');
@@ -160,6 +167,20 @@ test('while typing: up to two paid ones that fit, never repeated below, and the 
   await boost('Lake Farm');
   assert.deepEqual(await typed('lake'), { paid: ['store Lake Farm'], products: [], stores: [] });
   assert.deepEqual((await typed('farm')).stores, ['GreenFarm']);
+  await clear();
+});
+
+test('a slip of the finger still finds it, paid or not, but only when nothing else fits', async () => {
+  await clear();
+  assert.deepEqual((await typed('mengo')).products, ['Mango']);
+  await boost('Mango');
+  assert.deepEqual(await typed('mengo'), { paid: ['Mango'], products: [], stores: [] });
+  await boost('Tomato seeds');
+  assert.deepEqual((await typed('tomatto')).paid, ['Tomato seeds']);
+  // "Mangrow" fits by itself, so what only sounds like it stays away, paid or not.
+  const own = await Product.create({ ...listing, name: 'Mangrow', vendorId: (await Vendor.findOne({ slug: 'lake-farm' }).lean())!._id });
+  assert.deepEqual(await typed('mangr'), { paid: [], products: ['Mangrow'], stores: [] });
+  await Product.deleteOne({ _id: own._id });
   await clear();
 });
 

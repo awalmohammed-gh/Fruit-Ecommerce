@@ -1,70 +1,75 @@
 /**
  * SearchBox: the store header's search box with its suggestions. Module: components/navbar. Parent: layout/Navbar.tsx,
  * which shows one in the bar (tablet, desktop) and one in the row at the top (phones).
- * - Before typing: what this shopper viewed recently, up to 4 paid products and stores, and the categories with the most
- *   products. All are fetched only once the box is used.
- * - From two letters, after a short pause: matching products (current price and stock), categories and stores, then
- *   "View all results". Late answers for older text are dropped (useResource).
- * - Paid spots are a group of their own, and each row says Sponsored. What is in it isn't repeated in the other groups.
- *   They are counted like the other paid places (hooks/useBoostCount.ts), once for each time the list is opened.
+ * - It opens when the box is used, or when the mouse rests on it; then it closes again when the mouse leaves.
+ * - Before typing: up to 4 paid products and stores, and Trending Searches: the names of what customers bought most in the
+ *   last 30 days (the home page's Popular Products). What people type is never saved. Fetched only once the list opens.
+ * - From two letters, after a short pause: the text itself, then the names of matching products (choosing one searches for
+ *   it) and matching stores. Late answers for older text are dropped (useResource).
+ * - Paid spots are cards on top, each marked Sponsored. While typing they show only when their name matches, or sounds
+ *   like the text when nothing else matches (backend services/searchSuggestions.ts). They are counted like the other paid places (hooks/useBoostCount.ts), once for each time the list is opened.
  * - Enter searches everything for the text, as before. If suggestions fail, the search still works.
  * Phones: the list covers the page under the search box, with a Close button; it fits above the keyboard.
  *
  * Keyboard and screen readers: a combobox with a listbox. Up and Down choose, Enter opens the choice, Escape and Tab
  * close. Focus stays in the box. Rules: utils/searchBox.ts. Styles: searchBox.css.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRightIcon, LayoutGridIcon, SearchIcon, StoreIcon, XIcon } from "lucide-react";
-import { useCustomerAuth } from "../../context/CustomerAuthContext";
+import { ChevronRightIcon, SearchIcon, StoreIcon, TrendingUpIcon, XIcon } from "lucide-react";
+import { homeApi } from "../../frontApisRoute/home";
 import { searchApi, type PaidSpot, type SuggestedProduct, type SuggestedStore } from "../../frontApisRoute/search";
 import { useBoostCount, type CountedAs } from "../../hooks/useBoostCount";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import { useResource } from "../../hooks/useResource";
-import { useStoreCategories } from "../../hooks/useStoreCategories";
-import { categoryPath, productPath, sizedImage, vendorPath } from "../../utils/links";
-import { loadRecent, recentVersion } from "../../utils/recentlyViewed";
-import { askFor, fullestCategories, moveChoice, PAUSE_MS, searchPath, visitOf } from "../../utils/searchBox";
+import { productPath, sizedImage, vendorPath } from "../../utils/links";
+import { aroundTyped, askFor, moveChoice, PAUSE_MS, searchesFrom, searchPath, visitOf } from "../../utils/searchBox";
 import { pricePrefix } from "../../utils/sellingOptions";
-import { stockLabel } from "../../utils/stockLabel";
 import "./searchBox.css";
 
-const RECENT = 4, CATEGORIES = 6;
+const SEARCHES = 8;
+/** How long the mouse rests on the box before the list opens, and how long after it leaves the list closes. */
+const REST_MS = 200, LEAVE_MS = 300;
 /** Room kept under the list, and the least height worth showing. */
 const GAP = 12, LEAST = 160;
 const money = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
 /** boost: a paid spot, counted when it is seen or opened. */
 interface Choice { key: string; to: string; body: ReactNode; boost?: CountedAs }
-interface Group { title: string; choices: Choice[] }
+/** cards: the paid spots, side by side. The other groups are rows. heading: shown above it; otherwise only read out. */
+interface Group { title: string; choices: Choice[]; cards?: boolean; heading?: boolean }
 
-function productChoice(product: SuggestedProduct, sponsored = false): Choice {
-  const stock = stockLabel(product.unitStock ?? product.stock, 0, product.preorder);
-  return { key: `product:${product._id}`, to: productPath(product), body: <>
-    <img src={sizedImage(product.image, 160)} alt="" width="44" height="44" decoding="async" />
-    <span className="suggest-name">{product.name}{sponsored && <small>Sponsored{product.seller && ` · ${product.seller.name}`}</small>}{stock.state !== "in" && <small>{stock.text}</small>}</span>
-    <span className="suggest-price">{pricePrefix(product)}{money(product.price)}</span>
-  </> };
+const picture = (url: string) => <img src={sizedImage(url, 160)} alt="" width="52" height="52" decoding="async" />;
+/** A search to run. typed: the part the shopper wrote; the rest is bold. */
+function searchChoice(name: string, typed = ""): Choice {
+  const [before, same, after] = aroundTyped(name, typed);
+  return { key: `search:${name}`, to: searchPath(name), body: <><span className="suggest-name"><b>{before}</b>{same}<b>{after}</b></span><ChevronRightIcon aria-hidden="true" /></> };
 }
-const categoryChoice = ({ slug, name }: { slug: string; name: string }): Choice => ({
-  key: `category:${slug}`, to: categoryPath(slug), body: <><span className="suggest-icon"><LayoutGridIcon aria-hidden="true" /></span><span className="suggest-name">{name}</span></>,
+const storeChoice = ({ slug, name }: SuggestedStore): Choice => ({
+  key: `store:${slug}`, to: vendorPath(slug), body: <><StoreIcon aria-hidden="true" /><span className="suggest-name"><b>{name}</b> <small>Store</small></span><ChevronRightIcon aria-hidden="true" /></>,
 });
-const storeChoice = ({ slug, name, logo }: SuggestedStore, sponsored = false): Choice => ({
+const paidProduct = (product: SuggestedProduct): Choice => ({
+  key: `product:${product._id}`, to: productPath(product), body: <>
+    {picture(product.image)}
+    <span className="suggest-name"><b>{product.name}</b><span className="suggest-price">{pricePrefix(product)}{money(product.price)}</span><small>Sponsored{product.seller && ` · ${product.seller.name}`}</small></span>
+  </>,
+});
+const paidStore = ({ slug, name, logo }: SuggestedStore): Choice => ({
   key: `store:${slug}`, to: vendorPath(slug), body: <>
-    {logo ? <img src={sizedImage(logo, 160)} alt="" width="44" height="44" decoding="async" /> : <span className="suggest-icon"><StoreIcon aria-hidden="true" /></span>}
-    <span className="suggest-name">{name}{sponsored && <small>Sponsored store</small>}</span>
+    {logo ? picture(logo) : <span className="suggest-icon"><StoreIcon aria-hidden="true" /></span>}
+    <span className="suggest-name"><b>{name}</b><small>Sponsored store</small></span>
   </>,
 });
 /** opening: the object made when the list was opened, so typing on doesn't count the same spot again. */
 function paidChoice(spot: PaidSpot, opening: object): Choice {
-  const choice = spot.kind === "product" ? productChoice(spot.product, true) : storeChoice(spot.store, true);
+  const choice = spot.kind === "product" ? paidProduct(spot.product) : paidStore(spot.store);
   return { ...choice, boost: spot.kind === "product"
     ? { visit: visitOf(opening, choice.key), shown: { place: "suggest", product: spot.product._id }, ...(spot.product.seller && { seller: spot.product.seller.slug }) }
     : { visit: visitOf(opening, choice.key), shown: { place: "suggest", store: spot.store.slug } } };
 }
 
-/** Around a paid row, to see whether it is on the screen. */
-function CountedRow({ boost, children }: { boost: CountedAs; children: ReactNode }) {
+/** Around a paid card, to see whether it is on the screen. */
+function CountedCard({ boost, children }: { boost: CountedAs; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   return <div ref={box} role="presentation" {...useBoostCount(box, boost)}>{children}</div>;
 }
@@ -86,7 +91,6 @@ export default function SearchBox({ onSearched, query, setQuery, showSubmit = fa
   showSubmit?: boolean;
 }) {
   const navigate = useNavigate();
-  const { user, loading: signingIn } = useCustomerAuth();
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null), inputRef = useRef<HTMLInputElement>(null), panelRef = useRef<HTMLDivElement>(null);
   // Null while closed; a new object each time it opens.
@@ -101,34 +105,42 @@ export default function SearchBox({ onSearched, query, setQuery, showSubmit = fa
   const asked = open && wanted ? paused : "";
   const found = useResource(asked ? `suggest:${asked}` : null, () => searchApi.suggestions(asked));
   const starting = open && !wanted;
-  const recent = useResource(starting && !signingIn ? `search-recent:${user?._id ?? "guest"}:${recentVersion()}` : null, () => loadRecent(!!user), user?._id ?? "guest");
   // Read again when the list is opened in a later minute: boosts start, end and take turns while the shop stays open.
   const spots = useResource(starting ? `search-sponsored:${opening.minute}` : null, searchApi.sponsored);
   const spotsWait = spots.loading && !spots.data;
-  const { categories } = useStoreCategories(starting);
+  const trending = useResource(starting ? "search-trending" : null, () => homeApi.popular(SEARCHES));
   const settled = !!wanted && asked === wanted && !found.loading;
 
   const groups = useMemo<Group[]>(() => {
     if (!opening) return [];
     const paid = ((wanted ? found.data?.sponsored : spots.data?.sponsored) ?? []).map((spot) => paidChoice(spot, opening));
-    const keys = new Set(paid.map((choice) => choice.key));
-    const list = wanted ? [
-      { title: "Sponsored", choices: paid },
-      { title: "Products", choices: (found.data?.products ?? []).map((product) => productChoice(product)) },
-      { title: "Categories", choices: (found.data?.categories ?? []).map(categoryChoice) },
-      { title: "Stores", choices: (found.data?.stores ?? []).map((store) => storeChoice(store)) },
+    const typed = query.trim(), names = (list?: { name: string }[]) => searchesFrom((list ?? []).map((product) => product.name), typed, SEARCHES);
+    const list: Group[] = wanted ? [
+      { title: "Sponsored", cards: true, choices: paid },
+      { title: "Searches", choices: [searchChoice(typed, typed), ...names(found.data?.products).map((name) => searchChoice(name, typed))] },
+      { title: "Stores", choices: (found.data?.stores ?? []).map(storeChoice) },
     ] : [
-      { title: "Recently viewed", choices: (recent.data?.products ?? []).map((product) => productChoice(product)).filter((choice) => !keys.has(choice.key)).slice(0, RECENT) },
-      { title: "Sponsored", choices: paid },
-      { title: "Browse categories", choices: spotsWait ? [] : fullestCategories(categories, CATEGORIES).map(categoryChoice) }, // so they don't move when the paid ones arrive
+      { title: "Sponsored", cards: true, choices: paid },
+      { title: "Trending Searches", heading: true, choices: spotsWait ? [] : names(trending.data?.products).map((name) => searchChoice(name)) }, // so they don't move when the paid ones arrive
     ];
     return list.filter((group) => group.choices.length);
-  }, [opening, wanted, found.data, spots.data, spotsWait, recent.data, categories]);
-  const all: Choice | null = query.trim() ? { key: "all", to: searchPath(query), body: <><SearchIcon aria-hidden="true" /><span>View all results for “{query.trim()}”</span><ArrowRightIcon aria-hidden="true" /></> } : null;
-  const choices = [...groups.flatMap((group) => group.choices), ...(all ? [all] : [])];
-  const nothing = settled && !found.error && !groups.length;
+  }, [opening, wanted, query, found.data, spots.data, spotsWait, trending.data]);
+  const choices = groups.flatMap((group) => group.choices);
+  // While typing, the text itself is always one of the choices.
+  const matches = choices.length - 1;
+  const nothing = settled && !found.error && matches === 0;
   const shown = open && choices.length > 0;
   const optionId = (index: number) => `${id}-option-${index}`;
+
+  // The mouse alone opens and closes the list. A finger or a pen doesn't rest, and a box that is being used stays open.
+  const resting = useRef(0);
+  useEffect(() => () => window.clearTimeout(resting.current), []);
+  const onRest = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    window.clearTimeout(resting.current);
+    if (event.type === "pointerenter") resting.current = window.setTimeout(show, REST_MS);
+    else resting.current = window.setTimeout(() => { if (document.activeElement !== inputRef.current) close(); }, LEAVE_MS);
+  };
 
   // The list ends above the bottom of what can be seen, so also above a phone's keyboard.
   useLayoutEffect(() => {
@@ -179,42 +191,41 @@ export default function SearchBox({ onSearched, query, setQuery, showSubmit = fa
   };
 
   let index = -1;
-  const row = (choice: Choice, className = "") => {
+  const row = (choice: Choice, className: string) => {
     const at = ++index;
     const link = (
-      <Link key={choice.key} id={optionId(at)} role="option" aria-selected={at === chosen} tabIndex={-1} to={choice.to} className={`suggest-row${className}`}
+      <Link key={choice.key} id={optionId(at)} role="option" aria-selected={at === chosen} tabIndex={-1} to={choice.to} className={className}
         onClick={(event) => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey) leave(); }}>{choice.body}</Link>
     );
-    return choice.boost ? <CountedRow key={choice.key} boost={choice.boost}>{link}</CountedRow> : link;
+    return choice.boost ? <CountedCard key={choice.key} boost={choice.boost}>{link}</CountedCard> : link;
   };
   return (
-    <form ref={formRef} onSubmit={submit} role="search" className="nav-search">
+    <form ref={formRef} onSubmit={submit} onPointerEnter={onRest} onPointerLeave={onRest} role="search" className="nav-search">
       <input ref={inputRef} type="search" enterKeyHint="search" placeholder="Search fresh produce, dairy, pantry…" aria-label="Search products" aria-keyshortcuts="/"
         role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && chosen >= 0 ? optionId(chosen) : undefined}
         autoComplete="off" autoCorrect="off" spellCheck={false}
         value={query} onChange={(event) => { setQuery(event.target.value); setChosen(-1); show(); }}
         onFocus={show} onClick={show} onKeyDown={onKeyDown} />
       <SearchIcon aria-hidden="true" />
-      {showSubmit && <button type="submit" className="nav-search-submit" aria-label="Submit search"><SearchIcon aria-hidden="true" /></button>}
+      {showSubmit && <button type="submit" className="nav-search-submit" aria-label="Search"><span>Search</span></button>}
       {query ? <button type="button" className="nav-search-clear" onClick={() => { setQuery(""); setChosen(-1); inputRef.current?.focus(); }} aria-label="Clear search"><XIcon aria-hidden="true" /></button>
         : <kbd aria-hidden="true">/</kbd>}
       {shown && (
         // Pressing in the list doesn't take the focus out of the box, so the keyboard stays and the list isn't closed first.
         <div ref={panelRef} className="suggest" onMouseDown={(event) => event.preventDefault()}>
           <button type="button" className="suggest-close" onClick={() => { close(); inputRef.current?.blur(); }}>Close <XIcon aria-hidden="true" /></button>
-          {nothing && <p className="suggest-none">No matching products found.</p>}
           <div id={`${id}-list`} role="listbox" aria-label="Search suggestions">
             {groups.map((group) => (
-              <div key={group.title} role="group" aria-label={group.title} className="suggest-group">
-                <p className="suggest-title" aria-hidden="true">{group.title}</p>
-                {group.choices.map((choice) => row(choice))}
+              <div key={group.title} role="group" aria-label={group.title} className={group.cards ? "suggest-cards" : undefined}>
+                {group.heading && <p className="suggest-title" aria-hidden="true"><TrendingUpIcon /> {group.title}</p>}
+                {group.choices.map((choice) => row(choice, group.cards ? "suggest-card" : "suggest-row"))}
               </div>
             ))}
-            {all && row(all, " suggest-all")}
           </div>
+          {nothing && <p className="suggest-none">No matching products found.</p>}
         </div>
       )}
-      <span role="status" className="sr-only">{shown && settled ? nothing ? "No matching products found." : `${choices.length - 1} suggestions` : ""}</span>
+      <span role="status" className="sr-only">{shown && settled ? nothing ? "No matching products found." : `${matches} suggestions` : ""}</span>
     </form>
   );
 }

@@ -283,10 +283,10 @@ packages. Nobody has it until the Super Admin ticks it in a package: older packa
 
 | When | What is shown |
 | --- | --- |
-| Before typing | Up to 4 paid products and stores, below "Recently viewed" and above "Browse categories". |
-| While typing | Up to 2, above the products, and only when the name matches. Better matches first. |
+| Before typing | Up to 4 paid products and stores, as cards above "Trending Searches". |
+| While typing | Up to 2 cards on top, when the name matches, or sounds like the text when nothing else in the shop fits (SEARCH_SUGGESTIONS.md). Better matches first. |
 
-- Always in a group of their own called Sponsored, and every row says Sponsored too, with the seller.
+- Always in a group of their own called Sponsored, and every card says Sponsored too, with the seller.
 - What is shown there isn't repeated in the lists below; the next match takes its place. Paying never changes their order.
 - One seller gets at most half of the spots while another seller could be shown; a spot stays empty instead. Turns change
   every 10 minutes.
