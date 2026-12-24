@@ -32,6 +32,7 @@ import { cashHeld, handIn, heldOrders, notifyPayment, readDoorPayment, recordPay
 import { adminOrderView } from './adminOrderController.js';
 import { forStaff } from '../services/staffOrders.js';
 import { momoPending, momoPendingError } from '../services/paystack.js';
+import { paymentReference, riderTrip, tripNumber } from '../services/trips.js';
 
 const PAGE = 20;
 /** The most orders one hand-in can cover; the rest stay held for the next count. */
@@ -258,9 +259,13 @@ export const riderPaymentController = {
    * phone, page won't open). Body: { reason, itemsChecked: true, payment: { method, reference } }. Staff phone the
    * customer first. Only while a rider is out with the order. Cash counts as held by that rider. Sent again: returns the
    * order unchanged.
+   * An order in a trip (services/trips.ts) is finished with every other part, like at the door: the customer has all
+   * the items and paid once. Refused while a part isn't out with the same rider. Without `payment` it can only finish
+   * what Paystack already paid.
    */
   complete: async (req: Request, res: Response) => {
-    const paid = await readDoorPayment(req.body);
+    validate.bodyObject(req.body);
+    const paid = req.body.payment === undefined && req.body.itemsChecked === true ? null : await readDoorPayment(req.body);
     const reason = validate.text(req.body, 'reason', { required: true, max: 300 });
     const id = validate.id(req.params.id, 'Order ID');
     const order = await transaction(async (session) => {
@@ -273,22 +278,34 @@ export const riderPaymentController = {
       const partner = new Types.ObjectId(String(assignment.deliveryPartner));
       if (await DeliveryPartner.exists({ _id: partner, email: req.admin.email.toLowerCase() }).session(session))
         throw new HttpError(403, 'Someone else has to complete your own delivery');
-      // Paid on the order page (services/paystack.ts): nothing to record but who completed it and why.
-      if (order.payment?.provider === 'paystack') order.set({ 'payment.itemsChecked': true, 'payment.withoutCode': { reason, by: req.admin.email } });
-      else if (await momoPending(order._id, session, order.trip)) throw momoPendingError();
-      else await recordPayment(order, paid, partner, session, { reason, by: req.admin.email });
-      record(assignment, 'Delivered', 'management', 'Completed by GreenFarm after phoning the customer');
-      order.deliveryStatus = 'Delivered';
-      setStatus(order, 'Delivered', 'Delivered. GreenFarm confirmed it with the customer by phone.', 'admin');
-      await assignment.save({ session });
-      await order.save({ session });
-      await auditPlatformOrder(order, req.admin, 'platform-delivery-completed', session, 'Delivered', reason);
-      await notifyOrder(order, 'Delivered', session, true);
-      const online = order.payment?.provider === 'paystack';
-      if (!online) await notifyPayment(order, session);
+      const { parts, missing } = await riderTrip(order, assignment, session);
+      const behind = missing[0] ?? parts.find((part) => part.order.status !== 'Out for Delivery')?.order;
+      if (behind) throw new HttpError(409, `${behind.vendorSnapshot?.name ?? "GreenFarm"}'s part of this order (#${behind.number}) isn't out with the rider yet. Finish every part together.`);
+
+      // The money: what Paystack already has is only marked; the rest is one payment, each part its own amount.
+      const withoutCode = { reason, by: req.admin.email };
+      const due = parts.map((part) => part.order).filter((part) => part.payment?.provider !== 'paystack');
+      if (due.length && !paid) throw new HttpError(400, 'Choose how the customer paid: cash or mobile money');
+      if (due.length && await momoPending(order._id, session, order.trip)) throw momoPendingError();
+      for (const [index, part] of due.entries())
+        await recordPayment(part, paid!.reference ? { ...paid!, reference: paymentReference(paid!.reference, index) } : paid!, partner, session, withoutCode);
+
+      // Every part is delivered. The first one tells the customer; the others only their seller (and email a receipt).
+      for (const [index, part] of parts.entries()) {
+        if (!due.includes(part.order)) part.order.set({ 'payment.itemsChecked': true, 'payment.withoutCode': withoutCode });
+        record(part.assignment, 'Delivered', 'management', 'Completed by GreenFarm after phoning the customer');
+        part.order.deliveryStatus = 'Delivered';
+        setStatus(part.order, 'Delivered', 'Delivered. GreenFarm confirmed it with the customer by phone.', 'admin');
+        await part.assignment.save({ session });
+        await part.order.save({ session });
+        await auditPlatformOrder(part.order, req.admin, 'platform-delivery-completed', session, 'Delivered', reason);
+        await notifyOrder(part.order, 'Delivered', session, !index, {}, index ? { customer: false, customerEmail: true } : {});
+      }
+      const amount = roundMoney((due.length ? due : [order]).reduce((sum, part) => sum + Math.round(part.total * 100), 0) / 100);
+      if (due[0]) await notifyPayment(due[0], session, 'recorded', due.length > 1 ? { amount, number: tripNumber(order.parentOrderId) } : undefined);
       await createNotification({
         audience: 'individual', recipient: String(partner), recipientAccount: 'partner', type: 'order', title: 'Delivery completed',
-        message: `GreenFarm completed order #${order.number} for you (${cedis(order.total)}, ${online ? 'paid by mobile money through Paystack' : paid.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
+        message: `GreenFarm completed ${parts.length > 1 ? 'orders' : 'order'} ${parts.map((part) => `#${part.order.number}`).join(', ')} for you (${cedis(amount)}, ${!due.length ? 'paid by mobile money through Paystack' : paid!.method === 'cash' ? 'cash you now hold' : 'mobile money'}).`, link: '/delivery-partner/history',
       }, session);
       return order;
     }).catch(rethrowUsedReference);

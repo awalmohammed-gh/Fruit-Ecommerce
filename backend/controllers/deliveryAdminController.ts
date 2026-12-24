@@ -12,6 +12,7 @@
  * Phase 16: the assignments list always names the statuses it wants, so the page, its total and its tab counts come
  * from the { status, updatedAt, _id } index (backend/DATABASE_INDEXES.md).
  */
+import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import DeliveryPartner, {
   APPLICATION_STATUSES,
@@ -199,7 +200,12 @@ export function deliveryAdminController(_config: AppConfig) {
         by: manager(req),
         at: new Date(),
       });
-      await partner.save();
+      // Saved only if nobody decided meanwhile: two staff pressing Approve and Reject together can't both count.
+      partner.$where = { applicationStatus: current };
+      await partner.save().catch((error: unknown) => {
+        throw error instanceof mongoose.Error.DocumentNotFoundError
+          ? new HttpError(409, "Someone else just decided this application. Reload the page to see it.") : error;
+      });
       if (status === "Suspended") await endAllAccess("partner", partner._id);
       await recordOperation(req.admin, "partner-application-reviewed", { kind: "partner", id: String(partner._id), label: partner.fullName }, status);
       // Suspension blocks the partner at once; anything they still hold needs a new partner.

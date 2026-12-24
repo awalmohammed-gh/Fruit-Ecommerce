@@ -36,7 +36,10 @@ key, mobile money works as described above (GreenFarm's number and a transaction
 
 Customer refuses or can't pay: no code is given, and the rider reports a failed delivery as before.
 Customer can't give the code: the office phones them and finishes the delivery from the order window ("Customer can't
-give the code"). The reason is kept in the audit log with the administrator's name.
+give the code"). The reason is kept in the audit log with the administrator's name. An order that travels with other
+sellers' parts is finished with all of them, as one payment; it is refused while a part isn't out with the rider.
+
+Wrong codes: five in 15 minutes, counted per code. The parts of a trip share one code, so they share the five tries.
 
 ## The customer's receipt
 

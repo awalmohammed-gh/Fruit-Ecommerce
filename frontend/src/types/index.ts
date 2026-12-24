@@ -214,7 +214,7 @@ export interface Order {
      * the same checkout. One rider brings them together, with one code and one payment. None: it travels alone.
      */
     trip?: string | null;
-    /** Customer's order page only: the parts travelling together, and what is still to pay for all of them. */
+    /** The customer's order page, and the office while the rider is out: the parts travelling together, and what is still to pay for all of them. */
     tripSummary?: TripSummary;
     /** The seller who sold this order, as it was when the order was placed (Phase 11). None means GreenFarm. */
     vendorSnapshot?: { name: string; slug: string } | null;

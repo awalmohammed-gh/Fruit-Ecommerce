@@ -3,6 +3,8 @@
  * (or "Collected" when the customer's own rider picks it up), each with its time from the order's status history.
  * A cancelled order shows only the steps it reached, then a red "Cancelled" step with when and why, instead of a full
  * row of unreached steps. A finished order (delivered or cancelled) has no pulsing "Current" step.
+ * After a failed or declined delivery the order is back at "Packed" and says another attempt is being arranged; the
+ * later steps are empty again, and a step reached twice shows its latest time.
  * A pre-order starts at "Pre-ordered" instead of "Order Placed", and is confirmed when its goods arrive.
  * Props: order. Not reusable outside order tracking.
  */
@@ -33,6 +35,9 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
   // Delivered and cancelled orders are finished: nothing is "current" any more.
   const finished = cancelled || order.status === "Delivered";
 
+  // The last attempt failed or the rider declined, and nobody has it now.
+  const nextAttempt = order.status === "Packed" && (order.deliveryStatus === "Failed Delivery" || order.deliveryStatus === "Declined");
+
   const statusIcons: Record<string, LucideIcon> = {
     "Pre-ordered": ClockIcon,
     "Order Placed": ClockIcon,
@@ -53,6 +58,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
       case "Confirmed":
         return order.preorder ? "Your goods have arrived and your order is confirmed" : "Your order has been confirmed by the seller";
       case "Packed":
+        if (nextAttempt) return "GreenFarm is arranging another delivery attempt";
         return pickup ? "Your items are packed and ready for your rider" : "Your items are packed and ready for delivery";
       case "Assigned":
         return "A delivery partner has been assigned";
@@ -91,9 +97,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
           const isCurrent = i === currentIdx && !finished;
           const isCancelStep = status === "Cancelled";
 
-          const historyEntry = order.statusHistory?.find(
-            (h) => h.status === status,
-          );
+          const historyEntry = isCompleted ? order.statusHistory?.filter((h) => h.status === status).at(-1) : undefined;
 
           return (
             <div key={status} className="flex gap-4 group">

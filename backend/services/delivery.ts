@@ -74,6 +74,7 @@ export function syncOrder(order: OrderDocument, assignment: AssignmentDocument, 
     order.deliveryPartner = null;
     order.assignment = null;
     order.riderArrivedAt = null;
+    order.set("liveLocation", undefined);
     setStatus(order, "Packed", note, "rider");
   }
 }
@@ -131,8 +132,9 @@ async function assignPart(order: OrderDocument, partner: DeliveryPartnerDocument
   order.deliveryStatus = "Assigned";
   // The customer no longer needs the "no rider free yet" message.
   order.riderNotice = null;
-  // The new rider hasn't arrived anywhere yet.
+  // The new rider hasn't arrived anywhere yet, and the map must not show the last one.
   order.riderArrivedAt = null;
+  order.set("liveLocation", undefined);
   const note = `${current ? "Reassigned" : "Assigned"} to ${partner.fullName}`;
   if (order.status === "Assigned") order.statusHistory.push({ status: "Assigned", note, timestamp: new Date() });
   else setStatus(order, "Assigned", note, "admin");

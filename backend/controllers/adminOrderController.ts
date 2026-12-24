@@ -34,6 +34,7 @@ import { present, restoreStock, setStatus, transaction, withPartner } from "../s
 import { pickupFor, pickupPoints } from "../services/delivery.js";
 import { riderPayments } from "../services/riderPayments.js";
 import { forStaff } from "../services/staffOrders.js";
+import { tripSummaries } from "../services/trips.js";
 import { closeForCancelledOrder } from "../services/delivery.js";
 import { createNotification, notifyOrder } from "../services/notifications.js";
 import { fieldName } from "../middleware/fieldName.js";
@@ -98,14 +99,17 @@ async function findOrder(id: unknown) {
  */
 export async function adminOrderView(order: OrderDocument) {
   await order.populate("deliveryPartner", "fullName phone transportType");
-  const [assignments, points, payTo] = await Promise.all([
+  const [assignments, points, payTo, trips] = await Promise.all([
     DeliveryAssignment.find({ order: order._id }).sort({ assignedAt: 1 }).populate("deliveryPartner", "fullName phone").lean(),
     pickupPoints([order]),
     order.status === "Out for Delivery" ? riderPayments().then((settings) => settings.mobileMoney) : null,
+    // What the customer owes for every part the rider brings: finishing without the code finishes them all.
+    order.status === "Out for Delivery" ? tripSummaries([order]) : null,
   ]);
+  const tripSummary = order.trip && trips?.get(String(order.trip));
   return {
     ...present(order, "admin"), assignments: assignments.map(({ __v: _v, ...fields }) => fields), pickupFrom: pickupFor(points, order),
-    statusOptions: statusOptions(order.status as OrderStatus), ...(payTo && { payTo }),
+    statusOptions: statusOptions(order.status as OrderStatus), ...(payTo && { payTo }), ...(tripSummary && { tripSummary }),
   };
 }
 const respond = async (req: Request, res: Response, order: OrderDocument, message: string) => {

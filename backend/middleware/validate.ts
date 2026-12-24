@@ -557,11 +557,15 @@ export function category(body: unknown, partial = false) {
   return fields;
 }
 const objectId = /^[a-f\d]{24}$/i;
+/**
+ * A database ID from an address or a form, always in small letters: MongoDB reads "AB" and "ab" as the same ID, so
+ * anything counted or compared by ID must see one spelling.
+ */
 export function id(value: unknown, label: string) {
   // A malformed ID almost always comes from an old or mistyped link, so say what the person would see.
   if (typeof value !== "string" || !objectId.test(value))
     throw new HttpError(400, `We couldn't find that ${thingName(label)}`);
-  return value;
+  return value.toLowerCase();
 }
 /**
  * Cart lines: one per selling option, duplicates merged, prices never read from the client. A line without a variantId

@@ -109,7 +109,8 @@ export const adminOrdersApi = {
   handOver: (id: string, code: string) =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/handover`, { method: "POST", body: JSON.stringify({ code }) }),
   // Finishes a delivery when the customer can't give the rider their code; staff phone them first. Needs delivery:write.
-  complete: (id: string, body: { reason: string; itemsChecked: true; payment: DoorPayment }) =>
+  // No payment: only for an order already paid by mobile money through Paystack.
+  complete: (id: string, body: { reason: string; itemsChecked: true; payment?: DoorPayment }) =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/complete`, { method: "POST", body: JSON.stringify(body) }),
   summary: () => apiRequest<{ summary: OrderSummary }>("/admin/orders/summary"),
   revenue: (granularity: Granularity) => apiRequest<{ buckets: RevenueBucketResponse[] }>(`/admin/orders/revenue${toQuery({ granularity })}`),

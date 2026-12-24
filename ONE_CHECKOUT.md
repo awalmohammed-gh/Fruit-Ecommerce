@@ -36,6 +36,7 @@ Older orders are unchanged. One seller's own checkout (`/checkout/:vendorSlug`) 
 | Assigning a rider | Refused until every part of the trip is confirmed by its seller. Assigning one part gives every part to the same rider. |
 | Rider steps | Accepting, declining, reporting a failure and setting off apply to the whole trip. "Picked up" is confirmed seller by seller. The rider can't set off, check the code or take payment while a part is still uncollected. |
 | Payment | Cash or a typed mobile money ID covers the whole trip. Each part records its own amount; a typed ID becomes `ID`, `ID-2`, `ID-3`… because an ID can be used only once. A Paystack request asks for the trip's total and, once confirmed, pays every part. If a part was paid or cancelled in the meantime, the office is told to refund the money. |
+| No code | The office finishes every part together, with one payment. The window shows the amount for the whole trip. |
 | Finance | Unchanged. Payments stay per part, so cash hand-ins, office checks, commission, payouts and refunds work as before. |
 
 ## Where it lives
