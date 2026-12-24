@@ -57,7 +57,7 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/forgot-password$/, 'Forgot password'],
   [/^\/reset-password$/, 'Reset password'],
   [/^\/cart$/, 'Your cart'],
-  [/^\/checkout$/, 'Checkout'],
+  [/^\/checkout(\/[^/]+)?$/, 'Checkout'],
   [/^\/account(?:\/(?:profile|account|security|preferences|notifications|help))?$/, 'My account'],
   [/^\/my-orders(\/.*)?$/, 'My orders'],
   [/^\/my-address$/, 'Saved addresses'],
@@ -85,6 +85,14 @@ export function summary(text: string, max = 155) {
 }
 
 const labelFromSlug = (slug: string) => slug.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+
+/**
+ * What narrows or reorders a product list. Such a view is not a page of its own in search results. Anything else in an
+ * address, like the tracking codes Facebook and WhatsApp add to shared links (fbclid, utm_source), changes nothing.
+ * "filtered" is how the website says filters are on (frontend/src/utils/pageMetadata.ts).
+ */
+const LIST_FILTERS = new Set(['category', 'subcategory', 'type', 'minPrice', 'maxPrice', 'organic', 'stock', 'inStock', 'availability', 'vendor', 'location', 'minRating', 'onSale', 'sort', 'q', 'filtered']);
+const isFiltered = (query: Query) => Object.keys(query).some((key) => LIST_FILTERS.has(key));
 
 function pageNumber(query: Query) {
   const value = Number(one(query, 'page') || 1);
@@ -155,7 +163,7 @@ async function categoryPage(slug: string, query: Query, siteUrl: string, content
   if (!category) return null;
   const { siteName, defaultDescription, socialImage } = content.seo!;
   const page = pageNumber(query);
-  const filtered = Object.keys(query).some((key) => key !== 'page');
+  const filtered = isFiltered(query);
   const path = `/category/${category.slug}`;
   const products = await publicListings({ category: category.slug }, [{ $project: { name: 1, slug: 1 } }], undefined, [
     { $sort: { createdAt: -1, _id: -1 } }, { $limit: 12 },
@@ -282,7 +290,7 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
     const category = one(query, 'category');
     if (category) return { ...(await categoryPage(category, {}, siteUrl, content) ?? { title: named('Shop'), description: defaultDescription!, image: socialImage! }), canonical: `/category/${category}`, robots: 'noindex,follow' };
     const page = pageNumber(query);
-    const filtered = Object.keys(query).some((key) => key !== 'page');
+    const filtered = isFiltered(query);
     const [total, categories] = await Promise.all([
       countPublicProducts(),
       Category.find({ isActive: { $ne: false } }).sort({ name: 1 }).select('name').lean(),
@@ -302,10 +310,10 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
   }
 
   const product = /^\/products\/([^/]+)$/.exec(path);
-  if (product) return (await productPage(decodeURIComponent(product[1]!), siteUrl, siteName!)) ?? notFound(named, defaultDescription!);
+  if (product) return (await productPage(product[1]!, siteUrl, siteName!)) ?? notFound(named, defaultDescription!);
 
   const category = /^\/category\/([^/]+)$/.exec(path);
-  if (category) return (await categoryPage(decodeURIComponent(category[1]!), query, siteUrl, content)) ?? notFound(named, defaultDescription!);
+  if (category) return (await categoryPage(category[1]!, query, siteUrl, content)) ?? notFound(named, defaultDescription!);
 
   if (path === '/deals') {
     const onSale = await countPublicProducts({ discount: { $gt: 0 } });
@@ -320,7 +328,7 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
 
   const promotion = /^\/promotions\/([^/]+)$/.exec(path);
   if (promotion) {
-    const campaign = await runningCampaignFields(decodeURIComponent(promotion[1]!).toLowerCase());
+    const campaign = await runningCampaignFields(promotion[1]!.toLowerCase());
     if (!campaign) return notFound(named, defaultDescription!);
     const campaignPath = `/promotions/${campaign.slug}`;
     return {
@@ -354,9 +362,14 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
 const notFound = (named: (title: string) => string, description: string): Page =>
   ({ status: 404, title: named('Page not found'), description, canonical: null, robots: 'noindex,nofollow' });
 
-/** Metadata for one storefront address, e.g. ("/products/cheese-200g", {}). */
+/** An address as people read it ("%20" is a space). One that can't be read, such as "/products/100%", is left as it is: no page has it. */
+function readable(path: string) {
+  try { return decodeURIComponent(path); } catch { return path; }
+}
+
+/** Metadata for one storefront address as the browser sends it, e.g. ("/products/cheese-200g", {}). */
 export async function pageMeta(rawPath: string, query: Query, siteUrl: string): Promise<PageMeta> {
-  const path = rawPath.replace(/\/+$/, '') || '/';
+  const path = readable(rawPath).replace(/\/+$/, '') || '/';
   const content = await siteContent();
   const page = await describe(path, query, siteUrl, content);
   const siteName = content.seo!.siteName!;

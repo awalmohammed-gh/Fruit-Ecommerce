@@ -8,7 +8,9 @@
  * hand loads them all. Hero reads the saved slides through useSiteContent.
  * A paid brand advert (hooks/useBrandPicture.ts) is the second slide, never the first. It joins only while the first
  * slide is still showing, so the banner never jumps; otherwise it waits for the next visit. The whole slide is its link,
- * and it can still be swiped: a drag is not a click. When the admin has hidden every slide, it stands alone.
+ * and it can still be swiped: a drag is not a click. Autoplay waits while the keyboard is on something in the banner (its
+ * slide would leave, and the keyboard's place with it) and never runs when the device asks for less
+ * motion. When the admin has hidden every slide, a brand's advert stands alone.
  */
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type TransitionEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
@@ -181,7 +183,9 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
   useEffect(() => {
     // Autoplay starts once the first photo is in, so the next slide never arrives without its picture. 0 seconds: off.
     if (!isSlider || !autoplaySeconds || preview || tabHidden || !primed || dragging) return;
-    const timer = window.setTimeout(() => {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const timer = window.setInterval(() => {
+      if (calm.matches || section.current?.querySelector(":focus-visible")) return;
       setTrackIndex((current) => {
         if (current >= count + 1) {
           pendingStep.current = 2;
@@ -192,7 +196,7 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
         return current + 1;
       });
     }, autoplaySeconds * 1000);
-    return () => window.clearTimeout(timer);
+    return () => window.clearInterval(timer);
   }, [isSlider, preview, tabHidden, primed, dragging, trackIndex, count, autoplaySeconds]);
 
   const handleTrackTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {

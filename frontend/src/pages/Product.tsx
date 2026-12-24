@@ -608,14 +608,18 @@ function Catalogue({ search }: { search: boolean }) {
                     ? "The minimum price must be less than the maximum price."
                     : shelf && category
                       ? `Nothing is listed under ${shelf} right now.`
-                      : "Try another department or adjust your filters."}
+                      : activeFilters.length
+                        ? "Try another department or adjust your filters."
+                        : "Check the spelling, or look through everything we sell."}
                 </p>
                 {shelf && category && !badBudget ? (
                   <button onClick={leaveShelf}>
                     View all {nameOf(category)}
                   </button>
-                ) : (
+                ) : activeFilters.length ? (
                   <button onClick={clearFilters}>Clear filters</button>
+                ) : (
+                  <button onClick={() => navigate("/products")}>Browse all groceries</button>
                 )}
               </div>
             )}
