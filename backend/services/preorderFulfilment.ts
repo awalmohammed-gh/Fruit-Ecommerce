@@ -234,7 +234,7 @@ export async function sweepPreorders(now = new Date()) {
         const name = optionName(product, option);
         const late = `${name} was expected ${expectedText(preorder.expectedFrom, preorder.expectedTo)} and customers are still waiting for ${stillWaiting(preorder)}.`;
         await notifyVendor(vendorId, { type: 'vendor-order', permission: 'orders:read', page: 'preorders', title: 'Pre-order is late', message: `${late} Record what arrived, or give a new date.` }, session);
-        await notifyAdmin('systemAlerts', { title: 'Pre-order is late', message: late, link: '/admin/preorders?state=overdue' }, session);
+        await notifyAdmin('systemAlerts', { title: 'Pre-order is late', message: late, link: '/admin/preorders?state=late' }, session);
         return true;
       });
       if (told) reported += 1;

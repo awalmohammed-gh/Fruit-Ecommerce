@@ -1,117 +1,180 @@
 /**
- * Admin pre-orders page (/admin/preorders), with two views:
- * - All sellers (default): every option on pre-order, late ones first, with who sells it, how many are waited for and
- *   the platform's totals. ?state= narrows it, ?vendor= shows one seller, ?page= pages it.
- * - GreenFarm's own (?view=own): the same board sellers have, for GreenFarm's products.
+ * AdminPreorders (/admin/preorders): every selling option on pre-order across the marketplace (feature: pre-orders).
+ * Module: pages/admin. The page holds the filters (in the address), the chosen rows and which window is open; its parts
+ * are in pages/admin/preorders and its rules in lib/preorderPage.ts. ?view=own is GreenFarm's own side, which also lists
+ * the customers waiting for GreenFarm's goods.
  *
- * Module: pages/admin, pre-orders. Hooks: useAdminAuth, useSearchParams, useResource. API: GET /api/admin/preorders and
- * the own-product calls in components/admin/PreorderBoard.tsx. States: loading, error with retry, empty per filter.
- * A seller's new pre-orders are stopped from the seller's page (VendorProfile), where the reason is given.
- * Security: needs orders:read; recording goods needs catalog:write and orders:write. The server checks every request,
- * and the all-sellers list names no customers.
+ * What each person can do (the server checks every request again): reading needs an orders permission. For GreenFarm's own
+ * products, Create Pre-order, editing, stopping and opening need catalog:write; recording goods and changing the date
+ * need catalog:write and orders:write. Sellers do all of this for their own; stopping a seller is on the seller's page.
+ * API: adminPreorders.all (list, counts, figures, filter choices), ownPreorders (goods, dates, waiting customers) and
+ * productsApi.update (stop and open).
  */
-import { Link, useSearchParams } from "react-router-dom";
-import { BanknoteIcon, CalendarClockIcon, HistoryIcon, HourglassIcon, TriangleAlertIcon } from "lucide-react";
-import Badge, { PreorderBadge } from "../../components/admin/Badge";
-import DataTable, { type Column } from "../../components/admin/DataTable";
-import { Segmented, Tabs, Toolbar } from "../../components/admin/Filters";
-import PageHeader from "../../components/admin/PageHeader";
-import Pagination from "../../components/admin/Pagination";
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { CalendarClockIcon, ChevronDownIcon, CirclePauseIcon, CirclePlayIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, EyeIcon, LayersIcon, PackageCheckIcon, PencilIcon, PlusIcon, ShoppingBagIcon, SquareCheckIcon, StoreIcon, XIcon } from "lucide-react";
+import toast, { errorMessage } from "../../components/toast/toast";
+import ActionMenu, { type MenuAction } from "../../components/admin/ActionMenu";
+import { Tabs } from "../../components/admin/Filters";
+import { ConfirmDialog } from "../../components/admin/Modal";
 import Panel from "../../components/admin/Panel";
-import PreorderBoard from "../../components/admin/PreorderBoard";
-import { adminLive, ORDER_DUTIES, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
-import StatCard from "../../components/admin/StatCard";
-import { Notice } from "../../components/admin/States";
-import Thumb from "../../components/admin/Thumb";
-import ui from "../../components/admin/ui.module.css";
+import { ArrivalDialog, DateDialog, WaitingOrders } from "../../components/admin/PreorderBoard";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { adminCan } from "../../frontApisRoute/auth";
-import { adminPreorders, ownPreorders, type PlatformPreorderOption, type PreorderFilter } from "../../frontApisRoute/preorders";
+import { adminPreorders, ownPreorders, type PlatformPreorderOption } from "../../frontApisRoute/preorders";
+import { productsApi } from "../../frontApisRoute/products";
+import { adminLive, ORDER_DUTIES, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
 import { useResource } from "../../hooks/useResource";
-import { shortDay, shortExpected } from "../../utils/preorders";
-import { money, number } from "./lib/format";
-import styles from "./pages.module.css";
+import { productPath } from "../../utils/links";
+import { downloadCsv } from "./lib/csv";
+import { number, plural } from "./lib/format";
+import { byProduct, canReopen, canStop, filtersFrom, listingId, rowKey, statusText, TABS } from "./lib/preorderPage";
+import OrderPager from "./orders/OrderPager";
+import CreatePreorder from "./preorders/CreatePreorder";
+import PreorderCards from "./preorders/PreorderCards";
+import PreorderDetails from "./preorders/PreorderDetails";
+import PreorderFilters from "./preorders/PreorderFilters";
+import PreorderHero from "./preorders/PreorderHero";
+import PreordersTable from "./preorders/PreordersTable";
+import ui from "../../components/admin/ui.module.css";
+import shared from "./orders/orders.module.css";
+import styles from "./preorders/preorders.module.css";
 
-const FILTERS: { value: PreorderFilter; label: string }[] = [
-  { value: "", label: "All" }, { value: "waiting", label: "Waiting" }, { value: "overdue", label: "Late" }, { value: "open", label: "Open" },
-];
-
-/** The table. A seller's name leads to their page only for people who look after sellers. */
-const columnsFor = (canVendors: boolean): Column<PlatformPreorderOption>[] => [
-  {
-    key: "product", header: "Product", primary: true, render: (option) => (
-      <div className={ui.productCell}>
-        <Thumb src={option.image} />
-        <div className={ui.cellStack}>
-          <span className={ui.cellPrimary}>{option.name}</span>
-          <span className={ui.cellSecondary}>{option.label} · {money(option.price)}</span>
-        </div>
-      </div>
-    ),
-  },
-  { key: "seller", header: "Seller", render: ({ seller }) => (seller ? <div className={ui.cellStack} style={{ alignItems: "flex-start", gap: 4 }}>{seller.own || canVendors ? <Link to={seller.own ? "/admin/preorders?view=own" : `/admin/vendors/${seller._id}`} className={styles.textLink}>{seller.name}</Link> : <span>{seller.name}</span>}{seller.suspended && <Badge tone="danger">New pre-orders stopped</Badge>}</div> : "–") },
-  { key: "status", header: "Status", render: (option) => <PreorderBadge state={option.state} overdue={option.overdue} stoppedText="Stopped by seller" /> },
-  { key: "expected", header: "Expected", render: (option) => <div className={ui.cellStack}><span>{shortExpected(option)}</span><span className={ui.cellSecondary}>Closes {shortDay(option.closesAt)}</span></div> },
-  { key: "reserved", header: "Pre-ordered", align: "right", render: (option) => <span className={ui.num}>{number(option.reserved)} of {number(option.limit)}</span> },
-  { key: "waiting", header: "Still to come", align: "right", render: (option) => <strong className={ui.num}>{number(option.waiting)}</strong> },
-  { key: "value", header: "Worth", align: "right", render: (option) => <span className={ui.num}>{money(option.value)}</span> },
-];
-
-function AllSellers() {
-  const [params, setParams] = useSearchParams();
-  const { admin } = useAdminAuth();
-  const columns = columnsFor(adminCan(admin, "vendors:read", "vendors:manage"));
-  const state = FILTERS.find((filter) => filter.value === params.get("state"))?.value ?? "";
-  const vendor = params.get("vendor") ?? "";
-  const page = Math.max(1, Number(params.get("page")) || 1);
-  const list = useResource(`admin-preorders:${vendor}:${state}:${page}`, () => adminPreorders.all({ vendor, state, page }));
-  // Every seller's pre-orders: new ones and changes show within seconds.
-  useLiveChanges(adminCan(admin, ...ORDER_DUTIES, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null, ["orders", "products"], list.reload);
-  // Changing a filter goes back to the first page.
-  const show = (change: { state?: string; vendor?: string; page?: number }) => {
-    const next = { state, vendor, page: 1, ...change };
-    setParams({ ...(next.state && { state: next.state }), ...(next.vendor && { vendor: next.vendor }), ...(next.page > 1 && { page: String(next.page) }) });
-  };
-  const { figures, pagination } = list.data ?? {};
-  const figure = (shown: string | undefined) => shown ?? <span className={ui.skeletonCell} style={{ width: 70, height: 26 }} aria-label="Loading" />;
-
-  return (
-    <>
-      <section className={ui.statGrid} aria-label="Pre-order figures">
-        <StatCard label="Orders waiting" icon={HourglassIcon} value={figure(figures && number(figures.orders))} note="For goods still to come" />
-        <StatCard label="Worth" icon={BanknoteIcon} value={figure(figures && money(figures.value))} note="With delivery; not revenue yet" />
-        <StatCard label="Moved to a later date" icon={HistoryIcon} tone={figures?.delayed ? "warning" : "default"} value={figure(figures && number(figures.delayed))} note="Orders later than first agreed" />
-        <StatCard label="Late" icon={TriangleAlertIcon} tone={figures?.overdue ? "danger" : "default"} value={figure(figures && number(figures.overdue))} note="Products past their expected date" />
-      </section>
-      <Panel flush>
-        <Toolbar end={vendor ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => show({ vendor: "" })}>Show every seller</button> : undefined}>
-          <Segmented label="Show" value={state} onChange={(next) => show({ state: next })} options={FILTERS} />
-        </Toolbar>
-        <DataTable label="Products on pre-order" columns={columns} rows={list.data?.options ?? null} rowKey={(option) => `${option.productId}:${option.variantId}`}
-          loading={list.loading} error={list.error} onRetry={list.reload} rowTone={(option) => (option.overdue ? "danger" : undefined)}
-          empty={{ icon: CalendarClockIcon, title: state ? "Nothing here" : "Nothing on pre-order", text: state ? "No product on pre-order matches this filter." : "Products sellers open for pre-orders appear here." }} />
-        {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={pagination.limit} noun="products" onChange={(next) => show({ page: next })} />}
-      </Panel>
-    </>
-  );
+function saveCsv(options: PlatformPreorderOption[]) {
+  downloadCsv("greenfarm-preorders", ["Listing ID", "Product", "Size", "Seller", "Status", "Reserved", "Limit", "Still to come", "Price (GHS)", "Order deadline", "Expected from", "Expected to"],
+    options.map((option) => [listingId(option), option.name, option.label, option.seller?.name ?? "", statusText(option).label, option.reserved, option.limit, option.waiting, option.price, option.closesAt.slice(0, 10), option.expectedFrom.slice(0, 10), option.expectedTo?.slice(0, 10) ?? ""]));
+  toast.success(`Exported ${plural(options.length, "listing")}`);
 }
 
+type Open = { kind: "view" | "arrival" | "date"; option: PlatformPreorderOption } | { kind: "stop"; options: PlatformPreorderOption[] } | { kind: "create" } | null;
+
 export default function AdminPreorders() {
+  const { preferences } = useAdminPreferences();
   const { admin } = useAdminAuth();
+  const canEdit = adminCan(admin, "catalog:write"), canRecord = canEdit && adminCan(admin, "orders:write"), canSellers = adminCan(admin, "vendors:read", "vendors:manage");
   const [params, setParams] = useSearchParams();
-  const own = params.get("view") === "own";
-  const canWrite = adminCan(admin, "catalog:write") && adminCan(admin, "orders:write");
+  const [open, setOpen] = useState<Open>(null);
+  const [keys, setKeys] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const filters = filtersFrom(params, preferences.pageSize), own = filters.owner === "own";
+  const list = useResource(`admin-preorders:${JSON.stringify(filters)}`, () => adminPreorders.all(filters));
+  const board = useResource(own ? "admin-preorders-own" : null, ownPreorders.list);
+  const { data } = list, rows = data?.options ?? null;
+  // Only rows on the screen can be chosen, so nobody changes a listing they can't see.
+  const chosen = rows?.filter((option) => keys.includes(rowKey(option))) ?? [];
+
+  const reload = () => { list.reload(); if (own) board.reload(); };
+  // New pre-orders, goods recorded and dates changed elsewhere show within seconds; an open window stays as it is.
+  useLiveChanges(adminCan(admin, ...ORDER_DUTIES, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null, ["orders", "products"], reload);
+
+  const setFilter = (key: string, value: string) => {
+    setKeys([]);
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value); else next.delete(key);
+      if (key !== "page") next.delete("page");
+      return next;
+    }, { replace: key !== "page" });
+  };
+  /** Clears what was searched and filtered; the side, the tab and the rows per page stay. */
+  const clearFilters = () => {
+    setKeys([]);
+    setParams((current) => new URLSearchParams([...current].filter(([key]) => ["view", "state", "rows"].includes(key))));
+  };
+
+  /** Stops or opens GreenFarm's listings, a product at a time, and says how many went through. */
+  const setStopped = async (options: PlatformPreorderOption[], paused: boolean) => {
+    setSaving(true);
+    let changed = 0, problem = "";
+    for (const [productId, sizes] of byProduct(options)) {
+      try {
+        await productsApi.update(productId, { variants: sizes.map(({ variantId }) => ({ _id: variantId, preorder: { paused } })) });
+        changed += sizes.length;
+      } catch (error) {
+        problem = errorMessage(error, "Unable to change this");
+      }
+    }
+    setSaving(false);
+    setOpen(null);
+    setKeys([]);
+    if (changed) toast.success(`${plural(changed, "listing")} ${paused ? "stopped taking pre-orders" : "opened for pre-orders again"}`);
+    if (problem) toast.error(problem);
+    reload();
+  };
+
+  const actionsFor = (option: PlatformPreorderOption): MenuAction[] => {
+    const { seller } = option;
+    return [
+      { label: "View details", icon: EyeIcon, onSelect: () => setOpen({ kind: "view", option }) },
+      ...(seller?.own && canRecord ? [
+        { label: "Goods arrived", icon: PackageCheckIcon, onSelect: () => setOpen({ kind: "arrival", option }) },
+        { label: "Change date", icon: CalendarClockIcon, onSelect: () => setOpen({ kind: "date", option }) },
+      ] : []),
+      ...(seller?.own && canEdit ? [{ label: "Edit product", icon: PencilIcon, to: `/admin/products/${option.productId}/edit?step=prices` }] : []),
+      ...(seller ? [{ label: "Customer orders", icon: ShoppingBagIcon, to: `/admin/orders?stage=preorders&vendor=${seller._id}` }] : []),
+      ...(option.state !== "hidden" ? [{ label: "See it in the shop", icon: ExternalLinkIcon, to: productPath({ _id: option.productId, slug: option.slug }) }] : []),
+      ...(seller && !seller.own && canSellers ? [{ label: "Seller's page", icon: StoreIcon, to: `/admin/vendors/${seller._id}` }] : []),
+      { label: "Copy listing ID", icon: CopyIcon, onSelect: () => void navigator.clipboard.writeText(listingId(option)).then(() => toast.success(`${listingId(option)} copied`), () => toast.error("Your browser didn't allow copying")) },
+      ...(canEdit && canReopen(option) ? [{ label: "Take pre-orders again", icon: CirclePlayIcon, separated: true, onSelect: () => void setStopped([option], false) }] : []),
+      ...(canEdit && canStop(option) ? [{ label: "Stop new pre-orders", icon: CirclePauseIcon, danger: true, separated: true, onSelect: () => setOpen({ kind: "stop", options: [option] }) }] : []),
+    ];
+  };
+  const stoppable = canEdit ? chosen.filter(canStop) : [], reopenable = canEdit ? chosen.filter(canReopen) : [];
+  const bulk: MenuAction[] = [
+    { label: `Export (${number(chosen.length)})`, icon: DownloadIcon, onSelect: () => saveCsv(chosen) },
+    ...(reopenable.length ? [{ label: `Take pre-orders again (${number(reopenable.length)})`, icon: CirclePlayIcon, onSelect: () => void setStopped(reopenable, false) }] : []),
+    ...(rows && chosen.length < rows.length ? [{ label: "Choose every listing on this page", icon: SquareCheckIcon, onSelect: () => setKeys(rows.map(rowKey)) }] : []),
+    ...(stoppable.length ? [{ label: `Stop new pre-orders (${number(stoppable.length)})`, icon: CirclePauseIcon, danger: true, separated: true, onSelect: () => setOpen({ kind: "stop", options: stoppable }) }] : []),
+  ];
+
+  // A card opens what it counts, on the same side and for the same seller.
+  const scope = own ? "&view=own" : filters.vendor ? `&vendor=${filters.vendor}` : "";
+  const hrefs = { orders: `/admin/orders?stage=preorders${own ? "&store=greenfarm" : scope}`, waiting: `/admin/preorders?state=waiting${scope}`, late: `/admin/preorders?state=late${scope}` };
+  const done = ({ message }: { message: string }) => { setOpen(null); toast.success(message); reload(); };
+
   return (
-    <>
-      <PageHeader title="Pre-orders" description="Goods customers ordered before they arrived, across the marketplace. Sellers record their own arrivals." />
-      <Tabs label="Whose pre-orders" value={own ? "own" : "all"} onChange={(value) => setParams(value === "own" ? { view: "own" } : {})}
-        tabs={[{ value: "all", label: "All sellers" }, { value: "own", label: "GreenFarm's own" }]} />
-      {own ? (
-        <>
-          {!canWrite && <Notice tone="info">You can see these. Recording goods and changing dates needs permission to change both products and orders.</Notice>}
-          <PreorderBoard name="greenfarm" client={ownPreorders} canWrite={canWrite} live={adminCan(admin, ...ORDER_DUTIES, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null} productLink={adminCan(admin, "catalog:write") ? (id) => `/admin/products/${id}/edit` : undefined} orderLink={(order) => `/admin/orders?q=${order.number}`} />
-        </>
-      ) : <AllSellers />}
-    </>
+    <div className={styles.page}>
+      <PreorderHero />
+      {(data || list.loading) && <PreorderCards figures={data?.figures} hrefs={hrefs} />}
+
+      <div className={styles.sides}>
+        <Tabs label="Whose pre-orders" value={own ? "own" : "all"} onChange={(value) => { setKeys([]); setParams(value === "own" ? { view: "own" } : {}); }}
+          tabs={[{ value: "all", label: "All Sellers", count: data?.owners.all }, { value: "own", label: "GreenFarm's Own", count: data?.owners.own }]} />
+        {canEdit && <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setOpen({ kind: "create" })}><PlusIcon aria-hidden="true" /> Create Pre-order</button>}
+      </div>
+
+      <Panel flush className={styles.panel}>
+        <div className={styles.states} role="tablist" aria-label="Listing status">
+          {TABS.map(({ value, label }) => (
+            <button key={value} type="button" role="tab" aria-selected={filters.state === value} data-late={value === "late" && !!data?.counts.late ? "" : undefined} onClick={() => setFilter("state", value)}>
+              {label}{data && <span>{number(data.counts[value || "all"])}</span>}
+            </button>
+          ))}
+        </div>
+        <PreorderFilters filters={filters} choices={data?.choices} onChange={setFilter} onClear={clearFilters} />
+        <PreordersTable rows={rows} loading={list.loading} error={list.error} onRetry={list.reload} filtered={!!(filters.state || filters.q || filters.dates || filters.vendor || filters.category)}
+          chosen={chosen} onChoose={setKeys} onView={(option) => setOpen({ kind: "view", option })} actionsFor={actionsFor} />
+        {data && <OrderPager pagination={data.pagination} noun="listing" onPage={(page) => setFilter("page", String(page))} onRows={(size) => setFilter("rows", size)} />}
+      </Panel>
+      {own && <WaitingOrders board={board} orderLink={(order) => `/admin/orders?q=${order.number}`} />}
+
+      {chosen.length > 0 && (
+        <div className={shared.chosen} role="status">
+          <span>{plural(chosen.length, "listing")} chosen</span>
+          <ActionMenu label={`Bulk actions for ${plural(chosen.length, "listing")}`} className={`${ui.button} ${ui.secondary}`} actions={bulk}><LayersIcon aria-hidden="true" /> Bulk Actions <ChevronDownIcon aria-hidden="true" /></ActionMenu>
+          <button type="button" className={ui.iconButton} aria-label="Choose none" onClick={() => setKeys([])}><XIcon aria-hidden="true" /></button>
+        </div>
+      )}
+
+      {open?.kind === "view" && <PreorderDetails option={open.option} onClose={() => setOpen(null)}
+        {...(open.option.seller?.own && canRecord && { onArrival: () => setOpen({ kind: "arrival", option: open.option }), onDate: () => setOpen({ kind: "date", option: open.option }) })} />}
+      {open?.kind === "arrival" && <ArrivalDialog option={open.option} client={ownPreorders} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === "date" && <DateDialog option={open.option} client={ownPreorders} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === "create" && <CreatePreorder onClose={() => setOpen(null)} onCreated={(name) => done({ message: `${name} is open for pre-orders` })} />}
+      {open?.kind === "stop" && <ConfirmDialog open busy={saving} title={`Stop new pre-orders for ${open.options.length === 1 ? open.options[0]!.name : plural(open.options.length, "listing")}?`} confirmLabel="Stop new pre-orders"
+        message="Customers can't pre-order from now on. Orders already placed go on as before, and you can open it again." onClose={() => setOpen(null)} onConfirm={() => void setStopped(open.options, true)} />}
+    </div>
   );
 }

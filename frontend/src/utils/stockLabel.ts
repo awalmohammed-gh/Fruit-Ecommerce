@@ -17,7 +17,7 @@ export interface StockLabel { state: StockState; text: string }
 export function stockLabel(stock: number, lowAt: number, preorder?: Pick<PreorderInfo, "state" | "opensAt"> | null): StockLabel {
   if (stock > lowAt) return { state: "in", text: `${stock} in stock` };
   if (stock > 0) return { state: "low", text: `Only ${stock} left` };
-  if (preorder?.state === "open") return { state: "preorder", text: "Available for pre-order" };
+  if (preorder?.state === "open") return { state: "preorder", text: "Available to order" };
   if (preorder) return { state: "closed", text: preorderClosedText(preorder) ?? "Out of stock" };
   return { state: "out", text: "Out of stock" };
 }

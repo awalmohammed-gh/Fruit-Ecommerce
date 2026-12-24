@@ -1,0 +1,199 @@
+/* The admin Pre-orders page (pages/admin/AdminPreorders.tsx and its parts here). Colours are the admin theme's
+   (adminTheme.css), so light and dark both work. Filters, badges, seller cells and the pager are the Orders page's
+   (orders/orders.module.css). The table sizes itself to its panel, not to the window, which also holds the sidebar. */
+
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+/* ---------- The band at the top ---------- */
+.hero { position: relative; display: flex; align-items: center; gap: 20px; min-height: 128px; padding: 18px 24px; overflow: hidden; border-radius: 16px; background: linear-gradient(100deg, color-mix(in srgb, var(--gf-accent) 5%, var(--gf-surface)) 45%, color-mix(in srgb, var(--gf-accent) 17%, var(--gf-surface))); }
+.heroIcon { display: grid; place-items: center; flex: none; width: 70px; height: 70px; border-radius: 50%; background: color-mix(in srgb, var(--gf-accent) 15%, var(--gf-surface)); color: var(--gf-accent); }
+.heroIcon svg { width: 38px; height: 38px; stroke-width: 1.7; }
+.heroText { flex: 1; min-width: 0; }
+.hero h1 { margin: 0; color: var(--gf-ink); font-size: var(--gf-type-page); font-weight: 700; letter-spacing: -.6px; line-height: 1.25; }
+.heroText p { max-width: 62ch; margin: 4px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-body); line-height: 1.5; }
+.heroNote { display: flex; align-items: center; gap: 14px; flex: none; padding: 14px 18px; border-radius: 12px; background: var(--gf-surface); box-shadow: 0 10px 24px -14px rgba(27, 48, 34, .45); transform: rotate(-4deg); }
+.heroNote svg { width: 34px; height: 34px; color: var(--gf-accent); stroke-width: 1.7; }
+.heroNote p { margin: 0; color: var(--gf-text); font-size: var(--gf-type-caption); line-height: 1.45; }
+.heroNote b { display: block; color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 700; }
+/* The vegetables stand behind two planks, cut off by the band's lower edge like a crate on a table. */
+.crate { position: relative; align-self: flex-end; flex: none; width: 212px; height: 122px; margin: -10px 8px -18px 4px; }
+.crate img { position: absolute; left: 12px; top: 0; width: 188px; height: auto; }
+.crate span { position: absolute; left: 0; right: 0; bottom: 25px; height: 23px; border-radius: 3px; background: linear-gradient(#e0b57f, #cd9c62); box-shadow: inset 0 -2px 0 rgba(94, 58, 20, .22), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.crate span:last-child { left: 4px; right: 4px; bottom: 0; border-radius: 0; }
+.crate span:last-child::after { content: ""; position: absolute; left: 50%; top: 6px; width: 44px; height: 9px; border-radius: 9px; background: rgba(94, 58, 20, .5); transform: translateX(-50%); }
+
+/* ---------- Figures ---------- */
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.card {
+  --mark: var(--gf-accent); --tint: var(--gf-success-bg);
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon label" "icon value" "icon note"; align-content: start; column-gap: 16px;
+  min-width: 0; min-height: 128px; padding: 16px 18px 26px; overflow: hidden; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); color: var(--gf-text); text-decoration: none; transition: border-color .15s;
+}
+.card[data-tone="value"] { --mark: var(--gf-warning); --tint: var(--gf-warning-bg); }
+.card[data-tone="waiting"] { --mark: var(--gf-info); --tint: var(--gf-info-bg); }
+.card[data-tone="late"] { --mark: var(--gf-danger); --tint: var(--gf-danger-bg); }
+a.card:hover { border-color: var(--mark); }
+.cardIcon { grid-area: icon; align-self: start; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--tint); color: var(--mark); }
+.cardIcon svg { width: 28px; height: 28px; stroke-width: 1.8; }
+.cardLabel { grid-area: label; font-size: .8125rem; font-weight: 600; line-height: 1.35; }
+.cardValue { grid-area: value; margin-top: 2px; color: var(--gf-ink); font-size: 1.625rem; font-weight: 700; letter-spacing: -.5px; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cardNote { grid-area: note; position: relative; z-index: 1; margin-top: 6px; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.4; }
+.cardNote svg { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
+.cardNote[data-alert] { color: var(--gf-danger); font-weight: 600; }
+.cardNote b { color: var(--gf-accent); font-weight: 700; white-space: nowrap; }
+.cardNote b[data-way="down"] { color: var(--gf-danger); }
+.cardLine { position: absolute; right: 0; bottom: 0; width: 46%; height: 26px; }
+.cardLine path:first-child { fill: color-mix(in srgb, var(--mark) 13%, transparent); }
+.cardLine path:last-child { fill: none; stroke: color-mix(in srgb, var(--mark) 65%, transparent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.cardLoading { min-height: 128px; border-radius: 14px; background: var(--gf-skeleton); }
+
+/* ---------- Whose listings, and which status ---------- */
+.sides { --gf-button-height: 44px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.sides [role="tablist"] { gap: 0; padding: 0 6px; border: 1px solid var(--gf-border); border-radius: 12px; background: var(--gf-surface); }
+.sides [role="tab"] { height: 48px; padding: 0 18px; color: var(--gf-text-2); }
+.sides [role="tab"] > span { min-width: 26px; height: 22px; padding: 0 8px; line-height: 22px; }
+.sides [role="tab"][aria-selected="true"] { color: var(--gf-accent); }
+.sides [role="tab"][aria-selected="true"]::after { left: 8px; right: 8px; height: 3px; background: var(--gf-accent); }
+.sides [role="tab"][aria-selected="true"] > span { background: var(--gf-solid); color: var(--gf-on-solid); }
+.states { display: flex; gap: 10px; padding: 14px 20px; overflow-x: auto; border-bottom: 1px solid var(--gf-border-soft); scrollbar-width: none; }
+.states button { display: inline-flex; align-items: center; gap: 10px; flex: none; height: 38px; padding: 0 8px 0 16px; border: 0; border-radius: 999px; background: none; color: var(--gf-text); font: inherit; font-size: var(--gf-type-label); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.states button span { min-width: 26px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--gf-surface-2); color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+.states button:hover { background: var(--gf-surface-2); }
+.states button[data-late] { background: var(--gf-danger-bg); color: var(--gf-danger); }
+.states button[data-late] span { background: color-mix(in srgb, var(--gf-danger) 14%, var(--gf-surface)); color: var(--gf-danger); }
+.states button[aria-selected="true"] { background: var(--gf-solid); color: var(--gf-on-solid); }
+.states button[aria-selected="true"] span { background: rgba(255, 255, 255, .12); color: inherit; }
+.states button[data-late][aria-selected="true"] { background: var(--gf-danger-fill); }
+
+/* ---------- The table ---------- */
+.table { container-type: inline-size; }
+.table table { table-layout: fixed; }
+.table table th, .table table td { padding: 11px 8px; }
+.table table th { background: var(--gf-surface-2); border-bottom: 0; color: var(--gf-text); font-size: var(--gf-type-label); }
+.table table :is(th, td):first-child { padding-left: 20px; }
+.table table :is(th, td):last-child { padding-right: 20px; }
+.table th[data-col="choose"] { width: 46px; }
+.table th[data-col="seller"] { width: 148px; }
+.table th[data-col="reservations"] { width: 138px; }
+.table th[data-col="price"] { width: 106px; }
+.table th[data-col="deadline"] { width: 128px; }
+.table th[data-col="arrival"] { width: 164px; }
+.table th[data-col="status"] { width: 152px; }
+.table th[data-col="actions"] { width: 156px; }
+
+.product { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.product span { white-space: normal; overflow-wrap: anywhere; }
+.name { max-width: 100%; padding: 0; border: 0; background: none; color: var(--gf-ink); font: inherit; font-size: var(--gf-type-label); font-weight: 600; line-height: 1.35; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.name:hover { color: var(--gf-accent); text-decoration: underline; }
+.table td[data-col="seller"] > div { gap: 8px; }
+em.vendorTag.vendorTag { background: var(--gf-warning-bg); color: var(--gf-warning); }
+.taken { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 5px 8px; max-width: 190px; font-variant-numeric: tabular-nums; }
+.taken b { grid-column: 1 / -1; color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; line-height: 1.3; }
+.bar { height: 8px; overflow: hidden; border-radius: 8px; background: var(--gf-switch-track); }
+.bar i { display: block; height: 100%; border-radius: 8px; background: var(--gf-accent); }
+.percent { color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1; }
+.when { display: flex; align-items: flex-start; gap: 8px; color: var(--gf-text); font-size: var(--gf-type-label); line-height: 1.45; font-variant-numeric: tabular-nums; }
+.when svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--gf-text-2); }
+.when small { display: none; color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.status { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.status small { color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.35; }
+.view { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 12px; border: 1px solid var(--gf-border); border-radius: 9px; background: var(--gf-surface); color: var(--gf-text); font: inherit; font-size: var(--gf-type-label); font-weight: 600; cursor: pointer; }
+.view svg { width: 17px; height: 17px; }
+.view:hover { border-color: var(--gf-border-strong); background: var(--gf-surface-2); }
+
+/* A shorter table: the last day to order goes under the arrival, and View is its icon. */
+@container (max-width: 1189px) {
+  .table :is(th, td)[data-col="deadline"] { display: none; }
+  .when .orderBy { display: block; }
+}
+@container (max-width: 1079px) {
+  .view { width: 36px; padding: 0; }
+  .view span { display: none; }
+  .table th[data-col="seller"] { width: 146px; }
+  .table th[data-col="reservations"] { width: 136px; }
+  .table th[data-col="arrival"] { width: 160px; }
+  .table th[data-col="actions"] { width: 110px; }
+}
+/* Tablets: a card per listing, in two lines. */
+@container (max-width: 979px) {
+  .table table, .table tbody { display: block; width: 100%; }
+  .table thead { display: none; }
+  .table tbody tr {
+    display: grid; grid-template-columns: 18px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 12px 16px; padding: 16px 20px; border-top: 1px solid var(--gf-border-soft);
+    grid-template-areas: "choose product seller status price" "choose reservations arrival arrival actions";
+  }
+  .table tbody tr td[data-col]:not([data-col="deadline"]) { display: block; min-width: 0; padding: 0; border: 0; text-align: left; }
+  .table tbody tr:hover td { background: none; }
+  .table tbody td:not([data-col]) { grid-column: 1 / -1; }
+  .table td[data-col="choose"] { grid-area: choose; }
+  .table td[data-col="product"] { grid-area: product; }
+  .table td[data-col="seller"] { grid-area: seller; }
+  .table td[data-col="status"] { grid-area: status; }
+  .table td[data-col="price"] { grid-area: price; justify-self: end; }
+  .table td[data-col="reservations"] { grid-area: reservations; }
+  .table td[data-col="arrival"] { grid-area: arrival; }
+  .table td[data-col="actions"] { grid-area: actions; justify-self: end; }
+  .when small { display: inline; }
+}
+/* Phones: the same card, narrower. */
+@container (max-width: 639px) {
+  .table tbody tr {
+    grid-template-columns: 18px minmax(0, 1fr) auto; gap: 14px 12px; padding: 16px;
+    grid-template-areas: "choose product price" "seller seller status" "reservations reservations reservations" "arrival arrival actions";
+  }
+  .table .taken { max-width: none; }
+  .table .status { align-items: flex-end; text-align: right; }
+}
+
+/* ---------- Windows: one listing, and Create Pre-order ---------- */
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding-bottom: 18px; border-bottom: 1px solid var(--gf-border-soft); }
+.summary > div { display: grid; gap: 10px; min-width: 0; }
+.summary > div:last-child { flex: 1 1 180px; }
+.summary > div > span { color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 200px), 1fr)); gap: 16px; margin: 18px 0 0; }
+.facts dt { color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.facts dd { margin: 3px 0 0; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 600; font-variant-numeric: tabular-nums; }
+.note { margin: 18px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--gf-surface-2); color: var(--gf-text); font-size: var(--gf-type-label); line-height: 1.55; overflow-wrap: anywhere; }
+.note b { display: block; color: var(--gf-ink); }
+.hint { margin: 16px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.listTitle { margin: 18px 0 6px; color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; }
+.pickList { display: grid; margin: 0; padding: 0; list-style: none; }
+.pickList button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 6px; border: 0; border-bottom: 1px solid var(--gf-border-soft); background: none; color: var(--gf-text-2); font: inherit; text-align: left; cursor: pointer; }
+.pickList button:hover { background: var(--gf-surface-2); }
+.pickList button > span { flex: 1; min-width: 0; }
+.pickList button > svg { flex: none; width: 18px; height: 18px; }
+:is(.pickList, .sizes) :is(b, small) { display: block; overflow-wrap: anywhere; }
+:is(.pickList, .sizes) b { color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; line-height: 1.45; }
+:is(.pickList, .sizes) small { color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.5; }
+.newProduct { margin: 18px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.6; }
+.newProduct a { color: var(--gf-accent); font-weight: 600; }
+.newProduct svg { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
+.terms { display: grid; gap: 16px; }
+.sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.sizes legend { margin-bottom: 8px; padding: 0; color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; }
+.sizes label { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--gf-border); border-radius: 12px; cursor: pointer; }
+.sizes label:has(:checked) { border-color: var(--gf-accent); background: var(--gf-accent-soft); }
+.sizes label[data-off] { background: var(--gf-surface-2); cursor: not-allowed; }
+.sizes input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--gf-accent); }
+:is(.card, .states button, .name, .view, .pickList button):focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+
+/* ---------- Smaller windows ---------- */
+@media (max-width: 1535px) { .cardIcon { width: 48px; height: 48px; } .cardIcon svg { width: 23px; height: 23px; } .card { column-gap: 12px; padding: 14px 14px 26px; } .cardValue { font-size: 1.5rem; } }
+@media (max-width: 1279px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heroNote { display: none; } .panel form { flex-basis: 100%; } }
+@media (max-width: 767px) {
+  .hero { min-height: 0; padding: 16px; gap: 14px; }
+  .heroIcon { width: 48px; height: 48px; }
+  .heroIcon svg { width: 26px; height: 26px; }
+  .crate { display: none; }
+  .cards { gap: 10px; }
+  .card { grid-template-columns: minmax(0, 1fr); grid-template-areas: "icon" "label" "value" "note"; padding: 12px 12px 40px; }
+  .cardIcon { width: 36px; height: 36px; margin-bottom: 8px; }
+  .cardIcon svg { width: 18px; height: 18px; }
+  .cardValue { font-size: 1.25rem; }
+  .cardLine { width: 62%; height: 30px; }
+  .sides > * { width: 100%; }
+  .sides [role="tab"] { flex: 1; justify-content: center; padding: 0 8px; }
+  .states { gap: 6px; padding: 12px 16px; }
+}
+@media (pointer: coarse) { .view { min-width: 42px; height: 42px; } .name { min-height: 28px; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }

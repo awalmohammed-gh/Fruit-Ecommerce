@@ -51,7 +51,11 @@ export function preorderClosedText(preorder: Pick<PreorderInfo, "state" | "opens
   return "Pre-orders closed";
 }
 
-/** How a product card reads: whether it can be bought or pre-ordered, its badge, its button and its expected date. */
+/**
+ * How a product card reads: whether it can be bought or pre-ordered, its badge and its button. For a pre-order both say
+ * "Order" and the card names no date; the button opens the product's page, which says when the goods are expected and
+ * what a pre-order means before anything goes in the basket (components/product/PreorderTerms.tsx).
+ */
 export interface CardState {
   available: boolean;
   /** Neither in stock nor open for pre-orders: the picture is greyed out. */
@@ -61,7 +65,6 @@ export interface CardState {
   link: "Choose option" | "Order" | null;
   /** The disabled button's words when there is nothing to do. */
   blocked: string;
-  expected: string | null;
 }
 export function cardState(product: Pick<Product, "stock" | "preorder" | "optionCount">): CardState {
   const available = product.stock > 0;
@@ -71,10 +74,9 @@ export function cardState(product: Pick<Product, "stock" | "preorder" | "optionC
   const closed = preorder ? preorderClosedText(preorder) : null;
   return {
     available, muted: !available && !open,
-    badge: available ? null : open ? "Pre-order" : closed ?? "Out of stock",
+    badge: available ? null : open ? "Order" : closed ?? "Out of stock",
     link: available ? (hasChoices(product) ? "Choose option" : null) : open ? "Order" : null,
     blocked: closed ?? "Out of stock",
-    expected: preorder && (open || preorder.state === "upcoming") ? `Expected ${shortExpected(preorder)}` : null,
   };
 }
 

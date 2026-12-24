@@ -14,6 +14,20 @@
 .product-card-sponsored { background: var(--color-app-green); color: #fff; letter-spacing: .01em; }
 .product-card-discount { margin-left: auto; background: #ffedd5; color: #9a3412; }
 
+/* A pre-order's badge on the picture, as on the catalogue's cards. */
+.product-card-order {
+  position: absolute;
+  left: .5rem;
+  bottom: .5rem;
+  border-radius: 999px;
+  padding: .2rem .7rem;
+  background: var(--color-app-green);
+  color: #fff;
+  font-size: var(--gf-type-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .product-card-seller {
   display: flex;
   min-width: 0;

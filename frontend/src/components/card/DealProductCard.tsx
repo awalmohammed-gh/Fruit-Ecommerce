@@ -24,7 +24,7 @@ const money = (value: number) => value.toLocaleString("en-GH", {style:"currency"
 export default function DealProductCard({product}:{product:Product}) {
   const { items, addToCart, updateQuantity, saving } = useCart();
   const item = items.find(line => line.product._id === product._id);
-  const { available, link, blocked, expected } = cardState(product);
+  const { available, link, blocked } = cardState(product);
   return <article className="deal-card">
     <div className="card-photo"><Link to={productPath(product)} className="deal-card-photo" aria-label={`View ${product.name}`}>
       <img src={sizedImage(product.image,480)} alt={product.name} loading="lazy" decoding="async" width="320" height="200" />
@@ -36,7 +36,6 @@ export default function DealProductCard({product}:{product:Product}) {
       {product.reviewCount > 0 && <p className="inline-flex items-center gap-1 text-ui-caption"><Star className="size-3.5 fill-amber-500 text-amber-600" aria-hidden="true" /><span aria-label={`${product.rating} out of 5 from ${product.reviewCount} reviews`}>{product.rating} ({product.reviewCount})</span></p>}
       <div className="deal-card-prices"><strong>{pricePrefix(product)}{money(product.price)}</strong><s>{money(product.originalPrice)}</s></div>
       <p className="deal-card-saving">You save {money(Math.max(0,product.originalPrice-product.price))}</p>
-      {expected && <p className="text-ui-caption">{expected}</p>}
       {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="deal-card-add" aria-label={link === "Order" ? `Order ${product.name} (pre-order)` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
         <button type="button" onClick={() => updateQuantity(item,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
         <output aria-live="polite">{item.quantity}</output>

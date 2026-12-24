@@ -24,11 +24,12 @@ test("the expected date always reads as an estimate", () => {
 });
 
 test("a card offers a pre-order only when nothing is in stock and it is open", () => {
-  assert.deepEqual(cardState({ stock: 3, optionCount: 1 }), { available: true, muted: false, badge: null, link: null, blocked: "Out of stock", expected: null });
+  assert.deepEqual(cardState({ stock: 3, optionCount: 1 }), { available: true, muted: false, badge: null, link: null, blocked: "Out of stock" });
   const open = cardState({ stock: 0, preorder: info(), optionCount: 1 });
-  assert.deepEqual([open.badge, open.link, open.muted, open.expected], ["Pre-order", "Order", false, "Expected around 12 Jan"]);
+  assert.deepEqual([open.badge, open.link, open.muted], ["Order", "Order", false]);
+  assert.doesNotMatch(JSON.stringify(open), /Jan|2027|[Ee]xpected/, "the card names no date; the product's page does");
   const full = cardState({ stock: 0, preorder: info({ state: "full" }), optionCount: 1 });
-  assert.deepEqual([full.badge, full.link, full.muted, full.expected], ["Fully pre-ordered", null, true, null]);
+  assert.deepEqual([full.badge, full.link, full.muted], ["Fully pre-ordered", null, true]);
   assert.equal(cardState({ stock: 0, optionCount: 1 }).badge, "Out of stock");
   assert.equal(preorderClosedText(info({ state: "upcoming", opensAt: "2026-12-30T00:00:00.000Z" })), "Pre-orders open 30 Dec");
 });

@@ -244,7 +244,7 @@ function OptionCard({ draft, position, units, rules, errors, threshold, receives
 interface PreorderFieldsProps { draft: PreorderDraft; waiting: number; field: Field; onSet: (fields: Partial<PreorderDraft>) => void }
 
 /** A pre-order's dates, limits, price and note. The expected dates are locked while customers wait (waiting > 0). */
-function PreorderFields({ draft, waiting, field, onSet }: PreorderFieldsProps) {
+export function PreorderFields({ draft, waiting, field, onSet }: PreorderFieldsProps) {
   const noteId = useId();
   const tomorrow = addDays(today(), 1), last = addDays(today(), MAX_PREORDER_DAYS);
   const day = (key: "expectedFrom" | "expectedTo" | "opensAt" | "closesAt", limits: { min?: string; max?: string }, locked = false) => (props: Control) => (

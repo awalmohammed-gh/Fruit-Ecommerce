@@ -58,19 +58,33 @@ function client(root: string, list = root): PreorderClient {
 export const sellerPreorders = (slug: string) => client(`/vendors/${encodeURIComponent(slug)}/preorders`);
 export const ownPreorders = client("/admin/preorders", "/admin/preorders/own");
 
-/** "" is every option on pre-order. */
-export type PreorderFilter = "" | "waiting" | "overdue" | "open";
-export interface PlatformPreorderOption extends PreorderOption {
+/** Where a listing stands; each has exactly one (backend services/preorderList.ts). */
+export type ListingStatus = "open" | "waiting" | "late" | "closed";
+export type PreorderDates = "arrive-7" | "arrive-30" | "arrive-90" | "close-7";
+export interface PlatformPreorderOption extends Omit<PreorderOption, "state"> {
+  status: ListingStatus;
+  /** stopped: GreenFarm stopped the seller's pre-orders; hidden: shoppers can't see the product. */
+  state: PreorderOption["state"] | "stopped" | "hidden";
+  category: string;
   seller: { _id: string; name: string; slug: string; suspended: boolean; own: boolean } | null;
 }
 export interface PlatformPreorders {
   options: PlatformPreorderOption[];
-  figures: { orders: number; value: number; delayed: number; overdue: number };
+  /** Listings per tab, with the search and filters applied. */
+  counts: Record<"all" | ListingStatus, number>;
+  owners: { all: number; own: number };
+  /** About whose listings are shown; searching doesn't change them. Each line has 14 points, one per day. */
+  figures: {
+    orders: number; value: number; delayed: number; waiting: number; overdue: number;
+    lines: { orders: number[]; value: number[]; arriving: number[]; late: number[] };
+  };
+  choices: { sellers: { _id: string; name: string }[]; categories: { slug: string; name: string }[] };
   pagination: Pagination;
 }
+export interface PreorderListQuery { owner?: "own" | ""; state?: ListingStatus | ""; q?: string; dates?: PreorderDates | ""; vendor?: string; category?: string; page?: number; limit?: number }
 export interface PreordersSuspended { reason: string; at: string }
 export const adminPreorders = {
-  all: (query: { vendor?: string; state?: PreorderFilter; page?: number }) => apiRequest<PlatformPreorders>(`/admin/preorders${toQuery(query)}`),
+  all: (query: PreorderListQuery) => apiRequest<PlatformPreorders>(`/admin/preorders${toQuery(query)}`),
   /** Stops (or allows) a seller's new pre-orders, with the reason they are given. Those already placed go on. */
   suspend: (vendorId: string, suspended: boolean, reason: string) =>
     apiRequest<{ message: string; preordersSuspended: PreordersSuspended | null }>(
