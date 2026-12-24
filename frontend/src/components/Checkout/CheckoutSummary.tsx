@@ -12,7 +12,7 @@ import type { usePricing } from "../../hooks/usePricing";
 import { useConnection } from "../../pwa/connection";
 import { deliveryProgress } from "../../utils/checkout";
 import { taxLabel } from "../../utils/commission";
-import { summaryTotals } from "../../utils/oneCheckout";
+import { productsIn, summaryTotals } from "../../utils/oneCheckout";
 import { money } from "../cart/cartShared";
 
 interface Props { checkout: ReturnType<typeof useCheckout>; count: number; pricing: ReturnType<typeof usePricing>["pricing"] }
@@ -21,6 +21,8 @@ export default function CheckoutSummary({ checkout, count, pricing }: Props) {
   const { quote, calculating, noAddress, accepted, ready, placing } = checkout;
   const offline = useConnection() !== "online";
   const totals = quote && summaryTotals(quote);
+  // Every product carries its own delivery fee, so say how many the amount is for.
+  const products = quote && totals?.deliveryFee ? productsIn(quote) : 0;
   const shown = (amount: number) => (calculating ? "Calculating…" : money(amount));
   // Zero hides the free-delivery offer: administrators can switch it off, or make every delivery free.
   const freeOver = pricing && pricing.feeEnabled !== false && pricing.freeDeliveryEnabled !== false ? pricing.freeDeliveryOver : 0;
@@ -37,7 +39,7 @@ export default function CheckoutSummary({ checkout, count, pricing }: Props) {
       <h2 id="checkout-summary-heading">Order summary</h2>
       <dl>
         <div><dt>Items ({count})</dt><dd>{shown(totals?.subtotal ?? 0)}</dd></div>
-        <div><dt>Delivery</dt><dd>{noAddress ? "Add an address" : !calculating && totals?.deliveryFee === 0 ? "Free" : shown(totals?.deliveryFee ?? 0)}</dd></div>
+        <div><dt>Delivery{products > 1 && !noAddress && ` (${products} products)`}</dt><dd>{noAddress ? "Add an address" : !calculating && totals?.deliveryFee === 0 ? "Free" : shown(totals?.deliveryFee ?? 0)}</dd></div>
         {(totals ? totals.tax > 0 : pricing?.taxRate !== 0) && <div><dt>{taxLabel(pricing?.taxRate)}</dt><dd>{shown(totals?.tax ?? 0)}</dd></div>}
         <div className="checkout-total">
           <dt>Total</dt>

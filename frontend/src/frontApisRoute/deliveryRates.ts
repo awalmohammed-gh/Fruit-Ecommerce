@@ -22,11 +22,10 @@ export interface DeliveryRate {
 }
 export interface RateDefaults { deliveryFee: number; freeDeliveryOver: number; storeRegion: string; currency: string }
 /**
- * The charges that apply everywhere in Ghana. feeEnabled false: delivery is free on every order. extraPickupFee (one
- * checkout for several sellers, since 2026-12-22): added for each extra seller one rider collects from in the same
- * delivery; missing on changes saved before then.
+ * The charges that apply everywhere in Ghana. deliveryFee: for each different product, on routes without their own rate.
+ * feeEnabled false: delivery is free on every order.
  */
-export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; freeDeliveryEnabled: boolean; freeDeliveryOver: number; extraPickupFee?: number }
+export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; freeDeliveryEnabled: boolean; freeDeliveryOver: number }
 /** The charges in force, who last changed them (null: never changed) and the recent changes, newest first. */
 export interface DeliverySettings extends DeliveryCharges { /** Sent back with a save, so an old page can't undo a newer change. */ version: number | null; updatedBy: string | null; updatedAt: string | null; history: (DeliveryCharges & { by: string; at: string })[] }
 export interface RateInput { fromRegion: string; toRegion: string; fee: number; active: boolean }

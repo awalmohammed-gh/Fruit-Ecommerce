@@ -29,7 +29,8 @@ Older orders are unchanged. One seller's own checkout (`/checkout/:vendorSlug`) 
 | Stock problem, seller not open | Nothing is placed and the basket is kept (409 with the problems). |
 | Double click or retry | The same key and the same request return the first receipt. The same key with a different request is refused (422). |
 | Deliveries | Parts are grouped by **pickup region**: one rider per region. A seller with no known region travels alone. |
-| Delivery fee | Each delivery is charged the route's fee once (its `DeliveryRate`, or the standard fee). Each extra seller in the same delivery is charged the **charge for each extra seller** (`DeliverySettings.extraPickupFee`, set by an admin; 0 until set). There is no invented flat rate. |
+| Delivery fee | Since 2026-12-24 **every different product carries the route's fee once** (its `DeliveryRate`, or the standard fee), however many of it are bought: 5 bags of tomatoes are one fee, tomatoes and yam are two. The charge for each extra seller went away. |
+| Cancelled part | Its products' delivery fees go with it: the customer pays only for what is delivered. |
 | Free delivery | Worked out on everything in stock in the checkout (subtotal above "free delivery over"). |
 | Tax | On each part's subtotal, as before. |
 | Pre-orders | Placed in the same checkout on a second receipt linked to the first (`CustomerOrder.kind`/`linked`). They are delivered and paid when the goods arrive. |
@@ -53,8 +54,8 @@ Older orders are unchanged. One seller's own checkout (`/checkout/:vendorSlug`) 
 
 These are new fields only; nothing existing was changed or removed.
 
-- `orders.trip`, `customerorders.kind` / `linked` / `fingerprint`, `momopayments.trip` / `orders`, and
-  `deliverysettings.extraPickupFee`.
+- `orders.trip`, `customerorders.kind` / `linked` / `fingerprint`, and `momopayments.trip` / `orders`.
+  (`deliverysettings.extraPickupFee` is no longer read since 2026-12-24.)
 - `orders.payment.reference` may now be 44 characters long (it was 40) to allow the `-2` suffixes.
 
 Two **new indexes** are built at startup by `prepareDatabase` (`createIndexes`; existing indexes are untouched):
@@ -80,6 +81,5 @@ don't grow again with each seller.
 - Independent sellers can be bought from only while `MARKETPLACE_CHECKOUT` is on.
 - A customer who sends their own rider for GreenFarm's part takes that part out of the trip: it gets a code of its own,
   and the GreenFarm rider brings the rest without waiting for it. If they change their mind, it is delivered on its own.
-- If the part that carries the route fee is cancelled before pickup, the other parts keep only their extra seller
-  charges. The customer is never charged more than they were shown.
+- A refund that includes delivery gives back the whole delivery fee of that seller's order, not one product's.
 - Changing the delivery fee settings needs the `delivery:write` permission, the same as the other delivery fees.

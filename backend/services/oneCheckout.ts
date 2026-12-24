@@ -14,10 +14,10 @@
  * - Each seller's goods in stock become one order (a "part") under one receipt (CustomerOrder, kind "now"). Its
  *   pre-orders become another order under a second receipt (kind "preorder"), because they arrive and are paid later.
  * - Parts collected in the same region travel together (a trip; services/trips.ts): one rider collects from every
- *   seller, the customer gives one code and pays once. The trip's fee is that route's fee plus the extra-pickup charge
- *   (DeliverySettings.extraPickupFee) for each seller after the first. The first part carries the route fee and each
- *   other part one extra-pickup charge, so the parts add up to exactly the trip's fee and a part cancelled later takes
- *   only its own share off. A seller in another region, or with no region on file, is a delivery of its own.
+ *   seller, the customer gives one code and pays once. Every product carries the route's fee
+ *   (since 2026-12-24), so each part has the fees of its own products: they add up to the trip's fee, and a part
+ *   cancelled later takes exactly its own products' fees off. A seller in another region, or with no region on file, is
+ *   a delivery of its own.
  * - Free delivery and its threshold apply to the goods in stock as a whole; the tax is the tax rate on each part's
  *   subtotal. Pre-order parts are priced as before, each on its own (they come on their own).
  * - All or nothing: a problem (stock, a closed seller, a route GreenFarm doesn't deliver, a changed total or changed
@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { preorderPolicy } from '../config/preorderPolicy.js';
-import { pricing, roundMoney } from '../config/pricing.js';
+import { orderTotals, pricing, productCount, roundMoney } from '../config/pricing.js';
 import { HttpError } from '../middleware/errors.js';
 import Cart from '../models/Cart.js';
 import CustomerOrder from '../models/CustomerOrder.js';
@@ -96,11 +96,6 @@ const totalsOf = (list: Totals[]): Totals | null => list.length ? {
   subtotal: sum(list.map((part) => part.subtotal)), deliveryFee: sum(list.map((part) => part.deliveryFee)),
   tax: sum(list.map((part) => part.tax)), total: sum(list.map((part) => part.total)),
 } : null;
-/** A part's tax and total once its share of the delivery fee is known. The tax is on the goods only, as orderTotals. */
-function withFee(subtotal: number, fee: number, taxRate: number): Totals {
-  const tax = roundMoney(subtotal * taxRate);
-  return { subtotal: roundMoney(subtotal), deliveryFee: fee, tax, total: roundMoney((cents(subtotal) + cents(fee) + cents(tax)) / 100) };
-}
 const unavailableLines = (lines: CartLine[]): LineProblem[] =>
   lines.map((line) => ({ productId: line.productId, variantId: line.variantId, reason: 'unavailable', available: 0 }));
 
@@ -139,7 +134,8 @@ export async function quoteAll(userId: Types.ObjectId, region: string | null, se
       // The seller was just read as approved and open, above.
       const priced = await quoteCart(seller._id, now, session, { charges, fee: route?.fee, sellerChecked: true });
       problems.push(...priced.problems);
-      if (priced.items.length) parts.push({ seller, kind: 'now', lines: now, items: priced.items, preorderItems: null, plain: priced.plain, route, fromRegion, delivery: -1, ...withFee(priced.subtotal, 0, charges.taxRate) });
+      const { subtotal, deliveryFee, tax, total } = priced;
+      if (priced.items.length) parts.push({ seller, kind: 'now', lines: now, items: priced.items, preorderItems: null, plain: priced.plain, route, fromRegion, delivery: -1, subtotal, deliveryFee, tax, total });
     }
     const later = group.lines.filter((line) => preordered.has(line));
     if (later.length) {
@@ -153,7 +149,8 @@ export async function quoteAll(userId: Types.ObjectId, region: string | null, se
   // Goods in stock: one trip per pickup region. Free delivery is decided on all of them together.
   const inStock = parts.filter((part) => part.kind === 'now');
   const free = !charges.feeEnabled || (charges.freeDeliveryEnabled && sum(inStock.map((part) => part.subtotal)) > charges.freeDeliveryOver);
-  const extra = charges.extraPickupFee ?? 0;
+  // quoteCart judged each part alone; price every part again with the answer for the whole basket.
+  const decided = { ...charges, feeEnabled: !free, freeDeliveryEnabled: false };
   const byRegion = new Map<string, Part[]>();
   for (const part of inStock) {
     const key = part.fromRegion ?? `alone:${String(part.seller._id)}`;
@@ -161,11 +158,9 @@ export async function quoteAll(userId: Types.ObjectId, region: string | null, se
   }
   const deliveries: Delivery[] = [];
   for (const together of byRegion.values()) {
-    together.forEach((part, index) => {
-      // Every part of a trip has the same route (same pickup region, same address), so the first one's fee is the trip's.
-      const fee = free ? 0 : index === 0 ? part.route?.fee ?? charges.deliveryFee : extra;
-      Object.assign(part, withFee(part.subtotal, fee, charges.taxRate), { delivery: deliveries.length });
-    });
+    for (const part of together) {
+      Object.assign(part, orderTotals(part.subtotal, productCount(part.items.map((item) => item.product)), decided, part.route?.fee), { delivery: deliveries.length });
+    }
     deliveries.push({ kind: 'now', parts: together, together: together.length > 1, fee: sum(together.map((part) => part.deliveryFee)) });
   }
   for (const part of parts.filter((item) => item.kind === 'preorder')) {

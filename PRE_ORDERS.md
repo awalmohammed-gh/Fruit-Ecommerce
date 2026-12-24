@@ -14,7 +14,7 @@ It builds on [selling options](PRODUCT_SELLING_OPTIONS.md), so that feature must
 | --- | --- |
 | The price and the delivery fee are fixed when the customer pre-orders | Copied onto the order |
 | Several pre-order items from one seller are one order, delivered together when the last of them comes | `services/preorderFulfilment.ts` |
-| Goods in stock and goods on pre-order are separate orders, each with its own delivery fee | `services/checkout.ts` |
+| Goods in stock and goods on pre-order are separate orders, each with its own delivery fees (one for each product) | `services/checkout.ts` |
 | A customer can cancel free of charge until the order is packed | `models/Order.ts` |
 | A customer can have at most 5 pre-orders waiting, across all sellers | `config/preorderPolicy.ts` |
 | When goods are late, the seller and GreenFarm are told. Nothing is cancelled automatically | `sweepPreorders` |

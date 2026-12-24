@@ -108,7 +108,7 @@ export default function ProductTabs({ product, options, categoryName, checkoutAv
                   <ul>
                     {pricing.feeEnabled === false ? <li><Check aria-hidden="true" />Delivery is free on every order.</li> : <>
                       {pricing.freeDeliveryEnabled !== false && <li><Check aria-hidden="true" />Free delivery on orders over {currency(pricing.freeDeliveryOver)}.</li>}
-                      <li><Check aria-hidden="true" />{pricing.freeDeliveryEnabled !== false ? "Below that, delivery" : "Delivery"} usually costs {currency(pricing.deliveryFee)}. Some regions have their own fee.</li>
+                      <li><Check aria-hidden="true" />{pricing.freeDeliveryEnabled !== false ? "Below that, delivery" : "Delivery"} usually costs {currency(pricing.deliveryFee)} for each product, however many of it you buy. Some regions have their own fee.</li>
                     </>}
                     <li><Check aria-hidden="true" />We deliver across Ghana, and the exact total is confirmed at checkout.</li>
                   </ul>

@@ -230,7 +230,7 @@ export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toR
     const priced = await quotePreorder(seller._id, preorderFor, lines, session, { charges, fee: delivery?.fee });
     return { ...priced, preorderItems: priced.items, seller, lines, delivery };
   }
-  const priced = lines.length ? await quoteCart(seller._id, lines, session, { charges, fee: delivery?.fee }) : { items: [], problems: [], ...orderTotals(0, charges, delivery?.fee) };
+  const priced = lines.length ? await quoteCart(seller._id, lines, session, { charges, fee: delivery?.fee }) : { items: [], problems: [], ...orderTotals(0, 0, charges) };
   return { ...priced, preorderItems: null, seller, lines, delivery };
 }
 

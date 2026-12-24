@@ -5,6 +5,7 @@
  * - wholeQuote: one seller's prices in the shape of the whole cart's, so the page is the same for both.
  * - deliveryPlan: what comes in each delivery, how, and what is paid when it arrives.
  * - summaryTotals: goods in stock and pre-orders added up.
+ * - productsIn: how many different products are bought (each one carries a delivery fee).
  * - undeliverable: the products that can't be brought to the chosen address.
  * - problemText: what changed about one cart line since it was added.
  * - sellerList: "A", "A and B", "A, B and C".
@@ -43,6 +44,13 @@ export function summaryTotals({ now, preorder }: Pick<OneQuote, "now" | "preorde
   const both = [now, preorder].filter((part) => part !== null);
   return { subtotal: add(both.map((part) => part.subtotal)), deliveryFee: add(both.map((part) => part.deliveryFee)), tax: add(both.map((part) => part.tax)) };
 }
+
+/**
+ * How many delivery fees the basket carries, as the server counts them: one for each different product in each part. Two
+ * sizes of one product are one; a product bought now and also pre-ordered is two, because it comes twice.
+ */
+export const productsIn = ({ parts }: Pick<OneQuote, "parts">) =>
+  parts.reduce((count, part) => count + new Set(part.items.map((line) => line.product)).size, 0);
 
 /**
  * The deliveries as the customer reads them, without naming sellers. `due` is what is paid when each one arrives; they

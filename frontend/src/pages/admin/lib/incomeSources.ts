@@ -36,7 +36,7 @@ export const SOURCE_INFO: Record<IncomeSource, SourceInfo> = {
   },
   delivery: {
     name: "Delivery fees", color: "#00b894",
-    what: "What customers paid for delivery, including the charge for each extra seller on one trip, less the riders' part.",
+    what: "What customers paid for delivery, one fee for each product, less the riders' part.",
     how: "The rider's part is taken off each order. Orders collected at the store have no rider.",
     noun: ["order", "orders"], link: { to: "/admin/delivery/rates", label: "Delivery fees" },
   },

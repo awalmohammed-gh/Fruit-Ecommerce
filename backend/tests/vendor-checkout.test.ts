@@ -216,12 +216,12 @@ test("a seller's checkout quote shows only its own cart lines, with the delivery
   assert.deepEqual(lake.items.map((item: { name: string }) => item.name).sort(), ['Avocado', 'Honey']);
   const avocadoLine = lake.items.find((item: { name: string }) => item.name === 'Avocado');
   assert.deepEqual([avocadoLine.quantity, avocadoLine.price, avocadoLine.lineTotal, avocadoLine.stock], [3, 20, 60, 20]);
-  assert.deepEqual([lake.subtotal, lake.deliveryFee, lake.tax, lake.total], [95, 30, 9.5, 134.5], 'the Eastern to Greater Accra rate');
+  assert.deepEqual([lake.subtotal, lake.deliveryFee, lake.tax, lake.total], [95, 60, 9.5, 164.5], 'the Eastern to Greater Accra rate of 30, for each of the two products');
   assert.deepEqual([lake.currency, lake.paymentMethod, lake.delivery], ['GHS', 'cash', { available: true, region: 'Greater Accra' }]);
   assert.equal(JSON.stringify(lake).includes(String(lakeId)) || JSON.stringify(lake).includes('Eastern'), false, "no vendor ID or the seller's private region");
 
   const noAddress = await quoteFor(ama, 'lake-farm');
-  assert.deepEqual([noAddress.deliveryFee, noAddress.total, noAddress.delivery], [23, 127.5, null], 'the default fee until an address is chosen');
+  assert.deepEqual([noAddress.deliveryFee, noAddress.total, noAddress.delivery], [46, 150.5, null], 'the default fee for each product until an address is chosen');
   const hill = await quoteFor(ama, 'hill-farm', amaAddress);
   assert.deepEqual([hill.subtotal, hill.deliveryFee, hill.total], [30, 23, 56], 'a seller without a region pays the default fee');
   const greenFarm = await quoteFor(ama, 'greenfarm', amaAddress);
@@ -248,7 +248,7 @@ test("placing a seller's order creates one order for that seller only, from the 
   const order = placed.order;
   lakeOrder = order._id;
   assert.equal(order.vendorSnapshot.slug, 'lake-farm');
-  assert.deepEqual([order.subtotal, order.deliveryFee, order.tax, order.total], [95, 30, 9.5, 134.5], 'client prices, fees and vendor IDs are ignored');
+  assert.deepEqual([order.subtotal, order.deliveryFee, order.tax, order.total], [95, 60, 9.5, 164.5], 'client prices, fees and vendor IDs are ignored');
   assert.deepEqual(order.items.map((item: { name: string; quantity: number }) => [item.name, item.quantity]).sort(), [['Avocado', 3], ['Honey', 1]]);
   assert.deepEqual([order.status, order.paymentMethod, order.isPaid, order.deliveryOtp, order.parentOrderId], ['Order Placed', 'cash', false, undefined, undefined]);
   assert.equal(order.shippingAddress.addressLine1, '4 Oxford Street');
@@ -270,15 +270,15 @@ test("placing a seller's order creates one order for that seller only, from the 
   await emails(1);
   assert.equal(outbox.length, 1);
   assert.match(outbox[0]!.subject, new RegExp(order.number));
-  for (const part of ['from Lake Farm Produce', 'Total: GH₵134.50']) assert.ok(outbox[0]!.text.includes(part), part);
+  for (const part of ['from Lake Farm Produce', 'Total: GH₵164.50']) assert.ok(outbox[0]!.text.includes(part), part);
 
-  const again = (await place(ama, 'lake-farm', amaAddress, { key, expectedTotal: 134.5, deliveryInstructions: 'Call at the gate' }).expect(200)).body;
+  const again = (await place(ama, 'lake-farm', amaAddress, { key, expectedTotal: 164.5, deliveryInstructions: 'Call at the gate' }).expect(200)).body;
   assert.equal(again.order._id, order._id, 'the same request again returns the first order');
   assert.equal(await stockOf(avocado), 27, 'a replay reserves nothing');
-  const reused = (await place(ama, 'lake-farm', amaAddress, { key, expectedTotal: 134.5, deliveryInstructions: 'Leave it with the neighbour' }).expect(422)).body;
+  const reused = (await place(ama, 'lake-farm', amaAddress, { key, expectedTotal: 164.5, deliveryInstructions: 'Leave it with the neighbour' }).expect(422)).body;
   assert.equal(reused.code, 'checkout_key_reused');
   await place(ama, 'hill-farm', amaAddress, { key, expectedTotal: 56 }).expect(422);
-  await place(ama, 'lake-farm', amaAddress, { key: null, expectedTotal: 134.5 }).expect(400);
+  await place(ama, 'lake-farm', amaAddress, { key: null, expectedTotal: 164.5 }).expect(400);
   await ama.post('/api/checkout/lake-farm/orders').set(header).set('Idempotency-Key', newKey()).send({ addressId: amaAddress }).expect(400);
   const empty = (await place(ama, 'lake-farm', amaAddress, { expectedTotal: 0 }).expect(409)).body;
   assert.equal(empty.code, 'empty');

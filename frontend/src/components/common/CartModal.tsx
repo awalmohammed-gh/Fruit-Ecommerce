@@ -67,9 +67,9 @@ const CartModal = () => {
 
   // An estimate from the server's pricing rules; checkout confirms the exact amounts.
   const several = sellerGroups.length > 1;
-  // One seller: an estimate with the standard delivery fee. Several sellers: what delivery costs depends on who shares a
-  // rider to the customer's address, so only checkout can say; the total here is the server's, before delivery.
-  const estimated = estimate(cartTotal);
+  // One seller: an estimate with the standard delivery fee for each product. Several sellers: each region can have its
+  // own fee and pre-orders come apart, so only checkout can say; the total here is the server's, before delivery.
+  const estimated = estimate(cartTotal, new Set(items.map((item) => item.product._id)).size);
   const totals = several ? cartTotals && { tax: cartTotals.tax, total: cartTotals.total - cartTotals.deliveryFee, toFreeDelivery: 0 } : estimated;
   const deliveryFee = several ? null : estimated?.deliveryFee ?? null;
 

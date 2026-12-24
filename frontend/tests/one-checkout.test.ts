@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { OnePart, SellerQuote } from '../src/frontApisRoute/checkout.ts';
-import { deliveryPlan, problemText, sellerList, summaryTotals, tripStepLabel, undeliverable, wholeQuote } from '../src/utils/oneCheckout.ts';
+import { deliveryPlan, problemText, productsIn, sellerList, summaryTotals, tripStepLabel, undeliverable, wholeQuote } from '../src/utils/oneCheckout.ts';
 import { dueAtDoor, tripDue } from '../src/utils/doorPayment.ts';
 
 test('sellers are listed the way people say them', () => {
@@ -33,6 +33,13 @@ test('each delivery lists its items and what is paid when it arrives, without na
 
 test('one delivery of goods in stock is not numbered', () => {
   assert.deepEqual(deliveryPlan({ parts: [part('Yam House', 0, 10, 0)], deliveries: [{ kind: 'now', together: false, sellers: ['Yam House'], fee: 0 }] }).map(({ title }) => title), ['In stock now']);
+});
+
+test('products are counted as the server counts delivery fees: two sizes of one product are one', () => {
+  const small = line('Yam', 10), large = { ...line('Yam', 25), variant: 'large' };
+  assert.equal(productsIn({ parts: [part('Yam House', 0, 35, 15, { items: [small, large] }), part('Lake Farm', 1, 40, 15)] }), 2);
+  const later = part('Yam House', 1, 25, 15, { kind: 'preorder', items: [large] });
+  assert.equal(productsIn({ parts: [part('Yam House', 0, 10, 15, { items: [small] }), later] }), 2, 'bought now and pre-ordered: it comes twice');
 });
 
 test('goods in stock and pre-orders are added up exactly', () => {

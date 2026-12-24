@@ -24,7 +24,7 @@ import { GREENFARM_VENDOR_ID, vendorData } from "../config/vendorOwnership.js";
 import Product, { listingAvailability } from "../models/Product.js";
 import Vendor, { availableVendorStatus, lockSellingVendor } from "../models/Vendor.js";
 import Order, { BEFORE_RIDER, OTP_VISIBLE_STATUSES, canTransition, paymentStatus, type OrderActor, type OrderDocument, type OrderStatus } from "../models/Order.js";
-import { orderTotals, roundMoney, type DeliveryCharges } from "../config/pricing.js";
+import { orderTotals, productCount, roundMoney, type DeliveryCharges } from "../config/pricing.js";
 import { sellableStock } from "../models/preorderOptions.js";
 import { activeOption, hasOptions, optionName, optionsOf, summaryOf, type ProductOption, type SoldProduct } from "../models/productOptions.js";
 import { deliveryCharges } from "./deliveryFees.js";
@@ -86,7 +86,7 @@ export async function quoteCart(vendorId: mongoose.Types.ObjectId, lines: CartLi
   }
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const plain = products.filter((product) => !product.variants?.length).map((product) => String(product._id));
-  return { items, problems, plain, ...orderTotals(subtotal, delivery?.charges ?? await deliveryCharges(session), delivery?.fee) };
+  return { items, problems, plain, ...orderTotals(subtotal, productCount(items.map((item) => item.product)), delivery?.charges ?? await deliveryCharges(session), delivery?.fee) };
 }
 
 /** The seller's own low-stock level (Vendor.lowStockThreshold, 10 by default). Reads one vendor. */

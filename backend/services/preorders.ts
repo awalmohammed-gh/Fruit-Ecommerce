@@ -14,7 +14,7 @@
  */
 import { createHash } from 'node:crypto';
 import mongoose, { type ClientSession, type Types } from 'mongoose';
-import { orderTotals, type DeliveryCharges } from '../config/pricing.js';
+import { orderTotals, productCount, type DeliveryCharges } from '../config/pricing.js';
 import { preorderPolicy } from '../config/preorderPolicy.js';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
@@ -178,7 +178,7 @@ export async function quotePreorder(vendorId: Types.ObjectId, userId: Types.Obje
     });
   }
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  return { items, problems, ...orderTotals(subtotal, delivery.charges, delivery.fee) };
+  return { items, problems, ...orderTotals(subtotal, productCount(items.map((item) => item.product)), delivery.charges, delivery.fee) };
 }
 export type PreorderItem = Awaited<ReturnType<typeof quotePreorder>>['items'][number];
 

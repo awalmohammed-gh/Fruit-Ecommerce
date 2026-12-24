@@ -78,7 +78,7 @@ test('placing an order emails the customer a receipt with the items, totals, pay
   assert.match(message!.text, /2 x Mango & Co \(1kg\): GH₵40\.00/);
   assert.match(message!.text, /3 x Pepper \(500g\): GH₵22\.50/);
   assert.match(message!.text, /Subtotal: GH₵62\.50/);
-  assert.match(message!.text, /Delivery: GH₵23\.00/);
+  assert.match(message!.text, /Delivery: GH₵46\.00/);
   assert.match(message!.text, new RegExp(`Total: GH₵${order.total.toFixed(2)}`));
   assert.match(message!.text, /pay on delivery/);
   assert.match(message!.text, /4 Oxford Street\nNear the blue gate\nOsu\nGreater Accra/);

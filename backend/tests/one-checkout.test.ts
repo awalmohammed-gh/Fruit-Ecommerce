@@ -3,8 +3,8 @@
  * order, and one rider collects the parts picked up in the same region and is paid once for all of them. Through HTTP
  * against a temporary in-memory replica set (real MongoDB transactions) and a fake Paystack.
  *
- * Covers: the quote (parts grouped by seller, deliveries grouped by pickup region, the route fee on one part and the
- * extra seller charge on the others, free delivery on the whole order, tax, the seller that can't sell now); placing
+ * Covers: the quote (parts grouped by seller, deliveries grouped by pickup region, the route fee once for
+ * each different product, a cancelled part taking only its own fees off, free delivery on the whole order, tax, the seller that can't sell now); placing
  * (one receipt, one order per seller, server prices, stock taken, the bought lines leaving the cart, the trip's shared
  * code, one notice and one email for the customer, each seller told only about its own order); replays and reused
  * keys; a changed total and a stock problem stopping everything and keeping the cart; pre-orders on a linked receipt;
@@ -80,7 +80,6 @@ let okra: string; // Closed Farm (suspended), 5 each
 let riderA: Agent; let riderAId: string;
 let people = 0;
 const FEE = 15; // the default fee, for any route without its own rate
-const EXTRA = 5; // the charge for each extra seller in one delivery
 
 const newKey = () => `one-${randomBytes(8).toString('hex')}`;
 const cents = (value: number) => Math.round(value * 100);
@@ -141,7 +140,7 @@ before(async () => {
   database = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await connectDatabase(database.getUri('greenfarm_one_checkout'));
   await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
-  await saveSettingsPage(admin, 'delivery/settings', { feeEnabled: true, deliveryFee: FEE, freeDeliveryEnabled: true, freeDeliveryOver: 1000, extraPickupFee: EXTRA }).expect(200);
+  await saveSettingsPage(admin, 'delivery/settings', { feeEnabled: true, deliveryFee: FEE, freeDeliveryEnabled: true, freeDeliveryOver: 1000 }).expect(200);
   yam = (await admin.post('/api/products').set(header).send({ ...listing, name: 'Yam', price: 100, stock: 50, isOrganic: false }).expect(201)).body.product._id;
   const administration = (city: string, region: string) => ({ phone: '0201234567', address: '12 Market Road', city, region, digitalAddress: 'GA-123-4567' });
   accraId = (await Vendor.create({ name: 'Accra Fresh', slug: 'accra-fresh', status: 'approved', administration: administration('Accra', 'Greater Accra') }))._id;
@@ -155,7 +154,7 @@ before(async () => {
 });
 after(async () => { await mongoose.disconnect(); await database?.stop(); await new Promise((resolve) => fake.close(resolve)); });
 
-test('the quote groups the cart by seller, shares one delivery per pickup region and charges each extra seller', async () => {
+test('the quote groups the cart by seller, shares one delivery per pickup region and charges each product its delivery fee', async () => {
   const ama = await customer();
   await add(ama, yam, 1);
   await add(ama, tomato, 2);
@@ -167,10 +166,35 @@ test('the quote groups the cart by seller, shares one delivery per pickup region
   assert.deepEqual(together.sellers.sort(), ['Accra Fresh', 'GreenFarm'], 'both collected in Greater Accra: one rider');
   assert.equal(shown.deliveries.length, 2, 'Lake Farm (Eastern) travels on its own');
   const fees = Object.fromEntries(shown.parts.map((part: { seller: { name: string }; deliveryFee: number }) => [part.seller.name, part.deliveryFee]));
-  assert.deepEqual([fees['Lake Farm'], [fees.GreenFarm, fees['Accra Fresh']].sort((a, b) => a - b)], [FEE, [EXTRA, FEE]], 'the route fee once, then the extra seller charge');
+  assert.deepEqual(fees, { GreenFarm: FEE, 'Accra Fresh': FEE, 'Lake Farm': FEE }, 'one product each: one fee each, however many of it');
   for (const part of shown.parts) assert.equal(cents(part.total), cents(part.subtotal) + cents(part.deliveryFee) + cents(part.tax));
   assert.equal(cents(shown.total), shown.parts.reduce((sum: number, part: { total: number }) => sum + cents(part.total), 0), 'the total is every part added up');
   assert.equal(shown.paymentMethod, 'cash');
+});
+
+test('each different product carries one delivery fee, and a cancelled part takes only its own fees off', async () => {
+  const cassava = (await admin.post('/api/products').set(header).send({ ...listing, name: 'Cassava', price: 30, stock: 50, isOrganic: false }).expect(201)).body.product._id;
+  const esi = await customer('Esi Appiah');
+  await add(esi, yam, 5);
+  await add(esi, cassava, 1);
+  await add(esi, tomato, 2);
+  const shown = await quote(esi);
+  assert.deepEqual(Object.fromEntries(shown.parts.map((part: { seller: { name: string }; deliveryFee: number }) => [part.seller.name, part.deliveryFee])), { GreenFarm: 2 * FEE, 'Accra Fresh': FEE }, '5 yams are one product');
+  assert.deepEqual([shown.now.deliveryFee, shown.deliveries.length, shown.deliveries[0].fee], [3 * FEE, 1, 3 * FEE], 'one rider, three products');
+  const basket = (await esi.agent.get('/api/cart').expect(200)).body.totals;
+  assert.equal(basket.deliveryFee, 3 * FEE, 'the cart estimates the same');
+  const placed = await placeAll(esi);
+  assert.equal(placed.status, 201, JSON.stringify(placed.body));
+  assert.equal(cents(placed.body.checkout.total), cents(shown.total));
+  const orders = await Order.find({ parentOrderId: placed.body.checkout._id }).lean();
+  const [green, accra] = ['GreenFarm', 'Accra Fresh'].map((name) => orders.find((order) => order.vendorSnapshot?.name === name)!);
+  assert.deepEqual([green!.deliveryFee, accra!.deliveryFee], [2 * FEE, FEE], 'each order keeps its own products\' fees');
+  // GreenFarm's part is cancelled: the customer pays only for what still comes, with that product's fee.
+  await esi.agent.post(`/api/orders/${green!._id}/cancel`).set(header).send({}).expect(200);
+  const receipt = (await esi.agent.get(`/api/orders/checkouts/${placed.body.checkout._id}`).expect(200)).body.checkout;
+  const [trip] = receipt.deliveries;
+  assert.equal(cents(trip.due), cents(accra!.total), JSON.stringify(trip));
+  assert.equal(cents(accra!.total), cents(accra!.subtotal) + cents(FEE) + cents(accra!.tax));
 });
 
 test("free delivery is worked on the whole order, and a seller that can't sell now is named without stopping the rest", async () => {
