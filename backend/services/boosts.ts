@@ -36,6 +36,7 @@ import BoostSettings, { BOOST_LIMITS, MAX_DESCRIPTION, MAX_PACKAGES } from '../m
 import ProductBoost, { type BoostStatus } from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import Product, { listingAvailability, type ProductDocument } from '../models/Product.js';
+import { recordOperation } from '../models/PlatformOperation.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import Vendor, { availableVendorStatus, lockSellingVendor } from '../models/Vendor.js';
 import { inPlace, KIND_PLACES, placesOf, placeWords, type BoostPlace } from '../config/boostPlaces.js';
@@ -182,7 +183,7 @@ export function cleanSettings(body: unknown) {
  * Brings adverts up to date: running ones whose days are over become "ended", which frees the product (or the store)
  * for a new one. Mobile money requests are settled by settleBoostPayment.
  */
-export async function closeEnded(kind: AdvertKind, filter: { vendorId?: Types.ObjectId; product?: Types.ObjectId }, now = new Date()) {
+export async function closeEnded(kind: AdvertKind, filter: { _id?: Types.ObjectId; vendorId?: Types.ObjectId; product?: Types.ObjectId }, now = new Date()) {
   await MODELS[kind].updateMany({ ...filter, status: 'active', endsAt: { $lte: now } }, { $set: { status: 'ended' }, $unset: { open: 1 } });
 }
 
@@ -377,7 +378,7 @@ export async function payFromEarnings(base: Base): Promise<BoostAnswer> {
       _id: advertId, status: 'active', open: true, counted: true, startsAt: now, endsAt: new Date(now.getTime() + base.package.days * DAY),
       payment: { method: 'earnings', paidAt: now, adjustment: adjustment!._id },
     }], { session });
-    await notifyVendor(base.vendorId, { title: 'Boost started', message: `${started(created!)} ${cedis(base.package.price)} was taken from your earnings.`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
+    await notifyVendor(base.vendorId, { title: 'Boost started', message: `${started(created!)} Paid ${cedis(base.package.price)} from your earnings.`, type: 'vendor-promotion', permission: 'catalog:read', page: 'boosts' }, session);
     return created!;
   }).catch((error: unknown) => rethrowClash(error, base.kind));
   return { state: 'active', message: `Paid from your earnings. ${started(advert)}`, boost: advert };
@@ -471,6 +472,8 @@ export async function settleBoostPayment(reference: string, now = new Date()) {
   const status = found?.status ?? 'missing';
   const pesewas = Math.round(advert.package.price * 100);
   if (status === 'success') {
+    // One whose days are over no longer stands in the way of this one.
+    await closeEnded(kindOf(advert), { vendorId: advert.vendorId }, now);
     return transaction(async (session: ClientSession) => {
       const current = await model.findById(advert._id).session(session);
       if (!current || !['awaiting-payment', 'failed', 'cancelled'].includes(current.status)) return current?.status ?? null;
@@ -493,7 +496,7 @@ export async function settleBoostPayment(reference: string, now = new Date()) {
       }
       current.set({ status: 'active', open: true, counted: true, startsAt: now, endsAt: new Date(now.getTime() + current.package.days * DAY), 'payment.paidAt': now, 'payment.paystackStatus': status });
       await current.save({ session });
-      await notifyVendor(current.vendorId, { title: 'Boost started', message: `${started(current)} Paid ${cedis(current.package.price)} by mobile money.`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
+      await notifyVendor(current.vendorId, { title: 'Boost started', message: `${started(current)} Paid ${cedis(current.package.price)} by mobile money.`, type: 'vendor-promotion', permission: 'catalog:read', page: 'boosts' }, session);
       return current.status;
     });
   }
@@ -521,21 +524,24 @@ export async function cancelBoost(advert: Advert) {
 }
 
 /** GreenFarm takes a running advert down, with a reason the seller reads. Any refund is decided by staff, by hand. */
-export async function stopBoost(id: string, reason: string, by: string) {
+export async function stopBoost(id: string, reason: string, admin: { _id: string; email: string }) {
   if (!mongoose.isObjectIdOrHexString(id)) throw new HttpError(404, 'Boost not found');
   if (reason.length < 5 || reason.length > 300) throw new HttpError(400, 'Give a reason of 5 to 300 characters');
   const found = await findAdvert({ _id: new mongoose.Types.ObjectId(id) });
   if (!found) throw new HttpError(404, 'Boost not found');
   const model = MODELS[kindOf(found)];
+  // The seller already had every day of one that is over: that is an end, not a stop.
+  await closeEnded(kindOf(found), { _id: found._id });
   return transaction(async (session) => {
     const advert = await model.findById(id).session(session);
     if (!advert) throw new HttpError(404, 'Boost not found');
     if (advert.status !== 'active') throw new HttpError(409, 'Only a running boost can be stopped');
-    advert.set({ status: 'stopped', note: reason, stoppedBy: by });
+    advert.set({ status: 'stopped', note: reason, stoppedBy: admin.email });
     advert.set('open', undefined);
     await advert.save({ session });
+    await recordOperation(admin, 'boost-stopped', { kind: 'boost', id, label: advertName(advert) }, undefined, session, reason);
     const what = advert.storeName ? 'your Official Store advert' : `the boost of ${advert.productName}`;
-    await notifyVendor(advert.vendorId, { title: 'Boost stopped', message: `GreenFarm stopped ${what}: ${reason}`, type: 'vendor-money', permission: 'catalog:read', page: 'boosts' }, session);
+    await notifyVendor(advert.vendorId, { title: 'Boost stopped', message: `GreenFarm stopped ${what}: ${reason}`, type: 'vendor-promotion', permission: 'catalog:read', page: 'boosts' }, session);
     return advert;
   });
 }

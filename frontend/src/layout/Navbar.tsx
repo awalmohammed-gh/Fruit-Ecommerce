@@ -106,7 +106,7 @@ const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; sell
         <SearchBox query={desktopQuery} setQuery={setDesktopQuery} onSearched={closeMobileMenu} showSubmit />
 
         <div className="nav-actions">
-          {user && !authLoading && <NotificationBell key={user._id} account="customer" ownerId={user._id} version={noticeVersion(user)} />}
+          {user && !authLoading && <NotificationBell key={user._id} account="customer" ownerId={user._id} version={noticeVersion(user.preferences)} />}
           <div className="nav-desktop-account">
           <NavLink to={selling.link.path} className="nav-seller" onClick={closeMobileMenu}>{selling.link.name}</NavLink>
           {authLoading ? <span role="status" aria-label="Loading account" className="nav-account-loading" />

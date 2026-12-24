@@ -38,8 +38,9 @@ async function changeOperator(
       await account.save({ session });
       const theirs = { accountType: 'admin' as const, accountId: String(account._id) };
       await Session.deleteMany(theirs).session(session);
-      // Signed out everywhere means their phone stops showing the shop's notices too (middleware/auth.ts signOutEverywhere).
-      if (action === 'sessions-revoked' || !account.isActive) await PushSubscription.deleteMany(theirs).session(session);
+      // Signed out everywhere, given a new password (perhaps for a lost phone) or deactivated: their phone stops showing the
+      // shop's notices too (middleware/auth.ts endAllAccess). They turn it on again after signing in.
+      if (action !== 'changed' || !account.isActive) await PushSubscription.deleteMany(theirs).session(session);
       await PlatformAccessEvent.create([{ actorEmail: req.admin.email, operatorId: account._id, action }], { session });
     }
     return operatorSummary(account);

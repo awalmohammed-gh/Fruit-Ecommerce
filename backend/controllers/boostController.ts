@@ -22,6 +22,7 @@ import mongoose from 'mongoose';
 import ProductBoost, { BOOST_STATUSES } from '../models/ProductBoost.js';
 import StoreBoost from '../models/StoreBoost.js';
 import BoostSettings from '../models/BoostSettings.js';
+import { recordOperation } from '../models/PlatformOperation.js';
 import Product, { listingAvailability } from '../models/Product.js';
 import { placesOf } from '../config/boostPlaces.js';
 import { ownedByVendor } from '../config/vendorOwnership.js';
@@ -149,13 +150,14 @@ export const adminBoostController = {
         if (error.code === 11000) throw new HttpError(409, 'The packages were changed somewhere else. Nothing was saved. Check them and try again.');
         throw error;
       });
+    await recordOperation(req.admin, 'boost-settings-saved', { kind: 'boost', id: 'settings', label: 'Boost packages' }, saved.enabled ? 'on' : 'off');
     res.json({ settings: saved, message: 'Boost packages saved' });
   },
   /** POST /api/admin/marketplace/boosts/:id/stop { reason }: takes a running boost down; the seller is told why. */
   stop: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
     const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
-    const boost = await stopBoost(String(req.params.id), reason, req.admin.email);
+    const boost = await stopBoost(String(req.params.id), reason, req.admin);
     res.json({ boost, message: 'Boost stopped. The seller has been told.' });
   },
   /** DELETE /api/admin/marketplace/boosts/:id (Super Admin): an advert that was ever paid only leaves the list. */
