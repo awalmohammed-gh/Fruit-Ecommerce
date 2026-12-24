@@ -100,9 +100,7 @@ export const orderController = {
     // Estimates only (the server prices every order), so a minute-old copy after an administrator's change is fine.
     const [charges, { mobileMoney }] = await Promise.all([deliveryCharges(), riderPayments()]);
     sharedCache(res, 60);
-    // The charge for each extra seller is shown in the checkout quote (services/oneCheckout.ts), not here.
-    const { extraPickupFee: _extra, ...shownCharges } = charges;
-    res.json({ pricing: { ...pricing, ...shownCharges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct },
+    res.json({ pricing: { ...pricing, ...charges, deliveryFee: charges.feeEnabled ? charges.deliveryFee : 0 }, limits: { maxPerProduct: orderLimits.maxPerProduct },
       // Whether riders take mobile money too: a request to the customer's phone (Paystack), or GreenFarm's own number.
       payments: { mobileMoney: !!mobileMoney || paystackOn() } });
   },

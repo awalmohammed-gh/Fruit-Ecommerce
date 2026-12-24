@@ -68,7 +68,7 @@ export default function AdminDeliveryRates() {
       {!canWrite && list.data && <Notice tone="info">You can view delivery rates. Changing them needs the delivery management permission.</Notice>}
       {settings && <DeliveryFeePanel key={settings.updatedAt ?? "default"} settings={settings} canWrite={canWrite} onSaved={list.reload} />}
       {settings && !settings.feeEnabled && rates.length > 0 && <Notice tone="info">The delivery fee is off, so the rates below aren't charged. A route marked "Not delivered" still can't be ordered to.</Notice>}
-      <Panel flush id="delivery-routes" title="Rates by route" description={settings ? `From the seller's pickup region to the customer's region. Routes without a rate use the standard fee of ${money(settings.deliveryFee)}.` : "From the seller's pickup region to the customer's region."}>
+      <Panel flush id="delivery-routes" title="Rates by route" description={settings ? `From the seller's pickup region to the customer's region. Routes without a rate use the standard fee of ${money(settings.deliveryFee)} for each product.` : "From the seller's pickup region to the customer's region."}>
         <Toolbar><SearchInput label="Search routes" placeholder="Region name" value={search} onChange={setSearch} /></Toolbar>
         <DataTable label="Delivery rates" columns={columns} rows={rows} rowKey={(rate) => rate._id}
           loading={list.loading} error={list.error} onRetry={list.reload}
@@ -119,7 +119,7 @@ function RateDialog({ rate, regions, existing, defaultRegion, onClose, onSaved }
 
   return (
     <Modal open onClose={onClose} busy={saving} title={rate ? "Edit delivery rate" : "Add delivery rate"}
-      description="The fee applies to each seller's order on this route. Checkout shows it to the customer before they order."
+      description="Each different product in an order on this route costs this much to deliver. Checkout shows it to the customer before they order."
       footer={<>
         <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={saving}>Cancel</button>
         <button type="submit" form="rate-form" className={`${ui.button} ${ui.primary}`} disabled={!valid || saving || unchanged}>
@@ -143,7 +143,7 @@ function RateDialog({ rate, regions, existing, defaultRegion, onClose, onSaved }
         </div>
         {!rate && current && <Notice tone="info">This route already costs {money(current.fee)}. Saving changes that rate.</Notice>}
         <div className={ui.field}>
-          <label className={ui.label} htmlFor="rate-fee">Delivery fee (GH₵)</label>
+          <label className={ui.label} htmlFor="rate-fee">Delivery fee for each product (GH₵)</label>
           <input id="rate-fee" className={`${ui.input} ${ui.num}`} type="number" min={0} max={1000} step={0.01} inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} autoFocus={!rate} aria-describedby="rate-fee-hint" />
           <span id="rate-fee-hint" className={ui.hint}>From 0 to 1,000 cedis, with up to two decimals.</span>
         </div>

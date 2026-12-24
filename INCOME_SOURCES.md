@@ -22,7 +22,7 @@ Staff without money permission see the marketplace sales only, without tabs.
 | --- | --- | --- |
 | **GreenFarm's own goods** | What customers paid for the products GreenFarm sells itself, from its own store. Delivery and tax are not included. | The day the customer paid, once the order was delivered. |
 | **Percentage from sellers** | The part of each seller's sale GreenFarm keeps. The seller receives the rest. Each order keeps the percentage that counted when it was placed. | The day the customer paid. |
-| **Delivery fees** | What customers paid for delivery, including the charge for each extra seller on one trip, less the riders' part. Orders collected at the store have no rider. | The day the customer paid. |
+| **Delivery fees** | What customers paid for delivery, one fee for each product, less the riders' part. Orders collected at the store have no rider. | The day the customer paid. |
 | **Product Boosts** | What sellers paid to show a product in Sponsored Products on the home page, by mobile money or from their earnings. Unpaid boosts are not counted. | The day the payment came through. |
 | **Official Store adverts** | What sellers paid to show their whole store in the Official Store row, paid the same way. | The day the payment came through. |
 

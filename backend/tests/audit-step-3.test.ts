@@ -110,7 +110,7 @@ test('an old settings page never undoes a newer change', async () => {
   const pages = [
     { path: 'finance/settings', read: async () => (await get('finance/settings')).settings, first: { ...finance, commissionStartsAt: start }, old: { ...finance, taxRate: 12 }, kept: { commissionStartsAt: `${start}T00:00:00.000Z`, taxRate: 10 } },
     { path: 'delivery/payment-settings', read: async () => (await get('delivery/cash')).settings, first: { cashLimit: 500, momoNetwork: 'mtn', momoNumber: '0244000999', momoName: 'GreenFarm' }, old: { cashLimit: 600, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm' }, kept: { momoNumber: '0244000999', cashLimit: 500 } },
-    { path: 'delivery/settings', read: async () => (await get('delivery/rates')).settings, first: { feeEnabled: true, deliveryFee: 30, freeDeliveryEnabled: false, freeDeliveryOver: 500, extraPickupFee: 5 }, old: { feeEnabled: true, deliveryFee: 23, freeDeliveryEnabled: true, freeDeliveryOver: 500, extraPickupFee: 0 }, kept: { deliveryFee: 30, extraPickupFee: 5 } },
+    { path: 'delivery/settings', read: async () => (await get('delivery/rates')).settings, first: { feeEnabled: true, deliveryFee: 30, freeDeliveryEnabled: false, freeDeliveryOver: 500 }, old: { feeEnabled: true, deliveryFee: 23, freeDeliveryEnabled: true, freeDeliveryOver: 500 }, kept: { deliveryFee: 30, freeDeliveryEnabled: false } },
   ];
   for (const { path, read, first, old, kept } of pages) {
     const { version } = await read();

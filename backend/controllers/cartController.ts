@@ -29,7 +29,7 @@ import { greenFarmOwnership } from '../config/vendorOwnership.js';
 import { marketplaceCheckout } from '../config/marketplaceCheckout.js';
 import { publicListings, type PublicProduct } from '../services/publicCatalogue.js';
 import { orderLimits } from '../config/orderLimits.js';
-import { orderTotals, roundMoney } from '../config/pricing.js';
+import { orderTotals, productCount, roundMoney } from '../config/pricing.js';
 import { HttpError } from '../middleware/errors.js';
 import { activeOption, activeOptions } from '../models/productOptions.js';
 import { preorderOf, sellableStock } from '../models/preorderOptions.js';
@@ -94,7 +94,7 @@ async function snapshot(userId: mongoose.Types.ObjectId, saved?: CartDocument) {
     group.pesewas += cents(item.lineTotal);
     groups.set(key, group);
   }
-  const parts = [...groups.values()].map(({ seller, mode, productIds, pesewas }) => ({ seller, mode, productIds, ...orderTotals(pesewas / 100, charges) }));
+  const parts = [...groups.values()].map(({ seller, mode, productIds, pesewas }) => ({ seller, mode, productIds, ...orderTotals(pesewas / 100, productCount(productIds), charges) }));
   const add = (key: 'subtotal' | 'deliveryFee' | 'tax' | 'total') => roundMoney(parts.reduce((sum, part) => sum + cents(part[key]), 0) / 100);
   return {
     ownerId: String(userId),

@@ -13,7 +13,8 @@
  *    no usable region is charged the default fee, the same as before rates existed.
  * 2. The rate for that route (one indexed read). Inactive: not delivered, and checkout stops. No rate: the default
  *    fee, so routes cost what they always did until platform staff set one.
- * 3. orderTotals then makes delivery free when administrators switched the fee off, or above the free-delivery level.
+ * 3. orderTotals then charges that fee once for each different product. Delivery is free when administrators switched the
+ *    fee off, or above the free-delivery level.
  *    A route that isn't delivered stays undeliverable either way. GreenFarm delivers to all 16 regions of Ghana.
  *
  * Privacy: the seller's region stays on the server. Callers only show the customer's own region.
@@ -28,7 +29,7 @@ import DeliverySettings from '../models/DeliverySettings.js';
 import Vendor from '../models/Vendor.js';
 
 export interface DeliveryFee {
-  /** The rate before free delivery is applied (orderTotals does that). */
+  /** What one product costs on this route, before free delivery is applied (orderTotals does that). */
   fee: number;
   /** False when GreenFarm doesn't deliver this route: the order can't be placed. */
   available: boolean;
@@ -43,14 +44,13 @@ export interface DeliveryFee {
  * (two lookups by _id), so switching the fee or the tax off reaches the next cart, quote and order straight away.
  */
 export async function deliveryCharges(session: ClientSession | null = null): Promise<DeliveryCharges> {
-  const read = () => DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver extraPickupFee').session(session).lean();
+  const read = () => DeliverySettings.findById('delivery').select('feeEnabled deliveryFee freeDeliveryEnabled freeDeliveryOver').session(session).lean();
   // A transaction does one thing at a time.
   const [saved, finance] = session ? [await read(), await financeSettings(session)] : await Promise.all([read(), financeSettings()]);
   return {
     feeEnabled: saved?.feeEnabled ?? true, deliveryFee: saved?.deliveryFee ?? pricing.deliveryFee,
     freeDeliveryEnabled: saved?.freeDeliveryEnabled ?? true, freeDeliveryOver: saved?.freeDeliveryOver ?? pricing.freeDeliveryOver,
     taxRate: taxPercent(finance) / 100,
-    extraPickupFee: saved?.extraPickupFee ?? 0,
   };
 }
 
