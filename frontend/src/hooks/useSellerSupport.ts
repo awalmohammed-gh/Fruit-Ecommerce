@@ -1,6 +1,7 @@
 /**
  * GreenFarm's seller support contacts (seller onboarding redesign). Module: seller onboarding.
- * Used by layout/SellerOnboardingLayout.tsx (the Help panel) and pages/sellerCenter/SellerStatus.tsx.
+ * Used by layout/SellerOnboardingLayout.tsx (the Help panel), pages/sellerCenter/SellerStatus.tsx and the seller sidebar
+ * (pages/seller/SellerLayout.tsx).
  * The phone and email are the store's own (admin settings, via useSiteContent), with the store footer's defaults.
  * Security: none; public contact details.
  */

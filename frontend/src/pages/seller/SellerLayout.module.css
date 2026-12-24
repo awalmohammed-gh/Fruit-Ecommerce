@@ -1,10 +1,24 @@
 /* Seller workspace additions to the admin shell (AdminLayout.module.css and AdminNavbar.module.css). Uses the
    adminTheme.css palette, which SellerLayout switches on (light) while the workspace is open. */
-.business { margin: 0 0 18px; padding: 12px; border: 1px solid var(--gf-border-soft); border-radius: 12px; background: var(--gf-surface-2); }
+.business { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 12px; border: 1px solid var(--gf-border-soft); border-radius: 12px; background: var(--gf-surface-2); }
+.businessText { flex: 1; min-width: 0; }
+.businessLogo { display: grid; flex: none; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 10px; background: #f6f5ea; color: #2f7a4f; }
+.businessLogo img { width: 100%; height: 100%; object-fit: cover; }
+.businessLogo svg { width: 20px; height: 20px; }
 .businessName { display: block; overflow: hidden; color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .businessMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .switchLink { color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 600; text-decoration: none; }
 .switchLink:hover { text-decoration: underline; }
+/* "Need help?" at the end of the menu: it scrolls with the pages, so it never takes room from them on a short screen. */
+.help { margin-top: 22px; padding: 14px; border: 1px solid var(--gf-border); border-radius: 12px; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.5; }
+.help h2 { margin: 0 0 2px; color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; }
+.help p { margin: 0 0 10px; }
+.helpLinks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.helpLinks a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border-radius: 8px; background: var(--gf-surface-2); color: var(--gf-ink); font-weight: 600; text-decoration: none; }
+.helpLinks a:hover { background: var(--gf-border); }
+.helpLinks a:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.helpLinks svg { width: 14px; height: 14px; }
+@media (pointer: coarse) { .helpLinks a { min-height: 44px; } }
 .headerActions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .page { display: flex; flex-direction: column; gap: 24px; }
 @media (max-width: 767px) {

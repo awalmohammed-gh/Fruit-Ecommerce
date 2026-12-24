@@ -8,6 +8,8 @@
  * account is required) and outside the store layout. Children: SellerOverview, SellerProducts, SellerOrders,
  * SellerAnalytics, SellerBusinessProfile, SellerNotifications and the rest, through SellerPageGate, which shows a "not available" state instead of
  * a page the member's role or the business status doesn't allow.
+ * The sidebar is green but not the management one (AdminLayout.module.css .sellerSidebar): lighter, with a cream page
+ * marker. It shows the shop's logo, and ends with GreenFarm's phone and email from the store settings (useSellerSupport).
  * On phones and tablets a bar at the bottom (SellerBar) opens the pages sellers use most, and "More" opens the full menu.
  * State: menuOpen (the mobile drawer). Hooks: useCustomerAuth, useResource (sellerApi.mine and the unread count),
  * useParams, useLocation, useAdminTheme("light") to switch the shared palette on while the workspace is open.
@@ -42,11 +44,13 @@ import {
   ChevronRightIcon,
   FileCheckIcon,
   LayoutDashboardIcon,
+  MailIcon,
   MenuIcon,
   PackageIcon,
   ShoppingBagIcon,
   BoxesIcon,
   PackagePlusIcon,
+  PhoneIcon,
   SettingsIcon,
   TagIcon,
   MegaphoneIcon,
@@ -66,6 +70,8 @@ import ui from "../../components/admin/ui.module.css";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { useResource } from "../../hooks/useResource";
 import { useAdminTheme } from "../../hooks/useAdminTheme";
+import { useSellerSupport } from "../../hooks/useSellerSupport";
+import { sizedImage } from "../../utils/links";
 import {
   sellerApi,
   sellerStatusLabel,
@@ -235,7 +241,7 @@ export default function SellerLayout() {
     );
 
   return (
-    <div className={shell.shell}>
+    <div className={`${shell.shell} ${shell.sellerSidebar}`}>
       <SellerSidebar
         seller={seller}
         unread={unreadCount}
@@ -284,6 +290,7 @@ function SellerSidebar({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+  const support = useSellerSupport();
   const { pathname } = useLocation();
   const current = seller ? sellerPageFor(pathname, encodeURIComponent(seller.slug)) : undefined;
   const status = seller && statusBadge(seller);
@@ -312,7 +319,7 @@ function SellerSidebar({
             onClick={onClose}
             aria-label="GreenFarm Seller Center workspace"
           >
-            <StoreIcon size={34} />
+            <StoreIcon size={34} tile />
             <span>
               Green<strong>Farm</strong>
               <span className={shell.brandLabel}>SELLER CENTER</span>
@@ -330,20 +337,25 @@ function SellerSidebar({
         <nav className={shell.nav} aria-label="Seller sections">
           {seller && status && (
             <div className={styles.business}>
-              <span className={styles.businessName} title={seller.name}>
-                {seller.name}
+              <span className={styles.businessLogo} aria-hidden="true">
+                {seller.logo ? <img src={sizedImage(seller.logo, 80)} alt="" width={40} height={40} /> : <BusinessIcon />}
               </span>
-              <div className={styles.businessMeta}>
-                <Badge tone={status.tone}>{status.label}</Badge>
-                {businesses > 1 && (
-                  <Link
-                    to="/seller"
-                    className={styles.switchLink}
-                    onClick={onClose}
-                  >
-                    Switch business
-                  </Link>
-                )}
+              <div className={styles.businessText}>
+                <span className={styles.businessName} title={seller.name}>
+                  {seller.name}
+                </span>
+                <div className={styles.businessMeta}>
+                  <Badge tone={status.tone}>{status.label}</Badge>
+                  {businesses > 1 && (
+                    <Link
+                      to="/seller"
+                      className={styles.switchLink}
+                      onClick={onClose}
+                    >
+                      Switch business
+                    </Link>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -376,6 +388,14 @@ function SellerSidebar({
                 })}
               </div>
             ))}
+          <section className={styles.help} aria-labelledby="seller-help">
+            <h2 id="seller-help">Need help?</h2>
+            <p>Talk to GreenFarm about your shop.</p>
+            <div className={styles.helpLinks}>
+              <a href={support.phoneHref} title={support.phone}><PhoneIcon aria-hidden="true" /> Call</a>
+              <a href={`mailto:${support.email}`} title={support.email}><MailIcon aria-hidden="true" /> Email</a>
+            </div>
+          </section>
         </nav>
         <div className={shell.sidebarFooter}>
           {seller && sellerReady(seller) && (
