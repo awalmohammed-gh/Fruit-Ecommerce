@@ -10,8 +10,8 @@
  *
  * Who gets it follows the in-app inbox exactly: one account for a private notice (the rider named on it, so a rider a
  * delivery was taken from no longer gets its notices); for a seller notice, the business's active members holding
- * its permission; broadcasts go to customer (or all) devices, offers only to devices that opted in. A customer's or the
- * admin's own bell switches stop the push for what they hide, and each device can turn categories off
+ * its permission; broadcasts go to customer (or all) devices, offers only to devices that opted in. A customer's or an
+ * administrator's own bell switches stop the push for what they hide, and each device can turn categories off
  * (config/pushCategories.ts).
  *
  * What is sent is short and safe for a lock screen: the title, a shortened message without payment references, phone
@@ -65,10 +65,11 @@ const PRIVATE_LINES: Record<string, string> = {
   security: 'A security notice about your account is waiting in GreenFarm.',
 };
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-/** Takes out payment references, phone numbers and codes, which are fine behind a sign-in but not on a lock screen. */
+/** Takes out payment references, what was paid, phone numbers and codes, which are fine behind a sign-in but not on a lock screen. */
 export function lockScreenSafe(text: string) {
   return text
     .replace(/\s*\((?:[A-Za-z]+ )?reference [^)]*\)/gi, '')
+    .replace(/\b(paid) GH₵\d[\d,]*(?:\.\d+)?/gi, '$1')
     .replace(/\b(?:reference|ref\.?|code|otp|pin)\s*[:#]?\s*(?=[A-Za-z-]*\d)[A-Za-z0-9-]{4,}/gi, '')
     .replace(/\+?\d[\d\s-]{7,}\d/g, '…')
     .replace(/\s{2,}/g, ' ').replace(/\s+([.,)])/g, '$1').trim();
@@ -162,10 +163,20 @@ async function customerMutes(ids: Set<string>) {
   return mutes;
 }
 
-/** The admin's own alert switches (Settings → Notifications Settings), as lowStockThreshold reads them. */
-async function adminMutes() {
-  const settings = await AdminSettings.findOne({ managed: { $exists: false } }).sort({ lastLoginAt: -1 }).select('preferences.notifications').lean();
-  return new Set(mutedAdminTypes((settings as { preferences?: { notifications?: Parameters<typeof mutedAdminTypes>[0] } } | null)?.preferences?.notifications));
+/**
+ * The notice types each administrator's own switches hide (Settings → Notifications Settings), by account ID: "admin" for
+ * the super admin, whose settings are the ones lowStockThreshold reads, and a staff member's own ID.
+ */
+async function adminMutes(ids: Set<string>) {
+  const mutes = new Map<string, Set<string>>();
+  const staff = objectIds(ids);
+  const [owner, others] = await Promise.all([
+    ids.has('admin') ? AdminSettings.findOne({ managed: { $exists: false } }).sort({ lastLoginAt: -1 }).select('preferences.notifications').lean() : null,
+    staff.length ? AdminSettings.find({ _id: { $in: staff } }).select('preferences.notifications').lean() : [],
+  ]);
+  if (owner) mutes.set('admin', new Set(mutedAdminTypes(owner.preferences?.notifications)));
+  for (const account of others) mutes.set(String(account._id), new Set(mutedAdminTypes(account.preferences?.notifications)));
+  return mutes;
 }
 
 /** Whether this device wants this notice: not turned off here, offers only with consent, not hidden by the bell. */
@@ -210,12 +221,12 @@ async function devicesFor(notices: Notice[]) {
     broadcasts.set(notice, await PushSubscription.find(filter).sort({ updatedAt: -1 }).limit(BROADCAST_DEVICE_CAP).select(DEVICE_FIELDS).lean() as Device[]);
   }
 
-  // The bell switches of the customers and admin involved (seller notices don't follow a customer's own switches).
-  const customers = new Set([...found, ...[...broadcasts.values()].flat()].filter((device) => device.accountType === 'customer').map((device) => device.accountId));
-  const involvesAdmin = [...found, ...[...broadcasts.values()].flat()].some((device) => device.accountType === 'admin');
-  const [customerMuted, adminMuted] = await Promise.all([customerMutes(customers), involvesAdmin ? adminMutes() : Promise.resolve(new Set<string>())]);
+  // The bell switches of the customers and administrators involved (seller notices don't follow a customer's own switches).
+  const devices = [...found, ...[...broadcasts.values()].flat()];
+  const owners = (accountType: AccountType) => new Set(devices.filter((device) => device.accountType === accountType).map((device) => device.accountId));
+  const [customerMuted, adminMuted] = await Promise.all([customerMutes(owners('customer')), adminMutes(owners('admin'))]);
   const bellMutes = (device: Device, notice: Notice) => (notice.audience === 'vendor' ? undefined
-    : device.accountType === 'customer' ? customerMuted.get(device.accountId) : device.accountType === 'admin' ? adminMuted : undefined);
+    : device.accountType === 'customer' ? customerMuted.get(device.accountId) : device.accountType === 'admin' ? adminMuted.get(device.accountId) : undefined);
 
   const sends: { device: Device; notice: Notice }[] = [];
   for (const notice of notices) {

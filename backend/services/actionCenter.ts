@@ -24,9 +24,9 @@
  * - rider: their own deliveries and their own missing hand-in cash.
  * Items carry no customer names, phone numbers or addresses; finance items carry no amounts.
  *
- * Performance: for the status shown, each source reads at most `limit` records, newest first, with only the fields the
- * item needs (one $in lookup for names, never one query per item); the three tab counts are countDocuments on indexed
- * fields. All of it runs at once. Nothing here writes.
+ * Performance: for the status shown, each source reads at most `limit` records, newest first (listing reports: the
+ * serious ones and the others apart), with only the fields the item needs (one $in lookup for names, never one query
+ * per item); the three tab counts are countDocuments on indexed fields. All of it runs at once. Nothing here writes.
  */
 import type { Types } from 'mongoose';
 import SellerApplication from '../models/SellerApplication.js';
@@ -352,7 +352,9 @@ function catalogueWork(sources: Sources) {
   const reported = { label: 'See reported listings', to: '/admin/marketplace/products?state=reported' };
   sources.pending.push({
     count: () => ListingReport.countDocuments({ status: 'open' as const }),
-    list: async (limit) => (await reports({ status: 'open' as const }, { createdAt: -1, _id: -1 }, limit)).map((report) => ({
+    // Read apart, so newer small reports never push a serious one off the list.
+    list: async (limit) => (await Promise.all([{ $in: SERIOUS_REPORTS }, { $nin: SERIOUS_REPORTS }]
+      .map((reason) => reports({ status: 'open' as const, reason }, { createdAt: -1, _id: -1 }, limit)))).flat().map((report) => ({
       id: `report:${report._id}`, kind: 'report', status: 'pending' as const, urgent: SERIOUS_REPORTS.includes(report.reason), title: 'Listing reported',
       description: `A shopper reported ${reportReasonText[report.reason]}.`, reference: report.productId?.name ?? 'Listing', at: report.createdAt ?? new Date(), action: reported,
     })),

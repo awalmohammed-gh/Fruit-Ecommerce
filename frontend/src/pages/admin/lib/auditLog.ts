@@ -99,6 +99,8 @@ const TITLES: Record<string, string> = {
   "brand-prices-saved": "Changed the prices of brand adverts",
   "advert-deleted": "Deleted from the adverts",
   "advert-restored": "Brought back a deleted advert",
+  "boost-settings-saved": "Changed the boost packages",
+  "boost-stopped": "Stopped a paid boost",
 };
 const DOCUMENT: Record<string, string> = {
   "ghana-card": "Ghana Card", "business-certificate": "Business certificate", "id-front": "ID (front)", "id-back": "ID (back)", other: "Other document",

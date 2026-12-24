@@ -204,7 +204,7 @@ test('paying from earnings: only while seller payments are open, only up to what
   assert.deepEqual(await sponsored(), ['Kale']);
   // Notified, as a money notice, to members who may see the catalogue.
   const notice = (await lakeOwner.get('/api/vendors/lake-farm/notifications').expect(200)).body.notifications.find((row: { title: string }) => row.title === 'Boost started');
-  assert.match(notice.message, /GH₵40\.00 was taken from your earnings/);
+  assert.match(notice.message, /Paid GH₵40\.00 from your earnings/);
   // One per product, and never more than GreenFarm holds.
   assert.match((await buy({ productId: ids.Kale, packageId: week, method: 'earnings' }).expect(409)).body.message, /already has a boost/);
   const twoWeeks = await packageId('Two weeks');

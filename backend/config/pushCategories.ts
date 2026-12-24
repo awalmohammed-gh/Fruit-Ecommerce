@@ -5,8 +5,8 @@
  * Each category lists the Notification types it covers for that account type (the same type means different things
  * to a customer and a rider: "order" is a customer's order update and a rider's delivery). A notice whose type is in
  * no category is always pushed: those are important operational notices. Turning a category off here changes only
- * push on that device; the in-app bell keeps every notice, and the account's own bell switches (customers' and the
- * admin's) also stop the push for what they hide.
+ * push on that device; the in-app bell keeps every notice, and the account's own bell switches (customers' and
+ * administrators') also stop the push for what they hide.
  *
  * group: where the choice is shown. A seller's team works from a customer account, so a customer account has both
  * "shopping" (My Account) and "business" (the seller workspace) choices on the same device.
@@ -39,8 +39,8 @@ export const PUSH_CATEGORIES: readonly PushCategory[] = [
     description: 'Products approved or sent back by GreenFarm.' },
   { key: 'seller-money', account: 'customer', group: 'business', label: 'Payouts', types: ['vendor-money'],
     description: 'Money GreenFarm sent you.' },
-  { key: 'seller-promotions', account: 'customer', group: 'business', label: 'Product promotions', types: ['vendor-promotion'],
-    description: 'Your product promotions starting, ending or reviewed, and boosts that end.' },
+  { key: 'seller-promotions', account: 'customer', group: 'business', label: 'Promotions and boosts', types: ['vendor-promotion'],
+    description: 'Your product promotions starting, ending or reviewed, and your boosts starting, ending or stopped.' },
   { key: 'deliveries', account: 'partner', group: 'delivery', label: 'Deliveries', types: ['order'],
     description: 'New deliveries, deliveries moved to another rider or cancelled.' },
   { key: 'payments', account: 'partner', group: 'delivery', label: 'Payments and cash', types: ['payment'],

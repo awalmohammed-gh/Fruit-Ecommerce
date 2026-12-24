@@ -58,7 +58,7 @@ function TabLink({ to, state, label, icon: Icon, current, count, note, onReach, 
 
 type Selling = ReturnType<typeof useSellerLink>;
 function AccountTab({ user, current, selling }: { user: AuthUser; current: boolean; selling: Selling }) {
-  const { unreadCount } = useNotifications("customer", user._id, noticeVersion(user));
+  const { unreadCount } = useNotifications("customer", user._id, noticeVersion(user.preferences));
   return <UserMenu user={user} variant="tab" current={current} unread={unreadCount} selling={selling.link} onOpen={selling.refresh} />;
 }
 

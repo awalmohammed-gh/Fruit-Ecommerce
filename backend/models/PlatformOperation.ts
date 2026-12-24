@@ -27,6 +27,7 @@ export const OPERATION_ACTIONS = [
   'seller-payout-started', 'seller-payout-paid', 'seller-payout-cancelled', 'seller-withdrawal-refused', 'seller-correction-added', 'seller-agreement-reminder',
   'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'subcategory-saved', 'product-type-saved', 'broadcast-sent',
   'brand-enquiry-updated', 'brand-saved', 'brand-status-changed', 'brand-campaign-saved', 'brand-campaign-status', 'brand-payment-confirmed', 'brand-payment-undone', 'brand-prices-saved', 'advert-deleted', 'advert-restored',
+  'boost-settings-saved', 'boost-stopped',
 ] as const;
 export type OperationAction = typeof OPERATION_ACTIONS[number];
 export const OPERATION_SUBJECTS = ['customer', 'product', 'category', 'content', 'banner', 'partner', 'order', 'delivery-rate', 'delivery-settings', 'rider-payments', 'selling-unit', 'subcategory', 'product-type', 'broadcast', 'finance', 'seller', 'brand', 'brand-campaign', 'boost'] as const;

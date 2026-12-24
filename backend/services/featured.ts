@@ -18,6 +18,7 @@
  *   other without noticing, and each save records who made it and when.
  */
 import type { Types } from 'mongoose';
+import { recordOperation } from '../models/PlatformOperation.js';
 import SiteContent from '../models/SiteContent.js';
 import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
 import { HttpError } from '../middleware/errors.js';
@@ -88,7 +89,7 @@ function orderedList(value: unknown, max: number, label: string, valid: (item: s
  * @throws 400 for a bad or unknown seller, or a new one that the store doesn't show; 409 when someone else saved the
  *   list since this admin loaded it.
  */
-export async function saveFeatured(body: unknown, admin: { email: string; _id: unknown }) {
+export async function saveFeatured(body: unknown, admin: { email: string; _id: string }) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, "We couldn't read that request. Please refresh the page and try again.");
   const input = body as Record<string, unknown>;
   const slugs = orderedList(input.sellers, FEATURED_LIMITS.sellers, 'sellers', (item) => item.length <= 60 && vendorSlug.test(item));
@@ -121,5 +122,6 @@ export async function saveFeatured(body: unknown, admin: { email: string; _id: u
   if (!result.matchedCount) {
     throw new HttpError(409, 'Another admin changed the featured sellers while you were editing. Reload to see their changes.');
   }
+  await recordOperation(admin, 'content-saved', { kind: 'content', id: 'featured', label: 'Featured sellers' });
   return featuredForAdmin();
 }
