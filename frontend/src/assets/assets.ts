@@ -22,8 +22,3 @@ export const statusColors: Record<string, string> = {
     Delivered: "bg-green-100 text-green-700",
     Cancelled: "bg-red-100 text-red-700",
 };
-
-export const iconsForLeafpad = {
-    truck: "https://cdn-icons-png.flaticon.com/512/3097/3097180.png",
-    destination: "https://cdn-icons-png.flaticon.com/512/684/684908.png",
-};

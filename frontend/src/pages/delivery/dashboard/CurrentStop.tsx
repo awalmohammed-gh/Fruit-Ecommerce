@@ -3,19 +3,20 @@
  *
  * The green head says the one thing to do now. Below it: the delivery's five steps; the route, with every seller to
  * collect from and the customer; their addresses; the route on a map (RouteMap); the items and what to collect at the
- * door; notes; and the one button that moves the stop forward, which stays in reach at the bottom of a phone's screen.
- * Directions, the phone call, reporting a problem and the full details come last.
+ * door; notes; and the one button that moves the stop forward, with Get directions beside it, so on a phone both stay in reach at
+ * the bottom of the screen. The phone call, reporting a problem and the full details come last.
  * Props: stop (utils/riderRun.ts), actions (useDeliveryActions). Customer details come from the server only while the
  * delivery is the rider's own current work.
  */
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, Package, Store, Check, ChevronRight, MessageSquareText, Navigation, Phone, TriangleAlert } from "lucide-react";
+import { MapPin, Package, Store, Check, ChevronRight, MessageSquareText, Phone, TriangleAlert } from "lucide-react";
 import { MomoStatus, PrimaryAction } from "../../../components/Delivery/DeliveryCard";
 import type { useDeliveryActions } from "../../../components/Delivery/useDeliveryActions";
 import DeliverySteps from "../../../components/Delivery/DeliverySteps";
+import DirectionsButton from "../../../components/Delivery/DirectionsButton";
 import { useStoreContact } from "../../../hooks/useSiteContent";
-import { cedis, routeDirections } from "../../../utils/delivery";
+import { cedis } from "../../../utils/delivery";
 import { customerOf, firstName, itemsIn, moneyAtDoor, reachedAt, routePlaces, sellerOf, stopTask, whenWords, type Stop } from "../../../utils/riderRun";
 import RouteMap from "./RouteMap";
 import styles from "../DeliveryDashboard.module.css";
@@ -115,9 +116,9 @@ export default function CurrentStop({ stop, actions }: { stop: Stop; actions: Ac
         <MomoStatus delivery={next} actions={actions} />
         <div className={styles.act}>
           <PrimaryAction delivery={next} actions={actions} className={styles.primary} label={task.kind === "collect" ? pickedUp : undefined} />
+          {goTo && <DirectionsButton kind={goTo.kind} name={goTo.name} address={goTo.address} className={styles.directions} />}
         </div>
         <footer className={styles.stopFoot}>
-          {goTo?.address && <a href={routeDirections([goTo.address])} target="_blank" rel="noopener noreferrer"><Navigation />Get directions</a>}
           {phone && <a href={`tel:${phone}`}><Phone />Contact {atSeller ? "seller" : "customer"}</a>}
           <button type="button" onClick={() => (next.status === "Assigned" ? actions.decline(next) : actions.fail(next))} disabled={busy}><TriangleAlert aria-hidden="true" />{next.status === "Assigned" ? "Decline" : "Report a problem"}</button>
           <Link to={`/delivery-partner/deliveries/${next._id}`}>Full details<ChevronRight aria-hidden="true" /></Link>

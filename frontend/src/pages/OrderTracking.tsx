@@ -202,6 +202,9 @@ const OrderTracking = () => {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Left Column - Timeline & Map */}
           <div className="xl:col-span-2 space-y-6">
+            {/* The rider is on the way: where they are comes first. Before that, the map waits further down. */}
+            {order.liveLocation && <LiveMap order={order} />}
+
             {waiting && order.preorder && <PreorderStatus order={order} preorder={order.preorder} />}
 
             {/* Delivery by GreenFarm, or the customer's own rider collecting it (with GreenFarm's "no rider free yet" message) */}
@@ -215,7 +218,7 @@ const OrderTracking = () => {
             <OrderOTP order={order} />
 
             {/* Live Tracking Map: only while a GreenFarm rider brings the order */}
-            {order.fulfilment !== "pickup" && !waiting && <LiveMap order={order} liveLocation={order.liveLocation ?? null} />}
+            {order.fulfilment !== "pickup" && !waiting && !order.liveLocation && <LiveMap order={order} />}
 
             {/* Progress Timeline */}
             <OrderTimeLine order={order} />

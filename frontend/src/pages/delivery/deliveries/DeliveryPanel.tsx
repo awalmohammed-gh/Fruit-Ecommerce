@@ -10,19 +10,20 @@
 import { Link } from "react-router-dom";
 import { SiWhatsapp } from "@icons-pack/react-simple-icons";
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, CircleCheck, Info, MapPin, MessageSquareText, Navigation, Package, Phone, Store, TriangleAlert, UserRound, Wallet, X,
+  ArrowLeft, ArrowRight, BadgeCheck, CircleCheck, Info, MapPin, MessageSquareText, Package, Phone, Store, TriangleAlert, UserRound, Wallet, X,
 } from "lucide-react";
 import StoreIcon from "../../../components/brand/StoreIcon";
 import { MomoStatus, PrimaryAction } from "../../../components/Delivery/DeliveryCard";
 import DeliverySteps from "../../../components/Delivery/DeliverySteps";
+import DirectionsButton from "../../../components/Delivery/DirectionsButton";
 import type { useDeliveryActions } from "../../../components/Delivery/useDeliveryActions";
 import type { PartnerDelivery } from "../../../frontApisRoute/delivery";
 import { useStoreContact } from "../../../hooks/useSiteContent";
-import { addressWords, cedis, deliveryStatusLabel, deliveryTone, routeDirections, shortDate, time } from "../../../utils/delivery";
+import { addressWords, cedis, deliveryStatusLabel, deliveryTone, shortDate, time } from "../../../utils/delivery";
 import { itemCount, toCollect } from "../../../utils/deliveryQueue";
 import { payIn, paymentText } from "../../../utils/doorPayment";
 import { sizedImage, whatsappLink } from "../../../utils/links";
-import { sellerOf } from "../../../utils/riderRun";
+import { groupStops, routePlaces, sellerOf } from "../../../utils/riderRun";
 import { tripLine, tripOf } from "./trip";
 import styles from "../DeliveryList.module.css";
 
@@ -45,12 +46,6 @@ function Place({ address, gps, hint, missing }: { address: string; gps: string; 
     </div>
   );
 }
-
-const Directions = ({ to, address }: { to: string; address: string }) => address ? (
-  <a className={styles.outline} href={routeDirections([address])} target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${to}`}>
-    <Navigation aria-hidden="true" />Get Directions
-  </a>
-) : null;
 
 function Pickup({ delivery, order }: { delivery: PartnerDelivery; order: Order }) {
   const store = useStoreContact();
@@ -79,7 +74,7 @@ function Pickup({ delivery, order }: { delivery: PartnerDelivery; order: Order }
         <p className={styles.note} data-tone="green"><Info aria-hidden="true" />{waiting
           ? <span>Pick up the packed items and give order number <b>#{order.number}</b> at the store.</span>
           : <span>You have collected the items for order <b>#{order.number}</b>.</span>}</p>
-        <Directions to={name} address={address} />
+        <DirectionsButton kind="Pickup" name={name} address={address} className={styles.outline} />
       </div>
     </section>
   );
@@ -101,7 +96,7 @@ function DropOff({ order }: { order: Order }) {
         </div>
         <Place address={words} gps={address.digitalAddress} hint={address.landmark} missing="Ask the customer for their address" />
         {order.deliveryInstructions && <p className={styles.note} data-tone="amber"><MessageSquareText aria-hidden="true" /><span>{order.deliveryInstructions}</span></p>}
-        <Directions to={recipient.name} address={words} />
+        <DirectionsButton kind="Drop-off" name={recipient.name} address={words} className={styles.outline} />
       </div>
     </section>
   );
@@ -153,6 +148,14 @@ function Payment({ delivery, order, actions }: { delivery: PartnerDelivery; orde
   );
 }
 
+/** Phones: the road to where the rider goes now, in the row of buttons that is always in reach. */
+function PhoneDirections({ delivery }: { delivery: PartnerDelivery }) {
+  const { address } = useStoreContact();
+  const places = routePlaces(groupStops([delivery])[0]!, address);
+  const goTo = delivery.status === "Assigned" || delivery.status === "Accepted" ? places[0]! : places.at(-1)!;
+  return <DirectionsButton kind={goTo.kind} name={goTo.name} address={goTo.address} className={styles.directions}>Directions</DirectionsButton>;
+}
+
 export default function DeliveryPanel({ delivery, actions, onBack }: { delivery: PartnerDelivery; actions: Actions; onBack: () => void }) {
   const { order, status } = delivery;
   const isNew = status === "Assigned";
@@ -176,6 +179,7 @@ export default function DeliveryPanel({ delivery, actions, onBack }: { delivery:
         </div>
         {!finished && <div className={styles.actions}>
           <PrimaryAction delivery={delivery} actions={actions} className={styles.primary} />
+          <PhoneDirections delivery={delivery} />
           <button type="button" className={styles.danger} disabled={actions.working !== null} onClick={() => (isNew ? actions.decline(delivery) : actions.fail(delivery))}>
             {isNew ? <><X aria-hidden="true" />Decline Delivery</> : <><TriangleAlert aria-hidden="true" />Report a Problem</>}
           </button>
