@@ -39,7 +39,7 @@ beforeEach(async () => {
 });
 
 const register = (body: object = details, target = app) => request(target).post('/api/auth/register').set(header).send(body);
-const verify = (code: unknown, address = details.email, target = app) => request(target).post('/api/auth/register/verify').set(header).send({ email: address, code });
+const verify = (code: unknown, secret: unknown = password) => request(app).post('/api/auth/register/verify').set(header).send({ email: details.email, code, password: secret });
 const resend = (address = details.email) => request(app).post('/api/auth/register/resend').set(header).send({ email: address });
 const codeFrom = (message: OutgoingEmail) => /^\s*(\d{6})\s*$/m.exec(message.text)![1]!;
 const wrongCode = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
@@ -70,7 +70,7 @@ test('sign-up emails a code and creates no account until the code is entered', a
   assert.equal(JSON.stringify(stored).includes(password), false);
 
   const shopper = browser(app);
-  const created = await shopper.post('/api/auth/register/verify').set(header).send({ email: 'Ama@example.com', code: `${code.slice(0, 3)} ${code.slice(3)}` }).expect(201);
+  const created = await shopper.post('/api/auth/register/verify').set(header).send({ email: 'Ama@example.com', code: `${code.slice(0, 3)} ${code.slice(3)}`, password }).expect(201);
   assert.equal(created.body.user.email, 'ama@example.com');
   assert.equal(created.body.user.fullName, 'Ama Owusu');
   assert.equal(created.body.user.phone, '0241234567');
@@ -155,9 +155,26 @@ test('filling the form in again within the minute keeps the code and takes the n
   const code = codeFrom(outbox[0]!);
   await register({ ...details, fullName: 'Ama K. Owusu', password: 'Changed-pass-456' }).expect(202);
   assert.equal(outbox.length, 1, 'no second email');
-  const created = await verify(code).expect(201);
+  const created = await verify(code, 'Changed-pass-456').expect(201);
   assert.equal(created.body.user.fullName, 'Ama K. Owusu');
   await request(app).post('/api/auth/login').set(header).send({ email: details.email, password: 'Changed-pass-456' }).expect(200);
+});
+
+test("a stranger who fills in the form with somebody else's email can't put their own password on that account", async () => {
+  await register().expect(202);
+  const code = codeFrom(outbox[0]!);
+  // Within the minute the code stays the same, so the owner of the email types it as usual.
+  await register({ ...details, fullName: 'A Stranger', password: 'Strangers-pass-1' }).expect(202);
+  const refused = await verify(code).expect(400);
+  assert.equal(refused.body.reason, 'changed');
+  assert.equal((await verify(code, null).expect(400)).body.reason, 'changed', 'a page opened before this check');
+  assert.equal(await User.countDocuments(), 0, 'no account with a password its owner did not choose');
+
+  // Filling the form in again puts the owner's own details back.
+  await register().expect(202);
+  await verify(code).expect(201);
+  await request(app).post('/api/auth/login').set(header).send({ email: details.email, password: 'Strangers-pass-1' }).expect(401);
+  await request(app).post('/api/auth/login').set(header).send({ email: details.email, password }).expect(200);
 });
 
 test('registered and admin addresses are refused before any email is sent', async () => {

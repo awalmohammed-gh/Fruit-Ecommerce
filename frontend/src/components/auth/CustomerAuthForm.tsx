@@ -69,12 +69,12 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
     onSuccess?.();
   };
   // The server's own message (e.g. "This email is already registered"), shown on the form and as a toast. When no
-  // sign-up is waiting any more (it was finished or abandoned long ago), the shopper goes back to the form.
+  // sign-up is waiting any more (finished, abandoned long ago, or its details were replaced), the shopper goes back to the form.
   const failed = (error: unknown, fallback: string) => {
     const message = errorMessage(error, fallback);
     setError(message);
     toast.error(message);
-    if (error instanceof ApiError && error.reason === "restart") setVerification(null);
+    if (error instanceof ApiError && (error.reason === "restart" || error.reason === "changed")) setVerification(null);
     busy(false);
   };
 
@@ -105,7 +105,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
     busy(true);
     setError("");
     try {
-      await verifySignUp(verification.email, code);
+      await verifySignUp(verification.email, code, password);
       welcome();
     } catch (error) {
       setCode("");

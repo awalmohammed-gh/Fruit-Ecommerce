@@ -141,6 +141,11 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
       maxAge: 600,
     });
   }));
+  // A zero character (%00) means nothing in an address, and MongoDB can't search for one: a plain 400 instead of a crash.
+  app.use((req, _res, next) => {
+    if (req.originalUrl.includes('%00')) throw new HttpError(400, "That address isn't valid. Please check it and try again.");
+    next();
+  });
   app.use(cookieParser());
   // Paystack's payment notices. Before the JSON parser and the CSRF check: the signature is worked out from the body
   // exactly as sent, and Paystack's server sends no browser header. The signature is the protection here.

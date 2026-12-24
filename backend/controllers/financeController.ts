@@ -60,7 +60,8 @@ const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
 /** The products the commission page is about: independent sellers', and not archived. */
 const sellersProducts = { vendorId: independent, publicationStatus: { $ne: 'archived' as const } };
 const cedis = (value: number) => `GH₵${value.toFixed(2)}`;
-const pageOf = (req: Request) => Math.max(1, Number.parseInt(String(req.query.page ?? ''), 10) || 1);
+/** ?page, 1 when it isn't a number. Capped, as MongoDB refuses to skip an endless number of rows; past the end is an empty page. */
+const pageOf = (req: Request) => Math.min(100_000, Math.max(1, Number.parseInt(String(req.query.page ?? ''), 10) || 1));
 const pagination = (page: number, total: number) => ({ page, limit: PAGE, total, totalPages: Math.max(1, Math.ceil(total / PAGE)) });
 const day = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** When a record was written: the schema's timestamps write createdAt, which its inferred type leaves out. */
