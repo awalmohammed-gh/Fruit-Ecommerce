@@ -33,7 +33,7 @@
 /* A count takes room from the name: rather than cut "Delivery Assignments" short, let it take a second line. */
 .link:has(.linkBadge) { height: auto; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
 .link:has(.linkBadge) .linkLabel { white-space: normal; line-height: 1.25; }
-/* Sidebar counts (components/NavBadge.tsx): green for waiting work, amber when something is wrong or late. */
+/* Sidebar counts (components/NavBadge.tsx). Both workspaces make them solid amber, below. */
 .linkBadge { margin-left: auto; flex-shrink: 0; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--gf-accent-soft); color: var(--gf-accent); font-size: var(--gf-type-caption); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .linkBadge.linkBadgeUrgent { background: var(--gf-warning-bg); color: var(--gf-warning); }
 .active .linkBadge, .active .linkBadge.linkBadgeUrgent { background: rgba(255, 255, 255, .16); color: #fff; }
@@ -47,7 +47,7 @@
 .link:focus-visible, .brand:focus-visible, .storeLink:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
 
 /* Management only (AdminLayout.tsx): the sidebar in the shop's dark green, in the light and the dark theme. It gives the
-   palette names other values inside the sidebar, so the rules above stay the same for sellers, who keep the light one. */
+   palette names other values inside the sidebar, so the rules above stay the same for both workspaces. */
 .greenSidebar { --sidebar: #1b3022; --sidebar-line: #2c4933; }
 .greenSidebar .sidebar {
   --gf-surface: var(--sidebar);
@@ -71,6 +71,35 @@
 .greenSidebar .linkBadge, .greenSidebar .linkBadge.linkBadgeUrgent { background: #9e691d; color: #fff; }
 .greenSidebar .linkDot { background: var(--gf-warning); }
 .greenSidebar .nav { scrollbar-color: #5d7665 transparent; }
+
+/* Sellers only (SellerLayout.tsx): a lighter leaf green and a cream page marker, so nobody takes it for the management
+   sidebar. Works the same way: other values for the palette names, inside the sidebar only. */
+.sellerSidebar { --sidebar: #2b5a41; --sidebar-line: #3d6e54; }
+.sellerSidebar .sidebar {
+  --gf-surface: var(--sidebar);
+  --gf-surface-2: #346a4d;
+  --gf-border: var(--sidebar-line);
+  --gf-border-soft: var(--sidebar-line);
+  --gf-ink: #fff;
+  --gf-text-2: #e4eee5;
+  --gf-muted: #bfd3c4;
+  --gf-faint: #b3cab9;
+  --gf-solid: #f6f5ea;
+  --gf-on-solid: #1f4a34;
+  --gf-solid-icon: #2f7a4f;
+  --gf-accent: #c6efcf;
+  --gf-success-bg: #24503a;
+  --gf-warning: #f3d090;
+  --gf-warning-bg: #4d4420;
+  --gf-danger: #ffd0c8;
+  --gf-danger-bg: #5b3a33;
+  --gf-info: #cfe2ff;
+  --gf-info-bg: #2f4c63;
+  --gf-focus: #a9e0b6;
+}
+.sellerSidebar .active { font-weight: 600; }
+.sellerSidebar .linkBadge, .sellerSidebar .linkBadge.linkBadgeUrgent { background: #e2ab4b; color: #2b2109; }
+.sellerSidebar .nav { scrollbar-color: #6f9a82 transparent; }
 
 /* ---------- Tablet & mobile: the sidebar becomes a drawer ---------- */
 @media (max-width: 1023px) {
