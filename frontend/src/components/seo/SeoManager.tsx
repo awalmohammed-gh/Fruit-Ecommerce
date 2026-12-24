@@ -8,30 +8,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { seoApi, type PageMeta } from "../../frontApisRoute/seo";
 import { useSiteContent } from "../../hooks/useSiteContent";
-import { settingsSections } from "../../utils/customerAccountRoutes";
-
-const privatePages: [RegExp, string][] = [
-  [/^\/login$/, "Sign in"], [/^\/forgot-password$/, "Forgot password"], [/^\/reset-password$/, "Reset password"], [/^\/cart$/, "Your cart"], [/^\/checkout$/, "Checkout"],
-  [/^\/account$/, "My account"], [/^\/my-orders(?:\/.*)?$/, "My orders"], [/^\/my-address$/, "Saved addresses"], [/^\/following$/, "Stores you follow"], [/^\/recently-viewed$/, "Recently viewed"], [/^\/wishlist$/, "Your wishlist"], [/^\/notifications$/, "Notifications"],
-  ...settingsSections.map(({ key, label }): [RegExp, string] => [new RegExp(`^/account/${key}$`), label]),
-  [/^\/admin(?:\/.*)?$/, "GreenFarm Management"], [/^\/delivery(?:-partner)?(?:\/.*)?$/, "Delivery partner"],
-];
-
-function metadataPath(path: string, search: string) {
-  const query = new URLSearchParams(search);
-  const relevant = new URLSearchParams();
-  if (path === "/search") {
-    const term = query.get("q")?.trim();
-    if (term) relevant.set("q", term);
-  } else if (path === "/products" || path.startsWith("/category/")) {
-    const page = query.get("page");
-    const category = path === "/products" ? query.get("category") : null;
-    if (page && page !== "1") relevant.set("page", page);
-    if (category) relevant.set("category", category);
-    if ([...query.keys()].some((key) => key !== "page" && !(key === "category" && category))) relevant.set("filtered", "1");
-  }
-  return relevant.size ? `${path}?${relevant}` : path;
-}
+import { metadataPath, privateTitle } from "../../utils/pageMetadata";
 
 // Keeps the page title, description, canonical link, robots rule, sharing tags and structured data
 // in step with the current address. The server decides them from the database (GET /api/seo), so
@@ -60,11 +37,11 @@ function apply(meta: PageMeta) {
 export default function SeoManager() {
   const { pathname, search } = useLocation();
   const path = pathname.replace(/\/+$/, "") || "/";
-  const privateTitle = path === "/delivery-partner/apply" ? undefined : privatePages.find(([pattern]) => pattern.test(path))?.[1];
+  const fixedTitle = privateTitle(path);
   const seo = useSiteContent().data?.seo;
   const siteName = seo?.siteName || "GreenFarm";
-  const description = privateTitle ? seo?.defaultDescription : undefined;
-  const title = privateTitle ? `${privateTitle} | ${siteName}` : null;
+  const description = fixedTitle ? seo?.defaultDescription : undefined;
+  const title = fixedTitle ? `${fixedTitle} | ${siteName}` : null;
   const key = title ? JSON.stringify([title, description]) : metadataPath(path, search);
   const applied = useRef(document.head.querySelector('meta[name="greenfarm-server-seo"]') ? key : null);
   useEffect(() => {

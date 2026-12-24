@@ -4,7 +4,8 @@
  * Props: categories (choices), params (current URL filters), ceiling (highest price, for the price slider), and
  * updateFilter / setPrice / clearFilters, which rewrite the URL. Filters live in the URL so a filtered page can be
  * shared and survives a reload.
- * Children: PriceRange keeps the slider position in local state until Apply. VendorChoice searches the public
+ * Children: PriceRange keeps the slider position in local state until the thumb is let go (or a key is), and stays in place
+ * when the new prices come back, so the keyboard keeps its place. VendorChoice searches the public
  * vendor directory (publicVendorsApi through useResource) only while it is open, shows loading, retry and
  * "No vendors found" states, and loads the selected vendor's name for its label.
  */
@@ -27,12 +28,16 @@ interface Props {
 
 function PriceRange({ min, max, ceiling, onApply }: { min: number; max: number; ceiling: number; onApply: Props["setPrice"] }) {
   const [range, setRange] = useState([min, max]);
-  const apply = () => onApply(range[0] === 0 ? "" : String(range[0]), range[1] === ceiling ? "" : String(range[1]));
+  // The prices changed elsewhere (Clear all, a filter chip, the back button): follow them.
+  const [saved, setSaved] = useState([min, max]);
+  if (saved[0] !== min || saved[1] !== max) { setSaved([min, max]); setRange([min, max]); }
+  const apply = () => { if (range[0] !== min || range[1] !== max) onApply(range[0] === 0 ? "" : String(range[0]), range[1] === ceiling ? "" : String(range[1])); };
   return <div className="catalog-price-range">
     <p>GH₵{range[0]} - GH₵{range[1]}</p>
+    {/* Two thumbs on one track. When both are at the top end the lower one is put above, or it could never be moved back. */}
     <div className="catalog-range-track" style={{ background: `linear-gradient(to right,#e2e7dc ${range[0]! / ceiling * 100}%,#173f2a ${range[0]! / ceiling * 100}%,#173f2a ${range[1]! / ceiling * 100}%,#e2e7dc ${range[1]! / ceiling * 100}%)` }}>
-      <input type="range" min="0" max={ceiling} step="1" value={range[0]} aria-label="Minimum price" onChange={event => setRange([Math.min(Number(event.target.value), range[1]!), range[1]!])} onPointerUp={apply} onKeyUp={event => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) apply(); }} />
-      <input type="range" min="0" max={ceiling} step="1" value={range[1]} aria-label="Maximum price" onChange={event => setRange([range[0]!, Math.max(Number(event.target.value), range[0]!)])} onPointerUp={apply} onKeyUp={event => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) apply(); }} />
+      <input type="range" min="0" max={ceiling} step="1" value={range[0]} aria-label="Minimum price" style={range[0]! > ceiling / 2 ? { zIndex: 3 } : undefined} onChange={event => setRange([Math.min(Number(event.target.value), range[1]!), range[1]!])} onPointerUp={apply} onPointerCancel={apply} onKeyUp={event => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) apply(); }} />
+      <input type="range" min="0" max={ceiling} step="1" value={range[1]} aria-label="Maximum price" onChange={event => setRange([range[0]!, Math.max(Number(event.target.value), range[0]!)])} onPointerUp={apply} onPointerCancel={apply} onKeyUp={event => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) apply(); }} />
     </div>
   </div>;
 }
@@ -82,7 +87,7 @@ export default function CatalogFilters({ categories, params, ceiling, updateFilt
       {categories.map(category => <label key={category.slug}><input type="radio" name={`${id}-category`} checked={query.category === category.slug} onChange={() => updateFilter("category", category.slug)} /><span>{category.name} <small>({category.productCount})</small></span></label>)}
     </fieldset></details>
     <VendorChoice selected={query.vendor} update={updateFilter} />
-    <details open className="catalog-filter-group"><summary>Price Range <ChevronDown size={18} aria-hidden="true" /></summary><PriceRange key={`${query.minPrice}:${query.maxPrice}:${ceiling}`} min={Math.min(Number(query.minPrice ?? 0), ceiling)} max={Math.min(Number(query.maxPrice ?? ceiling), ceiling)} ceiling={ceiling} onApply={setPrice} /></details>
+    <details open className="catalog-filter-group"><summary>Price Range <ChevronDown size={18} aria-hidden="true" /></summary><PriceRange min={Math.min(Number(query.minPrice ?? 0), ceiling)} max={Math.min(Number(query.maxPrice ?? ceiling), ceiling)} ceiling={ceiling} onApply={setPrice} /></details>
     <details open className="catalog-filter-group"><summary>Availability <ChevronDown size={18} aria-hidden="true" /></summary><fieldset><legend className="sr-only">Availability</legend>
       <label><input type="checkbox" checked={stock === "in" || stock === "all"} onChange={event => changeStock("in", event.target.checked)} /><span>In Stock</span></label>
       <label><input type="checkbox" checked={stock === "out" || stock === "all"} onChange={event => changeStock("out", event.target.checked)} /><span>Out of Stock</span></label>

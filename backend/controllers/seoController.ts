@@ -1,10 +1,13 @@
 /**
  * Platform metadata routes and sitemap. The sitemap includes products from the enabled catalogue.
+ * It also names every open shop and running promotion (audit step 7, 2026-12-24).
  * Phase 16: the sitemap's products are sorted on the product index before the seller join.
  */
 import type { Request, Response } from 'express';
 import { publicListings } from '../services/publicCatalogue.js';
 import Category from '../models/Category.js';
+import PromotionCampaign, { runningCampaign } from '../models/PromotionCampaign.js';
+import Vendor, { availableVendorStatus } from '../models/Vendor.js';
 import { siteContent } from '../services/content.js';
 import { SEO_DEFAULTS } from '../config/siteDefaults.js';
 import { pageMeta } from '../services/seo.js';
@@ -39,9 +42,9 @@ export function seoController(config: AppConfig) {
     // GET /api/seo?path=/products/cheese-200g%3Fpage%3D2: the storefront calls this on every navigation.
     meta: async (req: Request, res: Response) => {
       const raw = typeof req.query.path === 'string' ? req.query.path : '';
-      if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600) throw new HttpError(400, 'The page must be an address on this site, such as /products');
+      if (!raw.startsWith('/') || raw.startsWith('//') || raw.length > 600 || !URL.canParse(raw, 'http://storefront')) throw new HttpError(400, 'The page must be an address on this site, such as /products');
       const url = new URL(raw, 'http://storefront');
-      const page = decodeURIComponent(url.pathname);
+      const page = url.pathname;
       const meta = await pageMeta(page, Object.fromEntries(url.searchParams), config.siteUrl);
       // The shop's list pages are kept briefly like their lists (catalogueCache). Product and seller pages change with
       // the seller's eligibility, and searches vary, so they keep the default no-store policy.
@@ -51,12 +54,14 @@ export function seoController(config: AppConfig) {
 
     // Public, indexable pages only, built from the database on each request.
     sitemap: async (_req: Request, res: Response) => {
-      const [content, categories, products] = await Promise.all([
+      const [content, categories, products, vendors, campaigns] = await Promise.all([
         siteContent(),
         Category.find({ isActive: { $ne: false } }).select('slug updatedAt image seoImage').sort({ name: 1 }).lean(),
         publicListings({ slug: { $type: 'string' } }, [{ $project: { slug: 1, updatedAt: 1, image: 1 } }], undefined, [
           { $sort: { createdAt: -1, _id: -1 } },
         ]),
+        Vendor.find(availableVendorStatus).select('slug updatedAt').sort({ _id: 1 }).lean(),
+        PromotionCampaign.find(runningCampaign()).select('slug updatedAt').sort({ _id: 1 }).lean(),
       ]);
       const entry = (path: string, lastmod?: string, image?: string) => [
         '  <url>',
@@ -74,8 +79,12 @@ export function seoController(config: AppConfig) {
         entry('/deals'),
         entry('/vendors'),
         entry('/sell'),
+        entry('/sell/terms'),
+        entry('/promote-your-brand'),
         entry('/delivery-partner/apply'),
         ...categories.map((category) => entry(`/category/${category.slug}`, day(category.updatedAt), category.seoImage || category.image || undefined)),
+        ...vendors.map((vendor) => entry(`/vendors/${vendor.slug}`, day(vendor.updatedAt))),
+        ...campaigns.map((campaign) => entry(`/promotions/${campaign.slug}`, day(campaign.updatedAt))),
         ...products.map((product) => entry(`/products/${product.slug}`, day(product.updatedAt), product.image)),
         '</urlset>',
       ].join('\n');

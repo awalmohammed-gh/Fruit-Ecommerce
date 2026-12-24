@@ -38,9 +38,9 @@ export default function DealProductCard({product}:{product:Product}) {
       <p className="deal-card-saving">You save {money(Math.max(0,product.originalPrice-product.price))}</p>
       {expected && <p className="text-ui-caption">{expected}</p>}
       {product.checkoutAvailable === false ? <p className="text-ui-caption">Online checkout unavailable</p> : link ? <Link to={productPath(product)} className="deal-card-add" aria-label={link === "Order" ? `Order ${product.name} (pre-order)` : `Choose an option for ${product.name}`}>{link}</Link> : item ? <div className="deal-card-quantity" role="group" aria-label={`${product.name} quantity in cart`}>
-        <button type="button" disabled={saving} onClick={() => updateQuantity(item,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
+        <button type="button" onClick={() => updateQuantity(item,item.quantity-1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
         <output aria-live="polite">{item.quantity}</output>
-        <button type="button" disabled={saving || item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(item,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>
+        <button type="button" disabled={item.quantity >= maxQuantity(product, item)} onClick={() => updateQuantity(item,item.quantity+1)} aria-label={`Increase ${product.name} quantity`}><Plus size={16} /></button>
       </div> : <button type="button" className="deal-card-add" disabled={!available || saving} onClick={() => addToCart(product)} aria-label={available ? `Add ${product.name} to cart` : `${product.name}: ${blocked.toLowerCase()}`}><ShoppingCart size={17} aria-hidden="true" />{available ? "Add to Cart" : blocked}</button>}
     </div>
   </article>;

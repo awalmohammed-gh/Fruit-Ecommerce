@@ -2,7 +2,8 @@
  * The product page's information tabs. Feature: storefront (product page redesign). Used by pages/ProductPage.tsx.
  * Props: product (as it reads with the chosen selling option), options (every option on sale), its category name and whether its seller takes online orders (checkoutAvailable).
  * The real stock is shown for every seller. Replaces the earlier collapsible panels; the same information is kept:
- * - Description (only when the seller wrote one): "About this product" and, when the description lists several points, "Key benefits".
+ * - Description (only when the seller wrote one): "About this product", in the seller's own words, and, when it is a list of
+ *   points, "Key benefits" (utils/descriptionPoints.ts).
  * - Specifications: category, unit, organic, availability, seller, and the storage instructions when there are any.
  * - Delivery & Returns: the delivery fee and free-delivery threshold (loaded when the tab is first opened) and the
  *   store's phone and email from Admin → Settings for a problem with an order.
@@ -15,15 +16,9 @@ import type { Product, ProductVariant } from "../../types";
 import { expectedText, preorderClosedText } from "../../utils/preorders";
 import { usePricing } from "../../hooks/usePricing";
 import { useStoreContact } from "../../hooks/useSiteContent";
+import { descriptionPoints } from "../../utils/descriptionPoints";
 
 const currency = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
-
-/** The description's comma-separated points ("Sweet and crunchy, Good for eyesight, ...") as a list. */
-const benefitsOf = (description: string) => description.split(/,\s*/).map((part) => part.trim().replace(/\.$/, "")).filter(Boolean)
-  .map((part) => part[0]!.toUpperCase() + part.slice(1));
-
-/** The same points as one sentence: "Fresh and organic, rich in carbohydrates, ideal for curries and fries." */
-const sentenceOf = (benefits: string[]) => `${benefits.map((part, index) => index ? part[0]!.toLowerCase() + part.slice(1) : part).join(", ")}.`;
 
 type TabKey = "description" | "specifications" | "delivery";
 const allTabs: { key: TabKey; label: string }[] = [
@@ -41,7 +36,7 @@ export default function ProductTabs({ product, options, categoryName, checkoutAv
   const { pricing } = usePricing(deliveryOpened);
   const id = useId();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const benefits = benefitsOf(product.description);
+  const benefits = descriptionPoints(product.description);
   const available = product.stock > 0;
   const { phone, email } = useStoreContact();
 
@@ -76,12 +71,12 @@ export default function ProductTabs({ product, options, categoryName, checkoutAv
 
       <div role="tabpanel" id={`${id}-${active}`} aria-labelledby={`${id}-${active}-tab`} tabIndex={0} className="pd-tab-panel" key={active}>
         {active === "description" && (
-          <div className={benefits.length > 1 ? "pd-about has-benefits" : "pd-about"}>
+          <div className={benefits.length ? "pd-about has-benefits" : "pd-about"}>
             <div>
               <h3>About this product</h3>
-              <p>{benefits.length > 1 ? sentenceOf(benefits) : product.description}</p>
+              <p className="whitespace-pre-line">{product.description}</p>
             </div>
-            {benefits.length > 1 && (
+            {benefits.length > 0 && (
               <div className="pd-benefits">
                 <h3>Key benefits</h3>
                 <ul>{benefits.map((benefit) => <li key={benefit}><Check aria-hidden="true" />{benefit}</li>)}</ul>

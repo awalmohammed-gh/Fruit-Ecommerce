@@ -103,13 +103,13 @@ export const AnnouncementBar = ({ announcement, onDismiss, placeholder = false, 
             </>}
           </div>
           {rotating && <button type="button" aria-label={paused ? 'Play announcements' : 'Pause announcements'} aria-pressed={paused}
-            className="absolute right-9 top-1/2 -translate-y-1/2 hover:bg-white/10 rounded-full transition-colors p-1"
+            className="absolute right-9 top-1/2 -translate-y-1/2 hover:bg-white/10 rounded-full transition-colors p-1.5"
             onClick={() => setPaused((now) => !now)}>
             {paused ? <PlayIcon className="size-3.5" aria-hidden="true" /> : <PauseIcon className="size-3.5" aria-hidden="true" />}
           </button>}
           {!placeholder && <button
             aria-label="Dismiss announcement"
-            className="absolute right-2 top-1/2 -translate-y-1/2 hover:bg-white/10 rounded-full transition-colors p-1"
+            className="absolute right-2 top-1/2 -translate-y-1/2 hover:bg-white/10 rounded-full transition-colors p-1.5"
             onClick={onDismiss}
           >
             <XIcon className="size-3.5" aria-hidden="true" />

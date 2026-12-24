@@ -29,6 +29,7 @@ import FaviconManager from "./components/seo/FaviconManager";
 import AppNotices from "./components/pwa/AppNotices";
 import LaunchScreen from "./components/pwa/LaunchScreen";
 import ScrollMemory from "./components/common/ScrollMemory";
+import PageBoundary from "./components/common/PageBoundary";
 import { settingsSections } from "./utils/customerAccountRoutes";
 
 // Customer pages
@@ -181,6 +182,7 @@ const App = () => {
       <ScrollMemory />
 
       {/* Pages outside the store layout (admin and partner areas) while their code loads. */}
+      <PageBoundary at={pathname} fullScreen>
       <Suspense fallback={<Loading fullScreen />}>
       <Routes>
         {/* Main Pages */}
@@ -352,6 +354,7 @@ const App = () => {
         <Route path="/delivery/*" element={<Navigate to="/delivery-partner/login" replace />} />
       </Routes>
       </Suspense>
+      </PageBoundary>
     </LazyMotion>
   );
 };

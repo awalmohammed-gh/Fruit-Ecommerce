@@ -1,15 +1,18 @@
 import { lazy, type ComponentType } from "react";
+import { restartForNewRelease } from "./pageReload";
 
 /**
  * A route component whose code is downloaded the first time it's needed, so a shopper opening the home page
  * never downloads the admin dashboard, the delivery partner area or the map library.
  * `preload()` starts that download early (e.g. while the browser is idle) so the first visit feels instant.
+ * When a page the visitor opened can't be downloaded, utils/pageReload.ts decides what happens; an early download that
+ * fails is only tried again later.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
   let pending: Promise<{ default: T }> | undefined;
   const preload = () => (pending ??= load().catch((error: unknown) => { pending = undefined; throw error; }));
-  return Object.assign(lazy(preload), { preload });
+  return Object.assign(lazy(() => preload().catch(restartForNewRelease)), { preload });
 }
 
 // Background tasks wait in one queue and run one per quiet moment, never while the shopper is scrolling:
