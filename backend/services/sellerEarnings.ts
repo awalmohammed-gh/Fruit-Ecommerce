@@ -45,7 +45,7 @@ export const earningOrders = (vendorId?: Types.ObjectId) => ({
  * readyAt, for a ready order: when the waiting days ended, or when the money reached GreenFarm if that was later. A cash
  * hand-in's ID carries the moment it was made.
  */
-const withState = (holdDays: number, now: Date): PipelineStage.AddFields => ({ $addFields: {
+export const withState = (holdDays: number, now: Date): PipelineStage.AddFields => ({ $addFields: {
   readyAt: { $max: [{ $add: ['$paidAt', holdDays * DAY] }, { $toDate: '$payment.handIn' }, '$payment.check.at'] },
   part: { $ifNull: ['$commission', 0] },
   net: { $round: [{ $subtract: ['$subtotal', { $ifNull: ['$commission', 0] }] }, 2] },

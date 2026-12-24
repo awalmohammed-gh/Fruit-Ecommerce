@@ -1,5 +1,5 @@
 /**
- * "Request withdrawal": a seller asks for the money that is ready. Module: finance.
+ * "Withdraw cash": a seller asks for the money that is ready. Module: finance.
  * Used by controllers/sellerEarningsController.ts (the owner asks, or stops asking), financeController.ts (staff say no)
  * and services/sellerEarnings.ts (paying ends the request).
  *

@@ -1,0 +1,155 @@
+/* The seller's Earnings page (pages/seller/SellerEarnings.tsx and its parts here). Colours are the workspace theme's
+   (adminTheme.css). Flat and quiet on purpose: white cards, one dark green card for the action that matters, and one
+   calm amber that always means GreenFarm's part. */
+.page { --fee: #cf9a3c; display: flex; flex-direction: column; gap: 20px; }
+.head { display: flex; align-items: center; gap: 14px; }
+.headIcon { display: grid; flex: none; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--gf-accent-soft); color: var(--gf-accent); }
+.headIcon svg { width: 25px; height: 25px; stroke-width: 1.8; }
+
+.update { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 10px 12px 10px 16px; border: 1px solid var(--gf-border-strong); border-radius: 12px; background: var(--gf-accent-soft); font-size: var(--gf-type-label); line-height: 1.5; }
+.update p { margin: 0; }
+.update button { flex: none; }
+
+/* ---------- Two columns on wide screens ---------- */
+.columns { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.main, .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.main > :last-child { flex: 1; }
+@media (min-width: 1200px) {
+  .columns { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto 1fr; }
+  .side { grid-column: 2; grid-row: 1 / span 2; }
+  .main { grid-column: 1; }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .withdraw { grid-row: span 2; align-self: start; }
+}
+
+/* A long description leaves room for the buttons on its right instead of pushing them under it. */
+@media (min-width: 1024px) {
+  .roomyHead > div:first-child { flex-wrap: nowrap; }
+  .roomyHead > div:first-child > :last-child { flex: none; }
+}
+
+/* ---------- The four figures ---------- */
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.figure { container-type: inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; padding: 16px 16px 18px; overflow: hidden; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); }
+.figure h2 { margin: 12px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); font-weight: 500; }
+.figureIcon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--gf-accent-soft); color: var(--gf-accent); }
+.figureIcon svg { width: 18px; height: 18px; stroke-width: 1.9; }
+.figure[data-kind="fee"] .figureIcon, .figure[data-kind="ready"] .figureIcon { background: var(--gf-warning-bg); color: var(--gf-warning); }
+.figureValue { margin: 3px 0 6px; color: var(--gf-ink); font-size: clamp(1rem, 12cqi, 1.4375rem); /* fits millions on one line */ font-weight: 700; letter-spacing: -.5px; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.figureNote { position: relative; z-index: 1; margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.45; }
+.figureNote b { color: var(--gf-accent); font-weight: 600; }
+.figureNote b[data-way="down"] { color: var(--gf-danger); }
+.trend { position: absolute; top: 14px; right: 14px; width: 42%; height: 34px; }
+.trend path { fill: var(--gf-accent-soft); }
+.trend path + path { fill: none; stroke: var(--gf-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+@media (max-width: 1023px), (min-width: 1200px) and (max-width: 1399px) { .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Withdraw cash ---------- */
+.withdraw { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: 14px; background: #1b3022; color: #cfdcd2; font-size: var(--gf-type-label); line-height: 1.5; }
+.withdraw p { margin: 0; }
+.withdrawPart { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.withdrawPart > a { align-self: flex-start; padding: 4px 0; color: #dcebd9; font-weight: 600; text-underline-offset: 3px; }
+.withdrawPart > a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.withdraw h2 { display: flex; align-items: center; gap: 10px; margin: 0; color: #fff; font-size: var(--gf-type-section); font-weight: 600; }
+.withdraw h2 svg { width: 22px; height: 22px; color: #a9cdb1; stroke-width: 1.8; }
+.withdrawBox { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--gf-surface); color: var(--gf-text-2); font-size: var(--gf-type-caption); }
+.withdrawBox > strong { color: var(--gf-ink); font-size: var(--gf-type-stat); font-weight: 700; letter-spacing: -.6px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.withdrawBox > ol { gap: 6px 10px; margin-top: 8px; font-size: var(--gf-type-caption); }
+.withdrawBox > ol li { gap: 6px; }
+.withdrawPart > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border: 1px solid transparent; border-radius: 10px; background: #dcebd9; color: #1b3022; font: inherit; font-size: var(--gf-type-body); font-weight: 600; cursor: pointer; transition: background .15s; }
+.withdrawPart > button svg { width: 17px; height: 17px; }
+.withdrawPart > button:hover:not(:disabled) { background: #fff; }
+.withdrawPart > .quiet { border-color: rgba(255, 255, 255, .28); background: transparent; color: #e6efe8; }
+.withdrawPart > .quiet:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+.withdrawPart > button:disabled { border-color: rgba(255, 255, 255, .22); background: transparent; color: #a3b5a8; cursor: not-allowed; }
+.withdrawPart > button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.withdraw [role="alert"] { color: #ffc9c2; }
+
+/* On the seller's Home page: one wide card, the text, the amount and the button beside each other. */
+@media (min-width: 768px) {
+  .withdrawWide { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 24px; padding: 22px 24px; }
+  .withdrawWide .withdrawPart { gap: 8px; }
+}
+.withdrawLoading { height: 150px; border-radius: 14px; background: var(--gf-skeleton); }
+
+/* ---------- The small cards beside it ---------- */
+.sideCard > div:first-child { padding: 14px 16px; }
+.sideCard > div:last-child { padding: 14px 16px 16px; }
+.sideCard h2 { font-size: var(--gf-type-card); }
+.sideCard p { margin: 0; }
+.account { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.accountTile { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border: 1px solid var(--gf-border); border-radius: 10px; background: var(--gf-surface-2); color: var(--gf-ink); font-size: var(--gf-type-caption); font-weight: 700; }
+.accountTile svg { width: 19px; height: 19px; }
+.account p { display: flex; flex: 1; flex-direction: column; min-width: 110px; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.5; overflow-wrap: anywhere; }
+.account strong { color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; }
+.summary { display: flex; flex-direction: column; margin: -6px 0 0; font-size: var(--gf-type-label); }
+.summary div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; }
+.summary div + div { border-top: 1px solid var(--gf-border-soft); }
+.summary dt { color: var(--gf-text-2); }
+.summary dt small { display: block; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.summary dd { margin: 0; color: var(--gf-ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- Earnings overview ---------- */
+.overview button { white-space: nowrap; }
+.dates { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 16px; }
+.dates label { display: flex; align-items: center; gap: 8px; color: var(--gf-text-2); font-size: var(--gf-type-label); }
+.dates input { width: 160px; }
+.chart { position: relative; }
+.chartTotal { margin: 0 0 14px; color: var(--gf-muted); font-size: var(--gf-type-label); }
+.chartTotal strong { color: var(--gf-ink); font-size: var(--gf-type-card); font-variant-numeric: tabular-nums; }
+/* The chart's own Chart/Table switch goes up beside the total. */
+@media (min-width: 640px) { .chart > :last-child > :first-child { position: absolute; top: -6px; right: 0; } }
+
+/* ---------- How the sales are shared ---------- */
+.share { display: flex; align-items: center; gap: 20px 40px; }
+.ring { position: relative; flex: none; width: 148px; }
+.ring svg { display: block; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: var(--gf-skeleton); stroke-width: 11; }
+.ring .ringYours { stroke: var(--gf-accent); }
+.ring .ringFee { stroke: var(--fee); }
+.ring p { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.ring strong { color: var(--gf-ink); font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.shareList { flex: 1; min-width: 0; margin: 0; font-size: var(--gf-type-body); }
+.shareList div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.shareList dt { color: var(--gf-text); }
+.shareList i { display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 3px; }
+.dotYours { background: var(--gf-accent); }
+.dotFee { background: var(--fee); }
+.shareList dd { margin: 0; color: var(--gf-ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shareList .shareTotal { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--gf-border); }
+.shareTotal dt, .shareTotal dd { color: var(--gf-ink); font-weight: 700; }
+
+/* ---------- Earnings by order ---------- */
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolsError { padding: 12px 20px 0; }
+.net { color: var(--gf-accent); }
+.oneLine { white-space: nowrap; }
+.corrections { border-top: 1px solid var(--gf-border-soft); }
+.corrections h3 { margin: 0; padding: 14px 20px 10px; font-size: var(--gf-type-label); font-weight: 600; }
+
+/* ---------- The percentages (CommissionDialog) ---------- */
+.rates { margin-bottom: 18px; }
+.rates h3 { margin: 0 0 4px; font-size: var(--gf-type-card); font-weight: 600; }
+.rates dl { margin: 0; font-size: var(--gf-type-body); }
+.rates dl div { display: flex; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-bottom: 1px solid var(--gf-border-soft); }
+.rates dd { display: flex; flex-direction: column; gap: 2px; margin: 0; color: var(--gf-text-2); text-align: right; font-variant-numeric: tabular-nums; }
+.rates dd strong { color: var(--gf-ink); }
+
+@media (max-width: 639px) {
+  .headIcon { display: none; }
+  .update { flex-direction: column; align-items: stretch; padding: 14px; }
+  .figures { gap: 10px; }
+  .figure { padding: 14px; }
+  .trend { top: 12px; right: 12px; }
+  .overview > div:first-child [role="group"] button { padding: 0 9px; }
+  .dates label { flex: 1 1 130px; flex-direction: column; align-items: stretch; gap: 4px; }
+  .dates input { width: 100%; }
+  .share { flex-direction: column; }
+  .shareList { width: 100%; }
+  .tools { width: 100%; }
+  .tools select { flex: 1 1 130px; }
+  .tools button { flex: 1 1 100%; }
+  .toolsError, .corrections h3 { padding-inline: 16px; }
+}

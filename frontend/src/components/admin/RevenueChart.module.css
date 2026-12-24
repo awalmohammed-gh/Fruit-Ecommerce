@@ -23,6 +23,9 @@
 /* labelEvery: only the kept dates, on every screen size (long series such as the seller's 30 days). */
 .thinned .xLabel { overflow: visible; }
 .thinned .xLabel:not([data-keep]) { visibility: hidden; }
+/* A date wider than its column stays centred under it, and the last one ends at the edge instead of running over it. */
+.dense.thinned .xLabel { display: flex; justify-content: center; }
+.dense.thinned .current { justify-content: flex-end; }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--gf-type-caption); color: var(--gf-muted); pointer-events: none; }
 .empty span { padding: 6px 12px; border-radius: 8px; background: var(--gf-header); }
 .table { width: 100%; border-collapse: collapse; font-size: var(--gf-type-body); }
@@ -33,7 +36,7 @@
 @media (max-width: 639px) {
   /* Every third date, always including the current one, so labels never collide. */
   .dense .xLabel { overflow: visible; }
-  .dense .xLabel:not([data-keep]) { visibility: hidden; }
+  .dense .xLabel:not([data-keep]), .dense.thinned .xLabel[data-keep="wide"] { visibility: hidden; }
   .yAxis, .plot { height: 180px; }
   .yAxis { min-width: 40px; }
 }

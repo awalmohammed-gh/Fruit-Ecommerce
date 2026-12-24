@@ -8,6 +8,7 @@
  * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
  * Phase D: a pending one links to the application status page (/sell/status).
  * A business that can sell starts with the tasks sellers come for (QuickTasks.tsx), then its figures.
+ * Then "Withdraw cash" (earnings/OverviewWithdrawal.tsx) for members who may see earnings: what is ready, and asking for it.
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  * Below the figures, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): orders to confirm, being packed and
  * recently packed, late pre-orders and stock to restock, by the member's permissions (GET /api/vendors/:slug/attention).
@@ -61,6 +62,7 @@ import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import GettingStarted from "./GettingStarted";
 import QuickTasks from "./QuickTasks";
 import BoostPromo from "./BoostPromo";
+import OverviewWithdrawal from "./earnings/OverviewWithdrawal";
 import ActionCenter from "../../components/dashboard/ActionCenter";
 import SellerScores from "../../components/vendor/SellerScores";
 import { followersText } from "../../utils/sellerStanding";
@@ -186,6 +188,9 @@ export default function SellerOverview() {
       <StatusNotice seller={seller} profilePath={path("profile")} />
       {sellerReady(seller) && (
         <QuickTasks seller={seller} path={path} toPack={data?.orders ? data.orders.needsAction : null} />
+      )}
+      {approved && seller.permissions.includes("earnings:read") && (
+        <OverviewWithdrawal slug={seller.slug} round={round} earningsPath={path("earnings")} />
       )}
       {approved && sellerReady(seller) && (
         <GettingStarted seller={seller} productCount={data?.products ? data.products.total : null} path={path} />

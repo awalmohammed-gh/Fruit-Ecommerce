@@ -111,6 +111,8 @@ export function vendorRoutes(config: AppConfig) {
   // stay readable while a business is suspended: it is still owed for delivered orders.
   workspace.get('/commission', can('catalog:read'), sellerEarnings.commission);
   workspace.get('/earnings', can('earnings:read', 'history'), reports, sellerEarnings.earnings);
+  workspace.get('/earnings/chart', can('earnings:read', 'history'), reports, sellerEarnings.chart);
+  workspace.get('/earnings/orders', can('earnings:read', 'history'), reports, sellerEarnings.orders);
   // Product Boosts (paid Sponsored Products): every member sees them; only the owner pays, and only while selling.
   const boostPayments = perAccount('vendor-boost-payment', { max: 20, windowMs: 15 * 60_000 });
   workspace.get('/boosts', can('catalog:read'), boosts.overview);

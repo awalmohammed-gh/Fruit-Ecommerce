@@ -1,5 +1,5 @@
 /**
- * "Request withdrawal" (services/withdrawals.ts, middleware/ownerPassword.ts and their controllers).
+ * "Withdraw cash" (services/withdrawals.ts, middleware/ownerPassword.ts and their controllers).
  * Covers: only the owner, with their password, at most five wrong tries; only while paying sellers is open; only money
  * that is ready, never an amount from the browser; the smallest amount; the wait after the account changed; one request
  * at a time, also when pressed twice at once; a changed account ends it; staff pay it once or refuse it with a reason;
@@ -94,9 +94,13 @@ test('the rules open one after the other, and the page gives the same reason as 
   await refused(/First add where/, 0);
   await saveAccount().expect(200);
   await refused(/To keep your money safe/, 0);
+  // The page's badge ("Safety wait") follows the same 48 hours.
+  const isNew = async () => (await owner.get('/api/vendors/lake-farm/earnings').expect(200)).body.details.isNew;
   await accountAge(47);
+  assert.equal(await isNew(), true);
   await refused(/To keep your money safe/, 0);
   await accountAge(49);
+  assert.equal(await isNew(), false);
   await readyOrder(50, 4);
   await refused(/at least GH₵50/, 46);
   await readyOrder(60, 5.5); // 46 + 54.5
