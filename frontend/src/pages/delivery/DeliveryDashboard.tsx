@@ -4,15 +4,14 @@
  * From the top: the greeting, four counts that open their own page, the stop to work on now with the cash and today's
  * route beside it, then the deliveries waiting for a yes or no. One customer's order from several sellers is one stop
  * (utils/riderRun.ts), so the page never offers a step the server would refuse. Live location is always on while an
- * order is carried; its state is drawn in the page header (DeliveryLayout's locationSlot).
+ * order is carried; its state is drawn in the page header (LocationPill).
  * Parts: dashboard/CurrentStop, NewStops and DayPanels.
  * On top, only when true: money missing from past hand-ins, cash over the office's limit, and live location blocked.
  * Hooks: useActiveDeliveries (live, and every 30 seconds), useDeliveryActions, useLocationShare, usePartner. The server
  * only sends customer details for the partner's own current deliveries.
  */
 import { Link } from "react-router-dom";
-import { createPortal } from "react-dom";
-import { CalendarDays, MapPin, Package, TriangleAlert } from "lucide-react";
+import { CalendarDays, Package, TriangleAlert } from "lucide-react";
 import { useLocationShare } from "../../components/Delivery/useLocationShare";
 import { ErrorCard } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
@@ -21,6 +20,7 @@ import { firstName, planRun } from "../../utils/riderRun";
 import CurrentStop from "./dashboard/CurrentStop";
 import NewStops from "./dashboard/NewStops";
 import { CashPanel, DayTrack, RunPanel } from "./dashboard/DayPanels";
+import LocationPill, { BlockedLocation } from "./LocationPill";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import { usePartner } from "./DeliveryLayout";
 import styles from "./DeliveryDashboard.module.css";
@@ -32,15 +32,8 @@ const greeting = (now: Date) => {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 };
 
-/** Live location is always on while an order is carried: the header says so, there is nothing to switch. */
-const LOCATION = {
-  on: { word: "ON", title: "Customers can follow you while you carry their order" },
-  off: { word: "READY", title: "Turns on by itself when you pick up an order" },
-  blocked: { word: "OFF", title: "This phone doesn't allow GreenFarm to see its location" },
-};
-
 export default function DeliveryDashboard() {
-  const { partner, locationSlot } = usePartner();
+  const { partner } = usePartner();
   const { deliveries, summary, summaryError, loaded, error, reload } = useActiveDeliveries();
   const actions = useDeliveryActions(reload);
   const location = useLocationShare(deliveries, loaded);
@@ -55,7 +48,7 @@ export default function DeliveryDashboard() {
 
   return (
     <div className={styles.dashboard}>
-      {locationSlot && createPortal(<p className={styles.locationPill} data-state={location.state} title={LOCATION[location.state].title}><MapPin size={16} aria-hidden="true" /><span>Live location</span> {LOCATION[location.state].word}</p>, locationSlot)}
+      <LocationPill state={location.state} />
       <header className={styles.top}>
         <div>
           <p className={styles.date}><CalendarDays size={18} /><time dateTime={now.toISOString()}>{dateFormat.format(now)}</time></p>
@@ -68,7 +61,7 @@ export default function DeliveryDashboard() {
       {!!cash?.missing && <p className={styles.alert} role="status"><TriangleAlert aria-hidden="true" /><span><strong>{cedis(cash.missing)} was missing from your hand-ins.</strong> Speak to the GreenFarm office about it.</span></p>}
       {overLimit && <p className={styles.alert} role="status"><TriangleAlert aria-hidden="true" /><span><strong>Hand in your {cedis(cash.held)} at the GreenFarm office</strong> before your next delivery.</span></p>}
 
-      {location.state === "blocked" && <p className={styles.alert} role="status"><TriangleAlert aria-hidden="true" /><span><strong>Your live location is blocked,</strong> so customers can't follow their order. Allow location for GreenFarm in your phone's browser settings, then <button type="button" onClick={location.retry}>try again</button>.</span></p>}
+      <BlockedLocation {...location} />
 
       <div className={styles.columns}>
         <div className={styles.main}>

@@ -11,6 +11,9 @@ export const vendorPath = (slug: string) => `/vendors/${encodeURIComponent(slug)
 /** A promotion campaign's storefront page (Phase 10 step 5). */
 export const promotionPath = (slug: string) => `/promotions/${encodeURIComponent(slug)}`;
 
+/** A WhatsApp chat with this phone number. WhatsApp wants digits only, with Ghana's 233 in place of the leading 0. */
+export const whatsappLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "").replace(/^(233)?0(?=\d{9}$)/, "233")}`;
+
 // Built-in pictures in public/content that also ship as WebP, at about half (hero) to a tenth (van) of the bytes.
 // The original files stay: saved content points at them, and sharing previews use the JPEG.
 const WEBP_COPIES = new Set(["/content/hero-banner.jpg", "/content/delivery-van.png"]);

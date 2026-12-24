@@ -1,0 +1,15 @@
+/* The live location in the workspace header, and what to do when the phone refuses it. */
+.pill { display: inline-flex; align-items: center; gap: 0.32rem; min-height: 2.25rem; padding: 0.37rem 0.8rem; border-radius: 2rem; background: #edf2ef; color: #47564e; font-size: 0.78rem; font-weight: 650; white-space: nowrap; }
+.pill[data-state="on"] { background: #dcf4df; color: #046726; }
+.pill[data-state="blocked"] { background: #fdeeea; color: #6d1b12; }
+
+.blocked { display: flex; gap: 0.7rem; margin-bottom: 1rem; padding: 0.85rem 1rem; border-left: 4px solid #a62b1f; border-radius: 0.25rem 0.75rem 0.75rem 0.25rem; background: #fdeeea; color: #6d1b12; font-size: var(--gf-type-body); line-height: 1.45; }
+.blocked svg { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.05rem; }
+.blocked button { min-height: 2.75rem; margin-block: -0.75rem; font-weight: var(--gf-weight-section); text-decoration: underline; cursor: pointer; }
+
+/* Phones: the pin and the word are enough beside the brand, and only the pin while nothing is carried. Screen readers
+   still hear all of it. */
+@media (max-width: 44rem) {
+  .pill span, .pill[data-state="off"] b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pill { padding-inline: 0.65rem; }
+}

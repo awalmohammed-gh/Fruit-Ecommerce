@@ -68,7 +68,10 @@ export interface PartnerDelivery {
   order: {
     _id: string;
     number: string;
+    /** What the customer pays for this order: the items, `deliveryFee` and `tax`. */
     total: number;
+    deliveryFee: number;
+    tax: number;
     paymentMethod: "cash";
     isPaid: boolean;
     /** How the customer paid, once paid. Null before that, and on older deliveries. provider "paystack": mobile money confirmed by Paystack. */
@@ -86,7 +89,7 @@ export interface PartnerDelivery {
     codeChecked?: boolean;
     /** GreenFarm's mobile money account, for the current delivery. Null: take cash only. */
     mobileMoney?: MobileMoney | null;
-    items: { name: string; image?: string; unit: string; quantity: number }[];
+    items: { name: string; image?: string; unit: string; quantity: number; /** For one. */ price: number }[];
     deliveryInstructions?: string;
     recipient: { name: string; phone: string };
     address: { line1: string; line2: string; city: string; region: string; digitalAddress: string; landmark: string };

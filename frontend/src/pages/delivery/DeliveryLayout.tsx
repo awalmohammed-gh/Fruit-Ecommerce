@@ -13,7 +13,7 @@
 import { Suspense, useEffect, useState } from "react";
 import NotificationBell from "../../components/notifications/NotificationBell";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";
-import { Wallet, HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, UserIcon } from "lucide-react";
+import { Wallet, HistoryIcon, HomeIcon, LogOutIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, TruckIcon, UserIcon } from "lucide-react";
 import StoreIcon from "../../components/brand/StoreIcon";
 import toast from "../../components/toast/toast";
 import type { PartnerApplication, PartnerProfileInput } from "../../frontApisRoute/delivery";
@@ -33,11 +33,13 @@ import { compactCount, riderBadgeView } from "../../utils/navBadges";
  */
 const pages = [
   { to: "/delivery-partner/dashboard", label: "Dashboard", short: "Home", icon: HomeIcon, description: "Your delivery overview for today. Manage your current delivery and next steps.", wide: true },
-  { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: PackageIcon, description: "Manage and complete your assigned orders.", wide: true },
+  { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: TruckIcon, description: "Manage and complete your assigned orders.", wide: true },
   { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true },
   { to: "/delivery-partner/earnings", label: "Earnings", short: "Earnings", icon: Wallet, description: "Your share of delivery fees for orders completed today.", wide: true },
   { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true },
 ];
+/** The sidebar starts with the work; the phone's menu starts with Home, like the shop's. */
+const sidebarPages = [pages[1]!, pages[0]!, ...pages.slice(2)];
 const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true };
 const pageFor = (pathname: string) => (/\/deliveries\/[^/]+\/?$/.test(pathname) ? DETAIL_PAGE : pages.find((page) => pathname.startsWith(page.to)) ?? pages[0]!);
 
@@ -59,7 +61,7 @@ function Brand({ compact = false, onGreen = false }: { compact?: boolean; onGree
       {!compact && (
         <span className={`leading-tight min-w-0 ${onGreen ? "text-white" : "text-app-green"}`}>
           <span className={`block text-ui-card font-semibold ${onGreen ? "" : "truncate max-[22.5rem]:hidden"}`}>GreenFarm</span>
-          <span className={`block text-ui-caption font-semibold tracking-widest max-[24rem]:hidden ${onGreen ? "text-white/85" : "text-app-text-light"}`}>DRIVER WORKSPACE</span>
+          <span className={`block text-ui-caption font-semibold tracking-widest whitespace-nowrap max-[27rem]:hidden ${onGreen ? "text-white/85" : "text-app-text-light"}`}>DRIVER WORKSPACE</span>
         </span>
       )}
     </Link>
@@ -113,22 +115,22 @@ export default function DeliveryLayout() {
   };
 
   return (
-    <div className={`min-h-dvh lg:flex ${dashboard ? "bg-[#fafbf9]" : queue ? "bg-[#f8f5ef]" : "bg-app-cream"}`}>
+    <div className={`min-h-dvh lg:flex ${dashboard ? "bg-[#fafbf9]" : queue ? "bg-[#f7f8f6]" : "bg-app-cream"}`}>
       {/* Desktop sidebar: part of the flex row (not fixed), so the main area always gets exactly the width that's left. */}
       <aside className={`hidden lg:flex lg:flex-col shrink-0 h-dvh sticky top-0 overflow-y-auto bg-[#002719] pt-4 pb-0 transition-[width] duration-200 ${collapsed ? "w-19 px-3" : "w-56 xl:w-64 px-3"}`}>
         <div className={collapsed ? "flex justify-center" : "px-2 pt-1"}><Brand compact={collapsed} onGreen /></div>
         <nav aria-label="Driver workspace" className="my-10 space-y-1">
-          {pages.map(({ to, label, icon: Icon }) => {
+          {sidebarPages.map(({ to, label, icon: Icon }) => {
             const badge = badgeFor(to);
             const named = badge ? `${label}, ${badge.label}` : label;
             return (
               <NavLink key={to} to={badge?.to ?? to} title={collapsed ? named : undefined} aria-label={collapsed || badge ? named : undefined}
-                className={({ isActive }) => `relative flex items-center gap-4 min-h-13 rounded-xl text-ui-nav font-semibold py-2 ${collapsed ? "justify-center" : "px-4"} ${isActive ? (queue ? "bg-[#30682d] text-white" : "bg-[#e7f7e8] text-[#064922]") : "text-white/90 hover:bg-white/10 hover:text-white"}`}>
+                className={({ isActive }) => `relative flex items-center gap-4 min-h-13 rounded-xl text-ui-nav font-semibold py-2 ${collapsed ? "justify-center" : "px-4"} ${isActive ? "bg-linear-to-r from-[#17813f] to-[#0f5f2e] text-white" : "text-white/90 hover:bg-white/10 hover:text-white"}`}>
                 <Icon className="size-5 shrink-0" aria-hidden="true" />{!collapsed && label}
                 {/* Amber, like the admin and seller badges for work that waits on this person. */}
                 {badge && (collapsed
                   ? <span className="absolute top-2.5 right-3 size-2.5 rounded-full bg-amber-400 ring-2 ring-[#0e301f]" aria-hidden="true" />
-                  : <span className="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-orange-600 text-white text-ui-caption font-bold leading-6 text-center tabular-nums" aria-hidden="true">{compactCount(badge.count)}</span>)}
+                  : <span className="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-[#ffe9bd] text-[#7a4300] text-ui-caption font-bold leading-6 text-center tabular-nums" aria-hidden="true">{compactCount(badge.count)}</span>)}
               </NavLink>
             );
           })}
@@ -168,7 +170,7 @@ export default function DeliveryLayout() {
               {collapsed ? <PanelLeftOpenIcon className="size-5" aria-hidden="true" /> : <PanelLeftCloseIcon className="size-5" aria-hidden="true" />}
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-4">
-              {dashboard && <div ref={setLocationSlot} />}
+              {(dashboard || queue) && <div ref={setLocationSlot} />}
               {partner && <NotificationBell key={partner._id} account="partner" ownerId={partner._id} indicator={dashboard || queue ? "dot" : "count"} />}
               {dashboard && <span className="hidden sm:block h-6 w-px bg-[#d7d0c7]" aria-hidden="true" />}
               <Link to="/delivery-partner/profile" className="flex min-h-10 min-w-10 items-center justify-center gap-2 lg:gap-4 rounded-full pr-1" aria-label="My profile">
@@ -182,6 +184,7 @@ export default function DeliveryLayout() {
 
         {/* The one content shell for every page. pb-28 on phones keeps content clear of the bottom navigation. */}
         <main className={`${container} flex-1 ${dashboard ? "pt-0" : "pt-6"} pb-28 lg:pb-10 wrap-break-word ${partner ? "" : "flex flex-col"}`}>
+          {/* The dashboard and Deliveries load the rider's deliveries themselves, and keep the location on with them. */}
           {partner && !dashboard && !queue && <KeepLocationOn ownerId={partner._id} />}
           {partner ? (
             <div className={page.wide ? "" : "max-w-3xl"}>

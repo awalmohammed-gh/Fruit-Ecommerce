@@ -190,19 +190,19 @@ export function applicationRow(partner: DeliveryPartnerDocument) {
 }
 
 /** Where a rider collects an independent seller's order: the business and its private pickup location. */
-export interface PickupPoint { name: string; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
+export interface PickupPoint { name: string; logo: string; /** GreenFarm checked this seller. */ verified: boolean; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
 
 /**
  * The pickup locations of the independent sellers behind these orders, keyed by vendor ID. GreenFarm's own orders
  * leave the GreenFarm store as before and have none.
- * Reads: Vendor (name and the location fields of its private registry record) for the orders' sellers only.
+ * Reads: Vendor (name, logo, whether it is verified and the location fields of its private registry record) for the orders' sellers only.
  */
 export async function pickupPoints(orders: ({ vendorId?: Types.ObjectId | null } | null | undefined)[]) {
   const ids = [...new Set(orders.flatMap((order) => order?.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID) ? [String(order.vendorId)] : []))];
   const vendors = ids.length ? await Vendor.find({ _id: { $in: ids } })
-    .select("name administration.phone administration.address administration.city administration.region administration.digitalAddress administration.pickupNotes").lean() : [];
+    .select("name logo administration.verificationStatus administration.phone administration.address administration.city administration.region administration.digitalAddress administration.pickupNotes").lean() : [];
   return new Map(vendors.map((vendor): [string, PickupPoint] => [String(vendor._id), {
-    name: vendor.name, phone: vendor.administration?.phone ?? "", address: vendor.administration?.address ?? "",
+    name: vendor.name, logo: vendor.logo ?? "", verified: vendor.administration?.verificationStatus === "verified", phone: vendor.administration?.phone ?? "", address: vendor.administration?.address ?? "",
     city: vendor.administration?.city ?? "", region: vendor.administration?.region ?? "",
     digitalAddress: vendor.administration?.digitalAddress ?? "", directions: vendor.administration?.pickupNotes ?? "",
   }]));
@@ -211,9 +211,11 @@ export async function pickupPoints(orders: ({ vendorId?: Types.ObjectId | null }
 export const pickupFor = (points: Map<string, PickupPoint>, order: { vendorId?: Types.ObjectId | null } | null | undefined) =>
   (order?.vendorId && points.get(String(order.vendorId))) || null;
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId" | "riderArrivedAt">;
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "deliveryFee" | "tax" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId" | "riderArrivedAt">;
 /**
- * Only what the partner needs to complete the delivery: no email, account or pricing breakdown. `pickup` (Phase 11)
+ * Only what the partner needs to complete the delivery: no email or account, and nothing about who earns what. The item
+ * prices, delivery fee and tax are the ones on the customer's own receipt, so the rider can answer "what am I paying
+ * for?" at the door; they add up to `total`. `pickup` (Phase 11)
  * is where to collect an independent seller's order, sent only while the delivery is the partner's current work.
  * `mobileMoney` is GreenFarm's account the customer may pay to; null when only cash is taken.
  */
@@ -225,7 +227,7 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
     _id: assignment._id, status: assignment.status, assignedAt: assignment.assignedAt, completedAt: assignment.completedAt,
     notes: assignment.notes, failureReason: assignment.failureReason, history: assignment.history, updatedAt: assignment.updatedAt,
     order: order ? {
-      _id: order._id, number: order.number, total: order.total, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
+      _id: order._id, number: order.number, total: order.total, deliveryFee: order.deliveryFee ?? 0, tax: order.tax ?? 0, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
       // provider "paystack": paid by mobile money through Paystack (at the door, or on the order page before
       // 2026-12-22), so there is nothing to collect.
       payment: order.payment ? { method: order.payment.method, reference: order.payment.reference ?? "", ...(order.payment.provider && { provider: order.payment.provider }) } : null,
@@ -240,7 +242,7 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
       // The waiting request (masked number, network, whether a one-time code is needed) and the requests left.
       momoRequest: current && door ? door.request : null,
       momoTriesLeft: current && door ? door.triesLeft : null,
-      items: order.items.map((item) => ({ name: item.name, image: item.image, unit: item.unit, quantity: item.quantity })),
+      items: order.items.map((item) => ({ name: item.name, image: item.image, unit: item.unit, quantity: item.quantity, price: item.price })),
       deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
       recipient: { name: address?.fullName ?? "", phone: address?.phone ?? "" },
       address: {

@@ -1,4 +1,5 @@
-/* Five-step delivery progress: done steps green with a tick, the current one orange, the rest grey. */
+/* Five-step delivery progress: done steps green with a tick, the current one orange, the rest grey. A page can give the
+   current step its own colour with --step-now, --step-now-halo and --step-now-text. */
 .steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -45,9 +46,9 @@
   color: #fff;
 }
 .steps li[data-state="current"] .dot {
-  background: #f76a08;
+  background: var(--step-now, #f76a08);
   color: #fff;
-  box-shadow: 0 0 0 0.3rem #fdeadb;
+  box-shadow: 0 0 0 0.3rem var(--step-now-halo, #fdeadb);
 }
 .label {
   color: #505a61;
@@ -57,7 +58,7 @@
   overflow-wrap: normal;
 }
 .steps li[data-state="current"] .label {
-  color: #c74a00;
+  color: var(--step-now-text, #c74a00);
   font-weight: var(--gf-weight-section);
 }
 .steps li[data-state="done"] .label {

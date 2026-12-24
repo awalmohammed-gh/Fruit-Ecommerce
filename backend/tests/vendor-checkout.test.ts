@@ -356,9 +356,18 @@ test("GreenFarm assigns a rider, who sees where to collect the seller's order; t
   const { deliveries } = (await rider.get('/api/delivery/deliveries').expect(200)).body;
   assert.equal(deliveries.length, 1);
   assert.deepEqual(deliveries[0].order.pickup, {
-    name: 'Lake Farm Produce', phone: '0201234567', address: '12 Lake Road', city: 'Koforidua', region: 'Eastern',
+    name: 'Lake Farm Produce', logo: '', verified: false, phone: '0201234567', address: '12 Lake Road', city: 'Koforidua', region: 'Eastern',
     digitalAddress: 'EN-123-4567', directions: 'Blue gate by the pharmacy',
   });
+  // The rider's prices are the customer's receipt: the lines, delivery fee and tax add up to the total, and nothing says who earns what.
+  const { items, deliveryFee, tax, total } = deliveries[0].order;
+  const cents = (value: number) => Math.round(value * 100);
+  assert.ok(items.length && items.every((item: object) => Object.keys(item).sort().join() === 'image,name,price,quantity,unit'));
+  assert.equal(items.reduce((sum: number, item: { price: number; quantity: number }) => sum + cents(item.price) * item.quantity, 0) + cents(deliveryFee) + cents(tax), cents(total));
+  assert.equal(deliveries[0].order.commission ?? deliveries[0].order.riderShare, undefined);
+  await Vendor.updateOne({ _id: lakeId }, { $set: { logo: 'https://example.com/lake.png', 'administration.verificationStatus': 'verified' } });
+  const { pickup } = (await rider.get(`/api/delivery/deliveries/${deliveries[0]._id}`).expect(200)).body.delivery.order;
+  assert.deepEqual([pickup.logo, pickup.verified], ['https://example.com/lake.png', true]);
   assert.equal(deliveries[0].order.deliveryOtp, undefined, 'riders never get the code');
   assert.equal((await admin.get(`/api/admin/orders/${lakeOrder}`).expect(200)).body.order.pickupFrom.address, '12 Lake Road');
 });
