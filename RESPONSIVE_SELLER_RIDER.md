@@ -92,6 +92,9 @@ The answers to tap in the Add product steps (the same component is used by the a
   focus ring instead, so nothing is lost.
 
 ### frontend/src/pages/delivery/DeliveryDashboard.module.css
+**Replaced on 2026-12-24:** the rider's Home page was redesigned around the stop to work on now, and the number cards
+are gone. The page is described at the top of `DeliveryDashboard.tsx`. What follows is about the old page.
+
 The four number cards on the rider's Home page get 1.75rem of space below them, the same as the space above the
 delivery columns. Measured: 28px at 390, 768 and 1280 pixels.
 

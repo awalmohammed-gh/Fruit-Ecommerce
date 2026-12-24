@@ -5,19 +5,22 @@
  * Signed out, the partner goes back to the sign-in page. While the account loads only the content area waits, so a
  * page never shows before its partner is known. The server checks the partner's session on every request.
  * Badge: deliveries given to this rider and not yet accepted (GET /api/delivery/badges, kept current by
- * hooks/useLiveBadges.ts) on Assigned Deliveries in the sidebar (a dot when it is collapsed) and the phone navigation;
+ * hooks/useLiveBadges.ts) on Deliveries in the sidebar (a dot when it is collapsed) and the phone navigation;
  * while there are some, the link opens the list on "To accept".
+ * Live location sharing (components/Delivery/useLocationShare.ts) goes on across these pages and ends here, when the
+ * rider signs out, another rider signs in, or the workspace is left.
  */
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import NotificationBell from "../../components/notifications/NotificationBell";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";
-import { ChevronDown, HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, UserIcon } from "lucide-react";
+import { HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, UserIcon } from "lucide-react";
 import StoreIcon from "../../components/brand/StoreIcon";
 import toast from "../../components/toast/toast";
 import type { PartnerApplication, PartnerProfileInput } from "../../frontApisRoute/delivery";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import Loading from "../../components/card/Loading";
 import { deliveryApi } from "../../frontApisRoute/delivery";
+import { stopLocationShare } from "../../components/Delivery/useLocationShare";
 import { useLiveBadges } from "../../hooks/useLiveBadges";
 import { riderLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { compactCount, riderBadgeView } from "../../utils/navBadges";
@@ -28,7 +31,7 @@ import { compactCount, riderBadgeView } from "../../utils/navBadges";
  */
 const pages = [
   { to: "/delivery-partner/dashboard", label: "Dashboard", short: "Home", icon: HomeIcon, description: "Your delivery overview for today. Manage your current delivery and next steps.", wide: true },
-  { to: "/delivery-partner/deliveries", label: "Assigned Deliveries", short: "Deliveries", icon: PackageIcon, description: "Manage and complete your assigned orders.", wide: true },
+  { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: PackageIcon, description: "Manage and complete your assigned orders.", wide: true },
   { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true },
   { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true },
 ];
@@ -74,6 +77,7 @@ export default function DeliveryLayout() {
   // A delivery given to this rider counts within seconds, not at the next minute.
   useLiveChanges(riderLive(partner?._id), "deliveries", work.reload);
   const toAccept = riderBadgeView(work.counts?.badges ?? null);
+  useEffect(() => stopLocationShare, [partner?._id]);
   // Only the deliveries link carries the count, and opens on the deliveries to accept.
   const badgeFor = (to: string) => (to === pages[1]!.to ? toAccept : undefined);
 
@@ -162,7 +166,6 @@ export default function DeliveryLayout() {
               <Link to="/delivery-partner/profile" className="flex min-h-10 min-w-10 items-center justify-center gap-2 lg:gap-4 rounded-full pr-1" aria-label="My profile">
                 <span className="hidden sm:block text-ui-nav font-medium text-zinc-700">{partner ? partner.fullName.split(" ")[0] : placeholder}</span>
                 <span className={`${dashboard || queue ? "size-9" : "size-8"} rounded-full text-white text-ui-body font-semibold flex-center ${partner ? "bg-[#0e301f]" : "bg-app-green/10 animate-pulse"}`} aria-hidden="true">{initial}</span>
-                {dashboard && <ChevronDown className="hidden sm:block size-4" aria-hidden="true" />}
               </Link>
               <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className="lg:hidden p-2.5 text-zinc-500 hover:text-red-600 hover:bg-red-50 rounded-xl"><LogOutIcon className="size-5" /></button>
             </div>

@@ -64,7 +64,8 @@ cash, or a confirmed payment is checked again, the customer is told.
   moves it to "Not found", or to cash when that is how it was really paid.
 - **Hand-ins**: every count, newest first. These can't be changed.
 - **Missing cash**: when a count is short, the difference stays here until the rider repays it, or staff who handle
-  finance let it go with a reason (see `FINANCE.md`). The rider sees it on their dashboard.
+  finance let it go with a reason (see `FINANCE.md`). The rider sees it at the top of their dashboard,
+  above the current stop, and "Cash with you" shows what they hold against the office's limit.
 - **Settings**: GreenFarm's mobile money number and the cash limit (GH₵1,000 until changed). Only the Super Admin can change
   these, because customers send money to that number. Without a number, riders
   and customers are offered cash only.

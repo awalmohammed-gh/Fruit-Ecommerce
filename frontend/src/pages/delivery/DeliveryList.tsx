@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
-import { useLocationShare } from "../../components/Delivery/LocationShare";
+import { useLocationShare } from "../../components/Delivery/useLocationShare";
 import { EmptyCard, ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
 import { deliveryApi, type PartnerDelivery } from "../../frontApisRoute/delivery";
@@ -144,7 +144,7 @@ export default function DeliveryList() {
   }
   const [selectedId, setSelectedId] = useState<string>();
   const detail = useRef<HTMLElement>(null);
-  const location = useLocationShare(deliveries);
+  const location = useLocationShare(deliveries, loaded);
   const completed = filter === "completed";
   const query = search.trim().replace(/^#/, "").trim();
   const history = useResource(completed ? "delivery-queue:" + historySearch + ":" + page : null, () =>
@@ -183,7 +183,7 @@ export default function DeliveryList() {
   return (
     <div className={styles.page}>
       <div className={styles.toolbar}>
-        <div><h1>Assigned Deliveries</h1><p>Manage and complete your assigned orders.</p></div>
+        <div><h1>Deliveries</h1><p>Manage and complete your assigned orders.</p></div>
         <section className={styles.location} aria-labelledby="queue-location-heading">
           <span className={styles.iconTile}><MapPin aria-hidden="true" /></span>
           <div><h2 id="queue-location-heading">Location sharing</h2>

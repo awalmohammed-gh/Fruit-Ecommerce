@@ -1,18 +1,18 @@
 /**
- * ActionCenter: "Needs Your Attention" on the admin dashboard, the seller's Home page and the rider's dashboard.
- * Module: components/dashboard. Used by pages/admin/AdminDashboard.tsx, pages/seller/SellerOverview.tsx and
- * pages/delivery/DeliveryDashboard.tsx; the server decides every item for the signed-in account
+ * ActionCenter: "Needs Your Attention" on the admin dashboard and the seller's Home page. (The rider's
+ * dashboard shows its deliveries and cash itself, pages/delivery/DeliveryDashboard.tsx.)
+ * Module: components/dashboard. Used by pages/admin/AdminDashboard.tsx and pages/seller/SellerOverview.tsx; the server decides every item for the signed-in account
  * (backend services/actionCenter.ts), this only shows them.
  *
  * Props:
  * - cacheKey: names the account (and anything that should ask again when it changes); null asks nothing.
- * - load(status, limit): the account's list (platformAdminApi.attention, sellerApi.attention, deliveryApi.attention).
+ * - load(status, limit): the account's list (platformAdminApi.attention, sellerApi.attention).
  * - scope: the account's ID (useResource), so one account's list never shows for another.
  * - base: the seller workspace address, for the seller's relative links.
- * - unreadTo: where the unread notices are read; without it (admin, rider: they read them in the bell) the count is a
+ * - unreadTo: where the unread notices are read; without it (admin: read in the bell) the count is a
  *   label that points to the bell. Shown only when there are some.
  * - description: the line under the heading.
- * - look: "card" (seller and rider), or "rows" (the admin dashboard).
+ * - look: "card" (seller), or "rows" (the admin dashboard).
  *
  * Shows three tabs with their counts (Pending, In progress, Attended to), the newest SHOWN items of the chosen one,
  * urgent first, and "View all" for up to MOST. Each item: an icon, title, status, description, the record, when, who

@@ -16,6 +16,7 @@ import PortalDialog from "./PortalDialog";
 import { inputClass } from "./ApplicationForm";
 import { deliveryApi, FAILURE_REASONS, type FailureReason, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { NEXT_ACTION } from "../../utils/delivery";
+import { orderWords } from "../../utils/riderRun";
 
 type Dialog = { kind: "deliver" | "decline" | "fail"; delivery: PartnerDelivery } | null;
 const STEP_DONE = { Accepted: "Delivery accepted", "Picked Up": "Picked up", "On The Way": "Delivery started" } as const;
@@ -88,14 +89,14 @@ export function useDeliveryActions(onChanged: () => void) {
       )}
       {dialog?.kind === "decline" && (
         <PortalDialog title="Decline this delivery?" tone="danger" confirmLabel="Decline" busy={busy} onConfirm={confirm} onClose={close}
-          description={<>Order #{dialog.delivery.order?.number} goes back to GreenFarm to assign to someone else.</>}>
+          description={<>GreenFarm will give {orderWords(dialog.delivery)} to someone else.</>}>
           <label htmlFor="decline-reason" className="block text-ui-label font-medium text-app-green mb-1.5">Reason <span className="font-normal text-app-text-light">(optional)</span></label>
           <textarea id="decline-reason" rows={3} maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} className={`${inputClass} resize-none`} placeholder="e.g. Too far from my area today" />
         </PortalDialog>
       )}
       {dialog?.kind === "fail" && (
         <PortalDialog title="Report failed delivery" tone="danger" confirmLabel="Report failure" busy={busy} disabled={!reason || (reason === "Other" && !note.trim())} onConfirm={confirm} onClose={close}
-          description={<>GreenFarm will arrange another attempt for order #{dialog.delivery.order?.number}. Keep the items safe until they tell you what to do.</>}>
+          description={<>GreenFarm will arrange another attempt for {orderWords(dialog.delivery)}. Keep the items safe until they tell you what to do.</>}>
           <fieldset className="space-y-2">
             <legend className="text-ui-label font-medium text-app-green mb-2">What went wrong?</legend>
             {FAILURE_REASONS.map((option) => (

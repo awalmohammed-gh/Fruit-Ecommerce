@@ -30,6 +30,7 @@ import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Vendor from '../models/Vendor.js';
 import { settlePayment } from '../services/paystack.js';
+import { riderDay } from '../services/riderDay.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
 import { becomePartner, header, paidCash, paidMomo, saveSettingsPage } from './partners.js';
@@ -311,6 +312,21 @@ test('one checkout places one order per seller, takes the stock, empties the car
   const receipts = await Notification.find({ recipient: ama.id, recipientAccount: 'customer', type: 'payment' }).lean();
   assert.equal(receipts.length, 1, 'one payment notice for the trip');
   assert.match(receipts[0]!.message, new RegExp(`GH₵${((cents(green.total) + cents(accra.total)) / 100).toFixed(2)}`));
+  // On the rider's dashboard it is one stop with one amount, and no customer details.
+  const { day } = (await riderA.get('/api/delivery/summary').expect(200)).body.summary;
+  assert.deepEqual([day.delivered, day.failed, day.finished.length], [1, 0, 1]);
+  assert.deepEqual([day.finished[0].numbers, cents(day.finished[0].amount), day.finished[0].method], [[green.number, accra.number].sort(), cents(green.total) + cents(accra.total), 'cash']);
+  assert.deepEqual(Object.keys(day.finished[0]).sort(), ['_id', 'amount', 'completedAt', 'method', 'numbers', 'status']);
+  // Two tries at the same door are two stops; declined deliveries and other days aren't part of the day.
+  const other = new mongoose.Types.ObjectId(), start = new Date('2026-05-04T00:00:00Z'), end = new Date('2026-05-05T00:00:00Z');
+  const at = (hour: number) => new Date(start.getTime() + hour * 3_600_000);
+  const row = (order: { _id: mongoose.Types.ObjectId }, status: 'Delivered' | 'Failed Delivery' | 'Declined', hour: number) => ({ order: order._id, deliveryPartner: other, assignedBy: 'test', active: false, status, completedAt: at(hour) });
+  const made = await DeliveryAssignment.create([row(green, 'Failed Delivery', 9), row(accra, 'Failed Delivery', 9), row(green, 'Failed Delivery', 11), row(accra, 'Failed Delivery', 11),
+    row(green, 'Delivered', 15), row(accra, 'Delivered', 15), row(lake, 'Declined', 16), row(lake, 'Delivered', 24), row(lake, 'Delivered', -1)]);
+  const counted = await riderDay(other, start, end);
+  assert.deepEqual([counted.delivered, counted.failed], [1, 2]);
+  assert.deepEqual(counted.finished.map((stop) => [stop.status, stop.numbers.length, cents(stop.amount)]), [['Delivered', 2, cents(green.total) + cents(accra.total)], ['Failed Delivery', 2, 0], ['Failed Delivery', 2, 0]]);
+  await DeliveryAssignment.deleteMany({ _id: { $in: made.map(({ _id }) => _id) } });
   // Lake Farm's order still travels on its own, exactly as before.
   assert.equal((await Order.findById(lake._id).lean())!.status, 'Order Placed');
 });

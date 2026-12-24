@@ -10,7 +10,6 @@ import { ApiError, apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 import type { DoorPayment, MobileMoney, PaymentWay } from "../utils/doorPayment";
 import type { RiderBadgeCounts } from "../utils/navBadges";
-import type { ActionList, TaskStatus } from "../utils/actionCenter";
 import type { ChangeMarks } from "../utils/liveChanges";
 import type { DeliveryHistoryEntry, DeliveryStatus, Order, OrderAddress, OrderStatus, PickupPoint, TransportType, TripSummary } from "../types";
 
@@ -103,12 +102,16 @@ export interface PartnerDelivery {
 }
 /** What the rider is told after a mobile money request or code: "code" means the customer's network sent a one-time code. */
 export interface DoorAnswer { state: "paid" | "pending" | "code" | "failed" | "problem"; message: string }
+/** One customer's door, finished today: every order number, how it ended and what they paid. */
+export interface FinishedStop { _id: string; numbers: string[]; status: "Delivered" | "Failed Delivery"; completedAt: string; amount: number; method: PaymentWay | null }
 export interface DeliverySummary {
   assigned: number;
   inProgress: number;
   completed: number;
   today: number;
   activity?: { total: number; completed: number; inProgress: number };
+  /** What the rider finished today, as stops (parts brought to one customer together are one), newest first. Missing from an older server. */
+  day?: { delivered: number; failed: number; finished: FinishedStop[] };
   /** Today's payments; held is every cash order still to hand in, and limit what the office wants a rider to stay under. */
   cash?: { collected: number; mobileMoney: number; expected: number; held: number; heldOrders: number; limit: number; /** Missing from past hand-ins and not settled yet. */ missing?: number };
 }
@@ -156,8 +159,6 @@ export const deliveryApi = {
   badges: () => partnerRequest<{ badges: RiderBadgeCounts }>("/delivery/badges"),
   /** When the rider's own deliveries last changed: one time, no data (hooks/useLiveChanges.ts). */
   changes: () => partnerRequest<{ changes: ChangeMarks }>("/delivery/changes"),
-  /** "Needs Your Attention" on the dashboard: the rider's own deliveries and missing hand-in cash. */
-  attention: (status: TaskStatus, limit: number) => partnerRequest<ActionList>(`/delivery/attention?status=${status}&limit=${limit}`),
   active: () => partnerRequest<{ deliveries: PartnerDelivery[] }>("/delivery/deliveries"),
   get: (id: string) => partnerRequest<{ delivery: PartnerDelivery }>(`/delivery/deliveries/${encodeURIComponent(id)}`),
   history: (query: HistoryQuery) => partnerRequest<{ deliveries: PartnerDelivery[]; pagination: Pagination }>(`/delivery/deliveries${toQuery({ view: "history", ...query })}`),

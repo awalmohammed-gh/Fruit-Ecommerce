@@ -19,7 +19,7 @@ import StatusBadge from "../../components/Delivery/StatusBadge";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
 import { ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
-import { awaitingPayment, paymentText } from "../../utils/doorPayment";
+import { awaitingPayment, paymentText, tripDue } from "../../utils/doorPayment";
 import { cedis, deliveryDirections, deliveryStatusLabel, shortDate, time } from "../../utils/delivery";
 
 
@@ -51,6 +51,8 @@ export default function DeliveryDetail() {
   if (!delivery || !order) return <div className="space-y-4">{back}<LoadingCards count={2} /></div>;
 
   const { address, recipient } = order;
+  // One payment for every part of a trip: the amount to collect is the trip's, as on the other pages.
+  const trip = order.trip && order.trip.parts.length > 1 ? order.trip : null;
   const mapsUrl = deliveryDirections(address);
   const open = delivery.status === "Assigned" || delivery.status === "Accepted" || delivery.status === "Picked Up" || delivery.status === "On The Way";
 
@@ -144,9 +146,9 @@ export default function DeliveryDetail() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-ui-body text-zinc-700">{order.isPaid ? order.payment?.reference ? `Transaction ID ${order.payment.reference}` : "Payment" : order.mobileMoney ? "Cash or mobile money" : "Cash"}</p>
-            <p className={`text-ui-body font-semibold ${order.isPaid ? "text-green-700" : "text-app-orange-dark"}`}>{order.isPaid ? paymentText(order) : "Not paid yet: collect on arrival"}</p>
+            <p className={`text-ui-body font-semibold ${order.isPaid ? "text-green-700" : "text-app-orange-dark"}`}>{order.isPaid ? paymentText(order) : trip ? `Collect once, for all ${trip.parts.length} parts` : "Not paid yet: collect on arrival"}</p>
           </div>
-          <p className="text-ui-card font-semibold text-zinc-900 tabular-nums">{cedis(order.total)}</p>
+          <p className="text-ui-card font-semibold text-zinc-900 tabular-nums">{cedis(open && !order.isPaid ? tripDue(order.total, trip) : order.total)}</p>
         </div>
         <div className="mt-3 empty:hidden"><MomoStatus delivery={delivery} actions={actions} /></div>
       </Section>
