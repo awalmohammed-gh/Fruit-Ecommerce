@@ -51,6 +51,7 @@ import { roundMoney } from "../config/pricing.js";
 import { riderBadges } from "../services/navBadges.js";
 import { listQuery, riderActions } from "../services/actionCenter.js";
 import { riderChanges } from "../services/liveChanges.js";
+import { riderDay } from "../services/riderDay.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
@@ -310,16 +311,21 @@ export function deliveryController(config: AppConfig) {
       res.set("Cache-Control", "private, no-store");
       res.json(await riderActions(req.deliveryPartner._id, status, limit));
     },
+    /**
+     * GET /summary: the rider's open and finished counts, today's money and the cash to hand in. `day` is what they
+     * finished today, counted as stops (services/riderDay.ts); the other counts are single deliveries.
+     */
     summary: async (req: Request, res: Response) => {
       const mine = { deliveryPartner: req.deliveryPartner._id };
       const start = dayStart(new Date());
       const end = new Date(start.getTime() + 86_400_000);
       const todayRange = { $gte: start, $lt: end };
-      const [completed, held, missing, { cashLimit }, dashboardRows] = await Promise.all([
+      const [completed, held, missing, { cashLimit }, day, dashboardRows] = await Promise.all([
         DeliveryAssignment.countDocuments({ ...mine, status: "Delivered" }),
         cashHeld([req.deliveryPartner._id]),
         shortagesLeft([req.deliveryPartner._id]),
         riderPayments(),
+        riderDay(req.deliveryPartner._id, start, end),
         // The partner is named in every branch so each one is read from a partner index (Phase 16): delivered today
         // through { deliveryPartner, status, completedAt }, not every partner's deliveries through the status index.
         DeliveryAssignment.find({ $or: [
@@ -353,7 +359,7 @@ export function deliveryController(config: AppConfig) {
         completed: deliveredToday.length,
         inProgress,
       };
-      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit, missing: missing.get(String(req.deliveryPartner._id)) ?? 0 } } });
+      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, day, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit, missing: missing.get(String(req.deliveryPartner._id)) ?? 0 } } });
     },
     // view=active: everything the partner currently holds. view=history: finished deliveries, filterable and paged.
     deliveries: async (req: Request, res: Response) => {

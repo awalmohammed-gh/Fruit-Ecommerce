@@ -93,7 +93,7 @@ export default function NotificationList({ notifications, id, onClose, onOpened 
             const Icon = ICONS.get(item.type) ?? BellIcon;
             const copy = <>
                 <span className={s.typeIcon}><Icon size={17} aria-hidden="true" /></span>
-                <span className={s.copy}><strong>{item.title}{!item.isRead && <span className={s.dot} aria-label="Unread" />}</strong><span>{item.message}</span>
+                <span className={s.copy}><strong>{item.title}{!item.isRead && <span className={s.unreadDot} aria-label="Unread" />}</strong><span>{item.message}</span>
                   <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('en-GH', { timeZone: 'Africa/Accra', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
                 </span>
               </>;

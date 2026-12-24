@@ -38,7 +38,7 @@
 .copy strong { display: flex; align-items: center; gap: 7px; font-size: var(--gf-type-caption); font-weight: var(--gf-weight-section); line-height: 1.5; }
 .copy > span { color: var(--gf-text-2, #566252); font-size: var(--gf-type-caption); line-height: 1.5; white-space: pre-wrap; }
 .copy time { color: var(--gf-muted, #657366); font-size: var(--gf-type-caption); }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: #c85323; flex-shrink: 0; }
+.unreadDot { width: 6px; height: 6px; border-radius: 50%; background: #c85323; flex-shrink: 0; }
 .dismiss { width: 30px; height: 30px; display: grid; place-items: center; border: 0; margin: 10px 8px 0 3px; border-radius: 50%; background: transparent; color: var(--gf-muted, #657366); cursor: pointer; }
 .dismiss:hover { background: var(--gf-surface-2, #e8f0e5); }
 .empty { margin: 0; padding: 35px 20px; text-align: center; font-size: var(--gf-type-body); color: var(--gf-muted, #657366); }

@@ -10,6 +10,7 @@ import type { PartnerDelivery } from "../../frontApisRoute/delivery";
 import { NEXT_ACTION, cedis, time } from "../../utils/delivery";
 import { paidOnline, paymentText, tripDue } from "../../utils/doorPayment";
 import { tripStepLabel } from "../../utils/oneCheckout";
+import { partHoldingUp } from "../../utils/riderRun";
 import StatusBadge from "./StatusBadge";
 import type { useDeliveryActions } from "./useDeliveryActions";
 
@@ -59,17 +60,26 @@ export function SecondaryActions({ delivery, actions }: { delivery: PartnerDeliv
   );
 }
 
-/** The one button that moves this delivery forward. */
-export function PrimaryAction({ delivery, actions, className }: { delivery: PartnerDelivery; actions: Actions; className?: string }) {
+/**
+ * The one button that moves this delivery forward; `label` replaces its words. A collected part of a trip that still
+ * waits for another part says what is missing instead, since the server refuses to let it leave alone.
+ */
+export function PrimaryAction({ delivery, actions, className, label }: { delivery: PartnerDelivery; actions: Actions; className?: string; label?: string }) {
   const action = NEXT_ACTION[delivery.status];
   if (!action) return null;
+  const waitingFor = partHoldingUp(delivery);
+  if (waitingFor) return (
+    <p role="status" className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-ui-body font-medium text-amber-900">
+      <StoreIcon className="size-5 shrink-0" aria-hidden="true" />{waitingFor}
+    </p>
+  );
   const busy = actions.working === delivery._id;
   const buttonClass = className ?? "w-full h-12 rounded-xl bg-app-green text-white text-ui-button font-semibold flex-center gap-2 hover:bg-app-green-light active:scale-[0.99] disabled:opacity-60";
   return (
     <button type="button" onClick={() => actions.next(delivery)} disabled={busy} className={buttonClass}>
       {busy ? <LoaderCircleIcon className="size-5 animate-spin" aria-hidden="true" />
         : action.next === "Delivered" ? <CheckCircle2Icon className="size-5" aria-hidden="true" /> : <ArrowRightIcon className="size-5" aria-hidden="true" />}
-      {action.label}
+      {label ?? action.label}
     </button>
   );
 }

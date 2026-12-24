@@ -36,6 +36,8 @@ export function useActiveDeliveries({ liveSummary = true } = {}) {
     summary: summary.data?.summary ?? null,
     loaded: deliveries.data !== null,
     error: deliveries.data ? null : deliveries.error,
+    /** The counts and cash couldn't be loaded, and there are none from before to show. */
+    summaryError: summary.data ? null : summary.error,
     reload: () => { deliveries.reload(); summary.reload(); },
   };
 }
