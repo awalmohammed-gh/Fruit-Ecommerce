@@ -677,17 +677,20 @@ function dateOfBirth(body: Body) {
   if (age > 80) throw new HttpError(400, "Please check the date of birth");
   return value;
 }
-function emergencyContact(body: Body, ownPhone?: string) {
-  const name = text(body, "emergencyContactName", { required: true });
-  const contactPhone = phone(body, true, "emergencyContactPhone");
-  if (
-    ownPhone &&
-    contactPhone.replace(/\D/g, "") === ownPhone.replace(/\D/g, "")
-  )
+/** The same number however it was typed: 055 123 4567 is +233551234567 (the last nine digits are the same). */
+const samePhone = (one: string, other: string) =>
+  one.replace(/\D/g, "").slice(-9) === other.replace(/\D/g, "").slice(-9);
+/** Someone else must be reachable when the rider isn't. */
+export function contactIsSomeoneElse(ownPhone: string, contactPhone: string) {
+  if (samePhone(ownPhone, contactPhone))
     throw new HttpError(
       400,
       "The emergency contact needs a different phone number from yours",
     );
+}
+function emergencyContact(body: Body) {
+  const name = text(body, "emergencyContactName", { required: true });
+  const contactPhone = phone(body, true, "emergencyContactPhone");
   return { name, phone: contactPhone };
 }
 // Everything an applicant fills in. Status, approval and review fields are never read from the body.
@@ -722,7 +725,7 @@ export function deliveryApplication(body: unknown) {
     }).toUpperCase(),
     idType: choice(body, "idType", ID_TYPES, "Choose an ID type"),
     idNumber: text(body, "idNumber", { required: true, max: 40 }).toUpperCase(),
-    emergencyContact: emergencyContact(body, ownPhone),
+    emergencyContact: emergencyContact(body),
     availability: choice(
       body,
       "availability",
@@ -731,6 +734,7 @@ export function deliveryApplication(body: unknown) {
     ),
     notes: text(body, "notes", { max: 500 }),
   };
+  contactIsSomeoneElse(ownPhone, fields.emergencyContact.phone);
   return fields;
 }
 // What an approved partner may change themselves. Identity, vehicle and status stay with management.

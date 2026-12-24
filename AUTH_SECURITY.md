@@ -97,7 +97,7 @@ Every change must carry a header that other sites can't send, and requests from 
 | The second step | `backend/services/twoStep.ts`, `controllers/twoStepController.ts`; `frontend/src/pages/admin/settings/TwoStepSettings.tsx`, `pages/admin/AdminLogin.tsx` |
 | The password before money changes | `backend/middleware/recentPassword.ts`, locked routes in `routes/adminRoutes.ts`; `frontend/src/components/admin/PasswordPrompt.tsx` |
 | Password reset by email | `backend/services/passwordReset.ts`, `controllers/passwordResetController.ts`; `frontend/src/utils/resetAccounts.ts`, `pages/ForgotPassword.tsx`, `pages/ResetPassword.tsx` |
-| Sign out everywhere | `signOutEverywhere` in `backend/middleware/auth.ts`; `SignOutEverywhere.tsx` in `frontend/src/components/settings`, `components/Delivery` and `pages/admin/settings` |
+| Sign out everywhere | `signOutEverywhere` in `backend/middleware/auth.ts`; `SignOutEverywhere.tsx` in `frontend/src/components/settings`, `pages/delivery/profile` and `pages/admin/settings` |
 | The admin sign-in alert | `notifyAdminSignIn` in `backend/services/notifications.ts`, `services/deviceLabel.ts` |
 | Limits on guessing | `backend/middleware/rateLimit.ts` |
 | What administrators may do | `backend/middleware/platformAuth.ts` |

@@ -3,7 +3,8 @@
  * choice). Module: components/landing. An example brand moves through the three places it can stand in
  * (components/brands/StoreStage.tsx); the button opens /promote-your-brand, which explains it before the request form.
  * The example store and its pictures load only when the banner comes near the screen; its space is kept, so nothing jumps.
- * Staff can hide it in Admin → Settings → Homepage sections ("brandInvite").
+ * Phones don't show it (BrandInvite.module.css); there "Advertise Your Brand" in the What we offer row leads to the page.
+ * Staff can hide it everywhere in Admin → Settings → Homepage sections ("brandInvite").
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
