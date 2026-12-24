@@ -18,6 +18,8 @@ export interface Column<T> {
   key: string;
   /** Column heading; also the label shown beside the value when rows stack on phones. */
   header: string;
+  /** Drawn in the heading instead of the words, e.g. a "select all" checkbox. */
+  heading?: ReactNode;
   render: (row: T) => ReactNode;
   align?: "right";
   /** The identifying cell (product, customer…) heads each stacked card on phones. */
@@ -86,7 +88,7 @@ export default function DataTable<T>({
       <table className={`${ui.table} ${stack ? ui.stack : ""} ${compact ? ui.compactTable : ""}`}>
         <caption className="sr-only">{label}</caption>
         <thead>
-          <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)} data-col={column.key} data-optional={column.optional || undefined}>{column.header}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column.key} scope="col" className={alignClass(column)} data-col={column.key} data-optional={column.optional || undefined}>{column.heading ?? column.header}</th>)}</tr>
         </thead>
         <tbody>{body}</tbody>
       </table>

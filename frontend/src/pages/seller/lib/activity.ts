@@ -32,6 +32,7 @@ const ACTIVITY: Record<string, string> = {
   "platform-document-viewed": "GreenFarm viewed a verification document",
   "promotion-included": "Listing included in a GreenFarm promotion",
   "promotion-removed": "Listing taken out of a GreenFarm promotion",
+  "platform-order-created": "GreenFarm placed an order for a customer",
   "platform-order-inspected": "GreenFarm viewed an order",
   "platform-order-status": "GreenFarm updated an order",
   "platform-order-refunded": "GreenFarm refunded a customer",

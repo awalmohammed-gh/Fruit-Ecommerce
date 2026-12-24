@@ -257,9 +257,10 @@ export function publicSellerQuote(quote: SellerCheckoutQuote) {
 /**
  * Stops when the customer already has orderLimits.maxAwaitingConfirmation orders waiting to be confirmed. A
  * receipt from the earlier combined checkout counts once, however many of its orders are waiting.
- * Reads: Order (the customer's own, by status).
+ * Reads: Order (the customer's own, by status). `message`: the wording, for staff ordering for a customer.
  */
-export async function checkWaitingLimit(userId: Types.ObjectId, session: ClientSession) {
+export async function checkWaitingLimit(userId: Types.ObjectId, session: ClientSession,
+  message = (waiting: number) => `You have ${waiting} orders waiting to be confirmed. You can place another once one of them is confirmed.`) {
   const [result] = await Order.aggregate<{ count: number }>([
     { $match: { user: userId, status: 'Order Placed' } },
     { $group: { _id: { $ifNull: ['$parentOrderId', '$_id'] } } },
@@ -267,7 +268,7 @@ export async function checkWaitingLimit(userId: Types.ObjectId, session: ClientS
   ]).session(session);
   const waiting = result?.count ?? 0;
   if (waiting >= orderLimits.maxAwaitingConfirmation)
-    throw new HttpError(409, `You have ${waiting} orders waiting to be confirmed. You can place another once one of them is confirmed.`);
+    throw new HttpError(409, message(waiting));
 }
 
 /** What one seller checkout request asked for, hashed: the same Idempotency-Key must always mean the same request. */
@@ -310,6 +311,8 @@ export interface SellerOrderInput {
   expectedTerms?: string | undefined;
   /** The cart the lines were read from, and its version; when given, the bought lines leave only that version. */
   cart?: { _id: Types.ObjectId; version: number } | null;
+  /** GreenFarm places it for a customer who phoned: their basket is left alone and the order's history says so. */
+  byStaff?: boolean;
 }
 
 /**
@@ -359,7 +362,7 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
     deliveryOtp: newDeliveryOtp(),
     status,
     ...(preorder && { preorder }),
-    statusHistory: [{ status, note: preorder ? `Pre-order placed. ${expectedSentence(preorder)}` : 'Order placed', timestamp: new Date() }],
+    statusHistory: [{ status, note: preorder ? `Pre-order placed. ${expectedSentence(preorder)}` : input.byStaff ? 'Order placed by GreenFarm for the customer' : 'Order placed', timestamp: new Date() }],
     ...(input.checkoutKey && { checkoutKey: input.checkoutKey }),
     ...(input.fingerprint && { checkoutFingerprint: input.fingerprint }),
   });
@@ -375,7 +378,7 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
   if (input.cart) {
     const { matchedCount } = await Cart.updateOne({ _id: input.cart._id, __v: input.cart.version }, pull, { session });
     if (!matchedCount) throw new HttpError(409, 'Your basket changed while you were checking out. Check your order and try again.', { code: 'cart_changed' });
-  } else await Cart.updateOne({ user: input.user._id }, pull, { session });
+  } else if (!input.byStaff) await Cart.updateOne({ user: input.user._id }, pull, { session });
   await notifyOrder(order, status, session, true);
   // A unit a cancelled order gave back may be waiting for exactly this customer.
   for (const item of preorderItems ?? []) afterCommit(session, `Pre-orders waiting for ${String(item.variant)}`, () => catchUp(seller._id, item.product, item.variant));

@@ -15,6 +15,7 @@
  * "payout-details-changed": the owner changed where their money is sent (never the number). "withdrawal-requested" and
  * "withdrawal-stopped": the owner asked GreenFarm for the money that is ready, or took that back. "platform-order-refunded":
  * GreenFarm gave a customer money back. "agreements-accepted": the owner accepted new wording of the seller agreements.
+ * "platform-order-created": GreenFarm placed an order for a customer who phoned.
  * "preorders-suspended" and "preorders-allowed" (a platform operator, with the reason).
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
@@ -24,7 +25,7 @@ import { recordOperation, type OperationAction } from './PlatformOperation.js';
 const platformOrderActions = [
   'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
   'platform-delivery-assigned', 'platform-delivery-inspected', 'platform-delivery-completed',
-  'platform-order-refunded',
+  'platform-order-refunded', 'platform-order-created',
 ] as const;
 
 const schema = new mongoose.Schema({
@@ -65,6 +66,7 @@ const GREENFARM_ORDER_ACTION: Record<typeof platformOrderActions[number], Operat
   'platform-order-rider-notice': 'order-rider-notice', 'platform-order-handover': 'order-handover',
   'platform-delivery-assigned': 'delivery-assigned', 'platform-delivery-inspected': 'delivery-inspected',
   'platform-delivery-completed': 'delivery-completed-without-code', 'platform-order-refunded': 'order-refunded',
+  'platform-order-created': 'order-created',
 };
 
 /**

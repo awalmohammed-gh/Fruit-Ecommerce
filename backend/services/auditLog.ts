@@ -38,7 +38,7 @@ const ACTIONS: Record<'sellers' | 'listings' | 'access', string[]> = {
   sellers: ['created', 'status-changed', 'trust-changed', 'member-granted', 'member-revoked', 'member-updated', 'preorders-suspended', 'preorders-allowed'],
   listings: ['product-moderated', 'promotion-included', 'promotion-removed'],
   access: ['platform-vendor-inspected', 'platform-document-viewed', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed',
-    'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
+    'platform-order-created', 'platform-order-inspected', 'platform-order-status', 'platform-order-rider-notice', 'platform-order-handover',
     'platform-delivery-assigned', 'platform-delivery-inspected', 'platform-delivery-completed', 'platform-order-refunded'],
 };
 const KIND_OF = Object.fromEntries(Object.entries(ACTIONS).flatMap(([kind, actions]) => actions.map((action) => [action, kind]))) as Record<string, AuditKind>;
