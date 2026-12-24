@@ -203,7 +203,7 @@ const App = () => {
           <Route path="cart" element={<Cart />} />
           <Route path="wishlist" element={<Wishlist />} />
           <Route element={<CustomerRoute />}>
-            {/* Vendor checkout: one seller at a time. /checkout alone forwards to the right seller or the basket. */}
+            {/* The whole cart, or one seller's lines ("Buy now"). */}
             <Route path="checkout" element={<Checkout />} />
             <Route path="checkout/:vendorSlug" element={<Checkout />} />
             <Route element={<CustomerAccountLayout />}>

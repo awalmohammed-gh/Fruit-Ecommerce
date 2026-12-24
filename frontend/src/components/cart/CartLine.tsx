@@ -1,134 +1,64 @@
 /**
- * CartLine: one product, in the selling option chosen, in the basket (Phase 15, taken out of pages/Cart.tsx). Module: components/cart; used by
- * CartSellerGroup.
+ * CartLine: one product, in the selling option chosen, in the basket. Module: components/cart; used by pages/Cart.tsx.
  *
- * Shows the picture, name, unit price, the Organic tag, an out-of-stock notice, Remove, the quantity stepper and the
- * line total (the server's, with the struck-through original price when the product is on offer).
+ * Shows the picture, name, unit price, whether it is in stock (or when a pre-order is expected), the line total with the
+ * price before the discount, Remove, and the quantity buttons. It doesn't say who sells it: the basket is one list, and
+ * the server keeps each product's seller for checkout.
  *
- * A pre-ordered line says when its goods are expected, or that it can't be pre-ordered any more.
- *
- * Props: item (the line), onQuantity(line, quantity) and onRemove(line), both from CartContext. The buttons answer at
- * once, also while an earlier change is still being saved (CartContext shows the change and saves it behind). The +
- * button stops at the server's maximum for the line (utils/orderLimits.ts); the server checks the quantity again on
- * every change.
+ * Props: item (the line), lowStockAt (from what number "Only 3 left" shows), onQuantity(line, quantity) and
+ * onRemove(line), both from CartContext. The buttons answer at once, also while an earlier change is still being saved
+ * (CartContext shows the change and saves it behind). − stops at 1 (Remove takes the line out) and + at the server's
+ * maximum for the line (utils/orderLimits.ts); the server checks the quantity again on every change.
  */
 import { Link } from "react-router-dom";
-import { Leaf, Minus, Plus, Trash2 } from "lucide-react";
+import { CircleAlert, Leaf, Minus, Plus, Trash2 } from "lucide-react";
+import type { CartItem } from "../../types";
 import { productPath, sizedImage } from "../../utils/links";
 import { maxQuantity } from "../../utils/orderLimits";
-import { shortExpected } from "../../utils/preorders";
 import type { LineRef } from "../../utils/sellingOptions";
-import { money, type CartLineData } from "./cartShared";
+import { lineStatus, money } from "./cartShared";
 
 interface CartLineProps {
-  item: CartLineData;
+  item: CartItem;
+  lowStockAt: number;
   onQuantity: (line: LineRef, quantity: number) => void;
   onRemove: (line: LineRef) => void;
 }
 
 /** One basket line; see the file comment. */
-export default function CartLine({ item, onQuantity, onRemove }: CartLineProps) {
+export default function CartLine({ item, lowStockAt, onQuantity, onRemove }: CartLineProps) {
   const { product, quantity } = item;
   // Names the option too, so two sizes of one product have different button names for screen readers.
   const name = `${product.name}, ${product.unit}`;
   const path = item.variant ? `${productPath(product)}?option=${encodeURIComponent(item.variant)}` : productPath(product);
+  const status = lineStatus(item, lowStockAt);
   return (
-    <li className="basket-item-row">
-      <div className="flex gap-4 items-center min-w-0">
-        <Link
-          to={path}
-          aria-label={`View ${name}`}
-          className="size-20 sm:size-24 shrink-0 rounded-xl bg-[#f3f2e8] p-2"
-        >
-          <img
-            src={sizedImage(product.image, 192)}
-            alt=""
-            width={96}
-            height={96}
-            className="w-full h-full object-contain"
-          />
-        </Link>
-        <div className="min-w-0">
-          <Link
-            to={path}
-            className="hover:text-app-orange-dark"
-          >
-            <h3 className="text-ui-card">{product.name}</h3>
-          </Link>
-          <p className="text-ui-caption text-app-text-light mt-1.5">
-            {money(product.price)} / {product.unit}
-          </p>
-          {product.isOrganic && (
-            <span className="inline-flex gap-1 items-center text-ui-caption text-green-700 mt-2">
-              <Leaf className="size-3" aria-hidden="true" />
-              Organic
-            </span>
-          )}
-          {item.mode === "preorder" && product.preorder && item.maxQuantity !== 0 && (
-            <p className="text-ui-caption text-app-green font-semibold mt-1.5">
-              Pre-order, expected {shortExpected(product.preorder)}
-            </p>
-          )}
-          {item.maxQuantity === 0 && (
-            <p className="text-ui-caption text-red-700 mt-2">
-              {item.mode === "preorder" ? "Can't be pre-ordered any more. Remove it to check out." : "Out of stock. Remove it to check out."}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => onRemove(item)}
-            aria-label={`Remove ${name} from cart`}
-            className="flex items-center gap-1.5 text-ui-button text-app-text-light hover:text-red-700 mt-2"
-          >
-            <Trash2 className="size-3.5" aria-hidden="true" />
-            Remove
-          </button>
-        </div>
+    <li className="basket-line">
+      <Link to={path} aria-label={`View ${name}`} className="basket-line-photo">
+        <img src={sizedImage(product.image, 192)} alt="" width={96} height={96} />
+      </Link>
+      <div className="basket-line-info">
+        <h2><Link to={path}>{product.name}</Link></h2>
+        <p>{money(product.price)} / {product.unit}</p>
+        <p className="basket-line-status" data-state={status.state}>
+          {(status.state === "low" || status.state === "out") && <CircleAlert aria-hidden="true" />}
+          {status.text}
+        </p>
+        {product.isOrganic && <p className="basket-line-organic"><Leaf aria-hidden="true" /> Organic</p>}
       </div>
-      <div className="basket-item-actions">
-        <div
-          role="group"
-          aria-label={`Quantity of ${name}`}
-          className="inline-flex w-fit items-center rounded-xl border border-app-border bg-app-cream/40"
-        >
-          <button
-            type="button"
-            aria-label={
-              quantity === 1
-                ? `Remove ${name}`
-                : `Decrease ${name} quantity`
-            }
-            onClick={() => onQuantity(item, quantity - 1)}
-            className="size-11 flex-center rounded-l-xl hover:bg-green-50"
-          >
-            <Minus className="size-3.5" aria-hidden="true" />
-          </button>
-          <output
-            className="min-w-7 text-center text-ui-body font-semibold"
-            aria-live="polite"
-          >
-            {quantity}
-          </output>
-          <button
-            type="button"
-            aria-label={`Increase ${name} quantity`}
-            disabled={quantity >= maxQuantity(product, item)}
-            onClick={() => onQuantity(item, quantity + 1)}
-            className="size-11 flex-center rounded-r-xl hover:bg-green-50 disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="text-right">
-          <p className="text-ui-body font-semibold">
-            {money(item.lineTotal ?? product.price * quantity)}
-          </p>
-          {product.originalPrice > product.price && (
-            <p className="text-ui-caption text-app-text-light line-through mt-1">
-              {money(product.originalPrice * quantity)}
-            </p>
-          )}
-        </div>
+      <div className="basket-line-price">
+        <strong>{money(item.lineTotal ?? product.price * quantity)}</strong>
+        {product.originalPrice > product.price && (
+          <p><s>{money(product.originalPrice * quantity)}</s>{product.discount > 0 && <span>-{product.discount}%</span>}</p>
+        )}
+      </div>
+      <button type="button" className="basket-line-remove" onClick={() => onRemove(item)} aria-label={`Remove ${name} from cart`}>
+        <Trash2 aria-hidden="true" /> Remove
+      </button>
+      <div role="group" aria-label={`Quantity of ${name}`} className="basket-stepper">
+        <button type="button" aria-label={`Decrease ${name} quantity`} disabled={quantity <= 1} onClick={() => onQuantity(item, quantity - 1)}><Minus aria-hidden="true" /></button>
+        <output aria-live="polite">{quantity}</output>
+        <button type="button" aria-label={`Increase ${name} quantity`} disabled={quantity >= maxQuantity(product, item)} onClick={() => onQuantity(item, quantity + 1)}><Plus aria-hidden="true" /></button>
       </div>
     </li>
   );

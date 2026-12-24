@@ -7,13 +7,12 @@
  *   in stock and pre-orders from one seller are two groups: they are two orders with their own checkout.
  * - groupOrders: a customer's orders under the checkout they were placed in (parentOrderId).
  * - sellerName, isGreenFarmOrder, checkoutNumber: labels for seller orders and checkouts.
- * - checkoutStartPath: where /checkout without a seller goes (vendor checkout is one seller at a time).
  * - receiptSummary: the label and colour for a receipt's overall status, which the server works out (Phase 12).
  * - withLineChanged: the cart as it will be once a line's quantity changes, shown at once while the server saves it.
  * Security: display only. Totals shown here come from the server; nothing computed here is sent back as a price.
  */
 import { GREENFARM_SLUG } from "./orderLimits.ts";
-import { checkoutPath, type SaleMode } from "./preorders.ts";
+import type { SaleMode } from "./preorders.ts";
 import type { Checkout } from "../frontApisRoute/orders.ts";
 import { lineKey, type LineRef } from "./sellingOptions.ts";
 
@@ -86,15 +85,6 @@ interface SellerOrder { _id: string; parentOrderId?: string | null; vendorSnapsh
 export const sellerName = (order: Pick<SellerOrder, "vendorSnapshot">) => order.vendorSnapshot?.name ?? GREENFARM.name;
 /** Whether GreenFarm sold the order itself (the only orders a customer's own rider may collect). */
 export const isGreenFarmOrder = (order: Pick<SellerOrder, "vendorSnapshot">) => !order.vendorSnapshot || order.vendorSnapshot.slug === GREENFARM_SLUG;
-/**
- * Where /checkout without a seller goes: the seller an older ?seller= link names, the basket's only seller, or the
- * basket, where each seller has its own Checkout button (also when the basket is empty).
- */
-export function checkoutStartPath(groups: { seller: { slug: string }; mode?: SaleMode }[], named: string | null) {
-  if (named) return checkoutPath(named);
-  return groups.length === 1 ? checkoutPath(groups[0]!.seller.slug, groups[0]!.mode) : "/cart";
-}
-
 /** The short reference for a whole checkout, made the same way the server makes it. */
 export const checkoutNumber = (id: string) => id.slice(-8).toUpperCase();
 

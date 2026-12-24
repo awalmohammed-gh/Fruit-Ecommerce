@@ -160,7 +160,7 @@ Places left = `limit - reserved`. Still to come = `reserved - allocated`.
 | `components/admin/SellingOptionsEditor.tsx`, `utils/optionForm.ts` | "Product availability" and the pre-order details in the product form |
 | `components/card/`, `pages/ProductPage.tsx`, `utils/catalogFilters.ts` | A card's badge and button both say "Order" and it names no date; the product page tells the date. The shop's filter |
 | `pages/Product.tsx`, `components/product/` | Pre-ordering from the product page |
-| `components/cart/`, `components/common/CartModal.tsx`, `pages/Cart.tsx`, `pages/Checkout.tsx`, `components/Checkout/CheckoutReview.tsx` | The separate basket group, its checkout and the tick box |
+| `components/cart/`, `components/common/CartModal.tsx`, `pages/Cart.tsx`, `pages/Checkout.tsx`, `components/Checkout/CheckoutSummary.tsx` | The date on the basket line, the separate delivery at checkout and the tick box |
 | `pages/MyOrders.tsx`, `pages/OrderTracking.tsx`, `components/OrderTracking/OrderTimeLine.tsx` | The Pre-orders tab and the new first step |
 | `pages/seller/` | The menu entry, overview notice, order pages, inventory and products |
 | `pages/admin/` | The menu entry, orders, inventory, dashboard, reports, logs, and stopping a seller's pre-orders |

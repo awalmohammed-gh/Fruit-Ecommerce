@@ -14,14 +14,13 @@ export const navCatalogPaths = [allProductsPath];
 
 export const phoneViewport = "(width < 768px)";
 
-// Which store chrome a page gets. Sign-in pages stand alone; checkout has its own header; the driver application
-// pages keep the regular header without the phone tabs.
+// Which store chrome a page gets. Sign-in pages stand alone; the driver application pages keep the regular header
+// without the phone tabs.
 export function storefrontLayout(pathname: string) {
   const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
   const auth = /^\/(login|forgot-password|reset-password)$/.test(path);
-  const checkout = path === "/checkout";
   const portal = /^\/(admin|delivery|delivery-partner)(\/|$)/.test(path);
-  return { path, auth, checkout, mobileNavigation: !auth && !checkout && !portal };
+  return { path, auth, mobileNavigation: !auth && !portal };
 }
 
 /** Which of the phone's bottom tabs a page belongs to; none for products, stores and deals, which are reached from the page itself. */
@@ -29,7 +28,7 @@ export function activeMobileTab(path: string, search: string) {
   if (path === "/") return "home";
   if (/^\/(category|categories)(\/|$)/.test(path) ||
     (path === "/products" && new URLSearchParams(search).has("category"))) return "categories";
-  if (path === "/cart") return "cart";
+  if (/^\/(cart|checkout)(\/|$)/.test(path)) return "cart";
   if (path === "/wishlist") return "wishlist";
   if (/^\/(account|my-orders|my-address|following|recently-viewed|notifications)(\/|$)/.test(path)) return "account";
 }

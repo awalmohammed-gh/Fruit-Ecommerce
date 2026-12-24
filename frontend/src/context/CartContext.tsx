@@ -141,11 +141,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [owner, enqueue]);
 
   const notifyFailure = (failure: unknown) => toast.error(errorMessage(failure, "Unable to update your cart"));
-  /** Saves the line on the server, then runs onAdded, or by default opens the drawer with a confirmation. */
+  /** Saves the line on the server, then runs onAdded, or by default confirms it and opens the drawer (not on the basket page, which shows the line itself). */
   const putInCart = useCallback((product: Product, quantity: number, onAdded?: () => void, variantId?: string) => {
     void enqueue((id) => cartApi.add(id, product._id, Math.min(quantity, MAX_PER_PRODUCT), variantId), () => {
       if (onAdded) return onAdded();
-      setIsCartOpen(true);
+      if (window.location.pathname !== "/cart") setIsCartOpen(true);
       toast.success(`${product.name} added to cart`, { duration: 2500 });
     }).catch(notifyFailure);
   }, [enqueue, setIsCartOpen]);

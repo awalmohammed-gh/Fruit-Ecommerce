@@ -140,11 +140,11 @@ npx tsx scripts/migrateSellingOptions.ts --restore <file>         # undoes it
 
 ### Frontend, changed
 
-- **Shopping:** `ProductPage`, the three product cards, `ProductTabs`, `CartContext`, `CartLine`, `CartSellerGroup`, `CartModal`, `CartSignInDialog`, `Checkout`, `CheckoutReview`, `OrderTracking`, `CheckoutOrder`, `usePricing`, `sellerGroups`.
+- **Shopping:** `ProductPage`, the three product cards, `ProductTabs`, `CartContext`, `CartLine`, `CartModal`, `CartSignInDialog`, `Checkout`, `CheckoutItems`, `OrderTracking`, `CheckoutOrder`, `usePricing`, `sellerGroups`.
 - **Seller Center:** `SellerProductForm`, `SellerProducts`, `SellerInventory`, `SellerPromotions`, `SellerOrderDetail`, `lib/activity`.
 - **Admin:** `AdminProductForm`, `AdminProducts`, `AdminInventory`, `AdminDeals`, `AdminDashboard`, `AdminRevenue`, `AdminReports`, `AdminMarketplaceProducts`, `AdminDeliveryRates`, `StockModal`, `PricingModal`, `VendorProductsTab`, `OrderDetailsModal`, `AssignmentDetailsModal`, `Badge`, and `lib/` (`stock`, `navigation`, `auditLog`).
 - **API and types:** `types/index.ts`; `cart`, `client`, `deliveryRates`, `marketplaceListings`, `orders`, `products` and `vendors` in `frontApisRoute/`.
-- **Wording only (Ghana):** `CheckoutChrome`, `CheckoutAddress` (city and region now start empty), `AddressForm`, `Banner`, `Hero`, `PartnerCallout`, `AdvertSettings`, `SeoSettings`, `FlashDeals`, `Product`, `officialStore`, `index.html`.
+- **Wording only (Ghana):** `CheckoutAddress` (city and region now start empty), `AddressForm`, `Banner`, `Hero`, `PartnerCallout`, `AdvertSettings`, `SeoSettings`, `FlashDeals`, `Product`, `officialStore`, `index.html`.
 
 ## Tests run (20 December 2026)
 
