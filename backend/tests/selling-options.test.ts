@@ -30,7 +30,7 @@ import { optionIdentity, optionsOf, readSize, suggestedLabel, summaryOf } from '
 import { applyOptionPlan, planOptions, restoreOptions } from '../services/optionMigration.js';
 import { cancelUnconfirmedOrders, restoreStock, transaction } from '../services/orders.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { header, saveSettingsPage } from './partners.js';
 
 const credentials = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
 const app = createApp({
@@ -456,11 +456,11 @@ test('carts and orders from before options existed mean the product\'s first opt
 });
 
 test('administrators switch the delivery fee off and on and change it; orders follow at once and keep what they paid', async () => {
-  const save = (body: object) => admin.put('/api/admin/delivery/settings').set(header).send(body);
+  const save = (body: object) => saveSettingsPage(admin, 'delivery/settings', body);
   const start = { feeEnabled: true, deliveryFee: 23, freeDeliveryEnabled: true, freeDeliveryOver: 250 };
   const settings = async () => (await admin.get('/api/admin/delivery/rates').expect(200)).body.settings;
   // extraPickupFee: the charge for each extra seller in one delivery (one checkout, since 2026-12-22); 0 until set.
-  assert.deepEqual(await settings(), { ...start, extraPickupFee: 0, updatedBy: null, updatedAt: null, history: [] });
+  assert.deepEqual(await settings(), { ...start, extraPickupFee: 0, version: null, updatedBy: null, updatedAt: null, history: [] });
   await alice.put('/api/admin/delivery/settings').set(header).send(start).expect(401);
   for (const bad of [{ ...start, deliveryFee: -1 }, { ...start, deliveryFee: 5.555 }, { ...start, deliveryFee: 5000 }, { ...start, freeDeliveryOver: '250' }, { ...start, feeEnabled: 'yes' }, { ...start, taxRate: 0 }, { feeEnabled: false }])
     await save(bad).expect(400);

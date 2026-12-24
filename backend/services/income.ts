@@ -71,7 +71,8 @@ export function incomePeriod(days: number, now = new Date()) {
 
 type Period = ReturnType<typeof incomePeriod>;
 type Sums = Record<'orders' | 'customers' | 'own' | 'ownCount' | 'sellers' | 'commission' | 'commissionCount' | 'delivery' | 'riders' | 'deliveryCount' | 'tax', number>;
-type BoostSums = { amount: number; count: number };
+/** earnings: the part of the amount that sellers paid from money GreenFarm already held for them. */
+type BoostSums = { amount: number; count: number; earnings?: number };
 
 /** Paid Product Boosts and Official Store adverts since a day (and before another), for the money overview too. */
 export async function boostIncome(since: Date, until?: Date) {
@@ -93,7 +94,7 @@ export async function incomeOver(days: number, now = new Date()) {
   const { since, until, boundaries } = period;
   const boostBuckets = (field: string, amount = '$package.price') => [
     { $match: { [field]: { $gte: since, $lt: until } } },
-    { $bucket: { groupBy: `$${field}`, boundaries, output: { amount: { $sum: amount }, count: { $sum: 1 } } } },
+    { $bucket: { groupBy: `$${field}`, boundaries, output: { amount: { $sum: amount }, count: { $sum: 1 }, earnings: sumIf({ $eq: ['$payment.method', 'earnings'] }, amount) } } },
   ];
   const [orderRows, productRows, storeRows, brandRows, [refunds]] = await Promise.all([
     Order.aggregate<Sums & { _id: Date }>([
@@ -143,15 +144,17 @@ export async function incomeOver(days: number, now = new Date()) {
   ] satisfies { key: IncomeSource; amount: number; count: number }[];
   const gross = roundMoney(sources.reduce((sum, source) => sum + source.amount, 0));
   const givenBack = roundMoney(refunds?.greenfarm ?? 0);
-  const boosts = roundMoney(productBoosts.amount + storeAdverts.amount);
+  // A boost paid from earnings is no new money: customers paid it before, and it moves from the seller's part to GreenFarm's.
+  const fromEarnings = roundMoney([...productRows, ...storeRows].reduce((sum, row) => sum + (row.earnings ?? 0), 0));
+  const boosts = roundMoney(productBoosts.amount + storeAdverts.amount - fromEarnings);
 
   return {
     days, since, until, unit: period.unit, sources, buckets,
     income: { gross, refunds: givenBack, net: roundMoney(gross - givenBack) },
     // Everything received, and who it belongs to. The four parts always add up to the total.
     received: {
-      customers: total('customers'), orders: total('orders'), boosts, brands: brandAdverts.amount, total: roundMoney(total('customers') + boosts + brandAdverts.amount),
-      greenfarm: gross, sellers: roundMoney(total('sellers') - total('commission')), riders: total('riders'), tax: total('tax'),
+      customers: total('customers'), orders: total('orders'), boosts, fromEarnings, brands: brandAdverts.amount, total: roundMoney(total('customers') + boosts + brandAdverts.amount),
+      greenfarm: gross, sellers: roundMoney(total('sellers') - total('commission') - fromEarnings), riders: total('riders'), tax: total('tax'),
     },
     refunds: { count: refunds?.count ?? 0, total: roundMoney(refunds?.total ?? 0), greenfarm: givenBack, tax: roundMoney(refunds?.tax ?? 0) },
   };

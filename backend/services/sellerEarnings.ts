@@ -21,6 +21,7 @@ import Order from '../models/Order.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import SellerPayout, { type PayoutWay, type SellerPayoutDocument } from '../models/SellerPayout.js';
 import SellerPayoutDetails from '../models/SellerPayoutDetails.js';
+import Vendor from '../models/Vendor.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { roundMoney } from '../config/pricing.js';
 import { PAYMENT_DAYS } from '../config/sellerAgreements.js';
@@ -117,6 +118,25 @@ export async function nextPayout(vendorId: Types.ObjectId, session: ClientSessio
   return { orders, corrections, amount, more: found.length > orders.length };
 }
 
+/**
+ * Makes paying a seller, correcting their money and buying a boost from earnings wait for each other, by writing the
+ * seller's row (lockSellingVendor in models/Vendor.ts writes the same one). The second starts again and sees what the
+ * first one did.
+ */
+export const lockSellerMoney = (vendorId: Types.ObjectId, session: ClientSession) =>
+  Vendor.updateOne({ _id: vendorId }, { $inc: { commerceRevision: 1 } }, { session, timestamps: false });
+
+/**
+ * Puts a mistake right, in the caller's transaction. `seen` is what the seller's open corrections came to on the staff
+ * member's screen, so the same correction sent again is refused instead of counted twice.
+ */
+export async function addCorrection(vendorId: Types.ObjectId, amount: number, seen: number, note: string, by: string, session: ClientSession) {
+  await lockSellerMoney(vendorId, session);
+  const [open] = await SellerAdjustment.aggregate<{ amount: number }>([{ $match: { payout: null, vendorId } }, { $group: { _id: null, amount: { $sum: '$amount' } } }]).session(session);
+  if (roundMoney(open?.amount ?? 0) !== seen) throw new HttpError(409, "This seller's corrections changed while you were looking. Reload the page and check them before you save again.");
+  await SellerAdjustment.create([{ vendorId, kind: 'correction', amount, note, by }], { session });
+}
+
 const alreadyOpen = () => new HttpError(409, 'A payment to this seller is already being sent. Finish or cancel it first.');
 
 /**
@@ -124,6 +144,8 @@ const alreadyOpen = () => new HttpError(409, 'A payment to this seller is alread
  * `expected` and `detailsAt` are what the staff member saw; either having changed refuses the payout (409).
  */
 export async function startPayout(vendorId: Types.ObjectId, expected: number, detailsAt: string, by: string, session: ClientSession, via: PayoutWay = 'hand') {
+  // First, so a boost can't be bought with this money while it is being paid out.
+  await lockSellerMoney(vendorId, session);
   if (!(await financeSettings(session)).payoutsOpen) throw new HttpError(409, "Paying sellers isn't open yet. The Super Admin opens it in the finance settings.");
   const to = await SellerPayoutDetails.findById(vendorId).session(session).lean();
   if (!to) throw new HttpError(409, "This seller hasn't said where to send their money yet");

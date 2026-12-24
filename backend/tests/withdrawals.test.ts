@@ -24,7 +24,7 @@ import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { header, saveSettingsPage } from './partners.js';
 
 const HOUR = 3_600_000;
 const outbox: OutgoingEmail[] = [];
@@ -48,8 +48,7 @@ const readyOrder = (subtotal: number, commission: number) => Order.collection.in
   number: randomBytes(4).toString('hex').toUpperCase(), user: new mongoose.Types.ObjectId(), vendorId: lakeId, status: 'Delivered', isPaid: true,
   paidAt: new Date(Date.now() - 72 * HOUR), subtotal, commission, items: [], createdAt: new Date(), updatedAt: new Date(),
 } as never);
-const openPayments = (payoutsOpen: boolean) => admin.put('/api/admin/finance/settings').set(header)
-  .send({ taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null, payoutsOpen, holdDays: 2 }).expect(200);
+const openPayments = (payoutsOpen: boolean) => saveSettingsPage(admin, 'finance/settings', { taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null, payoutsOpen, holdDays: 2 }).expect(200);
 const saveAccount = (number = '0244000222') => owner.put('/api/vendors/lake-farm/payout-details').set(header).send({ method: 'mobile-money', network: 'mtn', number, name: 'Lake Farm', password });
 /** Pretends the payment account was last changed `hours` ago. */
 const accountAge = (hours: number) => SellerPayoutDetails.updateOne({ _id: lakeId }, { $set: { changedAt: new Date(Date.now() - hours * HOUR) } });

@@ -22,6 +22,8 @@ export interface MomoPayment { _id: string; number: string; customer: string; am
 /** An empty momoNumber: mobile money isn't offered. */
 export interface RiderPaymentInput { cashLimit: number; momoNetwork: string; momoNumber: string; momoName: string }
 export interface RiderPaymentSettings extends RiderPaymentInput {
+  /** Sent back with a save, so an old page can't undo a newer change. null: never saved. */
+  version: number | null;
   networks: { key: string; label: string }[]; updatedBy: string | null; updatedAt: string | null;
   /** Recent changes, newest first. */
   history: (RiderPaymentInput & { by: string; at: string })[];
@@ -37,9 +39,10 @@ export const riderPaymentsApi = {
     apiRequest<{ message: string; handIn: HandIn }>(`/admin/delivery/cash/${id(partner)}/hand-in`, send("POST", body)),
   handIns: (page: number) => apiRequest<{ handIns: HandIn[]; pagination: Pagination }>(`/admin/delivery/hand-ins${toQuery({ page })}`),
   shortages: (state: "open" | "settled", page: number) => apiRequest<{ shortages: Shortage[]; pagination: Pagination }>(`/admin/delivery/shortages${toQuery({ state, page })}`),
-  settle: (shortage: string, body: { kind: "repaid" | "let-go"; amount: number; note: string }) => apiRequest<{ message: string }>(`/admin/delivery/shortages/${id(shortage)}/settle`, send("POST", body)),
+  /** left: what was missing on screen, so the same repayment sent again is refused. */
+  settle: (shortage: string, body: { kind: "repaid" | "let-go"; amount: number; left: number; note: string }) => apiRequest<{ message: string }>(`/admin/delivery/shortages/${id(shortage)}/settle`, send("POST", body)),
   mobileMoney: (state: MomoState, page: number) => apiRequest<{ payments: MomoPayment[]; pagination: Pagination }>(`/admin/delivery/mobile-money${toQuery({ state, page })}`),
   check: (order: string, result: "confirmed" | "problem" | "cash", note = "") =>
     apiRequest<{ message: string }>(`/admin/delivery/mobile-money/${id(order)}`, send("PATCH", { result, note })),
-  saveSettings: (input: RiderPaymentInput) => apiRequest<{ message: string; settings: RiderPaymentSettings }>("/admin/delivery/payment-settings", send("PUT", input)),
+  saveSettings: (input: RiderPaymentInput & { version: number | null }) => apiRequest<{ message: string; settings: RiderPaymentSettings }>("/admin/delivery/payment-settings", send("PUT", input)),
 };

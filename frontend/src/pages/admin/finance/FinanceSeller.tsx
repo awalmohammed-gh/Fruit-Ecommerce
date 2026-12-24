@@ -127,7 +127,7 @@ function CorrectDialog({ data, onClose, onSaved }: DialogProps) {
   const ok = value > 0 && value === Number(amount);
   return (
     <FormDialog title={`Correct ${data.seller.name}'s money`} description="For a mistake. It is counted in the next payment, and the seller is told why." submitLabel="Save correction" busy={busy} error={error} disabled={!ok || !reason.trim()} onClose={onClose}
-      onSubmit={() => { void submit(() => financeApi.correct(data.seller._id, { amount: way === "take" ? -value : value, reason: reason.trim() }), onSaved); }}>
+      onSubmit={() => { void submit(() => financeApi.correct(data.seller._id, { amount: way === "take" ? -value : value, reason: reason.trim(), corrections: data.balance.corrections }), onSaved); }}>
       <RadioList label="What should happen?" value={way} onChange={setWay} disabled={busy} choices={[{ value: "add", label: "Add money", hint: "GreenFarm owes the seller more" }, { value: "take", label: "Take money back", hint: "The seller was paid too much" }]} />
       <NumberField label="Amount" unit="GHS" value={amount} onChange={setAmount} disabled={busy} invalid={!!amount.trim() && !ok} />
       <TextField label="Reason" value={reason} onChange={setReason} lines={2} disabled={busy} placeholder="e.g. Order D67DAC12 was counted with the old price" hint="The seller reads this." />

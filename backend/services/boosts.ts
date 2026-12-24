@@ -357,9 +357,10 @@ const started = (advert: Pick<AdvertFields, 'productName' | 'storeName' | 'endsA
 };
 
 /** Takes the price from what GreenFarm holds for the seller and starts the advert, in one transaction. */
-async function payFromEarnings(base: Base): Promise<BoostAnswer> {
+export async function payFromEarnings(base: Base): Promise<BoostAnswer> {
   const advert = await transaction(async (session) => {
-    // Locks the seller's row, so two purchases at once can't both spend the same money: the second waits and re-reads.
+    // Locks the seller's row, as paying the seller does: two purchases at once, or a purchase and a payment, can't both
+    // spend the same money. The second waits and re-reads.
     if (!(await lockSellingVendor(base.vendorId, session))) throw new HttpError(409, 'Your business must be active to buy a boost');
     const held = await earningsForBoosts(base.vendorId);
     if (held === null) throw new HttpError(409, "Paying from your earnings isn't open yet. Pay with mobile money instead.");

@@ -28,11 +28,11 @@ export interface RateDefaults { deliveryFee: number; freeDeliveryOver: number; s
  */
 export interface DeliveryCharges { feeEnabled: boolean; deliveryFee: number; freeDeliveryEnabled: boolean; freeDeliveryOver: number; extraPickupFee?: number }
 /** The charges in force, who last changed them (null: never changed) and the recent changes, newest first. */
-export interface DeliverySettings extends DeliveryCharges { updatedBy: string | null; updatedAt: string | null; history: (DeliveryCharges & { by: string; at: string })[] }
+export interface DeliverySettings extends DeliveryCharges { /** Sent back with a save, so an old page can't undo a newer change. */ version: number | null; updatedBy: string | null; updatedAt: string | null; history: (DeliveryCharges & { by: string; at: string })[] }
 export interface RateInput { fromRegion: string; toRegion: string; fee: number; active: boolean }
 
 export const deliveryRatesApi = {
   list: () => apiRequest<{ rates: DeliveryRate[]; regions: string[]; defaults: RateDefaults; settings: DeliverySettings }>("/admin/delivery/rates"),
-  saveSettings: (input: DeliveryCharges) => apiRequest<{ message: string; settings: DeliverySettings }>("/admin/delivery/settings", { method: "PUT", body: JSON.stringify(input) }),
+  saveSettings: (input: DeliveryCharges & { version: number | null }) => apiRequest<{ message: string; settings: DeliverySettings }>("/admin/delivery/settings", { method: "PUT", body: JSON.stringify(input) }),
   save: (input: RateInput) => apiRequest<{ message: string; rate: DeliveryRate }>("/admin/delivery/rates", { method: "PUT", body: JSON.stringify(input) }),
 };

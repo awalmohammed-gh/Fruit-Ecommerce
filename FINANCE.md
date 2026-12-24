@@ -118,6 +118,20 @@ Refunds are for whole items (2 of the 3 boxes), not an amount of your choice. Go
 A short hand-in puts the difference under **Rider Payments > Missing cash** until the rider repays it, or staff with
 "Pay sellers and refund" let it go with a reason. The seller is paid in full either way.
 
+## Nothing is counted twice
+
+An answer can get lost on a bad connection, so somebody presses Save again. Each save carries what was on the screen:
+
+- a refund: how much the order had already given back;
+- a correction: what the seller's open corrections came to;
+- a repayment of missing cash: how much was still missing;
+- the settings (tax and money, GreenFarm's mobile money number, the delivery fee): the version of the settings.
+
+If that is no longer true, nothing is saved and the page says so. This also stops an old page from undoing a newer change.
+
+Paying a seller, correcting their money and buying a boost from earnings wait for each other (`lockSellerMoney` in
+`backend/services/sellerEarnings.ts`), so the same money can't be spent twice. Tests: `backend/tests/audit-step-3.test.ts`.
+
 ## The seller agreement
 
 Its words are in `backend/config/sellerAgreements.ts` and, for everyone to read, on `/sell/terms`. A new seller accepts them

@@ -28,7 +28,7 @@ function SettleDialog({ shortage, onClose, onSaved }: { shortage: Shortage; onCl
   return (
     <FormDialog title={`${money(shortage.left)} missing from ${rider}`} description={`Hand-in of ${date(shortage.createdAt, true)}: ${shortage.reason}`} submitLabel={kind === "repaid" ? "Record repayment" : "Let it go"} danger={kind === "let-go"}
       busy={busy} error={error} disabled={!ok || (kind === "let-go" && !note.trim())} onClose={onClose}
-      onSubmit={() => { void submit(() => riderPaymentsApi.settle(shortage._id, { kind, amount: value, note: note.trim() }), onSaved); }}>
+      onSubmit={() => { void submit(() => riderPaymentsApi.settle(shortage._id, { kind, amount: value, left: shortage.left, note: note.trim() }), onSaved); }}>
       <RadioList label="What happened?" value={kind} onChange={setKind} disabled={busy} choices={[
         { value: "repaid", label: `${rider} repaid it`, hint: "You have the money in your hands" }, { value: "let-go", label: "GreenFarm lets it go", hint: "GreenFarm loses this money" }]} />
       <NumberField label="Amount" unit="GHS" value={amount} onChange={setAmount} disabled={busy} invalid={!ok} hint={`Up to ${money(shortage.left)}. A part is fine: the rest stays missing.`} />

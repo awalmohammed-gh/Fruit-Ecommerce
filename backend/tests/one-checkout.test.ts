@@ -32,7 +32,7 @@ import Vendor from '../models/Vendor.js';
 import { settlePayment } from '../services/paystack.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { becomePartner, header, paidCash, paidMomo } from './partners.js';
+import { becomePartner, header, paidCash, paidMomo, saveSettingsPage } from './partners.js';
 
 // ---------- A fake Paystack: a charge waits for the customer, and verify answers what the test says ----------
 const SECRET = `sk_test_${randomBytes(16).toString('hex')}`;
@@ -141,8 +141,7 @@ before(async () => {
   database = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '8.0.16' } });
   await connectDatabase(database.getUri('greenfarm_one_checkout'));
   await admin.post('/api/auth/admin/login').set(header).send(adminLogin).expect(200);
-  await admin.put('/api/admin/delivery/settings').set(header)
-    .send({ feeEnabled: true, deliveryFee: FEE, freeDeliveryEnabled: true, freeDeliveryOver: 1000, extraPickupFee: EXTRA }).expect(200);
+  await saveSettingsPage(admin, 'delivery/settings', { feeEnabled: true, deliveryFee: FEE, freeDeliveryEnabled: true, freeDeliveryOver: 1000, extraPickupFee: EXTRA }).expect(200);
   yam = (await admin.post('/api/products').set(header).send({ ...listing, name: 'Yam', price: 100, stock: 50, isOrganic: false }).expect(201)).body.product._id;
   const administration = (city: string, region: string) => ({ phone: '0201234567', address: '12 Market Road', city, region, digitalAddress: 'GA-123-4567' });
   accraId = (await Vendor.create({ name: 'Accra Fresh', slug: 'accra-fresh', status: 'approved', administration: administration('Accra', 'Greater Accra') }))._id;
@@ -311,7 +310,7 @@ test('a changed total or a stock problem stops the whole checkout and keeps the 
 });
 
 test('a typed mobile money ID pays every part of the trip, one reference each', async () => {
-  await admin.put('/api/admin/delivery/payment-settings').set(header).send({ cashLimit: 5000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
+  await saveSettingsPage(admin, 'delivery/payment-settings', { cashLimit: 5000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
   const yaa = await customer('Yaa Asantewaa');
   const staff = new Map([[String(accraId), await sellerStaff(accraId)]]);
   await add(yaa, yam, 1);

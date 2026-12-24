@@ -67,7 +67,7 @@ function Choose({ data, onClose, onSaved }: DialogProps & { data: RefundableOrde
   return (
     <FormDialog wide title={`Refund for order #${order.number}`} submitLabel={total ? `Record refund of ${money(total.total)}` : "Record refund"} busy={busy} error={error} disabled={!complete} onClose={onClose}
       description={`${order.customer || "The customer"} paid ${money(order.total)}${order.paidAt ? ` on ${date(order.paidAt)}` : ""}${order.refunded ? `, and already got ${money(order.refunded)} back` : ""}.`}
-      onSubmit={() => { if (total) void submit(() => financeApi.refund({ ...choice, method, reference: method === "cash" ? "" : reference.trim(), reason: reason.trim(), expected: total.total }), onSaved); }}>
+      onSubmit={() => { if (total) void submit(() => financeApi.refund({ ...choice, method, reference: method === "cash" ? "" : reference.trim(), reason: reason.trim(), expected: total.total, refunded: order.refunded }), onSaved); }}>
       <div className={ui.field}>
         <span className={ui.label} id="refund-items">What is the refund for?</span>
         <div className={styles.summaryList} role="group" aria-labelledby="refund-items">

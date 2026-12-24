@@ -33,7 +33,7 @@ import { sellerBalances } from '../services/sellerEarnings.js';
 import { refundSums } from '../services/refunds.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { becomePartner, header, paidCash, paidMomo } from './partners.js';
+import { becomePartner, header, paidCash, paidMomo, saveSettingsPage } from './partners.js';
 
 const outbox: OutgoingEmail[] = [];
 const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
@@ -68,7 +68,7 @@ async function operator(mail: string, permissions: string[]) {
   return agent;
 }
 const settings = { taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null as string | null, payoutsOpen: false, holdDays: 2 };
-const saveSettings = (body: object, agent = admin) => agent.put('/api/admin/finance/settings').set(header).send(body);
+const saveSettings = (body: object, agent = admin) => saveSettingsPage(agent, 'finance/settings', body);
 /** Saves a percentage as the page does, naming the version it was given; `body.version` pretends an older page. */
 const saveRate = (path: string, body: object, agent = admin) => {
   const sent = CommissionRate.findById(path.replace('/', ':')).select('__v').lean().then((row) => agent.put(`/api/admin/finance/rates/${path}`).set(header).send({ version: row?.__v ?? null, ...body }));
@@ -434,7 +434,7 @@ test("a seller's money waits for the cash, then for the waiting days, and is pai
   assert.equal(start.balance.available, 0);
   const cash = await buy('lake-farm', [avocado, 2]); // 40, GreenFarm 3.2
   const momo = await buy('lake-farm', [avocado, 1]); // 20, GreenFarm 1.6
-  await admin.put('/api/admin/delivery/payment-settings').set(header).send({ cashLimit: 5000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
+  await saveSettingsPage(admin, 'delivery/payment-settings', { cashLimit: 5000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
   await deliver(cash);
   await deliver(momo, paidMomo('MM99887766'));
   assert.deepEqual((await sellerMoney()).balance.waiting, { orders: 2, amount: 55.2 }, 'GreenFarm has neither yet');
@@ -516,7 +516,7 @@ test('a refund takes the goods from the seller, gives tax back, and never exceed
   const order = await buy('lake-farm', [avocado, 2], [honey, 1]); // 40 at 8% and 33.33 at 0%
   const asked = (picks: object[], extra: object = {}) => ({ order: String(order._id), items: picks, deliveryFee: false, paidBy: 'seller', ...extra });
   const sums = async (picks: object[], extra: object = {}) => (await admin.post('/api/admin/finance/refunds/sums').set(header).send(asked(picks, extra)).expect(200)).body.sums;
-  const refund = (body: object) => admin.post('/api/admin/finance/refunds').set(header).send({ method: 'cash', reason: 'Two were bad', ...body });
+  const refund = (body: object, refunded = 0) => admin.post('/api/admin/finance/refunds').set(header).send({ method: 'cash', reason: 'Two were bad', refunded, ...body });
   assert.match((await refund({ ...asked([{ line: 0, quantity: 1 }]), expected: 22 }).expect(409)).body.message, /delivered and paid/);
   await deliver(order);
   await handIn([order._id], order.total).expect(201);
@@ -531,7 +531,7 @@ test('a refund takes the goods from the seller, gives tax back, and never exceed
   await refund({ ...asked([{ line: 0, quantity: 3 }]), expected: 66 }).expect(400);
   // Two staff refund the last two at the same moment: only one can win for each item.
   const both = await Promise.all([refund({ ...asked([{ line: 0, quantity: 2 }]), expected: 44 }), refund({ ...asked([{ line: 0, quantity: 2 }]), expected: 44 })]);
-  assert.deepEqual(both.map((sent) => sent.status).sort(), [201, 400], JSON.stringify(both.map((sent) => sent.body)));
+  assert.deepEqual(both.map((sent) => sent.status).sort(), [201, 409], JSON.stringify(both.map((sent) => sent.body)));
   assert.equal((await Order.findById(order._id))!.refunded, 44);
   const money = await sellerMoney();
   assert.equal(money.balance.corrections, -36.8, '40 less the 3.20 GreenFarm gives back');
@@ -541,9 +541,9 @@ test('a refund takes the goods from the seller, gives tax back, and never exceed
   const reference = `MR${++globalReference}X`;
   const rest = await sums([{ line: 1, quantity: 1 }], { deliveryFee: true, paidBy: 'greenfarm' });
   assert.equal(rest.total, order.total - 44);
-  await refund({ ...asked([{ line: 1, quantity: 1 }], { deliveryFee: true, paidBy: 'greenfarm' }), method: 'mobile-money', reference, expected: rest.total }).expect(201);
+  await refund({ ...asked([{ line: 1, quantity: 1 }], { deliveryFee: true, paidBy: 'greenfarm' }), method: 'mobile-money', reference, expected: rest.total }, 44).expect(201);
   assert.equal((await sellerMoney()).balance.corrections, -36.8);
-  await refund({ ...asked([], { deliveryFee: true }), expected: 23 }).expect(400);
+  await refund({ ...asked([], { deliveryFee: true }), expected: 23 }, order.total).expect(400);
   const seen = (await ama.get(`/api/orders/${order._id}`).expect(200)).body.order;
   assert.equal(seen.refunded, order.total, 'everything came back, to the pesewa');
   const notice = (await ama.get('/api/notifications').expect(200)).body.notifications.find((row: { title: string }) => row.title === 'You got a refund');
@@ -554,8 +554,8 @@ test('a refund takes the goods from the seller, gives tax back, and never exceed
 
   // The order's money covers the refund, so what is left is paid.
   await paidAgo(order, 3);
-  await admin.post(`/api/admin/finance/sellers/${lakeId}/corrections`).set(header).send({ amount: 10, reason: '' }).expect(400);
-  await admin.post(`/api/admin/finance/sellers/${lakeId}/corrections`).set(header).send({ amount: 10, reason: 'Missed last month' }).expect(201);
+  await admin.post(`/api/admin/finance/sellers/${lakeId}/corrections`).set(header).send({ amount: 10, reason: '', corrections: -36.8 }).expect(400);
+  await admin.post(`/api/admin/finance/sellers/${lakeId}/corrections`).set(header).send({ amount: 10, reason: 'Missed last month', corrections: -36.8 }).expect(201);
   const { next } = await sellerMoney();
   assert.equal(next.amount, 43.33, '70.13 less 36.80 plus 10');
   const payout = (await pay()).body.payout;
@@ -567,7 +567,7 @@ test('a refund takes the goods from the seller, gives tax back, and never exceed
 test("GreenFarm's own orders are refunded at its own cost, and unconfirmed mobile money can't be refunded", async () => {
   const order = await buy('greenfarm', [yam, 1]);
   await deliver(order, paidMomo('MM11223344'));
-  const body = { order: String(order._id), items: [{ line: 0, quantity: 1 }], deliveryFee: false, paidBy: 'seller', method: 'cash', reason: 'Rotten', expected: 110 };
+  const body = { order: String(order._id), items: [{ line: 0, quantity: 1 }], deliveryFee: false, paidBy: 'seller', method: 'cash', reason: 'Rotten', expected: 110, refunded: 0 };
   assert.match((await admin.post('/api/admin/finance/refunds').set(header).send(body).expect(409)).body.message, /mobile money payment first/);
   await admin.patch(`/api/admin/delivery/mobile-money/${order._id}`).set(header).send({ result: 'confirmed', note: '' }).expect(200);
   const { refund } = (await admin.post('/api/admin/finance/refunds').set(header).send(body).expect(201)).body;
@@ -579,10 +579,10 @@ test('missing rider cash is tracked until it is repaid or let go', async () => {
   assert.deepEqual([shortage!.amount, shortage!.left], [5, 5]);
   assert.equal((await yaw.get('/api/delivery/summary').expect(200)).body.summary.cash.missing, 5);
   assert.deepEqual((await admin.get('/api/admin/delivery/cash').expect(200)).body.shortages, { riders: 1, left: 5 });
-  const settle = (body: object, agent = admin) => agent.post(`/api/admin/delivery/shortages/${shortage!._id}/settle`).set(header).send(body);
-  await settle({ kind: 'repaid', amount: 6 }).expect(400);
-  await settle({ kind: 'repaid', amount: 0 }).expect(400);
-  await settle({ kind: 'repaid', amount: 2 }).expect(200);
+  const settle = (body: object, agent = admin) => agent.post(`/api/admin/delivery/shortages/${shortage!._id}/settle`).set(header).send({ left: 3, ...body });
+  await settle({ kind: 'repaid', amount: 6, left: 5 }).expect(400);
+  await settle({ kind: 'repaid', amount: 0, left: 5 }).expect(400);
+  await settle({ kind: 'repaid', amount: 2, left: 5 }).expect(200);
   const office = await operator('office@example.com', ['delivery:write']);
   await settle({ kind: 'let-go', amount: 3, note: 'Robbed' }, office).expect(403);
   await settle({ kind: 'let-go', amount: 3 }).expect(400);
@@ -643,9 +643,9 @@ test('every source of GreenFarm money is counted, explained and charted', async 
   assert.deepEqual([view.boosts.products, view.boosts.stores], [{ amount: 40, count: 1 }, { amount: 60, count: 1 }]);
   assert.equal(income.income.net, view.income);
   assert.equal(income.income.refunds, round(view.ownGoods.refunded + view.commission.returned + view.delivery.refunded));
-  // Everything received is accounted for: its four parts add up to it.
+  // Everything received is accounted for: its four parts add up to it. Boosts paid from earnings bring no new money.
   const { received } = income;
-  assert.deepEqual([received.customers, received.boosts, received.brands, received.total], [view.collected, 100, 500, round(view.collected + 600)]);
+  assert.deepEqual([received.customers, received.boosts, received.fromEarnings, received.brands, received.total], [view.collected, 0, 100, 500, round(view.collected + 500)]);
   assert.equal(round(received.greenfarm + received.sellers + received.riders + received.tax), received.total);
   assert.equal(received.tax, view.tax.collected);
 
@@ -716,7 +716,7 @@ test('with price ranges, one order gives the same figures to the seller, the ref
   const refund = async (name: string, quantity: number) => {
     const body = { order: String(order._id), items: [{ line: line(name), quantity }], deliveryFee: false, paidBy: 'seller' };
     const { sums } = (await admin.post('/api/admin/finance/refunds/sums').set(header).send(body).expect(200)).body;
-    await admin.post('/api/admin/finance/refunds').set(header).send({ ...body, method: 'cash', reason: 'Bad on arrival', expected: sums.total }).expect(201);
+    await admin.post('/api/admin/finance/refunds').set(header).send({ ...body, method: 'cash', reason: 'Bad on arrival', expected: sums.total, refunded: (await Order.findById(order._id))!.refunded ?? 0 }).expect(201);
     return sums;
   };
   // 6.25 does not halve to the pesewa: one sack gives back 3.13, the other 3.12, together exactly 6.25.

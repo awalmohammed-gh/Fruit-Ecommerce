@@ -52,13 +52,14 @@ async function riderOf(req: Request) {
   if (!partner) throw new HttpError(404, 'Delivery partner not found');
   return partner;
 }
+const changedMeanwhile = () => new HttpError(409, 'Someone else changed these settings just now. Reload the page and try again.');
 /** The settings as staff see them, with who last changed them and the recent history, newest first. */
 async function shownSettings() {
   const [current, saved] = await Promise.all([riderPayments(), RiderPaymentSettings.findById('rider-payments').lean()]);
   return {
     cashLimit: current.cashLimit, momoNetwork: saved?.momoNetwork ?? '', momoNumber: saved?.momoNumber ?? '', momoName: saved?.momoName ?? '',
     networks: Object.entries(MOMO_NETWORKS).map(([key, label]) => ({ key, label })),
-    updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse(),
+    version: saved?.__v ?? null, updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse(),
   };
 }
 
@@ -133,8 +134,8 @@ export const riderPaymentController = {
     res.json({ shortages, pagination: pagination(page, total) });
   },
   /**
-   * POST: the rider repaid missing cash, or GreenFarm lets it go. Body: { kind: "repaid" | "let-go", amount, note }.
-   * Letting money go needs a note. Nobody settles their own shortage.
+   * POST: the rider repaid missing cash, or GreenFarm lets it go. Body: { kind: "repaid" | "let-go", amount, left, note }.
+   * left: what was missing on screen. Letting money go needs a note. Nobody settles their own shortage.
    */
   settleShortage: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
@@ -142,9 +143,11 @@ export const riderPaymentController = {
     if (kind !== 'repaid' && kind !== 'let-go') throw new HttpError(400, 'Choose whether the rider repaid it or GreenFarm lets it go');
     const paid = amount(req.body.amount, 1_000_000, 'the amount');
     const note = validate.text(req.body, 'note', { required: kind === 'let-go', max: 300 });
+    const { left } = req.body;
+    if (typeof left !== 'number') throw new HttpError(400, 'Reload the page and try again');
     const id = validate.id(req.params.id, 'Shortage');
     const saved = await transaction(async (session) => {
-      const saved = await settleShortage(id, kind, paid, note, req.admin.email, session);
+      const saved = await settleShortage(id, kind, paid, left, note, req.admin.email, session);
       const partner = await DeliveryPartner.findById(saved.partner).select('fullName email').session(session).lean();
       if (partner?.email === req.admin.email.toLowerCase()) throw new HttpError(403, 'Someone else has to settle your own shortage');
       await recordOperation(req.admin, 'rider-shortage-settled', { kind: 'partner', id: String(saved.partner), label: partner?.fullName }, `${cedis(paid)} ${kind === 'repaid' ? 'repaid' : 'let go'}, ${cedis(saved.left)} left`, session, note);
@@ -220,7 +223,8 @@ export const riderPaymentController = {
     res.json({ message: { confirmed: `Payment for #${number} confirmed. The customer has the receipt.`, problem: `Payment for #${number} marked as not found`, cash: `#${number} is now cash the rider holds` }[result] });
   },
   /**
-   * PUT: the cash limit and GreenFarm's mobile money account. Body: { cashLimit, momoNetwork, momoNumber, momoName }.
+   * PUT: the cash limit and GreenFarm's mobile money account. Body: { cashLimit, momoNetwork, momoNumber, momoName, version }.
+   * `version` is the one the page was given (null: never saved); another one means someone saved in between, and is refused.
    * An empty number switches mobile money off; with a number, the network and the account name are required.
    */
   saveSettings: async (req: Request, res: Response) => {
@@ -231,17 +235,18 @@ export const riderPaymentController = {
     if (momoNumber && !Object.hasOwn(MOMO_NETWORKS, momoNetwork)) throw new HttpError(400, 'Choose the mobile money network');
     if (momoNumber && !momoName) throw new HttpError(400, 'Enter the name customers see when they pay this number');
     const values = { cashLimit: amount(req.body.cashLimit, MAX_CASH_LIMIT, 'a cash limit'), momoNetwork, momoNumber, momoName };
+    const saved = await RiderPaymentSettings.findById('rider-payments');
+    if (req.body.version !== (saved?.__v ?? null)) throw changedMeanwhile();
     const current = await shownSettings();
     if ((Object.keys(values) as (keyof typeof values)[]).every((key) => current[key] === values[key])) return void res.json({ message: 'Nothing changed', settings: current });
     const by = req.admin.email;
-    const settings = await RiderPaymentSettings.findById('rider-payments') ?? new RiderPaymentSettings({ _id: 'rider-payments', ...values, updatedBy: by });
+    const settings = saved ?? new RiderPaymentSettings({ _id: 'rider-payments', ...values, updatedBy: by });
     settings.set({ ...values, updatedBy: by });
     settings.history.push({ ...values, by, at: new Date() });
     if (settings.history.length > HISTORY_KEPT) settings.history.splice(0, settings.history.length - HISTORY_KEPT);
     // The version check (or the _id, the first time) refuses a save over someone else's, so no change is lost.
     await settings.save().catch((error: unknown) => {
-      if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000)
-        throw new HttpError(409, 'Someone else changed these settings just now. Reload the page and try again.');
+      if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000) throw changedMeanwhile();
       throw error;
     });
     await recordOperation(req.admin, 'rider-payment-settings-saved', { kind: 'rider-payments', id: 'rider-payments',

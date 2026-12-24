@@ -16,7 +16,7 @@ import Vendor from '../models/Vendor.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { splitPeriod } from '../services/income.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { header, saveSettingsPage } from './partners.js';
 
 const DAY = 86_400_000, password = 'Test-password-123', adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
 const app = createApp({
@@ -38,7 +38,7 @@ const add = async (number: string, days: number, subtotal: number, commission: n
 };
 const get = async (path: string, status = 200, agent = owner, slug = 'lake-farm') => (await agent.get(`/api/vendors/${slug}/earnings${path}`).expect(status)).body;
 const numbers = async (query = '') => (await get(`/orders${query}`)).orders.map((order: { number: string }) => order.number);
-const openPayments = (payoutsOpen: boolean) => admin.put('/api/admin/finance/settings').set(header).send({ taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null, payoutsOpen, holdDays: 2 }).expect(200);
+const openPayments = (payoutsOpen: boolean) => saveSettingsPage(admin, 'finance/settings', { taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null, payoutsOpen, holdDays: 2 }).expect(200);
 const sum = (rows: { earned: number }[]) => Math.round(rows.reduce((total, row) => total + row.earned, 0) * 100) / 100;
 
 before(async () => {

@@ -162,12 +162,14 @@ export async function shortagesLeft(partnerIds?: unknown[]) {
 
 /**
  * Brings a shortage down: the rider repaid some of it, or GreenFarm lets some of it go. Two staff saving at once: the
- * second is refused by the record's version and sees what is left.
+ * second is refused by the record's version and sees what is left. `seen` is what was missing on the staff member's
+ * screen, so the same repayment sent again is refused instead of counted twice.
  */
-export async function settleShortage(id: string, kind: 'repaid' | 'let-go', amount: number, note: string, by: string, session: ClientSession) {
+export async function settleShortage(id: string, kind: 'repaid' | 'let-go', amount: number, seen: number, note: string, by: string, session: ClientSession) {
   const shortage = await RiderShortage.findById(id).session(session);
   if (!shortage) throw new HttpError(404, 'Shortage not found');
   if (!shortage.left) throw new HttpError(409, 'This shortage is already settled');
+  if (shortage.left !== seen) throw new HttpError(409, `GH₵${shortage.left.toFixed(2)} is missing now. Close this and check the list before you save again.`);
   if (amount <= 0 || amount > shortage.left) throw new HttpError(400, `Enter an amount up to GH₵${shortage.left.toFixed(2)}`);
   shortage.left = roundMoney(shortage.left - amount);
   shortage.entries.push({ kind, amount, note, by, at: new Date() });

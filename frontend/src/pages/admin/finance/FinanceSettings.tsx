@@ -86,7 +86,7 @@ function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Sett
   const opening = payoutsOpen && !settings.payoutsOpen;
   const save = () => {
     if (taxRate === null || riderShare === null || holdDays === null) return;
-    void submit(() => financeApi.saveSettings({ taxEnabled, taxRate, riderShare, commissionStartsAt: from || null, payoutsOpen, paystackPayouts, holdDays }), onSaved).finally(() => setAsking(false));
+    void submit(() => financeApi.saveSettings({ taxEnabled, taxRate, riderShare, commissionStartsAt: from || null, payoutsOpen, paystackPayouts, holdDays, version: settings.version }), onSaved).finally(() => setAsking(false));
   };
 
   return (
