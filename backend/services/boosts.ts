@@ -51,6 +51,7 @@ import { publicCardFields, publicListings, publicListingSummary, type PublicProd
 import { publicVendorsInOrder, publicVendorText } from './publicVendors.js';
 import { resultsFor } from './boostCounts.js';
 import { chargeCall, maskPhone, MOMO_NETWORKS, paystackOn, verifyTransaction, type ChargeData, type MomoNetwork } from './paystack.js';
+import { sameText } from '../config/filledIndex.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** A mobile money prompt not approved in this time has lapsed on the seller's phone. */
@@ -464,7 +465,7 @@ export async function submitBoostCode(advert: Advert, code: string): Promise<Boo
  * @returns the advert's status afterwards, or null when no advert has this reference.
  */
 export async function settleBoostPayment(reference: string, now = new Date()) {
-  const advert = (await MODELS.product.findOne({ 'payment.reference': reference })) ?? (await MODELS.store.findOne({ 'payment.reference': reference }));
+  const advert = (await MODELS.product.findOne({ 'payment.reference': sameText(reference) })) ?? (await MODELS.store.findOne({ 'payment.reference': sameText(reference) }));
   if (!advert) return null;
   const model = MODELS[kindOf(advert)];
   if (!['awaiting-payment', 'failed', 'cancelled'].includes(advert.status)) return advert.status;

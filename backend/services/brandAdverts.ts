@@ -43,6 +43,7 @@ import { afterCommit } from './afterCommit.js';
 import { emailBrand, payLink, requestPage, type BrandContact } from './brandEmails.js';
 import { AHEAD_DAYS, brandSettings, checkRoom, DAY, LEAD_DAYS, priceFor, times } from './brandSettings.js';
 import { discardUpload } from './uploadedFiles.js';
+import { sameText } from '../config/filledIndex.js';
 
 type Body = Record<string, unknown>;
 type Admin = { _id: string; email: string };
@@ -564,7 +565,7 @@ export async function confirmPayment(id: string, body: unknown, admin: Admin, no
   const paid = amount(body.amount, 'The amount');
   const receivedOn = day(body, 'receivedOn', 'the day the money arrived');
   if (receivedOn > now) throw new HttpError(400, "The day the money arrived can't be in the future");
-  if (await BrandCampaign.exists({ _id: { $ne: byId(id, 'Campaign not found') }, 'payment.method': method, 'payment.reference': reference }))
+  if (await BrandCampaign.exists({ _id: { $ne: byId(id, 'Campaign not found') }, 'payment.method': method, 'payment.reference': sameText(reference) }))
     throw new HttpError(409, 'This payment number is already used for another campaign');
   return change(id, admin, 'brand-payment-confirmed', async (campaign, session) => {
     if (campaign.payment) throw new HttpError(409, 'This campaign is already paid');

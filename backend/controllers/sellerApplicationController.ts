@@ -65,6 +65,7 @@ import {
   CODE_MINUTES, MAX_ATTEMPTS, RESEND_SECONDS, codeMatches, codeProblem, hashCode, newCode, readCode,
 } from '../services/signUpVerification.js';
 import type { AppConfig } from '../types.js';
+import { sameText } from '../config/filledIndex.js';
 
 type User = Request['user'];
 type Application = NonNullable<Awaited<ReturnType<typeof findApplication>>>;
@@ -98,7 +99,7 @@ export async function selectableCategories() {
  * Only a rejected self-service application they own can be replaced by a new application.
  */
 export async function legacyApplication(user: User) {
-  const vendor = await Vendor.findOne({ $or: [{ ownerId: user._id }, { registrationEmail: user.email }] })
+  const vendor = await Vendor.findOne({ $or: [{ ownerId: user._id }, { registrationEmail: sameText(user.email) }] })
     .select('slug name status selfService createdAt +ownerId +reviewReason').lean();
   if (!vendor) return null;
   const owner = String(vendor.ownerId) === String(user._id);
@@ -116,7 +117,7 @@ async function slugTaken(slug: string, application?: { _id?: Types.ObjectId; rep
   if (reservedVendorSlugs.has(slug)) return true;
   const vendor = await Vendor.findOne({ slug }).select('_id').lean();
   if (vendor && String(vendor._id) !== String(application?.replacesVendorId ?? '')) return true;
-  return Boolean(await SellerApplication.exists({ slugClaim: slug, ...(application?._id ? { _id: { $ne: application._id } } : {}) }));
+  return Boolean(await SellerApplication.exists({ slugClaim: sameText(slug), ...(application?._id ? { _id: { $ne: application._id } } : {}) }));
 }
 
 /**
@@ -498,7 +499,7 @@ export function sellerApplicationController(config: AppConfig) {
       const legacy = await legacyApplication(req.user);
       if (legacy && !(legacy.replaceable && String(legacy.vendor._id) === String(application.replacesVendorId ?? '')))
         throw new HttpError(409, 'You have already applied. Track your application in Seller Center.');
-      if (await Vendor.exists({ _id: { $ne: application.replacesVendorId ?? null }, $or: [{ registrationEmail: req.user.email }, { 'administration.email': req.user.email }] }))
+      if (await Vendor.exists({ _id: { $ne: application.replacesVendorId ?? null }, $or: [{ registrationEmail: sameText(req.user.email) }, { 'administration.email': req.user.email }] }))
         throw new HttpError(409, 'This email is already associated with a seller');
 
       const resubmitted = from === 'changes_requested';

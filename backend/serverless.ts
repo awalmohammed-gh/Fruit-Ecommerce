@@ -19,6 +19,7 @@ import { safeMessage } from "./services/securityLog.js";
 // they run once per instance after the first response has been sent, instead of in front of it or alongside it.
 let ready: Promise<void> | undefined;
 let prepared = false;
+let prepareAgainAt = 0;
 let lastSweep = 0;
 
 function connect() {
@@ -46,10 +47,13 @@ server.use(async (req, res, next) => {
     res.status(503).json({ message: "Service temporarily unavailable" });
     return;
   }
-  if (!prepared) {
+  if (!prepared && Date.now() >= prepareAgainAt) {
     prepared = true;
     afterResponse(res, () => prepareDatabase().catch((error: unknown) => {
+      // Later, not with the next request: what failed (a row an index can't accept) needs a person, and every try
+      // costs dozens of round trips to the database.
       prepared = false;
+      prepareAgainAt = Date.now() + 15 * 60_000;
       console.error("Unable to prepare the database:", safeMessage(error));
     }));
   }

@@ -21,10 +21,11 @@ import VendorActivity from '../models/VendorActivity.js';
 import VendorMembership from '../models/VendorMembership.js';
 import { agreementsToAccept } from '../services/vendorAgreements.js';
 import { memberChanges } from '../services/liveChanges.js';
+import { sameText } from '../config/filledIndex.js';
 
 /** A new claim must also respect pre-existing registry contacts without a claim field. */
 export async function ensureVendorEmailAvailable(email: string, session: ClientSession) {
-  if (await Vendor.exists({ $or: [{ registrationEmail: email }, { 'administration.email': email }] }).session(session))
+  if (await Vendor.exists({ $or: [{ registrationEmail: sameText(email) }, { 'administration.email': email }] }).session(session))
     throw new HttpError(409, 'This email is already associated with a seller');
 }
 

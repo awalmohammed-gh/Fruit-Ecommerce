@@ -93,6 +93,10 @@ A unique index makes MongoDB refuse a second document with the same key. This gu
 
 A partial index is also smaller, because documents outside the filter take no space in it.
 
+#### Indexes that hold only filled-in fields
+
+MongoDB uses a partial index only when the question itself says it stays inside the filter. `{ slug: 'rice' }` doesn't say that the slug is text, so MongoDB went through the products one by one until it found it (a product page with 20,000 products: 5,001 read, against 2 with the type; a trip's orders: 20,000 against 1). Ask with `sameText` or `sameId` from `config/filledIndex.ts`, which add the type and change nothing about the answer. This matters when no other part of the question has an index: `{ user, checkoutKey }` is found through the customer's own orders anyway. In an `$or`, one part without an index makes the whole question read everything.
+
 ### Covered queries
 
 When an index contains every field a query filters on and reads, MongoDB answers from the index without opening a document (docs examined: 0). The revenue figures rely on this: `{ status: 1, createdAt: 1, vendorId: 1, total: 1 }` carries `vendorId` and `total` only so that the sums can be read from index entries. The admin order summary went from reading 50,000 order documents (about 50 MB at these volumes) to reading 56,000 small index entries.

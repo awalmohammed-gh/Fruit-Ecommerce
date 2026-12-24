@@ -1,6 +1,6 @@
 # GreenFarm API
 
-This backend uses TypeScript, ES modules, Express, MongoDB/Mongoose, bcryptjs, and JWT sign-ins in HTTP-only cookies backed by server-side session records (see Sessions below). Every screen in the storefront, admin and delivery portal reads from it; there is no sample or seed data. Payments are cash on delivery; card payments need a payment provider, which is not connected.
+This backend uses TypeScript, ES modules, Express, MongoDB/Mongoose, bcryptjs, and JWT sign-ins in HTTP-only cookies backed by server-side session records (see Sessions below). Every screen in the storefront, admin and delivery portal reads from it; there is no sample or seed data. Customers pay when their order arrives: cash or mobile money to the rider, or a mobile money request sent through Paystack when its key is set (see [RIDER_PAYMENTS.md](../RIDER_PAYMENTS.md)).
 
 ## Run
 

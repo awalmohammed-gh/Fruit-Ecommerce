@@ -204,7 +204,7 @@ export async function cancelPayout(id: string, reason: string, by: string, sessi
   if (wasPaid && via === 'hand') throw new HttpError(409, "This payment is already marked as paid, so it can't be cancelled. Add a correction instead.");
   payout.set({ status: 'cancelled', open: undefined, needsCode: undefined, cancelReason: reason, finishedBy: by, finishedAt: new Date() });
   await payout.save({ session });
-  await Order.updateMany({ payout: payout._id }, { $set: { payout: null } }, { session });
+  await Order.updateMany({ vendorId: payout.vendorId, payout: payout._id }, { $set: { payout: null } }, { session });
   await SellerAdjustment.updateMany({ payout: payout._id }, { $set: { payout: null } }, { session });
   return { payout, changed: true, wasPaid };
 }

@@ -44,6 +44,7 @@ import { transaction } from "./orders.js";
 import { finishPaidDelivery } from "./delivery.js";
 import { paymentReference, riderTrip, tripNumber } from "./trips.js";
 import type { AppConfig } from "../types.js";
+import { sameId } from "../config/filledIndex.js";
 
 type Settings = NonNullable<AppConfig["paystack"]>;
 const PAYSTACK_API = "https://api.paystack.co";
@@ -180,7 +181,7 @@ export function signedByPaystack(body: Buffer, signature: string | undefined) {
 }
 
 /** The requests that concern an order: its own, and for an order in a trip, the trip's. */
-const scopeOf = (orderId: Id, trip?: Id | null) => (trip ? { $or: [{ order: orderId }, { trip }] } : { order: orderId });
+const scopeOf = (orderId: Id, trip?: Id | null) => (trip ? { $or: [{ order: orderId }, { trip: sameId(trip) }] } : { order: orderId });
 /** Whether the order (or its trip) has a mobile money request still open on Paystack (so the rider must not take cash). */
 export const momoPending = (
   orderId: Id,
@@ -193,7 +194,7 @@ export const momoPending = (
 /** Of these orders and trips, those with a mobile money payment still open, by order ID and by trip ID. */
 export async function momoPendingFor(orderIds: Id[], tripIds: Id[] = []) {
   if (!orderIds.length && !tripIds.length) return new Set<string>();
-  const rows = await MomoPayment.find({ $or: [{ order: { $in: orderIds } }, ...(tripIds.length ? [{ trip: { $in: tripIds } }] : [])], state: "pending" })
+  const rows = await MomoPayment.find({ $or: [{ order: { $in: orderIds } }, ...(tripIds.length ? [{ trip: { $in: tripIds, $type: "objectId" as const } }] : [])], state: "pending" })
     .select("order trip")
     .lean();
   return new Set(rows.flatMap((row) => [String(row.order), ...(row.trip ? [String(row.trip)] : [])]));

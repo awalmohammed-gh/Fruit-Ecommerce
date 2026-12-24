@@ -24,6 +24,7 @@ import type { ClientSession, Types } from 'mongoose';
 import DeliveryAssignment, { type AssignmentDocument } from '../models/DeliveryAssignment.js';
 import Order, { type OrderDocument } from '../models/Order.js';
 import { roundMoney } from '../config/pricing.js';
+import { sameId } from '../config/filledIndex.js';
 
 export interface TripPart { order: OrderDocument; assignment: AssignmentDocument }
 
@@ -33,7 +34,7 @@ export const tripNumber = (receipt: Types.ObjectId | null | undefined) => receip
 
 /** The trip's parts still on their way (not delivered, not cancelled), oldest first. */
 export const openParts = (trip: Types.ObjectId, session: ClientSession | null, select = '') =>
-  Order.find({ trip, status: { $nin: ['Delivered', 'Cancelled'] } }).select(select).sort({ _id: 1 }).session(session);
+  Order.find({ trip: sameId(trip), status: { $nin: ['Delivered', 'Cancelled'] } }).select(select).sort({ _id: 1 }).session(session);
 
 /**
  * Whether `order` speaks to the customer for its trip: the trip's first part that wasn't cancelled. An order that
@@ -41,7 +42,7 @@ export const openParts = (trip: Types.ObjectId, session: ClientSession | null, s
  */
 export async function isTripLead(order: Pick<OrderDocument, '_id' | 'trip'>, session: ClientSession | null) {
   if (!order.trip) return true;
-  const lead = await Order.findOne({ trip: order.trip, status: { $ne: 'Cancelled' } }).sort({ _id: 1 }).select('_id').session(session).lean();
+  const lead = await Order.findOne({ trip: sameId(order.trip), status: { $ne: 'Cancelled' } }).sort({ _id: 1 }).select('_id').session(session).lean();
   return !lead || lead._id.equals(order._id);
 }
 
@@ -82,7 +83,7 @@ type Summarised = Pick<OrderDocument, '_id' | 'number' | 'trip' | 'status' | 'is
 export async function tripSummaries(orders: Pick<OrderDocument, 'trip'>[], user?: Types.ObjectId) {
   const trips = [...new Set(orders.flatMap((order) => order.trip ? [String(order.trip)] : []))];
   if (!trips.length) return new Map<string, ReturnType<typeof summary>>();
-  const parts = await Order.find({ trip: { $in: trips }, ...(user && { user }) })
+  const parts = await Order.find({ trip: { $in: trips, $type: 'objectId' }, ...(user && { user }) })
     .select('number trip status isPaid total vendorSnapshot parentOrderId deliveryStatus items.name items.unit items.quantity').sort({ _id: 1 }).lean<Summarised[]>();
   const byTrip = new Map<string, Summarised[]>();
   for (const part of parts) byTrip.set(String(part.trip), [...(byTrip.get(String(part.trip)) ?? []), part]);

@@ -10,6 +10,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import mongoose from 'mongoose';
+import { withSavedRecord } from '../services/changeRecord.js';
 import { applyOptionPlan, planOptions, restoreOptions, type OptionRecord } from '../services/optionMigration.js';
 
 const args = process.argv.slice(2);
@@ -46,10 +47,7 @@ try {
       for (const item of plan.review) console.log(`  ${item.name}: "${item.unit}"${item.seller ? ` (seller ${item.seller})` : ''}`);
     }
     if (apply) {
-      // Saved first, so the record exists even if this program stops right after the change.
-      fs.writeFileSync(backupFile!, JSON.stringify({ ...plan, database, appliedAt: new Date().toISOString() }, null, 2));
-      const record = await applyOptionPlan(plan).catch((error: unknown) => { fs.rmSync(backupFile!); throw error; });
-      fs.writeFileSync(backupFile!, JSON.stringify(record, null, 2));
+      const record = await withSavedRecord(backupFile!, { ...plan, database, appliedAt: new Date().toISOString() }, () => applyOptionPlan(plan));
       console.log(`\nDone. Products ${record.after.products}, stock ${record.after.stock}, stock value GH₵${record.after.value}: the same as before.`);
       console.log(`Record saved to ${backupFile}; undo with --restore ${backupFile}`);
     }

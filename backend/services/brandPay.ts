@@ -25,6 +25,7 @@ import { brandSettings, checkRoom, DAY } from './brandSettings.js';
 import { notifyAdmin } from './notifications.js';
 import { transaction } from './orders.js';
 import { openCheckout, paystackOn, verifyTransaction } from './paystack.js';
+import { sameId } from '../config/filledIndex.js';
 
 /** Paystack references for adverts: GF-BRD, the advert's last 8 characters, then 10 random hex characters. */
 export const BRAND_REFERENCE = /^GF-BRD[A-F0-9]{8}-[A-F0-9]{10}$/;
@@ -64,7 +65,7 @@ export async function payView(body: unknown, now = new Date()) {
     for (const { reference } of open) await settleBrandPayment(reference, now).catch(() => undefined); // Paystack down: shown as not paid yet
     row = await read(code);
   }
-  const next = await BrandCampaign.findOne({ renews: row._id }).select('_id').lean(), again = next ? null : await renewal(row, now);
+  const next = await BrandCampaign.findOne({ renews: sameId(row._id) }).select('_id').lean(), again = next ? null : await renewal(row, now);
   return {
     brand: row.brand?.name ?? '', packageName: row.packageName, places: row.places, wideImage: row.wideImage, phoneImage: row.phoneImage, alt: row.alt,
     startsAt: row.startsAt, endsAt: row.endsAt, price: row.price, payBy: row.payBy ?? null, state: campaignState(row, row.brand?.status ?? 'suspended', now),
@@ -151,7 +152,7 @@ export async function settleBrandPayment(reference: string, now = new Date()) {
 /** One tap: the same advert again, right after this one. Gives the new advert's code, to be paid on the same page. */
 export async function renewAdvert(body: unknown, now = new Date()) {
   const row = await read(codeOf(body)), again = await renewal(row, now);
-  const already = async () => { const next = await BrandCampaign.findOne({ renews: row._id }).select('_id').lean(); return next && { code: payCode(next._id) }; };
+  const already = async () => { const next = await BrandCampaign.findOne({ renews: sameId(row._id) }).select('_id').lean(); return next && { code: payCode(next._id) }; };
   const next = await already();
   if (next) return next;
   if (!again) throw new HttpError(409, "This advert can't be renewed here. Please send us a new request, or call us.");
@@ -184,7 +185,7 @@ export async function remindBrands(now = new Date()) {
     .populate('brand', 'name status').limit(50).lean<Row[]>();
   let sent = 0;
   for (const row of rows) {
-    if (!(await renewal(row, now)) || await BrandCampaign.exists({ renews: row._id })) continue;
+    if (!(await renewal(row, now)) || await BrandCampaign.exists({ renews: sameId(row._id) })) continue;
     const claimed = await BrandCampaign.updateOne({ _id: row._id, remindedAt: { $exists: false } }, { $set: { remindedAt: now } });
     if (!claimed.modifiedCount) continue;
     await emailBrand(await contactOf({ contact: row.contact ?? null, brand: row.brand!._id }), {

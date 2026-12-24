@@ -2,7 +2,7 @@ import "dotenv/config";
 
 import mongoose from "mongoose";
 import { createApp } from "./app.js";
-import { connectDatabase } from "./config/database.js";
+import { connectDatabase, databaseUnreachable } from "./config/database.js";
 import { connectCloudinary } from "./config/cloudinary.js";
 import { cancelUnconfirmedOrders } from "./services/orders.js";
 import { sweepPreorders } from "./services/preorderFulfilment.js";
@@ -11,17 +11,13 @@ import { remindBoosts } from "./services/boostReminders.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 
-
-// The driver's names for "the database could not be reached in time", as opposed to a wrong password or setting.
-const networkErrors = /^(MongoNetwork|MongoServerSelection|MongoWaitQueueTimeout|MongooseServerSelection)/;
-
 // A short network drop while starting should not leave the API off until someone restarts it, so it tries 5 times.
 async function connectWithRetries() {
   for (let attempt = 1; ; attempt++) {
     try {
       return await connectDatabase(process.env.MONGODB_URI, process.env.MONGODB_DB_NAME?.trim() || undefined);
     } catch (error) {
-      if (attempt === 5 || !(error instanceof Error && networkErrors.test(error.name))) throw error;
+      if (attempt === 5 || !databaseUnreachable(error)) throw error;
       console.error(`The database did not answer in time (${error.name}). Trying again in 5 seconds (${attempt} of 4)`);
       await mongoose.disconnect();
       await new Promise((resolve) => setTimeout(resolve, 5000));

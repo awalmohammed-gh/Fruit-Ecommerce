@@ -26,6 +26,7 @@ import type { Availability } from '../models/preorderOptions.js';
 import Product, { listingAvailability, type ProductDocument } from '../models/Product.js';
 import Vendor, { availableVendorStatus } from '../models/Vendor.js';
 import { sellerCardProjection } from './publicVendors.js';
+import { sameText } from '../config/filledIndex.js';
 
 type ProductFilter = QueryFilter<ProductDocument>;
 export const publicCardFields = {
@@ -82,7 +83,7 @@ export function searchFilter(q: string): ProductFilter | null {
 export function productKey(key: string) {
   return mongoose.isObjectIdOrHexString(key)
     ? { _id: new mongoose.Types.ObjectId(key) }
-    : { slug: key.toLowerCase() };
+    : { slug: sameText(key.toLowerCase()) };
 }
 
 /** A missing owner is GreenFarm (legacy data). */

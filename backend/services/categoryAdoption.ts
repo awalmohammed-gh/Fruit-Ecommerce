@@ -94,7 +94,8 @@ export async function applyCategoryAdoption(plan: AdoptionPlan, actor: string): 
 
 /**
  * Undoes an applied change: listings that still sit where it put them go back, hidden categories come back, and
- * the categories it created or turned on are hidden again (never deleted).
+ * the categories it created or turned on are hidden again (never deleted), except those with listings in them: a listing
+ * added since the change would otherwise vanish from its category page.
  * @returns how many listings went back. Writes Category and Product.
  * @throws when the record is for another database.
  */
@@ -108,7 +109,9 @@ export async function restoreCategoryAdoption(record: AdoptionRecord) {
       restored += result.modifiedCount;
     }
     await Category.updateMany({ slug: { $in: record.hide } }, { $set: { isActive: true } }, { session });
-    await Category.updateMany({ slug: { $in: [...record.create, ...record.reactivate] } }, { $set: { isActive: false } }, { session });
+    const added = [...record.create, ...record.reactivate];
+    const used = await Product.distinct('category', { category: { $in: added } }).session(session);
+    await Category.updateMany({ slug: { $in: added.filter(slug => !used.includes(slug)) } }, { $set: { isActive: false } }, { session });
   });
   return restored;
 }

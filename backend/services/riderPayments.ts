@@ -27,6 +27,7 @@ import { createNotification } from './notifications.js';
 // orderEmails.ts and this module use each other, but only inside functions, so the order they load in doesn't matter.
 import { queueOrderEmail } from './orderEmails.js';
 import { receiptOf } from './receipts.js';
+import { sameText } from '../config/filledIndex.js';
 
 /** GreenFarm's mobile money account as riders and customers see it. */
 export interface MobileMoney { network: string; number: string; name: string }
@@ -74,7 +75,7 @@ export function rethrowUsedReference(error: unknown): never {
  */
 export async function recordPayment(order: OrderDocument, paid: DoorPayment, partner: Types.ObjectId, session: ClientSession,
   withoutCode?: { reason: string; by: string }) {
-  if (paid.reference && await Order.exists({ 'payment.reference': paid.reference, _id: { $ne: order._id } }).session(session)) throw usedReference();
+  if (paid.reference && await Order.exists({ 'payment.reference': sameText(paid.reference), _id: { $ne: order._id } }).session(session)) throw usedReference();
   const at = new Date();
   order.set('payment', {
     method: paid.method, amount: roundMoney(order.total), at, partner, itemsChecked: true,

@@ -59,6 +59,7 @@ import Cart from "../models/Cart.js";
 import PendingSignup from "../models/PendingSignup.js";
 import SellerApplication from "../models/SellerApplication.js";
 import SiteContent from "../models/SiteContent.js";
+import { safeMessage } from "../services/securityLog.js";
 // dbName overrides the database in the URI; without either, MongoDB silently uses "test".
 // The full startup: connect, then make sure indexes and one-off data fixes are in place. The long-running
 // server (server.ts) and the tests wait for all of it before serving.
@@ -148,7 +149,7 @@ export async function openDatabase(
  * Runs `work` for every item, at most five at once: half of the default pool, so no check waits in the queue for a
  * connection and requests served meanwhile (serverless.ts) still find one.
  */
-async function fewAtATime<T>(items: T[], work: (item: T) => Promise<void>) {
+async function fewAtATime<T>(items: T[], work: (item: T) => Promise<unknown>) {
   const waiting = [...items];
   await Promise.all(
     Array.from({ length: 5 }, async () => {
@@ -158,14 +159,36 @@ async function fewAtATime<T>(items: T[], work: (item: T) => Promise<void>) {
   );
 }
 
+/** True when the database could not be reached in time, as opposed to a wrong password, setting or piece of data. */
+export function databaseUnreachable(error: unknown): error is Error {
+  return error instanceof Error && /^(MongoNetwork|MongoServerSelection|MongoWaitQueueTimeout|MongooseServerSelection)/.test(error.name);
+}
+
+/** Runs one named part of the preparation. */
+type Step = (name: string, work: () => Promise<unknown>) => Promise<unknown>;
+
 /**
  * Indexes and one-off data fixes. Every step is idempotent and, on an existing database, finds nothing to do,
  * yet it costs dozens of round trips and several connections; serverless.ts therefore runs it once per instance,
  * after the first response has been sent.
+ *
+ * A step that fails (say, older rows that a unique index can't accept) doesn't stop the others: every other collection
+ * still gets its indexes, and the error thrown at the end names what failed. Only an unreachable database stops at once.
  */
 export async function prepareDatabase() {
   // With autoIndex off init() skips the indexes, so they are built explicitly.
   const autoIndex = mongoose.connection.get("autoIndex") !== false;
+  const failed: string[] = [];
+  let cause = "";
+  const step: Step = async (name, work) => {
+    try {
+      await work();
+    } catch (error) {
+      if (databaseUnreachable(error)) throw error;
+      failed.push(name);
+      cause ||= safeMessage(error);
+    }
+  };
   await fewAtATime<mongoose.Model<any>>(
     [
       VendorActivity,
@@ -224,26 +247,30 @@ export async function prepareDatabase() {
       SellerApplication,
       SiteContent,
     ],
-    async (model) => {
+    (model) => step(model.modelName, async () => {
       await model.init();
       if (!autoIndex) await model.createIndexes();
-    },
+    }),
   );
   // syncIndexes, not init: earlier versions had indexes that must go (a link to User, and a plain unique email
   // that is now unique among live applications only). Older records count as live until replaced.
-  await DeliveryPartner.updateMany(
-    { replaced: { $exists: false } },
-    { $set: { replaced: false } },
-  );
-  await DeliveryPartner.syncIndexes();
-  await addProductSlugs();
+  await step("DeliveryPartner", async () => {
+    await DeliveryPartner.updateMany(
+      { replaced: { $exists: false } },
+      { $set: { replaced: false } },
+    );
+    await DeliveryPartner.syncIndexes();
+  });
+  await addProductSlugs(step);
+  if (failed.length)
+    throw new Error(`Not prepared: ${failed.join(", ")}. First cause: ${cause}`);
 }
 
 // Products created before readable addresses existed get their slug (from the name) once.
-export async function addProductSlugs() {
+export async function addProductSlugs(step: Step = (_name, work) => work()) {
   for (const product of await Product.find({
     slug: { $exists: false },
     ...greenFarmOwnership,
   }))
-    await product.save();
+    await step(`product ${product.name}`, () => product.save());
 }

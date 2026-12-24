@@ -29,6 +29,7 @@ import VendorMembership from '../models/VendorMembership.js';
 import { createNotification } from './notifications.js';
 import { applicationProblems } from './sellerApplication.js';
 import { sellerEmailSettings, sendApplicationEmail } from './sellerEmails.js';
+import { sameText } from '../config/filledIndex.js';
 
 interface Operator { _id: string; email: string }
 type ApplicationRecord = NonNullable<Awaited<ReturnType<typeof claim>>>;
@@ -103,7 +104,7 @@ export async function approveApplication(id: Types.ObjectId, operator: Operator,
       await vendor.save({ session });
     } else {
       if (await Vendor.exists({ slug }).session(session)) throw new HttpError(409, 'Another business now uses this shop address. Request changes so the applicant can choose another.');
-      if (await Vendor.exists({ $or: [{ registrationEmail: user.email }, { 'administration.email': user.email }] }).session(session))
+      if (await Vendor.exists({ $or: [{ registrationEmail: sameText(user.email) }, { 'administration.email': user.email }] }).session(session))
         throw new HttpError(409, 'The applicant\u2019s email is already associated with another seller');
       // A new vendor with a new unique ID. Its owner and registration email come from the application's user.
       vendor = new Vendor();

@@ -12,6 +12,7 @@
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { GREENFARM_VENDOR_ID, vendorOwnerField } from '../config/vendorOwnership.js';
 import { MAX_OPTIONS, MAX_OPTION_LABEL, discountFor, optionSchema, summaryOf } from './productOptions.js';
+import { sameText } from '../config/filledIndex.js';
 
 export { discountFor };
 
@@ -131,7 +132,7 @@ schema.pre('validate', async function () {
   const safe = /^[a-f0-9]{24}$/.test(base) ? `${base}-item` : base;
   const Model = this.constructor as mongoose.Model<unknown>;
   let candidate = safe;
-  for (let n = 2; await Model.exists({ slug: candidate, _id: { $ne: this._id } }); n++) candidate = `${safe}-${n}`;
+  for (let n = 2; await Model.exists({ slug: sameText(candidate), _id: { $ne: this._id } }); n++) candidate = `${safe}-${n}`;
   this.slug = candidate;
 });
 

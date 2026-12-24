@@ -10,6 +10,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import mongoose from 'mongoose';
 import { applyCategoryAdoption, planCategoryAdoption, restoreCategoryAdoption, type AdoptionRecord } from '../services/categoryAdoption.js';
+import { withSavedRecord } from '../services/changeRecord.js';
 
 const args = process.argv.slice(2);
 const option = (name: string) => { const at = args.indexOf(name); return at === -1 ? undefined : args[at + 1]; };
@@ -45,8 +46,8 @@ try {
     }
     console.log(`\nHide (kept, not deleted): ${plan.hide.join(', ') || 'none'}`);
     if (apply) {
-      const record = await applyCategoryAdoption(plan, 'GreenFarm category update');
-      fs.writeFileSync(backupFile!, JSON.stringify(record, null, 2));
+      const draft: AdoptionRecord = { ...plan, database, appliedAt: new Date().toISOString(), createdIds: [] };
+      await withSavedRecord(backupFile!, draft, () => applyCategoryAdoption(plan, 'GreenFarm category update'));
       console.log(`\nDone. Record saved to ${backupFile}; undo with --restore ${backupFile}`);
     }
   }
