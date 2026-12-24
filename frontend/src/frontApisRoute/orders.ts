@@ -6,7 +6,8 @@
  */
 import { apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
-import type { Order, OrderStatus } from "../types";
+import type { Order, OrderAddress, OrderStatus } from "../types";
+import type { SellerQuote } from "./checkout";
 import type { SellerSummary } from "../utils/sellerGroups";
 import type { DoorPayment } from "../utils/doorPayment";
 
@@ -77,8 +78,28 @@ export const ordersApi = {
 };
 
 export type OrderStage = "preorders" | "pending" | "processing" | "completed" | "cancelled";
-// Phase 14: vendor narrows the list to one seller's orders (the admin's seller page).
-export interface AdminOrderQuery { stage?: OrderStage | ""; q?: string; payment?: "paid" | "unpaid" | ""; page?: number; limit?: number; vendor?: string }
+/** The admin Orders page's tabs: orders on the road have their own, and "unconfirmed" is the part of Pending nobody has confirmed. */
+export type OrderTab = OrderStage | "out" | "unconfirmed";
+/** Where an order's delivery stands, for the filter ("own-rider": the customer's own rider collects it). */
+export type DeliveryFilter = "unassigned" | "assigned" | "out" | "delivered" | "own-rider";
+// Phase 14: vendor narrows the list to one seller's orders. days: placed in the last 7, 30, 90 or 365.
+export interface AdminOrderQuery {
+  stage?: OrderTab | ""; q?: string; payment?: "paid" | "unpaid" | ""; delivery?: DeliveryFilter | ""; days?: string; page?: number; limit?: number; vendor?: string;
+}
+/** The figures above the Orders list (backend/services/orderList.ts). Lines have one point a day for 14 days. */
+export interface OrdersOverview {
+  byStatus: Record<OrderStatus, number>;
+  lines: Record<OrderTab | "all", number[]>;
+  unconfirmed: { count: number; oldest: { _id: string; number: string; createdAt: string } | null; cancelledAfterHours: number };
+  sellers: { _id: string; name: string }[];
+}
+/** A customer's account as staff see it when they order for them. */
+export interface PhoneCustomer { _id: string; fullName: string; email: string; phone: string; addresses: (OrderAddress & { _id: string; isDefault: boolean })[] }
+export interface NewOrder {
+  customer: string; seller: string; items: CartLine[]; addressId?: string; address?: OrderAddress; deliveryInstructions: string;
+  /** The total shown; the server compares it and never charges it. */
+  expectedTotal: number;
+}
 export interface PeriodFigure { revenue: number; orders: number }
 export interface OrderSummary {
   orders: number;
@@ -95,7 +116,18 @@ export interface ProductRevenue { product: string; variant?: string | null; name
 // Admin order management and reporting.
 export const adminOrdersApi = {
   list: (query: AdminOrderQuery = {}) =>
-    apiRequest<{ orders: Order[]; counts: Record<OrderStage | "all", number>; pagination: Pagination }>(`/admin/orders${toQuery(query)}`),
+    apiRequest<{ orders: Order[]; counts: Record<OrderTab | "all", number>; pagination: Pagination }>(`/admin/orders${toQuery(query)}`),
+  overview: () => apiRequest<{ overview: OrdersOverview }>("/admin/orders/overview"),
+  // The same change for several orders (at most 20 a request); each keeps its own rules, so some can be refused.
+  setStatuses: (ids: string[], status: OrderStatus) =>
+    apiRequest<{ changed: string[]; refused: { id: string; reason: string }[] }>("/admin/orders/status", { method: "PATCH", body: JSON.stringify({ ids, status }) }),
+  // An order for a customer who phones: their account by its whole email or phone number, the server's prices, the order.
+  findCustomer: (contact: string) => apiRequest<{ customers: PhoneCustomer[] }>(`/admin/orders/new/customer${toQuery({ contact })}`),
+  quoteNew: (seller: string, items: CartLine[], region: string) =>
+    apiRequest<{ quote: SellerQuote }>("/admin/orders/new/quote", { method: "POST", body: JSON.stringify({ seller, items, region }) }),
+  // key identifies this order: sending it again (a double click, a retry) returns the same one.
+  placeNew: (order: NewOrder, key: string) =>
+    apiRequest<{ order: Order; message: string }>("/admin/orders", { method: "POST", body: JSON.stringify(order), headers: { "Idempotency-Key": key } }),
   get: (id: string) => apiRequest<{ order: Order }>(`/admin/orders/${encodeURIComponent(id)}`),
   setStatus: (id: string, status: OrderStatus) =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),

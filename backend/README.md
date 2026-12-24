@@ -83,7 +83,12 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | GET | `/api/orders` | Customer: their orders |
 | GET | `/api/orders/:id` | Customer: one of their orders, with the delivery code while a rider is on the way and `receipt` once the payment is certain |
 | POST | `/api/orders/:id/cancel` | Customer: cancel while the order is Order Placed or Confirmed |
-| GET | `/api/admin/orders` | Admin: orders (`stage`, `q`, `payment`, `page`, `limit`) with stage counts |
+| GET | `/api/admin/orders` | Admin: orders (`stage`, `q`, `payment`, `delivery`, `days`, `vendor`, `page`, `limit`) with stage counts |
+| GET | `/api/admin/orders/overview` | Admin: the figures above the Orders list: orders by status, 14 days of new orders per stage, those waiting to be confirmed, and the sellers that have orders |
+| PATCH | `/api/admin/orders/status` | Orders duty: the same change for up to 20 orders (`ids`, `status`); each keeps its own rules, and the refused ones come back with a reason |
+| GET | `/api/admin/orders/new/customer` | Orders duty: a customer's account and addresses by their whole email or phone number (`contact`); each look is recorded |
+| POST | `/api/admin/orders/new/quote` | Orders duty: price an order for a customer who phones (`seller`, `items`, optional `region`) |
+| POST | `/api/admin/orders` | Orders duty: place that order through the normal checkout (`customer`, `seller`, `items`, `addressId` or `address`, `expectedTotal`; needs an `Idempotency-Key`) |
 | GET | `/api/admin/orders/summary` | Admin: orders by status and revenue for today, this week and this month vs the previous period |
 | GET | `/api/admin/orders/revenue` | Admin: revenue per day (14), week (12) or month (12) (`granularity`) |
 | GET | `/api/admin/orders/products` | Admin: units and revenue per product, with live stock |

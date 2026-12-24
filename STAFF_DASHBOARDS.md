@@ -27,7 +27,7 @@ the percentages, open payments to sellers and ask sellers to accept the agreemen
 
 | Step | Who | What they don't see |
 | --- | --- | --- |
-| Confirm, pack or cancel it | Orders | Who holds the cash, which colleague chose the rider |
+| Place it for a customer who phones, confirm, pack or cancel it (one or several at once) | Orders | Who holds the cash, which colleague chose the rider |
 | Give it to a rider, hand it to the customer's own rider, or complete it by phone | Delivery, under **Delivery Assignments > Needs a rider** | The customer's email, how much cash a rider holds (only "Must hand in cash"), orders not confirmed yet |
 | Count the cash, check the mobile money, pay the seller, refund | Finance, under **Rider Payments** and the Finance pages | The orders, riders and customers pages |
 

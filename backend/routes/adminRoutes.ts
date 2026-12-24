@@ -16,6 +16,7 @@ import { Router } from 'express';
 import { adminAuth } from '../middleware/auth.js';
 import { confirmPassword, requireRecentPassword } from '../middleware/recentPassword.js';
 import { acceptUpload } from '../middleware/uploads.js';
+import { adminNewOrderController as newOrder } from '../controllers/adminNewOrderController.js';
 import { customerController as customers } from '../controllers/customerController.js';
 import { platformCategory, uploadController } from '../controllers/uploadController.js';
 import { adminOrderController as orders } from '../controllers/adminOrderController.js';
@@ -118,8 +119,15 @@ export function adminRoutes(config: AppConfig) {
   const readDelivery = can('delivery:read', 'delivery:write');
   const writeDelivery = can('delivery:write');
   router.get('/orders', readOrders, orders.list); router.get('/orders/summary', readReports, orders.summary);
+  router.get('/orders/overview', readOrders, orders.overview);
+  // Placing an order for a customer who phones: find their account, price the goods, place it. Before /orders/:id.
+  const writeOrders = can('orders:write');
+  router.get('/orders/new/customer', writeOrders, perAccount('admin-order-customer', { max: 30, windowMs: 60_000 }), newOrder.customer);
+  router.post('/orders/new/quote', writeOrders, perAccount('admin-order-quote', { max: 120, windowMs: 60_000 }), newOrder.quote);
+  router.post('/orders', writeOrders, perAccount('admin-order-place', { max: 20, windowMs: 60_000 }), newOrder.place);
+  router.patch('/orders/status', writeOrders, vendorChanges, orders.changeStatuses);
   router.get('/orders/revenue', readReports, orders.revenue); router.get('/orders/products', readReports, orders.productRevenue);
-  router.get('/orders/:id', readOrders, orders.get); router.patch('/orders/:id/status', can('orders:write'), orders.updateStatus);
+  router.get('/orders/:id', readOrders, orders.get); router.patch('/orders/:id/status', writeOrders, orders.updateStatus);
   // Pre-orders: every seller's, and recording goods or a new date for GreenFarm's own products.
   const changePreorders = [can('catalog:write'), can('orders:write'), vendorChanges];
   router.get('/preorders', readOrders, preorders.all); router.get('/preorders/own', readOrders, preorders.list);

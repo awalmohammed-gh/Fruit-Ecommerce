@@ -22,6 +22,10 @@
  * or only a seller filter they are counted from an index. The summary and the revenue chart add up orders inside
  * MongoDB from the { status, createdAt, vendorId, total } index alone (no order is loaded into the server and no
  * order document is read). See backend/DATABASE_INDEXES.md.
+ *
+ * The Orders page: the filters and the figures above the list are in services/orderList.ts, and changing several orders
+ * at once (changeStatuses) runs the same changeStatus as one order, so no rule, notice or audit record is skipped.
+ * Placing an order for a customer is in controllers/adminNewOrderController.ts.
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
@@ -37,15 +41,19 @@ import { forStaff } from "../services/staffOrders.js";
 import { tripSummaries } from "../services/trips.js";
 import { closeForCancelledOrder } from "../services/delivery.js";
 import { createNotification, notifyOrder } from "../services/notifications.js";
+import { LIST_STAGES, orderFilter, ordersOverview } from "../services/orderList.js";
 import { fieldName } from "../middleware/fieldName.js";
 import { failureLock } from "../middleware/rateLimit.js";
 import { securityLog } from "../services/securityLog.js";
 import VendorActivity, { auditPlatformOrder } from "../models/VendorActivity.js";
-import { GREENFARM_VENDOR_ID, ownedByVendor } from "../config/vendorOwnership.js";
+import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
+import type { AdminProfile } from "../middleware/auth.js";
 import Vendor from "../models/Vendor.js";
 import { Types } from "mongoose";
 
 const PAGE_SIZE = 15;
+/** The most orders one request may change; the page sends a longer selection in several. */
+const MOST_AT_ONCE = 20;
 // Cancelled orders never count as revenue, and neither do pre-orders whose goods haven't come.
 const counted = { status: { $nin: NOT_SALES } };
 // Every order has a status from ORDER_STATUSES (required, validated). Naming them all selects every order and lets
@@ -74,7 +82,6 @@ export const statusOptions = (status: OrderStatus) =>
 const wrongPickupCodes = failureLock("pickup-code", 5, (minutes) => `Too many wrong codes for this order. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}, or call the customer.`);
 
 const param = (req: Request, key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function pageNumber(req: Request, key: string, fallback: number, max = Infinity) {
   const value = Number(param(req, key) || fallback);
   if (!Number.isInteger(value) || value < 1) throw new HttpError(400, `${fieldName(key)} must be a whole number of 1 or more`);
@@ -116,24 +123,59 @@ const respond = async (req: Request, res: Response, order: OrderDocument, messag
   res.json({ message, order: forStaff(await adminOrderView(order), req.admin) });
 };
 
+/** The status asked for, when staff may set it by hand. @throws 400 for anything else. */
+function managementStatus(value: unknown): OrderStatus {
+  const status = value as OrderStatus;
+  if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, "Choose a valid order status");
+  if (!MANAGEMENT_STATUSES.includes(status)) throw new HttpError(400, `${status} is set by the delivery partner. Assign a partner to the order instead.`);
+  return status;
+}
+
+/**
+ * Moves one order to a status staff may set, in its own transaction: the rules, the stock of a cancelled order, the
+ * audit record and the notices. An order that already has the status is returned as it is.
+ */
+function changeStatus(id: string, status: OrderStatus, admin: AdminProfile) {
+  return transaction(async (session) => {
+    const found = await Order.findById(id).session(session);
+    if (!found) throw new HttpError(404, "Order not found");
+    if (found.status === status) return found;
+    if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()} and can't change`);
+    if (found.status === "Pre-ordered" && status !== "Cancelled")
+      throw new HttpError(409, "This pre-order is waiting for goods. It is confirmed when their arrival is recorded on the Pre-orders page.");
+    if (!canTransition(found.status, status, "admin"))
+      throw new HttpError(409, ORDER_STATUSES.indexOf(status) < ORDER_STATUSES.indexOf(found.status as OrderStatus)
+        ? `This order is already ${found.status} and can't go back to ${status}`
+        : `Move this order one step at a time: from ${found.status} it can go to ${statusOptions(found.status as OrderStatus).slice(1).join(" or ")}`);
+    if (status !== "Cancelled" && (await DeliveryAssignment.exists({ order: found._id, active: true }).session(session)))
+      throw new HttpError(409, "A delivery partner has this order. Reassign the delivery or cancel the order instead.");
+    if (status === "Cancelled") await closeForCancelledOrder(found, session);
+    setStatus(found, status, status === "Cancelled" ? "Cancelled by GreenFarm" : `Status updated to ${status}`, "admin");
+    if (status === "Cancelled") { found.cancelReason = "Cancelled by GreenFarm"; found.cancelCode = "greenfarm"; }
+    await found.save({ session });
+    if (status === "Cancelled") await restoreStock(found, session);
+    await auditPlatformOrder(found, admin, 'platform-order-status', session, status);
+    await notifyOrder(found, status, session);
+    return found;
+  });
+}
+
 export const adminOrderController = {
+  /** GET /orders/overview: the cards, the "to confirm" strip and the seller filter of the Orders page (services/orderList.ts). */
+  overview: async (_req: Request, res: Response) => res.json({ overview: await ordersOverview() }),
+  /**
+   * GET /orders?stage=&q=&payment=&delivery=&days=&vendor=&page=&limit= : one page of orders, newest first, with how
+   * many the same filters find in every tab. Each row says which statuses this person may set next (statusOptions).
+   */
   list: async (req: Request, res: Response) => {
-    const base: Record<string, unknown> = {};
-    const search = param(req, "q").slice(0, 100);
-    if (search) {
-      const pattern = new RegExp(escapeRegex(search.replace(/^#/, "")), "i");
-      base.$or = [{ number: pattern }, { "customer.name": pattern }, { "customer.email": pattern }];
-    }
-    const payment = param(req, "payment");
-    if (payment === "paid" || payment === "unpaid") base.isPaid = payment === "paid";
     // Phase 14: one seller's orders. Validated here; never trusted as anything but a filter.
     const vendorParam = param(req, "vendor");
     const vendorId = vendorParam ? new Types.ObjectId(validate.id(vendorParam, "Vendor ID")) : null;
     if (vendorId && !vendorId.equals(GREENFARM_VENDOR_ID) && !await Vendor.exists({ _id: vendorId })) throw new HttpError(404, "Vendor not found");
-    if (vendorId) Object.assign(base, ownedByVendor(vendorId));
     const stage = param(req, "stage");
-    if (stage && !STAGES[stage]) throw new HttpError(400, "Choose a valid order stage");
-    const filter = stage ? { ...base, status: { $in: STAGES[stage] } } : base;
+    if (stage && !Object.hasOwn(LIST_STAGES, stage)) throw new HttpError(400, "Choose a valid order stage");
+    const base = await orderFilter({ q: param(req, "q").slice(0, 100), payment: param(req, "payment"), delivery: param(req, "delivery"), days: param(req, "days"), vendorId });
+    const filter = stage ? { ...base, status: { $in: LIST_STAGES[stage]! } } : base;
     const page = pageNumber(req, "page", 1);
     const limit = pageNumber(req, "limit", PAGE_SIZE, 100);
     const [orders, statusCounts] = await Promise.all([
@@ -141,15 +183,15 @@ export const adminOrderController = {
       statusCountsFor(base),
     ]);
     // The filter is the tab filter plus the stage's statuses, so its total is those statuses' counts.
-    const total = statusCounts.filter((row) => !stage || STAGES[stage]!.includes(row._id)).reduce((sum, row) => sum + row.count, 0);
-    // Tab counts reflect the search and payment filter, but not the selected stage.
-    const counts = Object.fromEntries(Object.entries(STAGES).map(([key, statuses]) => [key, statusCounts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)]));
+    const total = statusCounts.filter((row) => !stage || LIST_STAGES[stage]!.includes(row._id)).reduce((sum, row) => sum + row.count, 0);
+    // Tab counts reflect every filter, but not the selected stage.
+    const counts = Object.fromEntries(Object.entries(LIST_STAGES).map(([key, statuses]) => [key, statusCounts.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0)]));
     if (orders.some(order => order.vendorId && !order.vendorId.equals(GREENFARM_VENDOR_ID)))
       securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
     if (vendorId && !vendorId.equals(GREENFARM_VENDOR_ID))
       await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-orders-viewed' });
     res.json({
-      orders: orders.map((order) => forStaff(present(order, "admin"), req.admin)),
+      orders: orders.map((order) => forStaff({ ...present(order, "admin"), statusOptions: statusOptions(order.status as OrderStatus) }, req.admin)),
       counts: { all: statusCounts.reduce((sum, row) => sum + row.count, 0), ...counts },
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
@@ -161,32 +203,33 @@ export const adminOrderController = {
   },
   updateStatus: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
-    const status = req.body.status as OrderStatus;
-    if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, "Choose a valid order status");
-    if (!MANAGEMENT_STATUSES.includes(status)) throw new HttpError(400, `${status} is set by the delivery partner. Assign a partner to the order instead.`);
-    const order = await transaction(async (session) => {
-      const found = await Order.findById(validate.id(req.params.id, "Order ID")).session(session);
-      if (!found) throw new HttpError(404, "Order not found");
-      if (found.status === status) return found;
-      if (FINAL_STATUSES.includes(found.status as OrderStatus)) throw new HttpError(409, `This order is already ${found.status.toLowerCase()} and can't change`);
-      if (found.status === "Pre-ordered" && status !== "Cancelled")
-        throw new HttpError(409, "This pre-order is waiting for goods. It is confirmed when their arrival is recorded on the Pre-orders page.");
-      if (!canTransition(found.status, status, "admin"))
-        throw new HttpError(409, ORDER_STATUSES.indexOf(status) < ORDER_STATUSES.indexOf(found.status as OrderStatus)
-          ? `This order is already ${found.status} and can't go back to ${status}`
-          : `Move this order one step at a time: from ${found.status} it can go to ${statusOptions(found.status as OrderStatus).slice(1).join(" or ")}`);
-      if (status !== "Cancelled" && (await DeliveryAssignment.exists({ order: found._id, active: true }).session(session)))
-        throw new HttpError(409, "A delivery partner has this order. Reassign the delivery or cancel the order instead.");
-      if (status === "Cancelled") await closeForCancelledOrder(found, session);
-      setStatus(found, status, status === "Cancelled" ? "Cancelled by GreenFarm" : `Status updated to ${status}`, "admin");
-      if (status === "Cancelled") { found.cancelReason = "Cancelled by GreenFarm"; found.cancelCode = "greenfarm"; }
-      await found.save({ session });
-      if (status === "Cancelled") await restoreStock(found, session);
-      await auditPlatformOrder(found, req.admin, 'platform-order-status', session, status);
-      await notifyOrder(found, status, session);
-      return found;
-    });
+    const status = managementStatus(req.body.status);
+    const order = await changeStatus(validate.id(req.params.id, "Order ID"), status, req.admin);
     await respond(req, res, order, `Order marked ${status}`);
+  },
+  /**
+   * PATCH /orders/status { ids, status }: the same change for several orders, one after another. Each stands on its own:
+   * one that can't change (already delivered, a step skipped) is reported and the others still go through.
+   * @returns 200 { changed: [ids], refused: [{ id, reason }] }.
+   */
+  changeStatuses: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const status = managementStatus(req.body.status);
+    const { ids: asked } = req.body;
+    if (!Array.isArray(asked) || !asked.length || asked.length > MOST_AT_ONCE) throw new HttpError(400, `Choose 1 to ${MOST_AT_ONCE} orders`);
+    const ids = [...new Set(asked.map((id) => validate.id(id, "Order ID")))];
+    const changed: string[] = [], refused: { id: string; reason: string }[] = [];
+    for (const id of ids) {
+      try {
+        await changeStatus(id, status, req.admin);
+        changed.push(id);
+      } catch (error) {
+        // Only the rules' own answers are passed on; a real fault stops here and is answered like any other.
+        if (!(error instanceof HttpError)) throw error;
+        refused.push({ id, reason: error.message });
+      }
+    }
+    res.json({ changed, refused });
   },
   /**
    * Tells the customer no GreenFarm rider is free for their order yet, with an optional note (sent again, it

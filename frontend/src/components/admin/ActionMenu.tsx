@@ -1,11 +1,12 @@
 /**
  * ActionMenu: the "⋯" menu of row actions in admin and seller workspace tables (shared component: menus).
  * Module: components/admin. Props: label (what the menu is for, read out to screen readers), actions (MenuAction:
- * a label, icon, onClick or link, tone and an optional divider). Keyboard: arrow keys, Home, End and Escape.
+ * a label, icon, onClick or link, tone and an optional divider), and children with className to draw a labelled button
+ * ("Bulk Actions") instead of the dots. Keyboard: arrow keys, Home, End and Escape.
  * The menu is position: fixed so a table's scroll container can't clip it. Hiding an action is a convenience; the
  * server refuses anything the person may not do.
  */
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { EllipsisIcon, type LucideIcon } from "lucide-react";
 import ui from "./ui.module.css";
@@ -21,7 +22,7 @@ export interface MenuAction {
 }
 
 // Row actions. The menu is position: fixed so table scroll containers can't clip it.
-export default function ActionMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+export default function ActionMenu({ label, actions, children, className = ui.iconButton }: { label: string; actions: MenuAction[]; children?: ReactNode; className?: string }) {
   const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -66,8 +67,8 @@ export default function ActionMenu({ label, actions }: { label: string; actions:
 
   return (
     <>
-      <button ref={button} type="button" className={ui.iconButton} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle}>
-        <EllipsisIcon aria-hidden="true" />
+      <button ref={button} type="button" className={className} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle}>
+        {children ?? <EllipsisIcon aria-hidden="true" />}
       </button>
       {open && (
         <div ref={menu} id={id} role="menu" aria-label={label} className={ui.menu} style={position} onKeyDown={onKeyDown}>
