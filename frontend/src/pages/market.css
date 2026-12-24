@@ -939,7 +939,12 @@
 }
 .catalog-store .store-announcement {
   min-height: 44px;
-  background: linear-gradient(100deg, #163a29, #075135 55%, #173c28) !important;
+}
+/* On phones the announcement looks the same on every page (phoneApp.css). */
+@media (min-width: 768px) {
+  .catalog-store .store-announcement {
+    background: linear-gradient(100deg, #163a29, #075135 55%, #173c28) !important;
+  }
 }
 .catalog-store .store-announcement > div > span {
   display: block;

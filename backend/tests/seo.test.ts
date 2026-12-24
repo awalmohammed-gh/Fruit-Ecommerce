@@ -227,7 +227,7 @@ test('app manifest: installable, named from the admin settings, public and short
   assert.equal(manifest.name, 'GreenFarm');
   assert.equal(manifest.short_name, 'GreenFarm');
   assert.equal(manifest.description, 'Shop fresh groceries and everyday essentials.');
-  for (const [key, value] of Object.entries({ id: '/', start_url: '/', scope: '/', display: 'standalone', theme_color: '#1b3022', background_color: '#faf7f2', lang: 'en-GH' })) assert.equal(manifest[key], value, key);
+  for (const [key, value] of Object.entries({ id: '/', start_url: '/', scope: '/', display: 'standalone', theme_color: '#fbfbf9', background_color: '#faf7f2', lang: 'en-GH' })) assert.equal(manifest[key], value, key);
   const icons = manifest.icons.map((icon: { sizes: string; purpose: string }) => `${icon.sizes} ${icon.purpose}`);
   assert.deepEqual(icons, ['192x192 any', '512x512 any', '192x192 maskable', '512x512 maskable']);
   assert.ok(manifest.icons.every((icon: { src: string; type: string }) => icon.src.startsWith('/icons/') && icon.type === 'image/png'));

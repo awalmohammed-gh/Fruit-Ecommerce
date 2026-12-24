@@ -3,8 +3,8 @@
  * Feature: promotions and discovery. Module: storefront pages.
  *
  * Layout (redesigned to the Weekly Deals reference, Dec 2026):
- *   a green hero with the GreenFarm bag photo, a "Weekly deals" pill, two actions and a "Save up to N%" seal (the
- *   biggest live discount, from the server; hidden when there is none) → a white reassurance card → the running
+ *   the banner with the biggest live discount and the three best deals (components/deals/DealsBanner.tsx, 2026-12-24) →
+ *   a white reassurance card → the running
  *   promotion campaigns (CampaignBanners; hidden when there are none) → two featured savings banners → "Today's best
  *   deals" with category chips (an icon each, scrollable with an arrow), a sort menu, the offer grid and page numbers →
  *   a closing "More value in every basket" banner.
@@ -21,22 +21,17 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle, Apple, ArrowLeft, ArrowRight, Beef, Carrot, ChevronDown, ChevronRight, CookingPot, Croissant, CupSoda, Fish,
-  Flame, Leaf, Milk, Package, ShieldCheck, ShoppingBasket, Sprout, Tag, Truck, Wheat, type LucideIcon,
+  Leaf, Milk, Package, ShieldCheck, ShoppingBasket, Sprout, Tag, Truck, Wheat, type LucideIcon,
 } from "lucide-react";
+import DealsBanner from "../components/deals/DealsBanner";
 import DealProductCard from "../components/card/DealProductCard";
 import CampaignBanners from "../components/landing/CampaignBanners";
-import ContentLink from "../components/common/ContentLink";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { useNearViewport } from "../hooks/useNearViewport";
 import { mainCategorySlugs } from "../utils/categoryPhotos";
-import { responsiveImage } from "../utils/links";
 import "./deals.css";
-
-// How wide the hero photo is drawn. On wide screens it fills the right ~62% of the banner; on phones and tablets it
-// covers the whole (taller) banner, so it is drawn about three times the banner's height wide.
-const OFFERS_HERO_SIZES = "(max-width: 1023px) 65rem, (min-width: 1786px) 60rem, 62vw";
 
 const categoryOrder = mainCategorySlugs;
 // One icon per main category for the chips; any other category gets the basket.
@@ -68,6 +63,8 @@ export default function FlashDeals() {
     onSale: true, stock: "in", category, sort: sort === "price" ? "price_asc" : sort || "discount", page: requestedPage, limit: 8, view: "card",
   }));
   const summary = useResource("deals-summary", productsApi.offerSummary);
+  // The banner's three: the first page of all deals, whatever the list below is filtered to (the same request as that list's own first page).
+  const best = useResource("deals-best", () => productsApi.list({ onSale: true, stock: "in", category: "", sort: "discount", page: 1, limit: 8, view: "card" }));
   const {categories,nameOf} = useStoreCategories();
   // The featured cards and the closing banner have CSS background photos; they load near the screen (data-near).
   const { ref: featuredRef, near: featuredNear } = useNearViewport();
@@ -119,28 +116,7 @@ export default function FlashDeals() {
   };
 
   return <div className="offers-page">
-    <header className="offers-hero offers-container">
-      <img {...responsiveImage("/content/offers-hero.jpg", 1920, OFFERS_HERO_SIZES)} className="offers-hero-photo" alt="" fetchPriority="high" decoding="sync" width="1800" height="600" />
-      <div className="offers-hero-overlay" aria-hidden="true" />
-      <div className="offers-hero-inner">
-        <div className="offers-hero-copy">
-          <p className="offers-hero-pill"><Flame size={15} aria-hidden="true" />Weekly deals</p>
-          <h1>Bigger savings <span>on <em>fresh groceries.</em></span></h1>
-          <p className="offers-description">Top deals on produce, pantry staples and everyday essentials from GreenFarm and trusted vendors.</p>
-          <div className="offers-hero-actions">
-            <ContentLink to="#offers-selection" className="offers-primary">Shop deals now <ArrowRight size={16} aria-hidden="true" /></ContentLink>
-            <button type="button" onClick={showAll} className="offers-secondary">Explore all offers</button>
-          </div>
-        </div>
-        {!!maxDiscount && (
-          <div className="offers-hero-seal" role="img" aria-label={`Save up to ${maxDiscount} percent this week, on ${liveOffers} ${liveOffers === 1 ? "offer" : "offers"} in stock`}>
-            <span className="offers-seal-label">Save up to</span>
-            <strong>{maxDiscount}%</strong>
-            <span className="offers-seal-meta">This week</span>
-          </div>
-        )}
-      </div>
-    </header>
+    <DealsBanner maxDiscount={maxDiscount} offers={liveOffers} best={best.data?.products ?? (best.error ? [] : null)} onShop={showAll} />
     <div className="offers-container offers-body">
       <section className="offers-value-strip" aria-label="Why shop our deals">
         {promises.map(({Icon,title,text}) => <div key={title}><Icon aria-hidden="true" /><p><strong>{title}</strong><span>{text}</span></p></div>)}

@@ -13,9 +13,9 @@ import { catalogueCache, sharedCache } from '../middleware/cache.js';
 import type { AppConfig } from '../types.js';
 
 const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
-// The installed app's colours: the storefront's brand green (index.html theme-color, --color-app-green) for the
-// title bar, and its cream page background (--color-app-cream) for the splash screen while the app starts.
-const APP_THEME_COLOR = '#1b3022';
+// The installed app's colours: the edge colour of the app (index.html theme-color, --gf-frame in the website's index.css)
+// for the phone's own bars, so the screen reads as one piece, and the cream page background (--color-app-cream) for the splash screen while the app starts.
+const APP_THEME_COLOR = '#fbfbf9';
 const APP_BACKGROUND_COLOR = '#faf7f2';
 // What install prompts and app lists show under the name. Deliberately short and separate from the search
 // description (Admin, Settings, Search & sharing), which is written for search results.

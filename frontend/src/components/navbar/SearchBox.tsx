@@ -201,15 +201,14 @@ export default function SearchBox({ onSearched, query, setQuery, showSubmit = fa
   };
   return (
     <form ref={formRef} onSubmit={submit} onPointerEnter={onRest} onPointerLeave={onRest} role="search" className="nav-search">
-      <input ref={inputRef} type="search" enterKeyHint="search" placeholder="Search fresh produce, dairy, pantry…" aria-label="Search products" aria-keyshortcuts="/"
+      <input ref={inputRef} type="search" enterKeyHint="search" placeholder="Search on GreenFarm" aria-label="Search products" aria-keyshortcuts="/"
         role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && chosen >= 0 ? optionId(chosen) : undefined}
         autoComplete="off" autoCorrect="off" spellCheck={false}
         value={query} onChange={(event) => { setQuery(event.target.value); setChosen(-1); show(); }}
         onFocus={show} onClick={show} onKeyDown={onKeyDown} />
       <SearchIcon aria-hidden="true" />
       {showSubmit && <button type="submit" className="nav-search-submit" aria-label="Search"><span>Search</span></button>}
-      {query ? <button type="button" className="nav-search-clear" onClick={() => { setQuery(""); setChosen(-1); inputRef.current?.focus(); }} aria-label="Clear search"><XIcon aria-hidden="true" /></button>
-        : <kbd aria-hidden="true">/</kbd>}
+      {query && <button type="button" className="nav-search-clear" onClick={() => { setQuery(""); setChosen(-1); inputRef.current?.focus(); }} aria-label="Clear search"><XIcon aria-hidden="true" /></button>}
       {shown && (
         // Pressing in the list doesn't take the focus out of the box, so the keyboard stays and the list isn't closed first.
         <div ref={panelRef} className="suggest" onMouseDown={(event) => event.preventDefault()}>

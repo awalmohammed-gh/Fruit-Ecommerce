@@ -8,6 +8,7 @@ import '@fontsource/poppins/600.css'
 import '@fontsource/poppins/700.css'
 import '@fontsource/poppins/600-italic.css'
 import './index.css'
+import './phoneApp.css'
 import App from './App.tsx'
 import { BrowserRouter } from 'react-router-dom'
 import { CartProvider } from './context/CartContext.tsx';

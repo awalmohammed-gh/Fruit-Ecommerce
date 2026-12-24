@@ -1,39 +1,10 @@
 /* Deals page (/deals, pages/FlashDeals.tsx) and its offer cards (components/card/DealProductCard.tsx).
-   Redesigned to the Weekly Deals reference (Dec 2026): a green hero with the bag photo on the right, a yellow
-   highlight and an orange "Save up to" seal; a white reassurance card; featured banners; category chips with icons;
-   the offer grid; and a closing banner. Spacing: 14px from the hero to the reassurance card, then 56-80px between
+   Redesigned to the Weekly Deals reference (Dec 2026): the banner (components/deals/dealsBanner.css); a white
+   reassurance card; featured banners; category chips with icons; the offer grid; and a closing banner. Spacing: 14px from the banner to the reassurance card, then 56-80px between
    sections (40-52px on phones), 24px from the chips to the grid, 24px between rows of offers. */
 .offers-page{--offer-green:#0f4a2c;--offer-green-deep:#0b3a22;--offer-yellow:#f7c331;--offer-yellow-hover:#ffd458;--offer-orange:#f26a1b;color:#153b28;background:radial-gradient(ellipse at 28% 10%,#fcf0e4 0,transparent 48%),#fcf8f3}
 .offers-container{width:var(--gf-store-width);margin-inline:auto}
 .offers-body{padding-block-end:clamp(1.5rem,3vw,2.5rem)}
-
-/* ---------- Hero ---------- */
-.offers-hero{position:relative;margin-block-start:.875rem;min-height:clamp(18rem,24vw,21.5rem);border-radius:1.25rem;background:var(--offer-green);color:#fffdf8;overflow:hidden;box-shadow:0 14px 32px rgba(15,55,32,.16);display:flex;align-items:stretch}
-/* On wide screens the photo fills the right ~64%; the overlay's solid left part hides its edge. */
-.offers-hero-photo{position:absolute;top:0;right:0;bottom:0;left:36%;width:64%;height:100%;object-fit:cover;object-position:right center;display:block}
-.offers-hero-overlay{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,var(--offer-green) 36%,rgba(15,74,44,.9) 40%,rgba(15,74,44,.5) 50%,rgba(15,74,44,.14) 66%,rgba(15,74,44,.06) 100%),linear-gradient(180deg,rgba(8,40,22,.06) 0%,rgba(8,40,22,.3) 100%)}
-.offers-hero-inner{position:relative;z-index:1;width:100%;padding:clamp(1.5rem,2.8vw,2.25rem) clamp(1.5rem,3.2vw,2.75rem);display:flex;align-items:center}
-.offers-hero-copy{max-width:34rem}
-.offers-hero-pill{display:inline-flex;align-items:center;gap:8px;margin-bottom:.9rem;padding:.32rem .9rem;border-radius:999px;border:1px solid rgba(255,253,248,.38);background:rgba(255,253,248,.07);font-size:var(--gf-type-caption);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#fffdf8;line-height:1.3}
-.offers-hero-pill svg{color:#ff7a1a;fill:#ff7a1a;flex-shrink:0}
-.offers-hero h1{font-family:var(--font-serif);font-size:var(--gf-type-display);line-height:1.08;letter-spacing:-.03em;color:#fffdf8;font-weight:var(--gf-weight-page)}
-.offers-hero h1>span{display:block}
-.offers-hero h1 em{font-style:normal;color:var(--offer-yellow)}
-.offers-description{font-size:var(--gf-type-body);line-height:1.55;color:rgba(255,253,248,.9);margin:.85rem 0 1.4rem;max-width:44ch}
-.offers-hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem .875rem}
-.offers-primary,.offers-secondary{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:10px 24px;border-radius:999px;font-size:var(--gf-type-button);font-weight:600;transition:background-color .2s,border-color .2s,transform .2s}
-.offers-primary{background:var(--offer-yellow);color:#123a24;box-shadow:0 8px 20px rgba(0,0,0,.2)}
-.offers-primary:hover{background:var(--offer-yellow-hover);transform:translateY(-1px)}
-.offers-secondary{border:1.5px solid rgba(255,253,248,.78);background:transparent;color:#fffdf8}
-.offers-secondary:hover{background:rgba(255,253,248,.12);border-color:#fffdf8}
-/* The "Save up to N%" seal: a scalloped orange disc (clipped ::before) with a dashed inner ring (::after). The shadow
-   sits on the element itself, so the clip doesn't cut it off. */
-.offers-hero-seal{position:absolute;top:clamp(1rem,2vw,1.5rem);right:clamp(1rem,2.4vw,2rem);width:clamp(8rem,10.5vw,9.75rem);aspect-ratio:1;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;filter:drop-shadow(0 10px 18px rgba(0,0,0,.28));transform:rotate(-6deg)}
-.offers-hero-seal::before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 34% 28%,#ff9447 0,var(--offer-orange) 55%,#e35a0b 100%);clip-path:polygon(50.00% 0.00%,55.21% 3.79%,61.13% 1.25%,65.36% 6.11%,71.69% 4.95%,74.74% 10.63%,81.17% 10.91%,82.88% 17.12%,89.09% 18.83%,89.37% 25.26%,95.05% 28.31%,93.89% 34.64%,98.75% 38.87%,96.21% 44.79%,100.00% 50.00%,96.21% 55.21%,98.75% 61.13%,93.89% 65.36%,95.05% 71.69%,89.37% 74.74%,89.09% 81.17%,82.88% 82.88%,81.17% 89.09%,74.74% 89.37%,71.69% 95.05%,65.36% 93.89%,61.13% 98.75%,55.21% 96.21%,50.00% 100.00%,44.79% 96.21%,38.87% 98.75%,34.64% 93.89%,28.31% 95.05%,25.26% 89.37%,18.83% 89.09%,17.12% 82.88%,10.91% 81.17%,10.63% 74.74%,4.95% 71.69%,6.11% 65.36%,1.25% 61.13%,3.79% 55.21%,0.00% 50.00%,3.79% 44.79%,1.25% 38.87%,6.11% 34.64%,4.95% 28.31%,10.63% 25.26%,10.91% 18.83%,17.12% 17.12%,18.83% 10.91%,25.26% 10.63%,28.31% 4.95%,34.64% 6.11%,38.87% 1.25%,44.79% 3.79%)}
-.offers-hero-seal::after{content:'';position:absolute;inset:11%;z-index:-1;border-radius:50%;border:1.5px dashed rgba(255,255,255,.6)}
-.offers-seal-label{font-size:var(--gf-type-caption);font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.15}
-.offers-hero-seal strong{font-family:var(--font-serif);font-size:clamp(2.1rem,3.1vw,2.75rem);line-height:1;font-weight:700;letter-spacing:-.04em;margin-block:.12rem .1rem}
-.offers-seal-meta{font-size:var(--gf-type-caption);font-weight:500;line-height:1.15}
 
 /* ---------- Reassurance card ---------- */
 .offers-value-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;margin-top:14px;padding:16px 6px;border:1px solid #ece4d8;border-radius:16px;background:#fffefb;box-shadow:0 6px 18px rgba(70,52,24,.06)}
@@ -150,26 +121,8 @@
 
 /* ---------- Narrower screens ---------- */
 @media(max-width:1100px){.offers-value-strip>div{padding-inline:14px;gap:11px}.offers-value-strip svg{width:26px;height:26px}.offers-featured-card{padding:22px 24px;min-height:195px}.offers-featured-card>div{max-width:72%}.offers-toolbar{flex-wrap:wrap;gap:12px}.offers-chips{flex-basis:100%}.offers-sort{margin-left:auto}.deal-card-prices{gap:7px}}
-/* Tablets and phones: the photo covers the whole (taller) hero, under a stronger green fade. */
-@media(max-width:1023px){.offers-hero-photo{left:0;width:100%;object-position:72% center}.offers-hero-overlay{background:linear-gradient(90deg,rgba(15,74,44,.97) 0%,rgba(15,74,44,.9) 44%,rgba(15,74,44,.45) 78%,rgba(15,74,44,.22) 100%)}}
-@media(min-width:640px) and (max-width:900px){.offers-hero-seal{width:7.25rem}.offers-hero-seal strong{font-size:2rem}.offers-hero-copy{max-width:28rem}.offers-value-strip{grid-template-columns:1fr 1fr;row-gap:16px;padding-block:16px}.offers-value-strip>div:nth-child(3){border-left:0}.offers-featured-grid{gap:16px}.offers-featured-card{padding:20px 22px;min-height:195px}.offers-featured-card>div{max-width:82%}.offers-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 16px}.offers-more{padding-inline:32px;min-height:205px}}
+@media(min-width:640px) and (max-width:900px){.offers-value-strip{grid-template-columns:1fr 1fr;row-gap:16px;padding-block:16px}.offers-value-strip>div:nth-child(3){border-left:0}.offers-featured-grid{gap:16px}.offers-featured-card{padding:20px 22px;min-height:195px}.offers-featured-card>div{max-width:82%}.offers-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 16px}.offers-more{padding-inline:32px;min-height:205px}}
 @media(max-width:639px){
-  .offers-hero{margin-block-start:.625rem;min-height:17rem;border-radius:1rem}
-  .offers-hero-photo{object-position:66% center}
-  .offers-hero-overlay{background:linear-gradient(108deg,rgba(15,74,44,.97) 0%,rgba(15,74,44,.9) 60%,rgba(15,74,44,.62) 100%)}
-  .offers-hero-inner{padding:1.25rem 1.25rem 1.4rem}
-  .offers-hero-copy{max-width:100%}
-  /* The seal sits top-right, so the pill and heading keep clear of it. */
-  .offers-hero-pill,.offers-hero h1{margin-right:5.25rem}
-  .offers-hero h1{line-height:1.1}
-  .offers-description{line-height:1.48;margin:.6rem 0 1rem}
-  /* Both actions fit on one line from about 390px wide; narrower phones stack them. */
-  .offers-hero-actions{gap:.5rem}
-  .offers-primary,.offers-secondary{min-height:40px;padding:8px 12px;gap:7px}
-  .offers-hero-seal{top:.85rem;right:.85rem;width:5.5rem}
-  .offers-hero-seal::after{inset:10%}
-  .offers-seal-label,.offers-seal-meta{font-size:.625rem;letter-spacing:.03em}
-  .offers-hero-seal strong{font-size:1.55rem}
   .offers-value-strip{grid-template-columns:1fr 1fr;gap:14px 0;padding:14px 4px;margin-top:12px}
   .offers-value-strip>div{padding:0 10px;gap:9px;align-items:flex-start}
   .offers-value-strip>div:nth-child(3){border-left:0}
@@ -185,7 +138,7 @@
   .offers-featured-button{padding:8px 17px;min-height:36px}
   .offers-selection{margin-top:52px;scroll-margin-top:142px}
   .offers-toolbar{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:12px;margin:18px 0 22px}
-  .offers-chips{margin:0 -16px;padding:0 16px;gap:6px}
+  .offers-chips{margin-inline:calc(-1 * var(--gf-store-gutter));padding-inline:var(--gf-store-gutter);gap:6px}
   .offers-tabs{gap:8px;padding-block:3px 4px}
   .offers-tabs button{padding:8px 14px;min-height:38px}
   .offers-sort{align-self:flex-end;padding-inline:14px;min-height:38px}
@@ -216,5 +169,5 @@
   .deals-store .store-announcement{min-height:35px}
   .deals-store .store-announcement>div{padding-block:8px}
 }
-@media(max-width:360px){.deal-card-add{gap:4px}.offers-grid{gap:14px 9px}.offers-hero-pill,.offers-hero h1{margin-right:4.75rem}.offers-hero-seal{width:5rem}}
-@media(prefers-reduced-motion:reduce){.offers-page *{transition:none!important}.offers-featured-card:hover,.deal-card:hover,.offers-primary:hover,.offers-featured-button:hover,.deal-card:hover .deal-card-photo>img{transform:none}.offer-skeleton{animation:none}}
+@media(max-width:360px){.deal-card-add{gap:4px}.offers-grid{gap:14px 9px}}
+@media(prefers-reduced-motion:reduce){.offers-page *{transition:none!important}.offers-featured-card:hover,.deal-card:hover,.offers-featured-button:hover,.deal-card:hover .deal-card-photo>img{transform:none}.offer-skeleton{animation:none}}

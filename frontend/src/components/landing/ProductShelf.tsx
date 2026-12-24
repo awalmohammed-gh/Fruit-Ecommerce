@@ -78,7 +78,7 @@ export default function ProductShelf({ id, title, detail, load, cacheKey, limit,
         {(links.length > 0 || action) && <div className="home-section-links">
           {action}
           {links.map((link) => (
-            <Link key={link.to} to={link.to} className="home-section-link">{link.label} <ArrowRight aria-hidden="true" /></Link>
+            <Link key={link.to} to={link.to} className="home-section-link"><span>{link.label}</span> <ArrowRight aria-hidden="true" /></Link>
           ))}
         </div>}
       </div>
