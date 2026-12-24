@@ -6,12 +6,13 @@
  * - settings, saveSettings: tax, the rider's part of the delivery fee, the percentage's start date, opening payments.
  * - rates, products, saveRate: the percentages (normal, per category, per product and size).
  * - sellers, seller, pay, finish, correct, payouts: what each seller is owed, and paying them.
+ * - checkPayout, confirmPayout: a payment Paystack is sending (services/paystackTransfers.ts).
  * - refuseWithdrawal: saying no to a seller's withdrawal request, with a reason (services/withdrawals.ts).
  * - refunds, refundable, refundSums, refund: money given back to customers.
  * Routes: routes/adminRoutes.ts. finance:read to look, finance:write to pay and refund; only the Super Admin changes
  * settings and percentages. Rules: services/finance.ts, commission.ts, sellerEarnings.ts, refunds.ts.
- * Every change goes to the platform operations log (or the seller's log) with who made it. Nothing here sends money:
- * staff send it by bank or mobile money and record the reference.
+ * Every change goes to the platform operations log (or the seller's log) with who made it. Money is sent
+ * by staff, who record the reference, or by Paystack when the Super Admin allows it and staff choose it.
  */
 import mongoose, { Types } from 'mongoose';
 import type { Request, Response } from 'express';
@@ -46,9 +47,11 @@ import { queueOrderEmail } from '../services/orderEmails.js';
 import { transaction } from '../services/orders.js';
 import { operatorCan } from '../services/platformOverview.js';
 import { isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrowRefundReference, type RefundBearer, type RefundPick } from '../services/refunds.js';
+import { paystackOn, paystackTestKey, PaystackUnavailable } from '../services/paystack.js';
+import { checkTransfer, confirmTransfer, sendTransfer, whyNotPaystack } from '../services/paystackTransfers.js';
 import { cashHeld, shortagesLeft } from '../services/riderPayments.js';
 import { cancelPayout, emptyBalance, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
-import { tellSellers } from '../services/sellerNotices.js';
+import { tellPaid, tellSellers } from '../services/sellerNotices.js';
 import { endRequest } from '../services/withdrawals.js';
 
 const DAY = 86_400_000;
@@ -89,6 +92,7 @@ async function shownSettings() {
   const [current, saved] = await Promise.all([financeSettings(), FinanceSettings.findById('finance').lean()]);
   return {
     ...current, commissionOn: commissionOn(current), noticeDays: COMMISSION_NOTICE_DAYS, earliestStart: noticeDay().toISOString().slice(0, 10),
+    paystack: { ready: paystackOn(), test: paystackTestKey() },
     updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse(),
   };
 }
@@ -110,8 +114,22 @@ async function refuseOwnBusiness(email: string, vendorId: Types.ObjectId) {
 const shownPayout = (payout: Pick<SellerPayoutDocument, '_id' | 'amount' | 'status' | 'to' | 'orders' | 'corrections' | 'startedBy'> & { [key: string]: unknown }, full: boolean) => ({
   _id: payout._id, amount: payout.amount, status: payout.status, to: { ...payout.to, number: full ? payout.to.number : maskedNumber(payout.to.number) },
   orders: payout.orders, corrections: payout.corrections, reference: payout.reference ?? '', cancelReason: payout.cancelReason ?? '',
-  startedBy: payout.startedBy, createdAt: payout.createdAt, finishedBy: payout.finishedBy ?? null, finishedAt: payout.finishedAt ?? null,
+  via: payout.via ?? 'hand', needsCode: !!payout.needsCode, startedBy: payout.startedBy, createdAt: payout.createdAt, finishedBy: payout.finishedBy ?? null, finishedAt: payout.finishedAt ?? null,
 });
+
+/** A payment Paystack is sending, for staff who may handle it. */
+async function paystackPayout(req: Request) {
+  const payout = await SellerPayout.findOne({ _id: validate.id(req.params.id, 'Payment'), via: 'paystack' });
+  if (!payout) throw new HttpError(404, 'Payment not found');
+  await refuseOwnBusiness(req.admin.email, payout.vendorId);
+  return payout;
+}
+/** What staff are told about a payment Paystack is sending. */
+function paystackSays(payout: SellerPayoutDocument) {
+  if (payout.status === 'paid') return `Paystack sent ${cedis(payout.amount)}. The seller was told.`;
+  if (payout.status === 'cancelled') return `The money was not sent, so it can be paid again. ${payout.cancelReason}`;
+  return payout.needsCode ? "Paystack sent a code to your business's phone. Type it in to send the money." : "Paystack is still sending the money. Don't send it yourself.";
+}
 
 /** Reads { items: [{ line, quantity }], deliveryFee, paidBy } from a refund request. */
 function readPicks(body: Record<string, unknown>) {
@@ -271,7 +289,7 @@ export const financeController = {
   settings: async (_req: Request, res: Response) => res.json({ settings: await shownSettings() }),
   /**
    * PUT (Super Admin): every finance rule at once. Body: { taxEnabled, taxRate, riderShare, commissionStartsAt:
-   * "YYYY-MM-DD" | null, payoutsOpen, holdDays }. A new start date gives sellers COMMISSION_NOTICE_DAYS whole days, because
+   * "YYYY-MM-DD" | null, payoutsOpen, paystackPayouts (kept as it is when left out), holdDays }. A new start date gives sellers COMMISSION_NOTICE_DAYS whole days, because
    * sellers were promised time to decide; they are told at once. New orders use the rest straight away.
    */
   saveSettings: async (req: Request, res: Response) => {
@@ -297,14 +315,16 @@ export const financeController = {
       taxEnabled: yesNo(body.taxEnabled, 'Choose whether customers pay tax'), taxRate: percentage(body.taxRate, MAX_TAX, 'a tax percentage'),
       riderShare: percentage(body.riderShare, 100, "the rider's part"), commissionStartsAt,
       payoutsOpen: yesNo(body.payoutsOpen, 'Choose whether sellers can be paid'), holdDays: holdDays as number,
+      paystackPayouts: yesNo(body.paystackPayouts ?? current.paystackPayouts, 'Choose whether Paystack may send money to sellers'),
     };
+    if (values.paystackPayouts && !current.paystackPayouts && !paystackOn()) throw new HttpError(409, "Paystack isn't set up, so it can't send money yet");
     if ((Object.keys(values) as (keyof FinanceValues)[]).every((key) => key === 'commissionStartsAt' ? sameStart : current[key] === values[key]))
       return void res.json({ message: 'Nothing changed', settings: await shownSettings() });
     const by = req.admin.email;
     await keep(await FinanceSettings.findById('finance') ?? new FinanceSettings({ _id: 'finance', ...values, updatedBy: by }), values, by);
     await recordOperation(req.admin, 'finance-settings-saved', { kind: 'finance', id: 'finance',
       label: `Tax ${values.taxEnabled ? `${values.taxRate}%` : 'off'}, rider ${values.riderShare}% of delivery, wait ${values.holdDays} days` },
-      `percentages ${commissionStartsAt ? commissionStartsAt.toISOString().slice(0, 10) : 'off'}, pay ${values.payoutsOpen ? 'open' : 'off'}`);
+      `percentages ${commissionStartsAt ? commissionStartsAt.toISOString().slice(0, 10) : 'off'}, pay ${values.payoutsOpen ? (values.paystackPayouts ? 'Paystack' : 'open') : 'off'}`);
     if (!sameStart) void tellSellers(commissionStartsAt ? {
       title: 'GreenFarm will keep a percentage of sales', message: `From ${day(commissionStartsAt)}, GreenFarm keeps a percentage of the price of goods you sell. See what you will receive on each product in Seller Center.`,
       more: ['Orders placed before that day are not affected, and the percentage is never taken from delivery or tax.', 'You decide whether to continue selling. If you have questions, contact GreenFarm before that day.'],
@@ -477,9 +497,9 @@ export const financeController = {
   seller: async (req: Request, res: Response) => {
     const seller = await sellerOf(req);
     const full = operatorCan(req.admin, 'finance:write');
-    const [balance, next, unpaid, details, payouts, settings] = await Promise.all([
+    const [balance, next, unpaid, details, payouts, settings, whyNot] = await Promise.all([
       sellerBalance(seller._id), nextPayout(seller._id), unpaidOrders(seller._id, { limit: 200 }), SellerPayoutDetails.findById(seller._id).lean(),
-      SellerPayout.find({ vendorId: seller._id }).sort({ createdAt: -1, _id: -1 }).limit(PAGE).lean(), financeSettings(),
+      SellerPayout.find({ vendorId: seller._id }).sort({ createdAt: -1, _id: -1 }).limit(PAGE).lean(), financeSettings(), whyNotPaystack(seller._id),
     ]);
     res.json({
       seller, balance, payoutsOpen: settings.payoutsOpen, holdDays: settings.holdDays,
@@ -487,23 +507,49 @@ export const financeController = {
       later: unpaid.filter((order) => order.state !== 'ready'),
       details: details && { method: details.method, provider: details.provider, number: full ? details.number : maskedNumber(details.number), name: details.name, branch: details.branch,
         changedAt: details.changedAt, changedRecently: details.changedAt.getTime() > Date.now() - 7 * DAY },
+      // Null while sending through Paystack is off. whyNot: why this seller can't be paid that way now.
+      paystack: settings.paystackPayouts ? { whyNot, test: paystackTestKey() } : null,
       request: details?.request ? { amount: details.request.amount, at: details.request.at } : null,
       payouts: payouts.map((payout) => shownPayout(payout as never, full)),
     });
   },
-  /** POST: starts a payment for exactly what was on screen. Body: { expected, detailsAt }. The money is sent by hand next. */
+  /**
+   * POST: starts a payment for exactly what was on screen. Body: { expected, detailsAt, via }. "hand" (also when left out):
+   * staff send the money next. "paystack": Paystack is asked to send it, only once the payment is safely saved.
+   */
   pay: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
-    const { expected, detailsAt } = req.body;
-    if (typeof expected !== 'number' || typeof detailsAt !== 'string') throw new HttpError(400, 'Reload the page and try again');
+    const { expected, detailsAt, via = 'hand' } = req.body;
+    if (typeof expected !== 'number' || typeof detailsAt !== 'string' || (via !== 'hand' && via !== 'paystack')) throw new HttpError(400, 'Reload the page and try again');
     const seller = await sellerOf(req);
     await refuseOwnBusiness(req.admin.email, seller._id);
     const payout = await transaction(async (session) => {
-      const payout = await startPayout(seller._id, expected, detailsAt, req.admin.email, session);
-      await recordOperation(req.admin, 'seller-payout-started', { kind: 'seller', id: String(seller._id), label: seller.name }, `${cedis(payout.amount)} for ${payout.orders.length} orders`, session);
+      const whyNot = via === 'paystack' ? await whyNotPaystack(seller._id, session) : null;
+      if (whyNot) throw new HttpError(409, whyNot);
+      const payout = await startPayout(seller._id, expected, detailsAt, req.admin.email, session, via);
+      await recordOperation(req.admin, 'seller-payout-started', { kind: 'seller', id: String(seller._id), label: seller.name }, `${cedis(payout.amount)} for ${payout.orders.length} orders${via === 'paystack' ? ', Paystack' : ''}`, session);
       return payout;
     }).catch(rethrowPayoutClash);
+    if (via === 'paystack') {
+      const sent = await sendTransfer(payout);
+      return void res.status(201).json({ message: paystackSays(sent), payout: shownPayout(sent.toObject() as never, true) });
+    }
     res.status(201).json({ message: `Send ${cedis(payout.amount)} to ${seller.name} now, then record it`, payout: shownPayout(payout.toObject() as never, true) });
+  },
+  /** POST /payouts/:id/check: asks Paystack what happened to a payment it is sending. */
+  checkPayout: async (req: Request, res: Response) => {
+    const payout = await checkTransfer(await paystackPayout(req)).catch((error: unknown) => {
+      throw error instanceof PaystackUnavailable ? new HttpError(502, "Paystack can't be reached right now. Try again in a minute.", {}, error.logReason) : error;
+    });
+    res.json({ message: paystackSays(payout), payout: shownPayout(payout.toObject() as never, true) });
+  },
+  /** POST /payouts/:id/code { code }: the code Paystack sent to the business's phone. */
+  confirmPayout: async (req: Request, res: Response) => {
+    validate.bodyObject(req.body);
+    const { code } = req.body;
+    if (typeof code !== 'string' || !/^\d{4,8}$/.test(code)) throw new HttpError(400, 'Enter the code from Paystack, digits only');
+    const payout = await confirmTransfer(await paystackPayout(req), code);
+    res.json({ message: paystackSays(payout), payout: shownPayout(payout.toObject() as never, true) });
   },
   /** POST /payouts/:id/paid { reference } or /payouts/:id/cancel { reason }: what happened to a payment being sent. */
   finish: async (req: Request, res: Response) => {
@@ -519,8 +565,7 @@ export const financeController = {
       if (result.changed) await recordOperation(req.admin, paid ? 'seller-payout-paid' : 'seller-payout-cancelled', { kind: 'seller', id: String(result.payout.vendorId), label: `${cedis(result.payout.amount)}${paid ? `, ${reference}` : ''}` }, undefined, session, reason);
       return result;
     }).catch(rethrowPayoutClash);
-    if (paid && changed) void tellSellers({ title: 'GreenFarm paid you', message: `We sent ${cedis(payout.amount)} to your ${payout.to.provider} account ${maskedNumber(payout.to.number)} for ${payout.orders.length} ${payout.orders.length === 1 ? 'order' : 'orders'}. Reference: ${reference}.`,
-      more: ['If it has not arrived, contact GreenFarm with this reference.'] }, [payout.vendorId]);
+    if (paid && changed) tellPaid(payout);
     res.json({ message: paid ? `${cedis(payout.amount)} recorded as paid` : 'Payment cancelled. The money is ready to be paid again.', payout: shownPayout(payout.toObject() as never, true) });
   },
   /** POST { reason }: says no to a seller's withdrawal request. The money stays theirs, and they are told why. */

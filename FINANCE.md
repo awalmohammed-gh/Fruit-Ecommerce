@@ -69,6 +69,25 @@ An order belongs to one payment only, and a transaction ID can be used once, so 
 
 Changing where the money goes needs the owner's password, and the owner gets an email about it.
 
+### Letting Paystack send the money
+
+Off until the Super Admin switches on **Let Paystack send the money** in Tax & Money Settings. Staff still press **Pay** and
+type their password; they then choose **Paystack** or **I send it myself**. Paystack's answer finishes the payment:
+
+| Paystack says | What happens here |
+|---|---|
+| Sent | Paid, and the seller is told |
+| Refused, failed or returned | The orders are ready to be paid again; the Super Admin gets a notice with the reason |
+| Still sending, or no answer | "Being sent". The orders stay locked, so nobody pays twice. Press **Check with Paystack** |
+| Needs a code | Type the code Paystack sent to the business's phone |
+
+- Mobile money only, and not within 48 hours after the seller changed the account. Those are paid by hand.
+- The money and Paystack's fee come from GreenFarm's Paystack balance. The fee is not counted on the Money pages.
+- With a test key no real money moves, but orders are marked as paid. Use a live key for real sellers.
+- Paystack's notices must reach `/api/payments/paystack/webhook` (the same address as for customers' payments).
+
+The code is in `backend/services/paystackTransfers.ts`.
+
 ### When a seller asks for their money
 
 Sellers don't have to wait for the promised day: **Request withdrawal** on their Earnings page asks for everything that is

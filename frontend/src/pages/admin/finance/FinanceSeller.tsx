@@ -1,13 +1,15 @@
 /**
  * One seller's money (/admin/finance/sellers/:vendorId). Module: admin, finance.
- * Paying happens in two steps, because the money is sent by hand from GreenFarm's mobile money or bank:
+ * Paying by hand happens in two steps, because the money is sent from GreenFarm's own mobile money or bank:
  *   1. "Start payment" fixes the orders, the amount and the account, so nobody else can pay the same orders;
  *   2. after sending it, its transaction ID is recorded, or the payment is cancelled and the orders are ready again.
+ * When the Super Admin allows it, staff can choose Paystack instead: it sends the money and its own answer finishes the
+ * payment. If it needs a code or takes longer, the payment stays here as "being sent" with what to do.
  *
  * A seller can ask for their money (a withdrawal request). Paying them answers it; "Say no" refuses it with a reason.
  *
  * Props: none. State: the open dialog. Hooks: useResource (scoped to the seller), useSubmit, useAdminAuth.
- * API: financeApi.seller, pay, markPaid, cancelPayout, correct, refuseWithdrawal (finance:write to change; the server checks the amount and
+ * API: financeApi.seller, pay, markPaid, cancelPayout, checkPayout, confirmPayout, correct, refuseWithdrawal (finance:write to change; the server checks the amount and
  * the account against what was on screen, and refuses staff who belong to the business).
  */
 import { useState } from "react";
@@ -47,23 +49,34 @@ const Where = ({ to }: { to: Account }) => (
   </dl>
 );
 
-interface DialogProps { data: SellerMoney; onClose: () => void; onSaved: () => void }
+interface Answer { message: string; payout?: Payout }
+interface DialogProps { data: SellerMoney; onClose: () => void; onSaved: (answer: Answer) => void }
+/** Paystack can answer that the money wasn't sent. The page then says so in red, so no green message is shown. */
+const fromPaystack = async (request: Promise<Required<Answer>>) => {
+  const answer = await request;
+  return answer.payout.status === "cancelled" ? { ...answer, message: "" } : answer;
+};
 
 function PayDialog({ data, onClose, onSaved }: DialogProps) {
   const { busy, error, submit } = useSubmit("Unable to start this payment");
-  const { next, details, seller } = data;
+  const { next, details, seller, paystack } = data;
+  const [via, setVia] = useState<Payout["via"]>(paystack && !paystack.whyNot ? "paystack" : "hand");
+  const auto = via === "paystack";
   if (!details) return null;
   return (
-    <FormDialog title={`Pay ${money(next.amount)} to ${seller.name}`} description={`For ${plural(next.orders.length, "order")}${next.corrections.length ? ` and ${plural(next.corrections.length, "correction")}` : ""}. Nothing is sent by itself.`} submitLabel="Start payment" busy={busy} error={error} onClose={onClose}
-      onSubmit={() => { void submit(() => financeApi.pay(seller._id, { expected: next.amount, detailsAt: details.changedAt }), onSaved); }}>
+    <FormDialog title={`Pay ${money(next.amount)} to ${seller.name}`} description={`For ${plural(next.orders.length, "order")}${next.corrections.length ? ` and ${plural(next.corrections.length, "correction")}` : ""}.`} submitLabel={auto ? `Send ${money(next.amount)} now` : "Start payment"} busy={busy} error={error} onClose={onClose}
+      onSubmit={() => { void submit(() => fromPaystack(financeApi.pay(seller._id, { expected: next.amount, detailsAt: details.changedAt, via })), onSaved); }}>
+      {paystack && !paystack.whyNot && <RadioList label="Who sends the money?" value={via} onChange={setVia} disabled={busy} choices={[{ value: "paystack", label: "Paystack", hint: "Leaves GreenFarm's Paystack balance now" }, { value: "hand", label: "I send it myself", hint: "Then record the transaction ID" }]} />}
       <Where to={details} />
+      {paystack?.whyNot && <Notice tone="info">{paystack.whyNot}</Notice>}
       {details.changedRecently && <Notice tone="warning">This account was changed on {date(details.changedAt, true)}. Phone the seller to make sure they did it before you send money.</Notice>}
-      <Notice tone="info">After this, send the money yourself, then come back and record its transaction ID.</Notice>
+      {!auto && <Notice tone="info">After this, send the money yourself, then come back and record its transaction ID.</Notice>}
+      {auto && <Notice tone="warning">{paystack?.test ? "This is a Paystack test key: no real money is sent, but the orders are marked as paid." : "The money goes straight away and can't be called back. Check the number and the name first."}</Notice>}
     </FormDialog>
   );
 }
 
-function FinishDialog({ payout, cancel, onClose, onSaved }: { payout: Payout; cancel: boolean; onClose: () => void; onSaved: () => void }) {
+function FinishDialog({ payout, cancel, onClose, onSaved }: { payout: Payout; cancel: boolean; onClose: () => void; onSaved: DialogProps["onSaved"] }) {
   const [text, setText] = useState("");
   const { busy, error, submit } = useSubmit(cancel ? "Unable to cancel this payment" : "Unable to record this payment");
   return (
@@ -73,6 +86,24 @@ function FinishDialog({ payout, cancel, onClose, onSaved }: { payout: Payout; ca
       {cancel ? <TextField label="Why?" value={text} onChange={setText} lines={2} autoFocus disabled={busy} placeholder="e.g. The number was refused by the network" />
         : <TextField label="Transaction ID or bank reference" value={text} onChange={setText} max={60} autoFocus disabled={busy} hint="From the mobile money message or the bank. Each one can be used once." />}
     </FormDialog>
+  );
+}
+
+/** A payment Paystack is sending: where it is now, the code it may ask for, and asking it again. */
+function PaystackPayment({ payout, canWrite, onSaved }: { payout: Payout; canWrite: boolean; onSaved: DialogProps["onSaved"] }) {
+  const [code, setCode] = useState("");
+  const { busy, error, submit } = useSubmit("Unable to ask Paystack");
+  const done = (answer: Answer) => { setCode(""); onSaved(answer); };
+  return (
+    <form className={styles.stack16} noValidate onSubmit={(event) => { event.preventDefault(); void submit(() => fromPaystack(financeApi.confirmPayout(payout._id, code.trim())), done); }}>
+      <Notice tone={payout.needsCode ? "warning" : "info"}>{payout.needsCode ? "Paystack sent a code to your business's phone. The money goes once you type it here." : "Paystack is sending this money. Don't send it yourself. To see whether it arrived, press Check with Paystack."}</Notice>
+      {canWrite && payout.needsCode && <TextField label="Code from Paystack" value={code} onChange={setCode} max={8} disabled={busy} />}
+      {error && <Notice tone="error">{error}</Notice>}
+      {canWrite && <div className={styles.actionBarEnd}>
+        <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={() => { void submit(() => fromPaystack(financeApi.checkPayout(payout._id)), done); }}>Check with Paystack</button>
+        {payout.needsCode && <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={busy || !/^\d{4,8}$/.test(code.trim())}><CheckIcon aria-hidden="true" /> Send the money</button>}
+      </div>}
+    </form>
   );
 }
 
@@ -110,8 +141,10 @@ export default function FinanceSeller() {
   const canWrite = adminCan(admin, "finance:write");
   const { data, error, errorStatus, reload } = useResource(`admin-finance-seller:${vendorId}`, () => financeApi.seller(vendorId), vendorId);
   const [dialog, setDialog] = useState<"pay" | "paid" | "cancel" | "correct" | "refuse" | null>(null);
+  // What Paystack answered last, kept on the page.
+  const [answered, setAnswered] = useState<Payout | null>(null);
   const close = () => setDialog(null);
-  const saved = () => { setDialog(null); reload(); };
+  const saved = ({ payout }: Answer) => { setDialog(null); setAnswered(payout?.via === "paystack" ? payout : null); reload(); };
   const back = <Link to="/admin/finance/sellers" className={`${ui.button} ${ui.secondary}`}><ArrowLeftIcon aria-hidden="true" /> All sellers</Link>;
 
   if (!data) {
@@ -134,6 +167,8 @@ export default function FinanceSeller() {
         <StatCard label="In the waiting days" icon={ClockIcon} value={money(balance.holding.amount)} note={`${plural(data.holdDays, "day")} after the customer paid`} />
         <StatCard label="Not with GreenFarm yet" icon={BanknoteIcon} tone="warning" value={money(balance.waiting.amount)} note={plural(balance.waiting.orders, "order")} />
       </section>
+      {answered?.status === "cancelled" && <Notice tone="error">{money(answered.amount)} was not sent, so it can be paid again. {answered.cancelReason}</Notice>}
+      {answered?.status === "paid" && <Notice tone="info">Paystack sent {money(answered.amount)}. The seller was told.</Notice>}
       {balance.late && <Notice>This money should have been sent by {date(balance.payBy!)}. The seller agreement promises it.</Notice>}
       {request && !sending && <Panel title={`${seller.name} asked for ${money(request.amount)}`} description={`On ${date(request.at, true)}. Check the account below, then pay.`} actions={<Badge tone="info">Requested</Badge>}>
         <div className={styles.stack16}>
@@ -147,11 +182,13 @@ export default function FinanceSeller() {
       {sending && <Panel title={`${money(sending.amount)} is being sent`} description={`Started ${date(sending.createdAt, true)} by ${sending.startedBy}, for ${plural(sending.orders.length, "order")}.`} actions={<Badge tone="info">Being sent</Badge>}>
         <div className={styles.stack16}>
           <Where to={sending.to} />
-          <Notice tone="info">Send the money from GreenFarm's account, then record the transaction ID here. Don't send it twice: if you are not sure, check GreenFarm's statement first.</Notice>
-          {canWrite && <div className={styles.actionBarEnd}>
-            <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setDialog("cancel")}>It wasn't sent</button>
-            <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setDialog("paid")}><CheckIcon aria-hidden="true" /> I sent the money</button>
-          </div>}
+          {sending.via === "paystack" ? <PaystackPayment payout={sending} canWrite={canWrite} onSaved={saved} /> : <>
+            <Notice tone="info">Send the money from GreenFarm's account, then record the transaction ID here. Don't send it twice: if you are not sure, check GreenFarm's statement first.</Notice>
+            {canWrite && <div className={styles.actionBarEnd}>
+              <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setDialog("cancel")}>It wasn't sent</button>
+              <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setDialog("paid")}><CheckIcon aria-hidden="true" /> I sent the money</button>
+            </div>}
+          </>}
         </div>
       </Panel>}
       <div className={styles.mainGrid}>

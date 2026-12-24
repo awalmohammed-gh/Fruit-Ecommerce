@@ -79,9 +79,12 @@ export function usePaystack(value: Settings | null) {
 }
 /** Whether riders can ask for mobile money at the door through Paystack. */
 export const paystackOn = () => settings !== null;
+/** A test key moves pretend money only. */
+export const paystackTestKey = () => !!settings?.secretKey.startsWith("sk_test_");
 
-class PaystackUnavailable extends HttpError {
-  constructor(reason: string) {
+/** `refusal`: Paystack read the request and said no, in its own words. Without it, we can't know what Paystack did. */
+export class PaystackUnavailable extends HttpError {
+  constructor(reason: string, public refusal?: string) {
     super(
       502,
       "Mobile money isn't working right now. Try again in a minute, or pay in cash.",
@@ -91,8 +94,8 @@ class PaystackUnavailable extends HttpError {
   }
 }
 
-/** One call to Paystack's API with the secret key. Null when Paystack answers that the transaction doesn't exist. */
-async function paystackCall<T>(
+/** One call to Paystack's API with the secret key. Null when Paystack answers that the transaction doesn't exist. Also used by services/paystackTransfers.ts. */
+export async function paystackCall<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T | null> {
@@ -128,7 +131,12 @@ async function paystackCall<T>(
   )
     return null;
   if (!response.ok || body?.status !== true || !body.data)
-    throw new PaystackUnavailable(`${response.status} ${body?.message ?? ""}`);
+    throw new PaystackUnavailable(
+      `${response.status} ${body?.message ?? ""}`,
+      response.status >= 400 && response.status < 500 && response.status !== 408
+        ? (body?.message ?? "it refused the request").slice(0, 200)
+        : undefined,
+    );
   return body.data;
 }
 

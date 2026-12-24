@@ -10,8 +10,8 @@ import FinanceSettings, { FINANCE_START, type FinanceValues } from '../models/Fi
 export async function financeSettings(session: ClientSession | null = null): Promise<FinanceValues> {
   const saved = await FinanceSettings.findById('finance').select('-history').session(session).lean();
   if (!saved) return { ...FINANCE_START };
-  const { taxEnabled, taxRate, riderShare, commissionStartsAt, payoutsOpen, holdDays } = saved;
-  return { taxEnabled, taxRate, riderShare, commissionStartsAt: commissionStartsAt ?? null, payoutsOpen, holdDays };
+  const { taxEnabled, taxRate, riderShare, commissionStartsAt, payoutsOpen, paystackPayouts, holdDays } = saved;
+  return { taxEnabled, taxRate, riderShare, commissionStartsAt: commissionStartsAt ?? null, payoutsOpen, paystackPayouts: paystackPayouts ?? false, holdDays };
 }
 
 /** The tax percentage charged now: 0 while tax is off. */

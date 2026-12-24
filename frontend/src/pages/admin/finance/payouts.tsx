@@ -17,5 +17,5 @@ export const payoutColumns = (withSeller: boolean): Column<Payout>[] => [
   { key: "status", header: "Status", render: (payout) => <Badge tone={STATUS[payout.status].tone}>{STATUS[payout.status].label}</Badge> },
   { key: "to", header: "Sent to", render: (payout) => <div className={ui.cellStack}><span>{payout.to.provider} {payout.to.number}</span><span className={ui.cellSecondary}>{payout.to.name}</span></div> },
   { key: "reference", header: "Reference", render: (payout) => payout.status === "cancelled" ? <span className={ui.cellSecondary}>{payout.cancelReason}</span> : payout.reference ? <span className={ui.mono}>{payout.reference}</span> : <span className={ui.cellSecondary}>–</span> },
-  { key: "by", header: "By", render: (payout) => <span className={ui.cellSecondary}>{payout.finishedBy ?? payout.startedBy}</span> },
+  { key: "by", header: "By", render: (payout) => <span className={ui.cellSecondary}>{payout.via === "paystack" ? `${payout.startedBy}, with Paystack` : payout.finishedBy ?? payout.startedBy}</span> },
 ];

@@ -161,7 +161,9 @@ export function adminRoutes(config: AppConfig) {
   router.get('/finance/sellers', readFinance, finance.sellers); router.get('/finance/sellers/:vendorId', readFinance, finance.seller);
   router.post('/finance/sellers/:vendorId/payouts', writeFinance, finance.pay); router.post('/finance/sellers/:vendorId/corrections', writeFinance, finance.correct);
   router.post('/finance/sellers/:vendorId/withdrawal/refuse', writeFinance, finance.refuseWithdrawal);
-  router.get('/finance/payouts', readFinance, finance.payouts); router.post('/finance/payouts/:id/:result', writeFinance, finance.finish);
+  router.get('/finance/payouts', readFinance, finance.payouts);
+  router.post('/finance/payouts/:id/check', writeFinance, finance.checkPayout); router.post('/finance/payouts/:id/code', writeFinance, finance.confirmPayout);
+  router.post('/finance/payouts/:id/:result', writeFinance, finance.finish);
   router.get('/finance/refunds', readFinance, finance.refunds); router.get('/finance/refunds/order/:number', readFinance, finance.refundable);
   router.post('/finance/refunds/sums', readFinance, finance.refundSums); router.post('/finance/refunds', writeFinance, finance.refund);
   // Brands' payments for adverts: Finance confirms the money it has seen (never the people who prepare the advert).

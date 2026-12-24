@@ -29,11 +29,13 @@ export interface FinanceValues {
   commissionStartsAt: Date | null;
   /** Sellers can be paid, and see what is ready for them. */
   payoutsOpen: boolean;
+  /** Staff can have Paystack send a seller's money instead of sending it by hand (services/paystackTransfers.ts). */
+  paystackPayouts: boolean;
   /** Days between a customer paying and the seller's money being ready, so problems are found first. */
   holdDays: number;
 }
 export const FINANCE_START: FinanceValues = {
-  taxEnabled: true, taxRate: pricing.taxRate * 100, riderShare: 0, commissionStartsAt: null, payoutsOpen: false, holdDays: 2,
+  taxEnabled: true, taxRate: pricing.taxRate * 100, riderShare: 0, commissionStartsAt: null, payoutsOpen: false, paystackPayouts: false, holdDays: 2,
 };
 
 const values = {
@@ -42,6 +44,7 @@ const values = {
   riderShare: { ...percent(100), required: true },
   commissionStartsAt: { type: Date, default: null },
   payoutsOpen: { type: Boolean, required: true },
+  paystackPayouts: { type: Boolean, default: false },
   holdDays: { type: Number, required: true, min: 0, max: MAX_HOLD_DAYS, validate: Number.isInteger },
 } as const;
 

@@ -5,6 +5,8 @@
  * Sent in the background after a change is saved, one business after the other, so a mail problem never undoes it.
  */
 import type { Types } from 'mongoose';
+import type { SellerPayoutDocument } from '../models/SellerPayout.js';
+import { maskedNumber } from '../models/SellerPayoutDetails.js';
 import Vendor from '../models/Vendor.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { inBackground } from './background.js';
@@ -25,4 +27,10 @@ export function tellSellers(notice: SellerMoneyNotice, vendorIds?: Types.ObjectI
       await sendSellerMoneyEmail(seller, notice).catch(() => console.error('A seller money email could not be sent'));
     }
   });
+}
+
+/** Tells a seller their money was sent, by staff or by Paystack. */
+export function tellPaid({ vendorId, amount, to, orders, reference }: SellerPayoutDocument) {
+  void tellSellers({ title: 'GreenFarm paid you', message: `We sent GH₵${amount.toFixed(2)} to your ${to.provider} account ${maskedNumber(to.number)} for ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}. Reference: ${reference}.`,
+    more: ['If it has not arrived, contact GreenFarm with this reference.'] }, [vendorId]);
 }
