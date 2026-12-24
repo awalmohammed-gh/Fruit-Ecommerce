@@ -1,14 +1,14 @@
 /**
  * A delivery partner's delivery details (/delivery-partner/deliveries/:id). Shows customer contact and address only
  * when supplied for active delivery work. Phase 11: an independent seller's order shows "Collect from" first, with
- * the seller's pickup location, directions, phone and a maps link (sent by the API only while the delivery is
+ * the seller's pickup location, directions, phone and the road there (sent by the API only while the delivery is
  * current); GreenFarm's own orders leave the GreenFarm store as before.
  * At the door, while the customer's money isn't in yet, the page refreshes every 5 seconds, so a mobile money payment on
  * their order page shows here without a tap.
  */
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageSquareTextIcon, NavigationIcon, PackageIcon, PhoneIcon, StoreIcon, WalletIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageSquareTextIcon, PackageIcon, PhoneIcon, StoreIcon, WalletIcon } from "lucide-react";
 import { deliveryApi } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
 import { MomoStatus, PrimaryAction, SecondaryActions } from "../../components/Delivery/DeliveryCard";
@@ -17,10 +17,11 @@ import { riderLive, useLiveChanges } from "../../hooks/useLiveChanges";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import StatusBadge from "../../components/Delivery/StatusBadge";
 import DeliverySteps from "../../components/Delivery/DeliverySteps";
+import DirectionsButton from "../../components/Delivery/DirectionsButton";
 import { ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
 import { awaitingPayment, paymentText, tripDue } from "../../utils/doorPayment";
-import { cedis, deliveryDirections, deliveryStatusLabel, shortDate, time } from "../../utils/delivery";
+import { addressWords, cedis, deliveryStatusLabel, shortDate, time } from "../../utils/delivery";
 
 
 function Section({ icon: Icon, title, children }: { icon: typeof MapPinIcon; title: string; children: ReactNode }) {
@@ -53,7 +54,7 @@ export default function DeliveryDetail() {
   const { address, recipient } = order;
   // One payment for every part of a trip: the amount to collect is the trip's, as on the other pages.
   const trip = order.trip && order.trip.parts.length > 1 ? order.trip : null;
-  const mapsUrl = deliveryDirections(address);
+  const directions = "[&>svg]:size-4 inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline";
   const open = delivery.status === "Assigned" || delivery.status === "Accepted" || delivery.status === "Picked Up" || delivery.status === "On The Way";
 
   return (
@@ -85,9 +86,7 @@ export default function DeliveryDetail() {
         </dl>
         <div className="mt-2 flex flex-wrap gap-x-4">
           {order.pickup.phone && <a href={`tel:${order.pickup.phone}`} className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline tabular-nums"><PhoneIcon className="size-4" aria-hidden="true" /> Call the seller</a>}
-          <a href={deliveryDirections({ ...order.pickup, line1: order.pickup.address })} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
-            <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps
-          </a>
+          <DirectionsButton kind="Pickup" name={order.pickup.name} address={addressWords({ ...order.pickup, line1: order.pickup.address })} className={directions} />
         </div>
         <p className="mt-2 text-ui-caption text-app-text-light">Give the seller the order number #{order.number} when you collect it.</p>
       </Section>}
@@ -108,9 +107,7 @@ export default function DeliveryDetail() {
           {address.digitalAddress && <div className="flex gap-2"><dt className="text-app-text-light w-32 shrink-0">GhanaPost GPS</dt><dd className="font-mono text-zinc-800">{address.digitalAddress}</dd></div>}
           {address.landmark && <div className="flex gap-2"><dt className="text-app-text-light w-32 shrink-0">Landmark</dt><dd className="text-zinc-800">{address.landmark}</dd></div>}
         </dl>
-        <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
-          <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps
-        </a>
+        <DirectionsButton kind="Drop-off" name={recipient.name || "the customer"} address={addressWords(address)} className={`mt-2 ${directions}`} />
       </Section>}
 
       {delivery.notes && (

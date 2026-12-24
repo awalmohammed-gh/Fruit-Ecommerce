@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import type { PartnerDelivery } from '../src/frontApisRoute/delivery.ts';
 import type { DeliveryStatus, TripSummary } from '../src/types/index.ts';
 import { groupStops, moneyAtDoor, orderWords, partHoldingUp, planRun, reachedAt, routePlaces, sellerOf, stopTask, whenWords } from '../src/utils/riderRun.ts';
-import { deliveryDirections, routeDirections, routeMap } from '../src/utils/delivery.ts';
-import { createLocationShare } from '../src/utils/locationShare.ts';
+import { addressWords, riderQuiet, roadMap, routeDirections, routeMap } from '../src/utils/delivery.ts';
+import { createLocationShare, findMe } from '../src/utils/locationShare.ts';
 
 type Part = [id: string, seller: string, status: DeliveryStatus | null, total: number, orderStatus?: string];
 const trip = (parts: Part[]): TripSummary => {
@@ -124,10 +124,39 @@ test('the route goes from every pickup to the customer, and what is collected is
 
 test('map links name every address in order, and never the GPS code', () => {
   const home = { line1: '4 Oxford Street', line2: 'Osu', city: 'Accra', region: 'Greater Accra', digitalAddress: 'GA-183-8164', landmark: 'Blue gate' };
-  assert.equal(new URL(deliveryDirections(home)).searchParams.get('destination'), '4 Oxford Street, Osu, Accra, Greater Accra, Ghana');
+  assert.equal(new URL(routeDirections([addressWords(home)])).searchParams.get('destination'), '4 Oxford Street, Osu, Accra, Greater Accra, Ghana');
   const road = new URL(routeDirections(['Spintex Road, Accra, Ghana', '12 Market Road, Accra', '4 Oxford Street, Accra'])).searchParams;
   assert.deepEqual([road.get('waypoints'), road.get('destination')], ['Spintex Road, Accra, Ghana|12 Market Road, Accra, Ghana', '4 Oxford Street, Accra, Ghana']);
   const map = new URL(routeMap(['Spintex Road, Accra, Ghana', '12 Market Road, Accra', '4 Oxford Street, Accra']));
   assert.deepEqual([map.searchParams.get('saddr'), map.searchParams.get('daddr')], ['Spintex Road, Accra, Ghana', '12 Market Road, Accra, Ghana to:4 Oxford Street, Accra, Ghana']);
   assert.equal(new URL(routeMap(['4 Oxford Street, Accra'])).searchParams.get('q'), '4 Oxford Street, Accra, Ghana', 'one address: a pin');
+});
+
+test('the road map starts where the phone is, or shows the address alone when that is not known', () => {
+  const road = new URL(roadMap('4 Oxford Street, Accra', { lat: 5.5600004, lng: -0.205 })).searchParams;
+  assert.deepEqual([road.get('saddr'), road.get('daddr'), road.get('output')], ['5.56000,-0.20500', '4 Oxford Street, Accra, Ghana', 'embed']);
+  assert.equal(roadMap('4 Oxford Street, Accra', null), routeMap(['4 Oxford Street, Accra']));
+});
+
+test('a customer is told when the rider was not seen for more than three minutes', () => {
+  const now = Date.parse('2026-12-24T12:10:00Z');
+  assert.equal(riderQuiet('2026-12-24T12:08:00Z', now), false);
+  assert.equal(riderQuiet('2026-12-24T12:06:59Z', now), true);
+});
+
+test('finding the phone once: its position, or null when it refuses, never answers or has no location', async (t) => {
+  const phone = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
+  t.after(() => Object.defineProperty(globalThis, 'navigator', phone));
+  const answering = (getCurrentPosition?: (found: (at: object) => void, failed: (why: object) => void) => void) =>
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: getCurrentPosition ? { geolocation: { getCurrentPosition } } : {} });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  answering((found) => found({ coords: { latitude: 5.6, longitude: -0.2, accuracy: 8 } }));
+  assert.deepEqual(await findMe(), { lat: 5.6, lng: -0.2 });
+  answering((_found, failed) => failed({ code: 1 }));
+  assert.equal(await findMe(), null);
+  answering(() => {});
+  const ignored = findMe(); t.mock.timers.tick(10_000);
+  assert.equal(await ignored, null, 'the question was never answered');
+  answering();
+  assert.equal(await findMe(), null);
 });

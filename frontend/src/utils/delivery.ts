@@ -90,10 +90,17 @@ export function routeDirections(addresses: string[]) {
   const stops = addresses.slice(0, -1).map(forMaps).join("%7C");
   return `https://www.google.com/maps/dir/?api=1&destination=${forMaps(addresses.at(-1) ?? "")}${stops && `&waypoints=${stops}`}`;
 }
-export const deliveryDirections = (address: Parameters<typeof addressWords>[0]) => routeDirections([addressWords(address)]);
 
 /** A Google map to show inside a page: the road through the addresses in order, or one place when there is only one. */
 export function routeMap(addresses: string[]) {
   const [from = "", ...rest] = addresses.map(forMaps);
   return `https://maps.google.com/maps?${rest.length ? `saddr=${from}&daddr=${rest.join("+to:")}` : `q=${from}`}&output=embed`;
 }
+export interface Position { lat: number; lng: number }
+/** The same map from where someone is now to an address, or the address alone when that isn't known. */
+export function roadMap(address: string, from: Position | null) {
+  return from ? `https://maps.google.com/maps?saddr=${from.lat.toFixed(5)},${from.lng.toFixed(5)}&daddr=${forMaps(address)}&output=embed` : routeMap([address]);
+}
+/** The rider's phone sends its position every 15 seconds. After this long without one, the customer is told. */
+const QUIET_AFTER = 3 * 60_000;
+export const riderQuiet = (updatedAt: string, now = Date.now()) => now - new Date(updatedAt).getTime() > QUIET_AFTER;

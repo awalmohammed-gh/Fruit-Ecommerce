@@ -1,0 +1,22 @@
+/* LiveMap.tsx */
+.card { overflow: hidden; border: 1px solid var(--color-app-border); border-radius: 1rem; background: #fff; }
+.card header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.85rem 1rem; }
+.card header > div { flex: 1 1 14rem; }
+.card h3 { color: #1f2937; font-size: var(--gf-type-card); font-weight: 600; }
+.card header p { color: #526057; font-size: 0.82rem; }
+.card header p[data-quiet="true"] { color: #8a4b00; font-weight: 600; }
+.card button { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.75rem; padding: 0.3rem 0.9rem; border: 1px solid #126b35; border-radius: 0.65rem; background: #fff; color: #126b35; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.card button:hover { background: #eff7ef; }
+.card button svg { flex: none; width: 1.1rem; height: 1.1rem; }
+/* Its own layer: Leaflet's high z-index values stay below the store's header. */
+.map { position: relative; isolation: isolate; height: clamp(18rem, 45vh, 26rem); }
+.map > :first-child { width: 100%; height: 100%; }
+/* At the top, so it isn't hidden behind a phone's bottom menu. */
+.map > button { position: absolute; top: 0.7rem; right: 0.7rem; z-index: 1000; border-radius: 2rem; box-shadow: 0 3px 12px #0003; }
+.rider { display: grid; place-items: center; border: 3px solid #fff; border-radius: 50%; background: #126b35; color: #fff; box-shadow: 0 2px 8px #0005; }
+.rider svg { width: 1.5rem; height: 1.5rem; }
+.waiting { display: flex; align-items: center; justify-content: center; gap: 0.7rem; min-height: 7rem; padding: 1rem; border: 1px solid var(--color-app-border); border-radius: 1rem; background: #f2f8f3; color: #3f6650; font-size: var(--gf-type-body); font-weight: 500; }
+.waiting svg { flex: none; width: 1.6rem; height: 1.6rem; }
+@media (max-width: 30rem) {
+  .card header > div, .card header button { flex: 1 1 100%; }
+}

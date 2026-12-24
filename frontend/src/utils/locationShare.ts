@@ -6,7 +6,11 @@
  * createLocationShare(send, refused) watches the phone's position and sends it at most every SEND_EVERY for each delivery
  * carried. A lost signal doesn't stop it: the phone keeps looking and goes on by itself. Only the phone refusing access
  * does ("blocked"); then `refused` runs once, and start() tries again when the rider asks.
+ *
+ * findMe asks once where the phone is, for the road to the next address (components/Delivery/DirectionsButton.tsx).
  */
+import type { Position } from "./delivery.ts";
+
 export const SEND_EVERY = 15_000;
 /** GeolocationPositionError.PERMISSION_DENIED: the only problem that ends sharing. */
 const REFUSED = 1;
@@ -60,4 +64,16 @@ export function createLocationShare(send: Send, refused: () => void) {
     state: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
+}
+
+/** Where this phone is now, or null when it refuses, finds nothing or hasn't been allowed within FIND_WITHIN. */
+const FIND_WITHIN = 10_000;
+export function findMe(): Promise<Position | null> {
+  return new Promise((found) => {
+    if (!("geolocation" in navigator)) return found(null);
+    // The phone's own timeout starts only after the rider has answered its question, so this one covers both.
+    setTimeout(() => found(null), FIND_WITHIN);
+    navigator.geolocation.getCurrentPosition(({ coords }) => found({ lat: coords.latitude, lng: coords.longitude }), () => found(null),
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: FIND_WITHIN });
+  });
 }

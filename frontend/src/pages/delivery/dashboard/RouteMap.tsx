@@ -5,6 +5,8 @@
  * The map is always open (the owner's choice, 2026-12-24): the rider sees the road without a tap. Google therefore gets
  * the addresses, never a name or a phone number, whenever a delivery is under way and its map comes into view.
  * The iframe's address stays the same while the delivery's places do, so a refresh of the page's data doesn't reload it.
+ * It shows the whole delivery. The road from where the rider is now to the next place is Get directions
+ * (components/Delivery/DirectionsButton.tsx).
  * "Full screen" grows the same map over the page, so it doesn't load again, and leaves the phone's bottom menu showing
  * and working. It is a native popover: unlike a modal dialog it doesn't lock the rest of the page, and Escape, an Android
  * phone's back button or a tap on the menu closes it. A browser too old for popovers still grows it, from the styles.
@@ -43,7 +45,7 @@ export default function RouteMap({ places, goTo, customer }: { places: RoutePlac
         <small>Loading the map…</small>
         <iframe title="The route from pickup to drop-off" sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" loading="lazy" src={routeMap(known.map((place) => place.address))} />
       </div>
-      {known.length > 1 && <p>White circle: pickup. Red pin: drop-off at {customer}.</p>}
+      <p>{known.length > 1 && `White circle: pickup. Red pin: drop-off at ${customer}. `}<span>Move and zoom the map with two fingers.</span></p>
     </section>
   );
 }
