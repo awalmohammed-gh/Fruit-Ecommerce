@@ -28,7 +28,7 @@ interface CustomerAuth {
   /** Emails a code to confirm the address ({ verification }); signs in at once only where the server has no email. */
   register: (input: RegisterInput) => Promise<{ user: AuthUser } | { verification: SignUpVerification }>;
   /** Creates the account with the emailed code and signs in. */
-  verifySignUp: (email: string, code: string) => Promise<AuthUser>;
+  verifySignUp: (email: string, code: string, password: string) => Promise<AuthUser>;
   resendSignUpCode: (email: string) => Promise<SignUpVerification>;
   /** `everywhere`: on every device the account is signed in on, not only this one. */
   logout: (everywhere?: boolean) => Promise<void>;
@@ -105,7 +105,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
     const result = await authApi.register(input);
     return "verification" in result ? { verification: result.verification } : { user: signedIn(result) };
   };
-  const verifySignUp = async (email: string, code: string) => signedIn(await authApi.verifySignUp(email, code));
+  const verifySignUp = async (email: string, code: string, password: string) => signedIn(await authApi.verifySignUp(email, code, password));
   const resendSignUpCode = async (email: string) => (await authApi.resendSignUpCode(email)).verification;
   const logout = async (everywhere = false) => {
     // This browser stops receiving the account's push notifications, so the next person here doesn't see them.

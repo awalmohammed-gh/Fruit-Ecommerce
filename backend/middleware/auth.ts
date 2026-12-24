@@ -145,11 +145,16 @@ export async function endSession(req: Request, res: Response, config: AppConfig,
 /** Ends every sign-in an account has, e.g. after a password change or suspension. */
 export const endAllSessions = (account: AccountType, accountId: unknown) => Session.deleteMany({ accountType: account, accountId: String(accountId) });
 /**
- * "Sign out everywhere", this browser included. Push notifications are sent to a device whether or not anybody is signed
- * in there, so they are switched off too: a lost phone would otherwise go on showing them.
+ * Ends every sign-in and switches off push notifications on every device: for signing out everywhere, and when GreenFarm
+ * stops an account. Push is sent to a device whether or not anybody is signed in there, so without this a lost phone, or
+ * somebody who may no longer sign in, would go on seeing the account's notices.
  */
+export const endAllAccess = (account: AccountType, accountId: unknown) => Promise.all([
+  endAllSessions(account, accountId), PushSubscription.deleteMany({ accountType: account, accountId: String(accountId) }),
+]);
+/** "Sign out everywhere", this browser included. */
 export async function signOutEverywhere(res: Response, config: AppConfig, account: AccountType, accountId: unknown) {
-  await Promise.all([endAllSessions(account, accountId), PushSubscription.deleteMany({ accountType: account, accountId: String(accountId) })]);
+  await endAllAccess(account, accountId);
   clearCookie(res, config, account);
   res.json({ message: 'You are signed out on every device.' });
 }

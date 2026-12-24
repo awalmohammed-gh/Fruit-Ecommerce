@@ -49,8 +49,9 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(input),
     }),
-  verifySignUp: (email: string, code: string) =>
-    apiRequest<SignedIn<UserResponse>>("/auth/register/verify", { method: "POST", body: JSON.stringify({ email, code }) }),
+  // The password goes along so the server can tell this is the person who filled in the form (signUpController).
+  verifySignUp: (email: string, code: string, password: string) =>
+    apiRequest<SignedIn<UserResponse>>("/auth/register/verify", { method: "POST", body: JSON.stringify({ email, code, password }) }),
   resendSignUpCode: (email: string) =>
     apiRequest<CodeSent>("/auth/register/resend", { method: "POST", body: JSON.stringify({ email }) }),
   // Whether this address is the secret admin sign-in page (ADMIN_LOGIN_PATH, known only to the server).

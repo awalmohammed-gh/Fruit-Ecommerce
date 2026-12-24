@@ -6,7 +6,7 @@
  * Delivery staff don't use the Orders page: orders that need a rider are listed here (waiting), and only orders that are
  * or were delivery's work open (order). The cash a rider holds is Finance's; others only see that the limit is reached.
  * Delivery partners belong to the platform, not to vendors, so they can carry any seller's order.
- * Suspending a partner ends their sessions at once (endAllSessions). Assigning or inspecting an independent
+ * Suspending a partner ends their sessions at once (endAllAccess). Assigning or inspecting an independent
  * seller's order is written to that vendor's activity log, and pages of cross-vendor assignments are recorded in
  * the security log. The assignment itself is made by services/delivery.ts inside a transaction.
  * Phase 16: the assignments list always names the statuses it wants, so the page, its total and its tab counts come
@@ -38,7 +38,7 @@ import { adminOrderView } from "./adminOrderController.js";
 import { NEEDS_RIDER, forStaff, isDeliveryWork } from "../services/staffOrders.js";
 import { operatorCan } from "../services/platformOverview.js";
 import { hashReference, newReference } from "./deliveryController.js";
-import { endAllSessions } from "../middleware/auth.js";
+import { endAllAccess } from "../middleware/auth.js";
 import type { AppConfig } from "../types.js";
 import { cashHeld, riderPayments } from "../services/riderPayments.js";
 import { recordOperation } from "../models/PlatformOperation.js";
@@ -200,7 +200,7 @@ export function deliveryAdminController(_config: AppConfig) {
         at: new Date(),
       });
       await partner.save();
-      if (status === "Suspended") await endAllSessions("partner", partner._id);
+      if (status === "Suspended") await endAllAccess("partner", partner._id);
       await recordOperation(req.admin, "partner-application-reviewed", { kind: "partner", id: String(partner._id), label: partner.fullName }, status);
       // Suspension blocks the partner at once; anything they still hold needs a new partner.
       const openDeliveries =

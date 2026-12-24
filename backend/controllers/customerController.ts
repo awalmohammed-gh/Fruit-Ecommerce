@@ -9,7 +9,7 @@ import type { Request, Response } from "express";
 import User, { safeUser } from "../models/User.js";
 import Address, { safeAddress } from "../models/Address.js";
 import { HttpError } from "../middleware/errors.js";
-import { endAllSessions } from "../middleware/auth.js";
+import { endAllAccess } from "../middleware/auth.js";
 import Order, { NOT_SALES } from "../models/Order.js";
 import { present } from "../services/orders.js";
 import { forStaff } from "../services/staffOrders.js";
@@ -95,7 +95,7 @@ export const customerController = {
       addresses: addresses.map((address) => safeAddress(address, user.defaultAddress)),
     });
   },
-  // Deactivating also signs the customer out everywhere.
+  // Deactivating also signs the customer out everywhere and stops notifications on their devices.
   setStatus: async (req: Request, res: Response) => {
     validId(req);
     if (typeof req.body?.isActive !== "boolean")
@@ -106,7 +106,7 @@ export const customerController = {
       user.isActive = req.body.isActive;
       if (!user.isActive) user.tokenVersion += 1;
       await user.save();
-      if (!user.isActive) await endAllSessions("customer", user._id);
+      if (!user.isActive) await endAllAccess("customer", user._id);
       await recordOperation(req.admin, "customer-status-changed", { kind: "customer", id: String(user._id) }, user.isActive ? "active" : "inactive");
     }
     res.json({

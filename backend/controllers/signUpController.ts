@@ -44,8 +44,12 @@ const firstName = (fullName: string) => fullName.trim().split(/\s+/)[0] ?? "";
 /**
  * Customer sign-up with an email code, so every account belongs to someone who can read mail at its address:
  *   POST /api/auth/register         { fullName, email, phone?, password }  emails a 6-digit code (202)
- *   POST /api/auth/register/verify  { email, code }                        creates the account and signs in (201)
+ *   POST /api/auth/register/verify  { email, code, password }              creates the account and signs in (201)
  *   POST /api/auth/register/resend  { email }                              emails a new code
+ *
+ * The password is sent again with the code and must be the one waiting. Anyone can fill in the form with somebody else's
+ * email, which replaces the waiting details; without this check the owner of the email would confirm an account that has
+ * the stranger's password.
  *
  * Nothing is added to the customer accounts until the code is entered: the details wait in PendingSignup.
  * Existing customers are not affected. When config.verifySignUps is off (development without email), /register
@@ -197,10 +201,14 @@ export function signUpController(config: AppConfig) {
         const left = MAX_ATTEMPTS - record.attempts;
         throw left > 0 ? codeProblem("wrong", left) : codeProblem("locked");
       }
+      const { password } = req.body;
+      if (typeof password !== "string" || !(await bcrypt.compare(password, record.passwordHash)))
+        throw codeProblem("changed");
       // Exactly one request can use the code: it removes the record, and only if the code wasn't replaced meanwhile.
       const claimed = await PendingSignup.findOneAndDelete({
         _id: record._id,
         codeHash: record.codeHash,
+        passwordHash: record.passwordHash,
       });
       if (!claimed) throw codeProblem("expired");
 

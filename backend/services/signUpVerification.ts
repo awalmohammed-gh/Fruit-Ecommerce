@@ -34,11 +34,13 @@ export function readCode(value: unknown) {
 
 /**
  * Why a code can't be used. "restart" means there is no sign-up waiting for this address (never started, or
- * finished long ago), so the form has to be filled in again; the others need only a new code.
+ * finished long ago), and "changed" that the form was sent again with another password after this one, perhaps by
+ * somebody else; both need the form filled in again. The others need only a new code.
  */
-export type CodeProblem = 'restart' | 'expired' | 'locked' | 'wrong';
+export type CodeProblem = 'restart' | 'changed' | 'expired' | 'locked' | 'wrong';
 const PROBLEMS: Record<Exclude<CodeProblem, 'wrong'>, string> = {
   restart: "We couldn't find a sign-up waiting for this email. Please fill in the form again.",
+  changed: 'The details for this email were changed after you filled in the form. Please fill in the form again.',
   expired: 'This code has expired. Please send a new one.',
   locked: 'Too many wrong codes were entered. Please send a new code.',
 };
