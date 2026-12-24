@@ -1,7 +1,7 @@
 /**
  * The storefront home page (redesigned 2026-12-22, order changed the same day at the owner's request).
  * Feature: storefront landing page.
- * Order: the hero (with one paid brand advert as its second slide, when one runs) → What we offer (round buttons that
+ * Order: the hero (with one paid brand advert as its second slide, when one runs) → What we offer (colour tiles that
  * slide) → Flash Deals → Affordable Finds → a paid brand advert (components/brands/BrandAdvert) → running promotion campaigns and the
  * top promo banner → Recently Viewed → Sponsored Products (paid boosts only, its own colour) → Explore our services
  * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products → Fresh

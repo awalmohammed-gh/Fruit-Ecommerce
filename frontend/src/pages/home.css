@@ -5,6 +5,7 @@
   --home-line: #e5e9e1;
   --home-heading: clamp(1.15rem, 1rem + .65vw, 1.65rem);
   --home-section-space: clamp(1rem, 2vw, 1.5rem);
+  --home-panel: .75rem;
   color: var(--home-ink);
   background: #fbfbf9;
 }
@@ -187,7 +188,7 @@
 }
 .home-section-clear:hover { color: var(--home-ink); }
 /* Rows with their own colour, so shoppers can tell them apart at a glance (as large marketplaces do): Flash Deals in
-   a warm red, Sponsored Products (paid) in gold with a Sponsored label on every card, the paid Official Store row in
+   the store's orange, Sponsored Products (paid) in gold with a Sponsored label on every card, the paid Official Store row in
    green with its logo and labels. Ordinary rows stay white. All text keeps at least 4.5:1 contrast. */
 .home-shelf[data-tone="sponsored"], .home-shelf[data-tone="deals"], .home-shelf[data-tone="store"] {
   padding: .6rem;
@@ -195,7 +196,10 @@
   border-radius: .75rem;
   background: #f3f8f1;
 }
-.home-shelf[data-tone="deals"] { border-color: #f5cfc9; background: #fff2f0; }
+.home-shelf[data-tone="deals"] { padding: var(--home-panel); border-color: #c2410c; border-radius: 1rem; background: #c2410c; color: white; }
+.home-shelf[data-tone="deals"] .home-section-detail { color: #fff1e7; }
+.home-shelf[data-tone="deals"] .home-section-link { padding-inline: .9rem; border-radius: 99px; background: white; color: #9a3412; }
+.home-shelf[data-tone="deals"] .home-catalog-status { border-color: #ffffff66; }
 .home-shelf[data-tone="sponsored"] { border-color: #ead08a; background: linear-gradient(180deg, #fff3d1, #fffaf0 60%); }
 .home-shelf[data-tone="store"] { border-color: #bfdcc6; background: linear-gradient(180deg, #e3f1e6, #f6fbf7 60%); }
 .home-section-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
@@ -214,13 +218,16 @@
 .home-store-official svg { width: .85rem; height: .85rem; }
 .home-store-logo { width: 2rem; height: 2rem; border: 1px solid var(--home-line); border-radius: 50%; background: white; object-fit: cover; }
 
-/* What we offer (StoreOffers.tsx): round buttons in one row, centred when they fit, sliding when they don't. */
+/* What we offer (StoreOffers.tsx): a soft green panel of big colour tiles, like the icons on a phone, the same on every
+   screen. A tile is cut off at the panel's edge, which shows there is more; where all of them fit, they share the width. */
+.home-offers { overflow: hidden; padding: var(--home-panel); border-radius: 1rem; background: #dff1e3; }
+.home-offers h2 { color: #0b5a2d; }
+.home-offers .home-shelf-slider { margin-inline-end: calc(-1 * var(--home-panel)); }
 .home-offers-row {
   display: flex;
-  gap: clamp(.35rem, .9vw, .75rem);
+  gap: .6rem;
   margin: 0;
-  /* Room for the rounds' shadow and ring, which the scrolling row would cut off. */
-  padding: .35rem .25rem .5rem;
+  padding: 0 var(--home-panel) 0 0;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   list-style: none;
@@ -228,59 +235,30 @@
   -webkit-overflow-scrolling: touch;
 }
 .home-offers-row::-webkit-scrollbar { display: none; }
-.home-offers-row > li { flex: 0 0 6.75rem; }
-/* Centred when they all fit; auto margins, unlike justify-content, never hide the first ones when they don't. */
-.home-offers-row > li:first-child { margin-inline-start: auto; }
-.home-offers-row > li:last-child { margin-inline-end: auto; }
-.home-offer { --round: #dff0de; --round-deep: #b9dcb9; --mark: #0b5a2d; display: grid; justify-items: center; gap: .55rem; text-align: center; }
-.home-offer[data-tone=orange] { --round: #ffe9d8; --round-deep: #ffc79c; --mark: #a83f00; }
-.home-offer[data-tone=gold] { --round: #fff3cf; --round-deep: #ffdc7d; --mark: #7a5200; }
-.home-offer[data-tone=red] { --round: #ffe4e1; --round-deep: #ffbcb5; --mark: #b01f16; }
-.home-offer[data-tone=blue] { --round: #e0effa; --round-deep: #b3d6ee; --mark: #0f4c75; }
-.home-offer-round {
+.home-offers-row > li { flex: 1 0 clamp(5.25rem, 26vw, 7rem); }
+.home-offer { --tile: #0b6b36; display: grid; justify-items: center; gap: .4rem; color: #123d25; text-align: center; }
+.home-offer[data-tone=orange] { --tile: #c2410c; }
+.home-offer[data-tone=gold] { --tile: #92600a; }
+.home-offer[data-tone=red] { --tile: #b3261e; }
+.home-offer[data-tone=blue] { --tile: #14608f; }
+.home-offer-tile {
   display: grid;
   place-items: center;
-  width: 4.75rem;
-  height: 4.75rem;
-  border: 3px solid white;
-  border-radius: 50%;
-  background: radial-gradient(circle at 32% 26%, white, var(--round) 45%, var(--round-deep));
-  box-shadow: 0 0 0 1.5px var(--round-deep), 0 6px 14px -8px #10182766;
-  color: var(--mark);
-  transition: transform .18s ease;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 1.1rem;
+  background: radial-gradient(circle at 85% 12%, #ffffff40 0 24%, transparent 25%), var(--tile);
+  color: white;
 }
-.home-offer-round svg { width: 1.85rem; height: 1.85rem; stroke-width: 1.8; }
+.home-offer-tile svg { width: 44%; height: 44%; stroke-width: 1.7; }
 .home-offer-name { font-size: var(--gf-type-caption); font-weight: 600; line-height: 1.25; text-wrap: balance; }
-.home-offer:hover .home-offer-round { transform: translateY(-3px); }
+.home-offer:hover .home-offer-tile { filter: brightness(1.12); }
 .home-offer:hover .home-offer-name { text-decoration: underline; text-underline-offset: .15em; }
 .home-offer:focus-visible { outline: 2px solid #e96500; outline-offset: -2px; border-radius: .75rem; }
-.home-offers .home-shelf-slide { top: 2.75rem; }
-@media (max-width: 767px) {
-  /* Phones: a soft green panel of big colour tiles, like the icons on a phone. Three and a bit to a row, so the next one
-     peeks in and shows there is more. */
-  .home-offers { overflow: hidden; padding: var(--home-panel); border-radius: 1rem; background: #dff1e3; }
-  .home-offers h2 { color: #0b5a2d; }
-  .home-offers .home-shelf-slider { margin-inline-end: calc(-1 * var(--home-panel)); }
-  .home-offers-row { gap: .6rem; padding: 0 var(--home-panel) 0 0; }
-  .home-offers-row > li { flex-basis: clamp(5.25rem, 26vw, 7.5rem); }
-  .home-offer { --tile: #0b6b36; gap: .4rem; color: #123d25; }
-  .home-offer[data-tone=orange] { --tile: #c2410c; }
-  .home-offer[data-tone=gold] { --tile: #92600a; }
-  .home-offer[data-tone=red] { --tile: #b3261e; }
-  .home-offer[data-tone=blue] { --tile: #14608f; }
-  .home-offer-round {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
-    border: 0;
-    border-radius: 1.1rem;
-    background: radial-gradient(circle at 85% 12%, #ffffff40 0 24%, transparent 25%), var(--tile);
-    box-shadow: none;
-    color: white;
-  }
-  .home-offer-round svg { width: 44%; height: 44%; stroke-width: 1.7; }
-}
-@media (prefers-reduced-motion: reduce) { .home-offer-round { transition: none; } }
+/* The arrows sit inside the panel, level with the middle of the tiles. */
+.home-offers .home-shelf-slide { top: 3.5rem; }
+.home-offers .home-shelf-slide-back { left: -.25rem; }
+.home-offers .home-shelf-slide-forward { right: .5rem; }
 
 /* Explore our services, with the main categories as photo cards (ServicesAndCategories.tsx): one box, dark green on top
    for the services, white below for the categories. The service cards overlap the edge between the two. */
@@ -489,7 +467,7 @@
   .home-vendor-card { grid-template-columns: minmax(0, 31%) minmax(0, 1fr); }
 }
 @media (max-width: 767px) {
-  .greenfarm-home { --home-panel: .75rem; background: var(--gf-frame); }
+  .greenfarm-home { background: var(--gf-frame); }
   .greenfarm-home section[id] { scroll-margin-top: 80px; }
   .home-sections { row-gap: .75rem; padding-block: .75rem 1rem; }
   .home-hero-wrap:has(.home-hero) { padding-block-start: .5rem; }
@@ -555,14 +533,11 @@
   .home-shelf { border: 1px solid var(--home-line); background: white; }
   .home-shelf .home-shelf-slider { margin-inline-end: calc(-1 * var(--home-panel)); }
   .home-shelf .home-shelf-row { padding-inline-end: var(--home-panel); }
-  /* Flash Deals stands out in the store's orange, with a round arrow to the deals page. */
-  .home-shelf[data-tone="deals"] { border-color: #c2410c; background: #c2410c; color: white; }
-  .home-shelf[data-tone="deals"] .home-section-detail { color: #fff1e7; }
+  /* Flash Deals: a round arrow to the deals page, without its words. */
   .home-shelf[data-tone="deals"] .home-section-heading { align-items: center; flex-wrap: nowrap; }
-  .home-shelf[data-tone="deals"] .home-section-link { justify-content: center; width: 3.25rem; height: 2.25rem; border-radius: 99px; background: white; color: #9a3412; }
+  .home-shelf[data-tone="deals"] .home-section-link { justify-content: center; width: 3.25rem; height: 2.25rem; padding: 0; }
   .home-shelf[data-tone="deals"] .home-section-link > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .home-shelf[data-tone="deals"] .home-section-link svg { width: 1.2rem; height: 1.2rem; }
-  .home-shelf[data-tone="deals"] .home-catalog-status { border-color: #ffffff66; }
   /* The card as in an app: a bigger picture, and a round basket button beside the price instead of a wide one below.
      "Order", "Choose option" and the quantity keep the full width: they need their words. */
   .home-sections .product-card { padding: 0 0 .4rem; overflow: hidden; border-radius: .75rem; }

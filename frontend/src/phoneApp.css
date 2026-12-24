@@ -11,7 +11,7 @@
   }
 
   .store-shell button:active:not(:disabled),
-  .store-shell :is(.store-mobile-tab-icon, .home-offer-round, .home-service, .home-category-tile):active {
+  .store-shell :is(.store-mobile-tab-icon, .home-offer-tile, .home-service, .home-category-tile):active {
     scale: .95;
   }
 
