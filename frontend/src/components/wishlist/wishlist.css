@@ -1,4 +1,4 @@
-/* The wishlist heart (WishlistButton.tsx) and the /wishlist page (pages/Wishlist.tsx). */
+/* The wishlist heart (WishlistButton.tsx) and the grid of /wishlist and /recently-viewed (pages/Wishlist.tsx, RecentlyViewed.tsx). */
 .card-photo { position: relative; }
 .wish-button { position: absolute; inset: auto .375rem .375rem auto; z-index: 1; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid #e5e9e1; border-radius: 50%; background: rgb(255 255 255 / 94%); color: var(--color-app-green); transition: transform .15s, color .15s; }
 /* A finger-sized area around the small circle. */
@@ -16,3 +16,6 @@
 .wish-grid > li { display: grid; min-width: 0; }
 @media (width >= 768px) { .wish-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
 @media (width >= 1024px) { .wish-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* Recently viewed: the account's side menu takes part of the width. */
+@media (768px <= width < 1024px) { .wish-grid.is-beside-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 1024px) { .wish-grid.is-beside-menu { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); } }

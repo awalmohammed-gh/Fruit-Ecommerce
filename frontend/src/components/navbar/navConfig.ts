@@ -31,7 +31,7 @@ export function activeMobileTab(path: string, search: string) {
     (path === "/products" && new URLSearchParams(search).has("category"))) return "categories";
   if (path === "/cart") return "cart";
   if (path === "/wishlist") return "wishlist";
-  if (/^\/(account|my-orders|my-address|following|notifications)(\/|$)/.test(path)) return "account";
+  if (/^\/(account|my-orders|my-address|following|recently-viewed|notifications)(\/|$)/.test(path)) return "account";
 }
 
 // Shared open/close animation for navbar dropdown panels.

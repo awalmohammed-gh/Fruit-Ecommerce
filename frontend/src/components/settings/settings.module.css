@@ -9,7 +9,8 @@
 .identity strong { font-size: var(--gf-type-body); font-weight: 600; overflow-wrap: anywhere; }
 .identity span { color: var(--color-app-text-light); font-size: var(--gf-type-caption); }
 .content { min-width: 0; }
-.menuButton { display: none; }
+/* Phones only: back to the list of account pages. */
+.back { display: none; }
 .nav { display: grid; gap: 3px; padding: 10px; }
 .nav button, .nav a { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 9px 12px; border-radius: 7px; font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); color: var(--color-app-text-light); text-align: left; }
 .nav svg { flex-shrink: 0; }
@@ -18,7 +19,7 @@
 .nav button:disabled { opacity: .6; cursor: wait; }
 .navDivider { margin-top: 10px; position: relative; }
 .navDivider::before { content: ''; position: absolute; top: -7px; inset-inline: 4px; border-top: 1px solid var(--color-app-border); }
-.nav :focus-visible, .menuButton:focus-visible { outline: 2px solid var(--color-app-green); outline-offset: -2px; }
+.nav :focus-visible { outline: 2px solid var(--color-app-green); outline-offset: -2px; }
 .panel { background: white; border: 1px solid var(--color-app-border); border-radius: 10px; overflow: hidden; min-width: 0; }
 .intro { padding: 28px 32px 22px; border-bottom: 1px solid var(--color-app-border); }
 .intro h1 { font-size: var(--gf-type-page); font-weight: var(--gf-weight-page); letter-spacing: -.035em; line-height: 1.2; }
@@ -80,12 +81,8 @@
   .page { padding-block: 20px 48px; }
   .heading { margin-bottom: 24px; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .sidebar { position: static; }
-  .identity { padding: 12px 16px; }
-  .menuButton { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 10px 16px; text-align: left; color: var(--color-app-green); font-size: var(--gf-type-nav); font-weight: var(--gf-weight-nav); }
-  .menuButton[aria-expanded=true] svg { transform: rotate(180deg); }
-  .nav { padding-top: 0; }
-  .nav[data-open=false] { display: none; }
+  .sidebar { display: none; }
+  .back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -12px 0 6px -4px; padding-inline-end: 12px; color: var(--color-app-green); font-size: var(--gf-type-nav); font-weight: var(--gf-weight-section); }
   .intro { padding: 22px 20px 18px; }
   .body { padding: 24px 20px; }
   .photo { gap: 16px; align-items: flex-start; }
