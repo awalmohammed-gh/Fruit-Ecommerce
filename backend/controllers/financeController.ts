@@ -21,7 +21,7 @@ import CommissionRate, { rateKey } from '../models/CommissionRate.js';
 import { HISTORY_KEPT } from '../models/DeliveryRate.js';
 import FinanceSettings, { MAX_COMMISSION, MAX_HOLD_DAYS, MAX_TAX, isPercent, type FinanceValues } from '../models/FinanceSettings.js';
 import Order from '../models/Order.js';
-import PlatformOperation, { recordOperation } from '../models/PlatformOperation.js';
+import { recordOperation } from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
 import { optionsOf } from '../models/productOptions.js';
 import Refund, { REFUND_BEARERS } from '../models/Refund.js';
@@ -339,23 +339,29 @@ export const financeController = {
     res.json({ message: 'Finance settings saved', settings: await shownSettings() });
   },
 
-  /** GET: who on GreenFarm has accepted the seller agreement as it reads now. */
+  /** GET: who on GreenFarm has accepted the seller agreement as it reads now, and at most 50 of those who haven't. */
   agreements: async (_req: Request, res: Response) => {
-    const { waitingIds: _ids, ...progress } = await agreementProgress();
-    res.json(progress);
+    const progress = await agreementProgress();
+    res.json({ ...progress, waiting: progress.waiting.slice(0, 50) });
   },
-  /** POST (Super Admin): asks every seller who hasn't accepted to read it, in Seller Center and by email. Once a day. */
+  /**
+   * POST (Super Admin): asks sellers who haven't accepted to read it, in Seller Center and by email. Body: { seller } for
+   * one business, or nothing for all of them. Each business is asked at most once a day.
+   */
   remindAgreements: async (req: Request, res: Response) => {
-    const { waitingIds } = await agreementProgress();
-    if (!waitingIds.length) throw new HttpError(409, 'Every seller has accepted the agreement');
-    if (await PlatformOperation.exists({ action: 'seller-agreement-reminder', createdAt: { $gt: new Date(Date.now() - DAY) } })) throw new HttpError(409, 'Sellers were already reminded today. Try again tomorrow.');
-    const asked = `${waitingIds.length} ${waitingIds.length === 1 ? 'seller' : 'sellers'}`;
-    await recordOperation(req.admin, 'seller-agreement-reminder', { kind: 'finance', id: 'agreements', label: asked });
+    validate.bodyObject(req.body);
+    const only = req.body.seller === undefined ? null : validate.id(req.body.seller, 'Seller');
+    const waiting = (await agreementProgress()).waiting.filter((seller) => !only || String(seller._id) === only);
+    if (!waiting.length) throw new HttpError(409, only ? 'This seller has accepted the agreement' : 'Every seller has accepted the agreement');
+    const toAsk = waiting.filter((seller) => !seller.asked);
+    if (!toAsk.length) throw new HttpError(409, `${only ? 'This seller was' : 'Sellers were'} already reminded today. Try again tomorrow.`);
+    const asked = only ? toAsk[0]!.name : `${toAsk.length} ${toAsk.length === 1 ? 'seller' : 'sellers'}`;
+    await recordOperation(req.admin, 'seller-agreement-reminder', { ...(only ? { kind: 'seller', id: only } : { kind: 'finance', id: 'agreements' }), label: asked });
     void tellSellers({
       title: 'Please read the new seller agreement', message: 'GreenFarm changed the seller agreement, including how its percentage of your prices is worked out. Read it and accept it in Seller Center.',
       more: ['Only the owner of the business can accept it.', 'You decide whether to continue selling. If you have questions, contact GreenFarm.'], page: 'agreements',
-    }, waitingIds);
-    res.json({ message: `${asked} asked to read the agreement` });
+    }, toAsk.map((seller) => seller._id));
+    res.json({ message: `${asked} ${only ? 'was ' : ''}asked to read the agreement` });
   },
 
   rates: async (_req: Request, res: Response) => res.json(await shownRates()),

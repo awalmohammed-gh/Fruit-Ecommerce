@@ -64,7 +64,7 @@ export interface RateTest {
 interface Part { orders: number; amount: number }
 /** payBy: the last moment the agreement allows for sending what is ready. */
 export interface SellerBalance { waiting: Part; holding: Part; ready: Part; corrections: number; available: number; payBy: string | null; late: boolean }
-export interface AgreementProgress { sellers: number; accepted: number; /** At most 50 that haven't accepted. */ waiting: { _id: string; name: string }[] }
+export interface AgreementProgress { sellers: number; accepted: number; /** At most 50 that haven't accepted. */ waiting: { _id: string; name: string; /** Reminded in the last 24 hours. */ asked: boolean }[] }
 export interface SellerRow { _id: string; name: string; slug: string; status: string; balance: SellerBalance; sending: number; hasDetails: boolean; /** When they asked for their money; null: they haven't. */ askedAt: string | null }
 export interface Payout {
   _id: string; amount: number; status: "sending" | "paid" | "cancelled"; to: { method: string; provider: string; number: string; name: string; branch?: string };
@@ -127,7 +127,8 @@ export const financeApi = {
   settings: () => apiRequest<{ settings: FinanceSettings }>(`${base}/settings`),
   saveSettings: (input: FinanceRules & { version: number | null }) => apiRequest<{ message: string; settings: FinanceSettings }>(`${base}/settings`, send("PUT", input)),
   agreements: () => apiRequest<AgreementProgress>(`${base}/agreements`),
-  remindAgreements: () => apiRequest<{ message: string }>(`${base}/agreements/remind`, send("POST", {})),
+  /** Reminds one seller, or without one every seller who hasn't accepted. */
+  remindAgreements: (seller?: string) => apiRequest<{ message: string }>(`${base}/agreements/remind`, send("POST", { seller })),
   rates: () => apiRequest<Rates>(`${base}/rates`),
   products: (query: { search?: string; own?: "products" | "sizes"; page?: number }) =>
     apiRequest<{ products: ProductRate[]; pagination: Pagination }>(`${base}/rates/products${toQuery(query)}`),
