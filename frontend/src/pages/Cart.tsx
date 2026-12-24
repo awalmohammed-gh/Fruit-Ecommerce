@@ -2,13 +2,12 @@
  * The basket page (/cart). Feature: cart and checkout.
  *
  * Shows the customer's one GreenFarm basket (the server cart, useCart) with quantity steppers, removal and a summary.
- * Vendor checkout: the lines sit under their sellers (sellerGroups, in the server's order), each seller with its own
- * subtotal from the server and its own "Checkout <seller>" button (/checkout/<slug>). Each seller is checked out
- * separately and gets its own order; the other sellers' items stay in the basket. Delivery depends on the address,
- * so it is shown at checkout. With one seller the page looks as it did before, apart from the button's wording.
+ * The lines sit under their sellers (sellerGroups, in the server's order), each seller with its own subtotal from the
+ * server. The customer checks out once for everything (/checkout) and each seller gets its own order. Delivery depends
+ * on the address, so it is shown at checkout.
  *
- * Pre-orders: goods that still have to come are a separate part under their seller, with their own checkout button,
- * because they become a separate order that arrives later.
+ * Pre-orders: goods that still have to come are a separate part under their seller, because they become a separate
+ * order that is delivered and paid when they arrive.
  *
  * Phase 15: the page only arranges the basket; the parts live in components/cart: CartSellerGroup (one seller's
  * lines, subtotal and checkout button), CartLine (one product with its quantity stepper) and CartSummary (the panel).
@@ -123,9 +122,8 @@ const Cart = () => {
               <p className="basket-sellers-note">
                 <Store className="size-4 shrink-0" aria-hidden="true" />
                 <span>
-                  {sellers > 1 && `Your basket has items from ${sellers} sellers. Each seller is checked out separately and sends its own order, with its own delivery fee. `}
-                  {preorders && "Pre-orders arrive later, so they are checked out on their own, with their own delivery fee. "}
-                  Your other items stay here until you check them out.
+                  {sellers > 1 && `Your basket has items from ${sellers} sellers. You check out once, and each seller receives its own order. `}
+                  {preorders && "Pre-orders come in their own delivery, and you pay for them when they arrive."}
                 </span>
               </p>
             )}

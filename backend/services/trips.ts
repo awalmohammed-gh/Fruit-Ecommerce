@@ -16,6 +16,7 @@
  * "-2", "-3"... after it (paymentReference), because a transaction ID can only be used once.
  * The customer hears once per step: the trip's lead part (the first one not cancelled) tells them; the other parts only
  * send their payment receipts.
+ * An order leaves its trip when the customer sends their own rider for it (controllers/orderController.ts choosePickup).
  * Security: a rider only ever reaches parts assigned to them (riderTrip filters by their open assignments); a customer
  * only sees their own (the caller filters by user).
  */

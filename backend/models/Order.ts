@@ -218,8 +218,8 @@ const schema = new mongoose.Schema({
   // The checkout receipt this order belongs to (Phase 11). Orders placed before then have none.
   parentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerOrder', immutable: true },
   // The trip this order travels in with other sellers' parts of the same checkout (services/trips.ts); left out when it
-  // travels alone. Only set at checkout.
-  trip: { type: mongoose.Schema.Types.ObjectId, immutable: true },
+  // travels alone. Set at checkout, and taken off when the customer sends their own rider (controllers/orderController.ts).
+  trip: mongoose.Schema.Types.ObjectId,
   vendorSnapshot: { type: new mongoose.Schema({
     name: { type: String, required: true, maxlength: 120 },
     slug: { type: String, required: true, maxlength: 60 },

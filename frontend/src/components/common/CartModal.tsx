@@ -3,14 +3,11 @@
  * Props: none. State: none of its own; reads and changes the server cart through useCart, and the delivery and tax
  * rules through usePricing (fetched only once the drawer opens). Reusable: mounted once by the layout.
  * Loading/error/empty: the cart's error with Retry, and an empty state with "Continue Shopping".
- * Phase 11: with several sellers the lines sit under "From <seller>", and the totals are the server's for the whole
- * cart (each seller's order has its own delivery fee), so the single-store "add more for free delivery" hint is
- * left out. With one seller the drawer estimates delivery and tax as before.
- * Vendor checkout: each seller is checked out separately, so the button opens the only seller's checkout
- * (/checkout/<slug>), or with several sellers the basket page, where each seller has its own Checkout button.
- * Since 2026-12-22 the button opens the one checkout for the whole basket (/checkout, pages/OneCheckout.tsx), and
- * each seller still receives its own order.
- * Pre-orders are a part of their own (utils/sellerGroups.ts): marked, and checked out separately.
+ * With several sellers the lines sit under "From <seller>" and the total is the server's before delivery: the fee
+ * depends on which sellers share a rider to the customer's address, so it is shown at checkout. With one seller the
+ * drawer estimates delivery and tax.
+ * The button opens the one checkout for the whole basket (/checkout, pages/OneCheckout.tsx); each seller still
+ * receives its own order. Pre-orders are a part of their own (utils/sellerGroups.ts) and are marked.
  */
 import { useNavigate } from "react-router-dom";
 import { usePricing } from "../../hooks/usePricing";
@@ -71,10 +68,11 @@ const CartModal = () => {
   // What the drawer says above a part: its seller, and whether it is a pre-order. One seller's goods in stock need neither.
   const heading = (group: (typeof sellerGroups)[number]) =>
     (group.mode === "preorder" ? `Pre-order from ${group.seller.name}` : several ? `From ${group.seller.name}` : undefined);
-  // Several sellers: the server's totals for the whole cart. One seller: the local estimate, as before.
+  // One seller: an estimate with the standard delivery fee. Several sellers: what delivery costs depends on who shares a
+  // rider to the customer's address, so only checkout can say; the total here is the server's, before delivery.
   const estimated = estimate(cartTotal);
-  const totals = several ? (cartTotals ? { ...cartTotals, toFreeDelivery: 0 } : null) : estimated;
-  const deliveryFee = totals?.deliveryFee ?? 0;
+  const totals = several ? cartTotals && { tax: cartTotals.tax, total: cartTotals.total - cartTotals.deliveryFee, toFreeDelivery: 0 } : estimated;
+  const deliveryFee = several ? null : estimated?.deliveryFee ?? null;
 
   return (
       <dialog
@@ -229,9 +227,9 @@ const CartModal = () => {
               </div>
 
               <div className="flex justify-between text-ui-body">
-                <span className="text-app-text-light">{several ? `Delivery (${sellerGroups.length} orders)` : "Delivery Fee"}</span>
+                <span className="text-app-text-light">Delivery Fee</span>
                 <span className="font-semibold">
-                  {!totals ? (
+                  {deliveryFee === null ? (
                     <span className="text-app-text-light text-ui-caption">At checkout</span>
                   ) : deliveryFee === 0 ? (
                     <span className="text-green-600 bg-green-50 px-2 py-0.5 rounded-full text-ui-caption">
@@ -257,7 +255,7 @@ const CartModal = () => {
                 </div>
               )}
 
-              {totals && deliveryFee > 0 && !several && pricing?.freeDeliveryEnabled !== false && (
+              {totals && deliveryFee !== null && deliveryFee > 0 && pricing?.freeDeliveryEnabled !== false && (
                 <div className="bg-orange-50 rounded-lg p-2 text-center">
                   <p className="text-ui-caption text-orange-600 flex items-center gap-2">
                     <TruckIcon className="size-4"/> Add GHS {totals.toFreeDelivery.toFixed(2)} more
@@ -267,7 +265,7 @@ const CartModal = () => {
               )}
 
               <div className="flex justify-between text-ui-body font-semibold pt-3 border-t border-app-border">
-                <span className="text-gray-800">Total</span>
+                <span className="text-gray-800">Total{several && <span className="font-normal text-app-text-light"> before delivery</span>}</span>
                 <span className="text-app-orange text-ui-body">
                   {(totals?.total ?? cartTotal).toLocaleString("en-GH", {
                     style: "currency",

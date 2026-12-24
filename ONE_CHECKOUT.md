@@ -76,6 +76,8 @@ don't grow again with each seller.
 ## Limits to know
 
 - Independent sellers can be bought from only while `MARKETPLACE_CHECKOUT` is on.
+- A customer who sends their own rider for GreenFarm's part takes that part out of the trip: it gets a code of its own,
+  and the GreenFarm rider brings the rest without waiting for it. If they change their mind, it is delivered on its own.
 - If the part that carries the route fee is cancelled before pickup, the other parts keep only their extra seller
   charges. The customer is never charged more than they were shown.
 - Changing the delivery fee settings needs the `delivery:write` permission, the same as the other delivery fees.
