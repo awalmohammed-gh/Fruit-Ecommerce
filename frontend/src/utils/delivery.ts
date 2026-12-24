@@ -5,7 +5,7 @@
  * action (NEXT_ACTION), finished statuses, and the order in which a rider should handle their deliveries.
  */
 import type { DeliveryStatus, Order, TransportType } from "../types";
-import type { ApplicationStatus, Availability, IdType, PartnerDelivery } from "../frontApisRoute/delivery";
+import type { ApplicationStatus, Availability, IdType } from "../frontApisRoute/delivery";
 
 /** The order's status as people read it: an order the customer's own rider collected is "Collected", not "Delivered". */
 export const orderStatusLabel = (order: Pick<Order, "status" | "fulfilment">) =>
@@ -77,7 +77,23 @@ export const time = (value: string) => new Date(value).toLocaleTimeString("en-GB
 export const shortDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 export const cedis = (value: number) => value.toLocaleString("en-GH", { style: "currency", currency: "GHS" });
 
-export function deliveryDirections(address: NonNullable<PartnerDelivery["order"]>["address"]) {
-  const query = [address.digitalAddress, address.line1, address.line2, address.city, address.region, "Ghana"].filter(Boolean).join(", ");
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+/**
+ * An address as Google Maps is asked for it. The GhanaPost GPS code stays out: Google reads its numbers as a house number
+ * ("GA-183-8164, Oxford Street" becomes 183 Oxford Street) and shows the wrong place.
+ */
+const forMaps = (address: string) => encodeURIComponent(/\bghana$/i.test(address) ? address : `${address}, Ghana`);
+export const addressWords = (address: { line1: string; line2?: string; city: string; region: string }) =>
+  [address.line1, address.line2, address.city, address.region].filter(Boolean).join(", ");
+
+/** Google Maps directions from where the rider is, through each address in order, to the last one. */
+export function routeDirections(addresses: string[]) {
+  const stops = addresses.slice(0, -1).map(forMaps).join("%7C");
+  return `https://www.google.com/maps/dir/?api=1&destination=${forMaps(addresses.at(-1) ?? "")}${stops && `&waypoints=${stops}`}`;
+}
+export const deliveryDirections = (address: Parameters<typeof addressWords>[0]) => routeDirections([addressWords(address)]);
+
+/** A Google map to show inside a page: the road through the addresses in order, or one place when there is only one. */
+export function routeMap(addresses: string[]) {
+  const [from = "", ...rest] = addresses.map(forMaps);
+  return `https://maps.google.com/maps?${rest.length ? `saddr=${from}&daddr=${rest.join("+to:")}` : `q=${from}`}&output=embed`;
 }

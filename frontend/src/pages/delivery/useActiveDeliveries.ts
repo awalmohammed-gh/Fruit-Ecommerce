@@ -20,14 +20,15 @@ const AT_THE_DOOR = 5_000;
 
 // The partner's open deliveries (most urgent first) and their counts, kept current without a manual reload.
 export function useActiveDeliveries({ liveSummary = true } = {}) {
-  const deliveries = useResource("partner-deliveries", () => deliveryApi.active());
-  const summary = useResource("partner-summary", () => deliveryApi.summary());
+  const owner = usePartnerAuth().partner?._id ?? null;
+  const deliveries = useResource(owner && `partner-deliveries:${owner}`, deliveryApi.active, owner);
+  const summary = useResource(owner && `partner-summary:${owner}`, deliveryApi.summary, owner);
   const list = useMemo(() => [...(deliveries.data?.deliveries ?? [])].sort(byUrgency), [deliveries.data]);
 
   const waiting = list.some(awaitingPayment);
-  const { partner } = usePartnerAuth();
+
   const { reload: reloadDeliveries } = deliveries, { reload: reloadSummary } = summary;
-  useLiveChanges(riderLive(partner?._id), "deliveries", () => { reloadDeliveries(); if (liveSummary) reloadSummary(); });
+  useLiveChanges(riderLive(owner ?? undefined), "deliveries", () => { reloadDeliveries(); if (liveSummary) reloadSummary(); });
   useVisiblePolling(reloadDeliveries, AT_THE_DOOR, waiting);
   useVisiblePolling(reloadSummary, REFRESH_EVERY, liveSummary);
 

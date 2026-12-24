@@ -1,35 +1,29 @@
 /**
  * The rider's day beside the current stop. Module: pages/delivery/dashboard.
- * - DayTrack: one bar piece for each stop of the day (delivered, not delivered, under way, waiting), with the counts.
- * - RunPanel: the accepted stops that come after this one, and what was finished today.
+ * - DayTrack: four cards (in progress, new, completed today, today's earnings), counted in orders. Each opens its page.
+ * - RunPanel: the accepted stops in the order to work them, and what was finished today.
  * - CashPanel: the cash to hand in against the office's limit, today's money, and money missing from past hand-ins.
- * Numbers come from GET /api/delivery/summary (`day` and `cash`) and the open deliveries; nothing is estimated.
+ * Numbers come from GET /api/delivery/summary (`day`, `activity`, `earnings` and `cash`) and the open deliveries; nothing is estimated.
  */
 import { Link } from "react-router-dom";
-import { Check, ChevronRight, X } from "lucide-react";
+import { Check, ChevronRight, CircleCheck, Coins, Package, Route, Truck, Wallet, X } from "lucide-react";
 import type { DeliverySummary } from "../../../frontApisRoute/delivery";
 import { cedis, deliveryStatusLabel, time } from "../../../utils/delivery";
 import { customerOf, sellerOf, stopTask, type Stop } from "../../../utils/riderRun";
 import styles from "../DeliveryDashboard.module.css";
 
-export function DayTrack({ day, moving, waiting }: { day: DeliverySummary["day"]; moving: number; waiting: number }) {
-  const kinds = [
-    { key: "delivered", label: "Delivered", count: day?.delivered ?? 0, always: true },
-    { key: "failed", label: "Not delivered", count: day?.failed ?? 0 },
-    { key: "moving", label: "Under way", count: moving, always: true },
-    { key: "waiting", label: "New", count: waiting },
+export function DayTrack({ summary, moving, waiting }: { summary: DeliverySummary | null; moving: number | null; waiting: number | null }) {
+  const cards = [
+    { label: "In Progress", value: moving, hint: "Currently on delivery", icon: Truck, to: "deliveries?show=in-progress" },
+    { label: "New Requests", value: waiting, hint: "Waiting for your response", icon: Package, to: "deliveries?show=to-accept" },
+    { label: "Completed Today", value: summary?.activity?.completed, hint: "Deliveries completed", icon: CircleCheck, to: "history?status=Delivered&today=1" },
+    { label: "Today's Earnings", value: summary?.earnings && cedis(summary.earnings.total), hint: "Your delivery earnings", icon: Coins, to: "earnings" },
   ];
-  const pieces = kinds.flatMap(({ key, count }) => Array.from({ length: count }, (_, index) => ({ id: `${key}-${index}`, key })));
-  return (
-    <section className={styles.day} aria-label="Your stops today">
-      <div className={styles.track} aria-hidden="true">{pieces.length ? pieces.map((piece) => <span key={piece.id} data-kind={piece.key} />) : <span />}</div>
-      <dl>
-        {kinds.filter(({ always, count }) => always || count > 0).map(({ key, label, count }) => (
-          <div key={key} data-kind={key}><dt>{label}</dt><dd>{count}</dd></div>
-        ))}
-      </dl>
-    </section>
-  );
+  return <nav className={styles.metrics} aria-label="Delivery overview">
+    {cards.map(({ label, value, hint, icon: Icon, to }) => <Link key={label} to={`/delivery-partner/${to}`}>
+      <i><Icon /></i><div><b>{value ?? "—"}</b><strong>{label}</strong><small>{hint}</small></div><ChevronRight size={18} />
+    </Link>)}
+  </nav>;
 }
 
 export function RunPanel({ later, summary, error, busy }: { later: Stop[]; summary: DeliverySummary | null; error: string | null; /** A stop is under way now. */ busy: boolean }) {
@@ -37,8 +31,8 @@ export function RunPanel({ later, summary, error, busy }: { later: Stop[]; summa
   const done = (summary?.day?.delivered ?? 0) + (summary?.day?.failed ?? 0);
   return (
     <section className={styles.panel} aria-labelledby="run-heading">
-      <div className={styles.panelHead}><h2 id="run-heading">Your run today</h2></div>
-      {busy && <h3 className={styles.runTitle}>After this stop</h3>}
+      <div className={styles.panelHead}><Route size={22} /><h2 id="run-heading">Today's Route</h2></div>
+      {busy && <h3 className={styles.runTitle}>Accepted stops</h3>}
       {later.length ? <ol className={styles.runList}>
         {later.map((stop) => (
           <li key={stop.id}>
@@ -71,7 +65,7 @@ export function CashPanel({ summary, error, onRetry }: { summary: DeliverySummar
   const cash = summary?.cash;
   if (!cash) return (
     <section className={styles.panel} aria-labelledby="cash-heading">
-      <div className={styles.panelHead}><h2 id="cash-heading">Cash with you</h2></div>
+      <div className={styles.panelHead}><Wallet size={22} /><h2 id="cash-heading">Cash &amp; Collections</h2></div>
       {error ? <div role="alert"><p className={styles.quiet}>Couldn't load your cash. {error}</p><button type="button" className={styles.panelLink} onClick={onRetry}>Try again</button></div> : <p className={styles.quiet}>Loading…</p>}
     </section>
   );
@@ -80,8 +74,8 @@ export function CashPanel({ summary, error, onRetry }: { summary: DeliverySummar
   const level = limit > 0 && held >= limit ? "full" : share >= 80 ? "near" : "ok";
   return (
     <section className={styles.panel} aria-labelledby="cash-heading">
-      <div className={styles.panelHead}><h2 id="cash-heading">Cash with you</h2></div>
-      <p className={styles.cashValue}>{cedis(held)}</p>
+      <div className={styles.panelHead}><Wallet size={22} /><h2 id="cash-heading">Cash &amp; Collections</h2></div>
+      <div className={styles.cashHighlight}><strong>Cash with you</strong><p className={styles.cashValue}>{cedis(held)}</p></div>
       <p className={styles.quiet}>{held ? `From ${heldOrders} ${heldOrders === 1 ? "order" : "orders"}, to hand in at the office` : "Nothing to hand in"}</p>
       {limit > 0 && <>
         <div className={styles.meter} data-level={level} role="meter" aria-label="Cash held against the office's limit" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(held, limit)} aria-valuetext={`${cedis(held)} of ${cedis(limit)}`}><span style={{ width: `${share}%` }} /></div>

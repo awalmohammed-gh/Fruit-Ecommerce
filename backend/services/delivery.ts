@@ -240,7 +240,7 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
       // The waiting request (masked number, network, whether a one-time code is needed) and the requests left.
       momoRequest: current && door ? door.request : null,
       momoTriesLeft: current && door ? door.triesLeft : null,
-      items: order.items.map((item) => ({ name: item.name, unit: item.unit, quantity: item.quantity })),
+      items: order.items.map((item) => ({ name: item.name, image: item.image, unit: item.unit, quantity: item.quantity })),
       deliveryInstructions: current ? order.deliveryInstructions ?? "" : "",
       recipient: { name: address?.fullName ?? "", phone: address?.phone ?? "" },
       address: {

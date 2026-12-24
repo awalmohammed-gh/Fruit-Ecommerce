@@ -19,13 +19,15 @@ export default function DeliveryHistory() {
   const [params, setParams] = useSearchParams();
   const status = (params.get("status") ?? "") as "" | DeliveryStatus;
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const result = useResource(`partner-history:${status}:${page}`, () => deliveryApi.history({ status, page }));
+  const today = params.get("today") === "1" ? new Date().toISOString().slice(0, 10) : undefined;
+  const result = useResource(`partner-history:${status}:${page}:${today ?? ""}`, () => deliveryApi.history({ status, page, from: today, to: today, dateField: today ? "completedAt" : undefined }));
   const rows = result.data?.deliveries;
   const pagination = result.data?.pagination;
-  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries(next).filter(([, value]) => value)));
+  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ ...(today ? { today: "1" } : {}), ...next }).filter(([, value]) => value)));
 
   return (
     <div className="space-y-4">
+      {today && <p>Today’s deliveries · <Link className="underline" to="/delivery-partner/history">View all dates</Link></p>}
       <div className="inline-flex gap-1 bg-white p-1 rounded-xl border border-app-border/60" role="group" aria-label="Filter history">
         {FILTERS.map((filter) => (
           <button key={filter.label} type="button" aria-pressed={status === filter.value} onClick={() => go({ status: filter.value })}

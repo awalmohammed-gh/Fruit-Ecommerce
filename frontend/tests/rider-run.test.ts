@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PartnerDelivery } from '../src/frontApisRoute/delivery.ts';
 import type { DeliveryStatus, TripSummary } from '../src/types/index.ts';
-import { groupStops, moneyAtDoor, orderWords, partHoldingUp, planRun, reachedAt, sellerOf, stopTask, whenWords } from '../src/utils/riderRun.ts';
+import { groupStops, moneyAtDoor, orderWords, partHoldingUp, planRun, reachedAt, routePlaces, sellerOf, stopTask, whenWords } from '../src/utils/riderRun.ts';
+import { deliveryDirections, routeDirections, routeMap } from '../src/utils/delivery.ts';
 import { createLocationShare } from '../src/utils/locationShare.ts';
 
 type Part = [id: string, seller: string, status: DeliveryStatus | null, total: number, orderStatus?: string];
@@ -73,36 +74,60 @@ test('money, times and order numbers', () => {
   assert.equal(orderWords(delivery('a', 'Assigned', { travels: trip([['a', 'A', 'Assigned', 1], ['b', 'B', 'Assigned', 1], ['c', 'C', 'Assigned', 1]]) })), 'orders #A, #B and #C');
 });
 
-test('live location goes on until nothing is carried, and a lost signal does not end it', async () => {
+test('live location starts by itself at pickup, goes on until nothing is carried, and a lost signal does not end it', async () => {
   type Spot = { coords: { latitude: number; longitude: number } };
   let found: (spot: Spot) => void = () => {}, failed: (problem: { code: number }) => void = () => {}, watching = 0;
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: {
     watchPosition: (ok: typeof found, bad: typeof failed) => { found = ok; failed = bad; watching += 1; return 7; }, clearWatch: () => { watching -= 1; } } } });
   const sent: string[] = [], gone = new Set<string>();
   let refusals = 0, changes = 0;
-  const share = createLocationShare(async (id) => { sent.push(id); return !gone.has(id); });
+  const share = createLocationShare(async (id) => { sent.push(id); return !gone.has(id); }, () => { refusals += 1; });
   share.subscribe(() => { changes += 1; });
-  const here = { coords: { latitude: 5.6, longitude: -0.18 } }, refused = () => { refusals += 1; };
+  const here = { coords: { latitude: 5.6, longitude: -0.18 } }, answered = () => new Promise((done) => setTimeout(done));
 
-  share.start(refused);
-  assert.equal(share.isSharing(), false, 'nothing carried: nothing to share');
-  share.carry(['one', 'two']);
-  share.start(refused); share.start(refused);
-  assert.deepEqual([share.isSharing(), watching], [true, 1], 'one watch only');
+  share.start();
+  assert.deepEqual([share.state(), watching], ['off', 0], 'nothing carried: nothing to share');
+  share.carry(['one', 'two']); share.carry(['one', 'two']); share.start();
+  assert.deepEqual([share.state(), watching], ['on', 1], 'on by itself, with one watch only');
   found(here); found(here);
   assert.deepEqual(sent, ['one', 'two'], 'at most once every 15 seconds');
   failed({ code: 2 }); failed({ code: 3 });
-  assert.deepEqual([share.isSharing(), refusals], [true, 0], 'no signal: keeps looking');
+  assert.deepEqual([share.state(), refusals], ['on', 0], 'no signal: keeps looking');
 
   // The server says one is finished, then the other: sharing ends without a page being open.
-  share.stop(); gone.add('one'); share.start(refused); found(here); await new Promise((done) => setTimeout(done));
-  assert.equal(share.isSharing(), true);
-  share.stop(); gone.add('two'); share.start(refused); found(here); await new Promise((done) => setTimeout(done));
-  assert.deepEqual([share.isSharing(), watching, sent.at(-1)], [false, 0, 'two']);
+  share.stop(); gone.add('one'); share.carry(['one', 'two']); found(here); await answered();
+  assert.equal(share.state(), 'on');
+  share.stop(); gone.add('two'); share.carry(['two']); found(here); await answered();
+  assert.deepEqual([share.state(), watching, sent.at(-1)], ['off', 0, 'two']);
 
-  share.carry(['three']); share.start(refused); failed({ code: 1 });
-  assert.deepEqual([share.isSharing(), refusals, watching], [false, 1, 0], 'access refused ends it and says so');
-  share.start(refused); share.carry([]);
-  assert.deepEqual([share.isSharing(), watching], [false, 0], 'delivered: ends by itself');
-  assert.equal(changes % 2, 0);
+  // Refused: said once, not asked again on every page, only when the rider tries again.
+  share.carry(['three']); failed({ code: 1 }); share.carry(['three']);
+  assert.deepEqual([share.state(), refusals, watching], ['blocked', 1, 0]);
+  share.start();
+  assert.deepEqual([share.state(), watching], ['on', 1]);
+
+  // Signed out while a position was on its way: its answer must not start the sharing again.
+  share.stop(); share.carry(['one', 'three']); found(here); share.stop(); await answered();
+  assert.deepEqual([share.state(), watching], ['off', 0]);
+  assert.ok(changes > 0);
+});
+
+test('the route goes from every pickup to the customer, and what is collected is marked', () => {
+  const travels = trip([['a', 'GreenFarm', 'Picked Up', 125], ['b', 'Accra Fresh', 'Accepted', 59]]);
+  const [stop] = groupStops([delivery('a', 'Picked Up', { travels }), delivery('b', 'Accepted', { travels, seller: 'Accra Fresh' })]);
+  assert.deepEqual(routePlaces(stop!, 'Spintex Road, Accra, Ghana').map(({ kind, name, address, done }) => [kind, name, address, done]), [
+    ['Pickup', 'GreenFarm', 'Spintex Road, Accra, Ghana', true],
+    ['Pickup', 'Accra Fresh', '12 Market Road, Accra, Greater Accra', false],
+    ['Drop-off', 'Ama Owusu', '4 Oxford Street, Accra, Greater Accra', false],
+  ]);
+});
+
+test('map links name every address in order, and never the GPS code', () => {
+  const home = { line1: '4 Oxford Street', line2: 'Osu', city: 'Accra', region: 'Greater Accra', digitalAddress: 'GA-183-8164', landmark: 'Blue gate' };
+  assert.equal(new URL(deliveryDirections(home)).searchParams.get('destination'), '4 Oxford Street, Osu, Accra, Greater Accra, Ghana');
+  const road = new URL(routeDirections(['Spintex Road, Accra, Ghana', '12 Market Road, Accra', '4 Oxford Street, Accra'])).searchParams;
+  assert.deepEqual([road.get('waypoints'), road.get('destination')], ['Spintex Road, Accra, Ghana|12 Market Road, Accra, Ghana', '4 Oxford Street, Accra, Ghana']);
+  const map = new URL(routeMap(['Spintex Road, Accra, Ghana', '12 Market Road, Accra', '4 Oxford Street, Accra']));
+  assert.deepEqual([map.searchParams.get('saddr'), map.searchParams.get('daddr')], ['Spintex Road, Accra, Ghana', '12 Market Road, Accra, Ghana to:4 Oxford Street, Accra, Ghana']);
+  assert.equal(new URL(routeMap(['4 Oxford Street, Accra'])).searchParams.get('q'), '4 Oxford Street, Accra, Ghana', 'one address: a pin');
 });

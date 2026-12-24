@@ -78,11 +78,14 @@ test('a delivery is completed only with the items checked, a payment and the cod
   const before = (await Order.findById(order.id))!;
   assert.deepEqual([before.status, before.isPaid, before.payment], ['Out for Delivery', false, undefined], 'nothing was written by a refused try');
 
+  await Order.collection.updateOne({ _id: before._id }, { $set: { riderShare: 7.25 } });
   const { delivery } = (await deliver(yaw, order.delivery, { ...paidCash, otp: order.otp }).expect(200)).body;
   assert.deepEqual([delivery.status, delivery.order.isPaid, delivery.order.payment], ['Delivered', true, { method: 'cash', reference: '' }]);
   const saved = (await Order.findById(order.id))!;
   assert.deepEqual([saved.payment!.method, saved.payment!.amount, String(saved.payment!.partner), saved.payment!.itemsChecked, saved.payment!.handIn], ['cash', order.total, yawId, true, null]);
   assert.equal(await held(yaw), order.total);
+  assert.deepEqual((await yaw.get("/api/delivery/summary").expect(200)).body.summary.earnings, { total: 7.25, orders: [{ number: order.number, amount: 7.25 }] });
+  assert.deepEqual((await efua.get("/api/delivery/summary").expect(200)).body.summary.earnings, { total: 0, orders: [] });
   // A second tap changes nothing.
   await deliver(yaw, order.delivery, { ...paidCash, otp: order.otp }).expect(200);
   assert.equal(await held(yaw), order.total);

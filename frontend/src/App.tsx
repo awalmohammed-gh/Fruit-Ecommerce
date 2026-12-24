@@ -136,6 +136,7 @@ const DeliveryStatus = lazyPage(() => import("./pages/delivery/DeliveryStatus"))
 const DeliveryLogin = lazyPage(() => import("./pages/delivery/DeliveryLogin"));
 const DeliveryLayout = lazyPage(() => import("./pages/delivery/DeliveryLayout"));
 const DeliveryDashboard = lazyPage(() => import("./pages/delivery/DeliveryDashboard"));
+const DeliveryEarnings = lazyPage(() => import("./pages/delivery/DeliveryEarnings"));
 const DeliveryHistory = lazyPage(() => import("./pages/delivery/DeliveryHistory"));
 const DeliveryList = lazyPage(() => import("./pages/delivery/DeliveryList"));
 const DeliveryDetail = lazyPage(() => import("./pages/delivery/DeliveryDetail"));
@@ -351,6 +352,7 @@ const App = () => {
           <Route path="deliveries" element={<DeliveryList />} />
           <Route path="deliveries/:id" element={<DeliveryDetail />} />
           <Route path="history" element={<DeliveryHistory />} />
+          <Route path="earnings" element={<DeliveryEarnings />} />
           <Route path="profile" element={<DeliveryProfile />} />
         </Route>
         <Route path="/delivery/*" element={<Navigate to="/delivery-partner/login" replace />} />
