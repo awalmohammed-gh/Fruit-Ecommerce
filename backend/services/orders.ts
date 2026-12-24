@@ -252,7 +252,7 @@ type Audience = "customer" | "admin" | "partner";
 // Accepts populated and unpopulated documents alike.
 export function present(order: Pick<OrderDocument, "toObject" | "status" | "total" | "fulfilment" | "isPaid">, audience: Audience) {
   // GreenFarm's percentage, the rider's part and the payment to the seller are on the Finance pages only.
-  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, commission: _commission, riderShare: _share, payout: _payout, refunded, refundedDelivery: _delivery, payment, ...fields } = order.toObject();
+  const { deliveryOtp, stockRestored: _restored, checkoutFingerprint: _fingerprint, __v: _version, commission: _commission, riderShare: _share, payout: _payout, refunded, refundedDelivery: _delivery, payment, liveLocation, ...fields } = order.toObject();
   const status = order.status as OrderStatus;
   // The seller's stock codes are for the seller and GreenFarm, not the customer or the rider.
   const items = fields.items.map(({ sku, commissionRate: _rate, commission: _part, commissionRule: _rule, ...item }) => audience === "admin" && sku ? { ...item, sku } : item);
@@ -262,7 +262,9 @@ export function present(order: Pick<OrderDocument, "toObject" | "status" | "tota
   const paid = payment && (audience === "admin" ? payment : { method: payment.method, amount: payment.amount, at: payment.at,
     ...(payment.reference && { reference: payment.reference }), ...(audience === "customer" && { state: customerPaymentState(payment) }) });
   const receipt = audience === "customer" ? receiptOf({ isPaid: order.isPaid, number: fields.number, fulfilment: order.fulfilment, payment }) : null;
-  return { ...fields, items, ...(refunded && audience !== "partner" && { refunded }), ...(paid && { payment: paid }), ...(receipt && { receipt }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
+  // Where the rider is, only while they are on the way: afterwards it is nobody's business.
+  const onTheMap = status === "Out for Delivery" && liveLocation?.updatedAt ? { liveLocation } : {};
+  return { ...fields, items, ...onTheMap, ...(refunded && audience !== "partner" && { refunded }), ...(paid && { payment: paid }), ...(receipt && { receipt }), ...(showOtp && deliveryOtp ? { deliveryOtp } : {}), total: roundMoney(order.total), paymentStatus: paymentStatus(order) };
 }
 
 /** Overall progress of a Phase 11 receipt, worked out from its seller orders. */

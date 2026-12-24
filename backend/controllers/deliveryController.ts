@@ -54,7 +54,7 @@ import { riderChanges } from "../services/liveChanges.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
-// Wrong delivery codes allowed per delivery every 15 minutes, however many devices try.
+// Wrong delivery codes allowed per code every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
 const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt trip parentOrderId";
@@ -77,6 +77,16 @@ async function ownAssignment(req: Request, session: ClientSession | null = null)
   const assignment = await DeliveryAssignment.findOne({ _id: validate.id(req.params.id, "Delivery ID"), deliveryPartner: req.deliveryPartner._id }).session(session);
   if (!assignment) throw new HttpError(404, "Delivery not found");
   return assignment;
+}
+
+/**
+ * What wrong codes are counted against: the order the code belongs to, or its trip, whose parts share one code. Another
+ * attempt at the same order keeps the count, because the code stays the same.
+ */
+async function codeKey(req: Request) {
+  const { order: id } = await ownAssignment(req);
+  const order = await Order.findById(id).select("trip").lean();
+  return String(order?.trip ?? id);
 }
 
 /** What a step changed: the note for the orders' timelines, the parts it moved, and for a trip's payment its total. */
@@ -160,6 +170,10 @@ async function byReference(body: unknown) {
   return partner;
 }
 
+/** Whether another rider (or a waiting applicant) already has this phone number. `own`: the application to leave out. */
+const phoneTaken = (phone: string, own?: unknown) =>
+  DeliveryPartner.exists({ phone, applicationStatus: { $ne: "Rejected" }, ...(own ? { _id: { $ne: own } } : {}) });
+
 export function deliveryController(config: AppConfig) {
   // Failed sign-ins per partner account, and wrong delivery codes per delivery.
   const attempts = signInGuard("sign-in", config.loginLockout, config.accountLockout);
@@ -176,8 +190,7 @@ export function deliveryController(config: AppConfig) {
           ? "An application with this email is already under review. Use your reference code to check its status."
           : "This email already belongs to a GreenFarm delivery partner. Sign in to the delivery partner dashboard instead.");
       }
-      const phoneTaken = await DeliveryPartner.exists({ phone: fields.phone, applicationStatus: { $ne: "Rejected" }, ...(existing ? { _id: { $ne: existing._id } } : {}) });
-      if (phoneTaken) throw new HttpError(409, "This phone number is already used by another delivery partner application");
+      if (await phoneTaken(fields.phone, existing?._id)) throw new HttpError(409, "This phone number is already used by another delivery partner application");
 
       const reference = newReference();
       const history = { status: "Pending" as const, by: "applicant", at: new Date() };
@@ -250,7 +263,10 @@ export function deliveryController(config: AppConfig) {
       res.json({ partner: ownApplication(req.deliveryPartner) });
     },
     updateProfile: async (req: Request, res: Response) => {
-      Object.assign(req.deliveryPartner, validate.partnerProfile(req.body));
+      const fields = validate.partnerProfile(req.body);
+      if (typeof fields.phone === "string" && await phoneTaken(fields.phone, req.deliveryPartner._id))
+        throw new HttpError(409, "This phone number is already used by another delivery partner");
+      Object.assign(req.deliveryPartner, fields);
       await req.deliveryPartner.save();
       res.json({ message: "Profile updated", partner: ownApplication(req.deliveryPartner) });
     },
@@ -479,7 +495,8 @@ export function deliveryController(config: AppConfig) {
           part.assignment.failureReason = summary;
           record(part.assignment, "Failed Delivery", "partner", summary);
         }
-        return { note: `Delivery attempt failed (${summary}). GreenFarm will arrange another attempt.`, parts: changed };
+        // The customer can read this note. What the rider typed is only in the delivery's own history, for the office.
+        return { note: `Delivery attempt failed (${reason}). GreenFarm will arrange another attempt.`, parts: changed };
       });
       res.json({ message: "Failed delivery reported", delivery });
     },
@@ -493,7 +510,7 @@ export function deliveryController(config: AppConfig) {
       validate.bodyObject(req.body);
       if (req.body.itemsChecked !== true) throw new HttpError(400, "Let the customer check the items first.");
       const otp = Buffer.from(typeof req.body.otp === "string" ? req.body.otp.trim() : "");
-      const key = String(req.params.id);
+      const key = await codeKey(req);
       await wrongCodes.check(res, key);
       const mismatch = new HttpError(400, "That code doesn't match. Ask the customer to check their order page.");
       const { assignment, order } = await transaction(async (session) => {
@@ -544,7 +561,7 @@ export function deliveryController(config: AppConfig) {
       validate.bodyObject(req.body);
       const paid: DoorPayment | null = req.body.payment === undefined && req.body.itemsChecked === true ? null : await readDoorPayment(req.body);
       const otp = Buffer.from(typeof req.body?.otp === "string" ? req.body.otp.trim() : "");
-      const key = String(req.params.id);
+      const key = await codeKey(req);
       await wrongCodes.check(res, key);
       const mismatch = new HttpError(400, "That code doesn't match. Ask the customer to check their order page.");
       const delivery = await changeTrip(req, async (assignment, order, { parts, missing }, session) => {
