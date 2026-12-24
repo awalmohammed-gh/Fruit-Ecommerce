@@ -1,0 +1,127 @@
+/* Tax & money settings (/admin/finance/settings). Colours, sizes and fonts come from the admin theme (--gf-…), so light
+   and dark both follow it. */
+
+/* container-type: the layout follows the width of the page's own column, not the screen's (the sidebar takes some). */
+.page { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; }
+/* Buttons in the page's green, a little lighter than the admin's usual one. The dark theme keeps its own. */
+:global(:root:not([data-admin-theme="dark"])) .page { --gf-solid: var(--gf-accent); --gf-solid-hover: #1f6539; }
+.form { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.stack p { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* ---------- The cards at the top ---------- */
+.summary { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.summaryCard { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s; }
+.summaryCard:hover { border-color: var(--gf-border-hover); }
+.summaryCard:focus-visible, .section:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.summaryIcon { flex: none; width: 22px; height: 22px; color: var(--gf-accent); stroke-width: 1.8; }
+.summaryText { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; color: var(--gf-muted); font-size: var(--gf-type-caption); line-height: 1.45; }
+.summaryText b { color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; }
+.chevron { flex: none; align-self: center; width: 17px; height: 17px; color: var(--gf-muted); }
+
+/* ---------- One section ---------- */
+.section { min-width: 0; border: 1px solid var(--gf-border); border-radius: 16px; background: var(--gf-surface); scroll-margin-top: 84px; }
+.section:focus:not(:focus-visible) { outline: none; }
+.sectionHead { display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-bottom: 1px solid var(--gf-border-soft); }
+.sectionIcon { flex: none; width: 26px; height: 26px; color: var(--gf-accent); stroke-width: 1.7; }
+.sectionTitle { flex: 1; min-width: 0; }
+.sectionTitle h2 { margin: 0; color: var(--gf-ink); font-size: 1.1875rem; font-weight: 700; letter-spacing: -.3px; line-height: 1.3; }
+.sectionTitle p { margin: 3px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.sectionBody { display: flex; flex-direction: column; gap: 18px; padding: 20px 22px 22px; }
+
+.rowText { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.rowText b { color: var(--gf-ink); font-size: var(--gf-type-body); font-weight: 600; }
+.switchRow { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--gf-border-soft); cursor: pointer; }
+.form:disabled .switchRow { cursor: default; }
+
+/* The settings, and beside them what they would do. */
+.withExample { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; gap: 32px; }
+.example { overflow: hidden; border: 1px solid var(--gf-border); border-radius: 12px; }
+.example h3 { display: flex; align-items: center; gap: 9px; margin: 0; padding: 11px 16px; background: var(--gf-accent-soft); color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; line-height: 1.4; }
+.example h3 svg { flex: none; width: 17px; height: 17px; color: var(--gf-accent); }
+.example dl { margin: 0; padding: 4px 16px; }
+.example dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; color: var(--gf-text); font-size: var(--gf-type-label); }
+.example dl > div + div { border-top: 1px solid var(--gf-border-soft); }
+.example dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.example .exampleTotal { color: var(--gf-accent); font-weight: 700; }
+.exampleTotal dd { font-size: var(--gf-type-body); }
+
+/* A quiet explanation inside a section. */
+.callout { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--gf-accent-soft); color: var(--gf-text); font-size: var(--gf-type-label); line-height: 1.55; }
+.callout > svg { flex: none; width: 19px; height: 19px; margin-top: 1px; color: var(--gf-accent); }
+.callout p { margin: 0; min-width: 0; }
+.callout b { display: block; margin-bottom: 2px; color: var(--gf-ink); font-weight: 600; }
+.calloutLink { display: flex; align-items: center; gap: 6px; width: fit-content; margin-top: 4px; color: var(--gf-accent); font-weight: 600; text-decoration: none; }
+.calloutLink:hover { text-decoration: underline; }
+.calloutLink svg { width: 15px; height: 15px; }
+
+/* ---------- Seller agreement ---------- */
+.progress { display: flex; flex: 0 1 240px; flex-direction: column; gap: 8px; }
+.progress > span { display: flex; justify-content: space-between; gap: 12px; color: var(--gf-muted); font-size: var(--gf-type-caption); font-variant-numeric: tabular-nums; }
+.progress b { color: var(--gf-ink); font-weight: 600; }
+.progress progress { display: block; width: 100%; height: 8px; overflow: hidden; appearance: none; border: 0; border-radius: 99px; background: var(--gf-switch-track); }
+.progress progress::-webkit-progress-bar { background: var(--gf-switch-track); }
+.progress progress::-webkit-progress-value { border-radius: 99px; background: var(--gf-accent); }
+.progress progress::-moz-progress-bar { border-radius: 99px; background: var(--gf-accent); }
+.agreement { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; gap: 32px; }
+.waiting h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 10px; color: var(--gf-ink); font-size: var(--gf-type-label); font-weight: 600; }
+.waiting h3 svg { width: 17px; height: 17px; color: var(--gf-muted); }
+.waiting ul { margin: 0 0 6px; padding: 0 14px; border: 1px solid var(--gf-border); border-radius: 12px; list-style: none; }
+.waiting li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; color: var(--gf-text); font-size: var(--gf-type-label); }
+.waiting li + li { border-top: 1px solid var(--gf-border-soft); }
+.waiting li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.asked { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+.asked svg { width: 14px; height: 14px; color: var(--gf-accent); }
+
+/* ---------- Delivery, commission and payouts ---------- */
+.rider { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: end; gap: 24px; }
+.slider input { display: block; width: 100%; height: 24px; margin: 0; accent-color: var(--gf-accent); cursor: pointer; }
+.slider input:disabled { cursor: default; }
+.slider > span { display: flex; justify-content: space-between; color: var(--gf-muted); font-size: var(--gf-type-caption); font-variant-numeric: tabular-nums; }
+.firstDay { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; gap: 24px; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); align-items: start; gap: 24px; }
+.days { padding-top: 18px; border-top: 1px solid var(--gf-border-soft); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.way { display: flex; gap: 12px; padding: 14px 16px; border: 1px solid var(--gf-border); border-radius: 12px; cursor: pointer; transition: border-color .15s, background .15s; }
+.way:hover { border-color: var(--gf-border-hover); }
+.way:has(input:checked) { border-color: var(--gf-accent); background: var(--gf-accent-soft); }
+.way:has(input:disabled) { cursor: default; }
+.way:has(input:disabled:not(:checked)) { border-color: var(--gf-border); background: var(--gf-surface-2); }
+.way:has(input:focus-visible) { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.way input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--gf-accent); outline: none; }
+
+/* ---------- Saving ---------- */
+.saveBar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); }
+/* While something isn't saved the bar stays in sight, so nobody leaves without saving. */
+.saveBar[data-changed] { position: sticky; bottom: 12px; z-index: 2; border-color: var(--gf-border-strong); box-shadow: 0 8px 24px rgba(27, 48, 34, .1); }
+.saveBar p { flex: 1 1 220px; margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+.saveBar p b { color: var(--gf-ink); font-weight: 600; }
+.saveBar details { max-width: 100%; overflow-wrap: anywhere; }
+.saveBar details[open] { flex-basis: 100%; max-height: 40vh; overflow-y: auto; }
+
+/* ---------- Narrow pages ---------- */
+@container (max-width: 860px) {
+  .summary { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .withExample, .agreement, .setting { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; gap: 20px; }
+}
+@container (max-width: 560px) {
+  /* The state goes under the title, in line with it, so the title keeps the whole width. */
+  .sectionHead { flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; padding: 16px; }
+  .sectionTitle { flex-basis: calc(100% - 40px); }
+  .sectionHead > :nth-child(3):not(.progress) { margin-left: 40px; }
+  .sectionBody { padding: 16px; }
+  .progress { flex-basis: 100%; }
+  .summaryCard { flex-wrap: wrap; gap: 10px; padding: 14px; }
+  .summaryText { flex-basis: 100%; order: 3; }
+  .summaryIcon { margin-right: auto; }
+  .rider, .firstDay, .ways { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; gap: 14px; }
+  .actions > *, .saveBar > button { flex: 1 1 auto; }
+  /* A small screen needs the room while editing: the history comes back once everything is saved. */
+  .saveBar[data-changed] details { display: none; }
+}
+/* Touch screens: small buttons and the slider get a full finger's height. */
+@media (pointer: coarse) {
+  .waiting li button { height: 40px; }
+  .slider input { height: 40px; }
+}

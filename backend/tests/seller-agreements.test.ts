@@ -82,11 +82,20 @@ test('the Super Admin sees who is missing and reminds them once a day', async ()
   const progress = (await admin.get('/api/admin/finance/agreements').expect(200)).body;
   assert.deepEqual([progress.sellers, progress.accepted, progress.waiting.map((entry: { name: string }) => entry.name), 'waitingIds' in progress], [2, 0, ['Hill Farm', 'Lake Farm Produce'], false], 'a business still under review is not counted');
   await owner.get('/api/admin/finance/agreements').expect(401);
-  const remind = () => admin.post('/api/admin/finance/agreements/remind').set(header).send({});
+  const remind = (seller?: unknown) => admin.post('/api/admin/finance/agreements/remind').set(header).send({ seller });
+  const askedNames = async () => (await admin.get('/api/admin/finance/agreements').expect(200)).body.waiting.filter((entry: { asked: boolean }) => entry.asked).map((entry: { name: string }) => entry.name);
   outbox.length = 0;
-  assert.equal((await remind().expect(200)).body.message, '2 sellers asked to read the agreement');
-  await remind().expect(409);
-  for (const end = Date.now() + 5000; Date.now() < end && !outbox.length;) await new Promise((resolve) => setTimeout(resolve, 25));
+  // One seller on their own first; asking everyone after that leaves them out, so nobody is asked twice a day.
+  const [hill] = progress.waiting;
+  await remind('hill-farm').expect(400);
+  assert.match((await remind(String(new mongoose.Types.ObjectId())).expect(409)).body.message, /has accepted/);
+  assert.equal((await remind(hill._id).expect(200)).body.message, 'Hill Farm was asked to read the agreement');
+  assert.match((await remind(hill._id).expect(409)).body.message, /This seller was already reminded today/);
+  assert.deepEqual(await askedNames(), ['Hill Farm']);
+  assert.equal((await remind().expect(200)).body.message, '1 seller asked to read the agreement');
+  assert.match((await remind().expect(409)).body.message, /Sellers were already reminded today/);
+  assert.deepEqual(await askedNames(), ['Hill Farm', 'Lake Farm Produce']);
+  for (const end = Date.now() + 5000; Date.now() < end && outbox.length < 2;) await new Promise((resolve) => setTimeout(resolve, 25));
   assert.match(outbox[0]!.text, /\/seller\/lake-farm\/agreements|accept it in Seller Center/);
   const notice = await Notification.findOne({ vendorId: lakeId, title: 'Please read the new seller agreement' }).lean();
   assert.equal(notice?.link, '/seller/lake-farm/agreements');

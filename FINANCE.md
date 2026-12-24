@@ -16,7 +16,7 @@ Everything starts as it was before: tax 10%, no percentage, the whole delivery f
 
 1. **Commission** (Admin → Finance): set the normal one, then any category, product or size that differs.
 2. **Tax & Money Settings > The seller agreement**: see who accepted the current wording. **Ask them to accept** sends the
-   others a message and an email (once a day). Nothing is blocked while someone hasn't accepted.
+   others a message and an email; **Remind** does it for one seller. Each seller is asked at most once a day. Nothing is blocked while someone hasn't accepted.
 3. On the same page, choose the first day. Sellers get at least 7 whole days' notice, in Seller Center and by email.
 4. When GreenFarm is ready to pay sellers, switch on **Open payments to sellers**. Owners then add where to be paid.
 
@@ -170,6 +170,7 @@ total sold, GreenFarm's cut, their cut. Only members who may see earnings get it
 | The agreement, and who accepted it | `backend/config/sellerAgreements.ts`, `services/vendorAgreements.ts`, `controllers/sellerAgreementController.ts` |
 | What sellers are owed, and paying once | `backend/services/sellerEarnings.ts`, `models/SellerPayout.ts`, `models/SellerAdjustment.ts` |
 | The chart, order list and totals on a seller's Earnings page | `backend/services/sellerEarningsReport.ts` (reads only) |
+| The Tax & Money Settings page | `frontend/src/pages/admin/finance/FinanceSettings.tsx`, its parts in `finance/settings/`, the form's rules in `pages/admin/lib/moneySettings.ts` |
 | Refunds | `backend/services/refunds.ts`, `models/Refund.ts` |
 | Missing cash | `backend/services/riderPayments.ts`, `models/RiderShortage.ts` |
 | Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx` and its parts in `pages/seller/earnings/`, `pages/seller/PayoutDetailsDialog.tsx` |
