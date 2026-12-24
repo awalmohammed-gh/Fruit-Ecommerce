@@ -10,7 +10,8 @@ import { apiRequest, uploadRequest } from "./client";
 import { toQuery } from "./products";
 import type { OptionInput } from "../utils/optionForm";
 import type { PreordersSuspended } from "./preorders";
-import type { ProductVariant } from "../types";
+import type { Availability, ProductVariant, TransportType } from "../types";
+import type { MoneyState } from "./earnings";
 import type { SellerBadgeCounts } from "../utils/navBadges";
 import type { ActionList, TaskStatus } from "../utils/actionCenter";
 import type { ChangeMarks } from "../utils/liveChanges";
@@ -147,7 +148,8 @@ export interface SellerProductStats {
   stockUnits: number; inventoryValue: number; lowStockBelow: number;
 }
 export interface Paged { page: number; limit: number; total: number; totalPages: number }
-export interface SellerOrderItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; quantity: number; /** GreenFarm's percentage on it; only with earnings:read. */ commissionRate?: number }
+export interface SellerOrderItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; quantity: number; /** GreenFarm's percentage on it; only with earnings:read. */ commissionRate?: number;
+  /** What is left of it now, on the order's own page and only with catalog:read; null when it was taken off sale. */ stock?: { left: number; lowBelow: number; availability?: Availability } | null }
 /** A row of the seller's order list. No customer details are ever included. */
 export interface SellerOrder {
   _id: string;
@@ -179,9 +181,19 @@ export interface SellerOrderDetail {
   customer: { firstName: string };
   deliveryArea: string | null;
   riderAssigned: boolean;
+  /**
+   * The GreenFarm rider who has the order or delivered it: the first name, and the phone number only while they have it
+   * and this member may change orders. Null when no rider has it.
+   */
+  rider: { active: boolean; firstName: string; transport: TransportType | null; phone?: string; pickedUpAt: string | null; deliveredAt: string | null } | null;
   canUpdate: boolean;
   /** GreenFarm's part, refunds taken from the seller (below zero) and what is left; only with earnings:read. */
   earnings?: { commission: number; refunds: number; receive: number };
+  /**
+   * Where the seller's part is now; only with earnings. state is null until the order is delivered and paid for, and
+   * while GreenFarm doesn't pay sellers through the app yet (open). at: when the waiting days end, or when it was sent.
+   */
+  payout?: { open: boolean; holdDays: number; state: MoneyState | null; at: string | null };
   /** A pre-order: what the customer agreed to, what is expected now, and the options whose goods are here (ready). */
   preorder?: { agreedFrom: string; agreedTo?: string | null; expectedFrom: string; expectedTo?: string | null; readyAt: string | null; ready: string[] };
 }

@@ -24,7 +24,7 @@
 @media (max-width: 767px) {
   .hideSmall { display: none; }
 }
-/* Progress (SellerOrderDetail, and a withdrawal in earnings/WithdrawCard): steps in a row, wrapping on small screens. */
+/* Progress (a withdrawal in earnings/WithdrawCard): steps in a row, wrapping on small screens. */
 .progress { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font-size: var(--gf-type-body); }
 .progress li { display: flex; align-items: center; gap: 8px; color: var(--gf-faint); }
 .progressDot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--gf-border-strong); background: var(--gf-surface); }
