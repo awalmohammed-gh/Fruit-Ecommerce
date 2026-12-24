@@ -42,7 +42,7 @@ function Received({ data }: { data: Income }) {
   const { received } = data;
   const parts = [
     { key: "greenfarm", name: "GreenFarm's income", amount: received.greenfarm, color: "#257de0", note: "Before refunds. GreenFarm's to keep." },
-    { key: "sellers", name: "Sellers' money", amount: received.sellers, color: "#f47230", note: "Their goods, less GreenFarm's percentage. Paid to them." },
+    { key: "sellers", name: "Sellers' money", amount: received.sellers, color: "#f47230", note: `Their goods, less GreenFarm's percentage${received.fromEarnings ? ` and ${money(received.fromEarnings)} they spent on boosts and adverts` : ""}. Paid to them.` },
     { key: "riders", name: "Riders' part of delivery", amount: received.riders, color: "#00b894", note: "Paid to the riders." },
     { key: "tax", name: "Tax", amount: received.tax, color: "#f2a600", note: "Kept aside for the tax office. Not income." },
   ];

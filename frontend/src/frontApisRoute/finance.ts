@@ -9,6 +9,8 @@ import { toQuery, type Pagination } from "./products";
 
 export interface FinanceRules { taxEnabled: boolean; taxRate: number; riderShare: number; commissionStartsAt: string | null; payoutsOpen: boolean; /** Staff may have Paystack send a seller's money. */ paystackPayouts: boolean; holdDays: number }
 export interface FinanceSettings extends FinanceRules {
+  /** Sent back with a save, so an old page can't undo a newer change. null: never saved. */
+  version: number | null;
   commissionOn: boolean; noticeDays: number; /** The first day ("YYYY-MM-DD") that still gives sellers their notice. */ earliestStart: string; updatedBy: string | null; updatedAt: string | null;
   /** `test`: the key is a test key, which moves pretend money only. */
   paystack: { ready: boolean; test: boolean };
@@ -110,8 +112,8 @@ export interface Income {
   /** The chart's columns, oldest first; the first starts on the period's first day, so they add up to the totals. */
   buckets: { start: string; end: string; values: Record<IncomeSource, number> }[];
   income: { gross: number; refunds: number; net: number };
-  /** Everything received and who it belongs to: greenfarm + sellers + riders + tax = total. */
-  received: { customers: number; orders: number; boosts: number; brands: number; total: number; greenfarm: number; sellers: number; riders: number; tax: number };
+  /** Everything received and who it belongs to: greenfarm + sellers + riders + tax = total. fromEarnings: boosts sellers paid with money already counted, so it is in GreenFarm's part and off the sellers', not in boosts. */
+  received: { customers: number; orders: number; boosts: number; fromEarnings: number; brands: number; total: number; greenfarm: number; sellers: number; riders: number; tax: number };
   refunds: { count: number; total: number; greenfarm: number; tax: number };
 }
 /** One payment behind a source: where it came from. `order` is the order's number when it came from an order. */
@@ -123,7 +125,7 @@ export const financeApi = {
   income: (days: number) => apiRequest<Income>(`${base}/income${toQuery({ days })}`),
   incomeEntries: (source: IncomeSource, days: number, page: number) => apiRequest<IncomeEntries>(`${base}/income/${source}${toQuery({ days, page })}`),
   settings: () => apiRequest<{ settings: FinanceSettings }>(`${base}/settings`),
-  saveSettings: (input: FinanceRules) => apiRequest<{ message: string; settings: FinanceSettings }>(`${base}/settings`, send("PUT", input)),
+  saveSettings: (input: FinanceRules & { version: number | null }) => apiRequest<{ message: string; settings: FinanceSettings }>(`${base}/settings`, send("PUT", input)),
   agreements: () => apiRequest<AgreementProgress>(`${base}/agreements`),
   remindAgreements: () => apiRequest<{ message: string }>(`${base}/agreements/remind`, send("POST", {})),
   rates: () => apiRequest<Rates>(`${base}/rates`),
@@ -141,11 +143,13 @@ export const financeApi = {
   checkPayout: (payout: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/check`, send("POST", {})),
   confirmPayout: (payout: string, code: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/code`, send("POST", { code })),
   cancelPayout: (payout: string, reason: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/cancel`, send("POST", { reason })),
-  correct: (seller: string, input: { amount: number; reason: string }) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/corrections`, send("POST", input)),
+  /** corrections: what they came to on screen, so the same one sent again is refused. */
+  correct: (seller: string, input: { amount: number; reason: string; corrections: number }) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/corrections`, send("POST", input)),
   refuseWithdrawal: (seller: string, reason: string) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/withdrawal/refuse`, send("POST", { reason })),
   payouts: (page: number) => apiRequest<{ payouts: Payout[]; pagination: Pagination }>(`${base}/payouts${toQuery({ page })}`),
   refunds: (page: number) => apiRequest<{ refunds: Refund[]; pagination: Pagination }>(`${base}/refunds${toQuery({ page })}`),
   refundable: (number: string) => apiRequest<RefundableOrder>(`${base}/refunds/order/${id(number)}`),
   refundSums: (input: RefundChoice) => apiRequest<{ sums: RefundSums }>(`${base}/refunds/sums`, send("POST", input)),
-  refund: (input: RefundChoice & { method: "cash" | "mobile-money"; reference: string; reason: string; expected: number }) => apiRequest<{ message: string }>(`${base}/refunds`, send("POST", input)),
+  /** refunded: what the order had given back on screen, so the same refund sent again is refused. */
+  refund: (input: RefundChoice & { method: "cash" | "mobile-money"; reference: string; reason: string; expected: number; refunded: number }) => apiRequest<{ message: string }>(`${base}/refunds`, send("POST", input)),
 };

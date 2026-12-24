@@ -17,7 +17,7 @@ import Order from '../models/Order.js';
 import PlatformOperation from '../models/PlatformOperation.js';
 import RiderHandIn from '../models/RiderHandIn.js';
 import { browser } from './agent.js';
-import { becomePartner, header, paidCash, paidMomo } from './partners.js';
+import { becomePartner, header, paidCash, paidMomo, saveSettingsPage } from './partners.js';
 
 const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
 const app = createApp({ jwtSecret: randomBytes(48).toString('hex'), authLimit: 1000, secureCookies: false, sameSite: 'lax', admin: adminLogin });
@@ -57,7 +57,7 @@ const deliver = (rider: Agent, delivery: string, body: object) => rider.post(`/a
 const lastPaymentNotice = async () => (await ama.get('/api/notifications').expect(200)).body.notifications.find((row: { type: string }) => row.type === 'payment') as { title: string; message: string; link: string };
 const held = async (rider: Agent) => (await rider.get('/api/delivery/summary').expect(200)).body.summary.cash.held as number;
 const momo = { cashLimit: 1000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' };
-const saveSettings = (body: object, agent: Agent = admin) => agent.put('/api/admin/delivery/payment-settings').set(header).send(body);
+const saveSettings = (body: object, agent: Agent = admin) => saveSettingsPage(agent, 'delivery/payment-settings', body);
 async function operator(email: string, permissions: string[]) {
   const agent = browser(app);
   const temporaryPassword = 'Temporary-pass-123';

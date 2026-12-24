@@ -25,7 +25,7 @@ import Vendor from '../models/Vendor.js';
 import VendorMembership from '../models/VendorMembership.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { header, saveSettingsPage } from './partners.js';
 
 const HOUR = 3_600_000, SECRET = `sk_test_${randomBytes(12).toString('hex')}`;
 
@@ -71,8 +71,7 @@ const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass
 let app: ReturnType<typeof createApp>, admin: ReturnType<typeof browser>, owner: ReturnType<typeof browser>;
 let database: MongoMemoryReplSet, lakeId: mongoose.Types.ObjectId;
 
-const settings = (change: object = {}) => admin.put('/api/admin/finance/settings').set(header)
-  .send({ taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null, payoutsOpen: true, holdDays: 2, paystackPayouts: true, ...change });
+const settings = (change: object = {}) => saveSettingsPage(admin, 'finance/settings', { taxEnabled: true, taxRate: 10, riderShare: 0, commissionStartsAt: null, payoutsOpen: true, holdDays: 2, paystackPayouts: true, ...change });
 const account = (change: object = {}) => SellerPayoutDetails.updateOne({ _id: lakeId },
   { $set: { method: 'mobile-money', provider: 'MTN MoMo', number: '0244000222', name: 'Lake Farm', branch: '', changedAt: new Date(Date.now() - 80 * HOUR), changedBy: new mongoose.Types.ObjectId(), ...change } }, { upsert: true });
 const money = async () => (await admin.get(`/api/admin/finance/sellers/${lakeId}`).expect(200)).body;

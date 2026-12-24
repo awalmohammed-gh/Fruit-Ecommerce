@@ -37,7 +37,7 @@ export default function RiderPaymentSettingsPanel({ settings, canWrite, onSaved 
     setSaving(true);
     setError("");
     try {
-      toast.success((await riderPaymentsApi.saveSettings({ cashLimit, momoNumber: number.trim(), momoNetwork: offered ? network : "", momoName: offered ? name.trim() : "" })).message);
+      toast.success((await riderPaymentsApi.saveSettings({ cashLimit, momoNumber: number.trim(), momoNetwork: offered ? network : "", momoName: offered ? name.trim() : "", version: settings.version })).message);
       onSaved();
     } catch (failure) {
       setError(errorMessage(failure, "Unable to save the payment settings"));

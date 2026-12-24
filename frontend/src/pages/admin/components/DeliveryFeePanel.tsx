@@ -48,7 +48,7 @@ export default function DeliveryFeePanel({ settings, canWrite, onSaved }: { sett
     setSaving(true);
     setError("");
     try {
-      const { message } = await deliveryRatesApi.saveSettings({ feeEnabled, deliveryFee, freeDeliveryEnabled, freeDeliveryOver, extraPickupFee });
+      const { message } = await deliveryRatesApi.saveSettings({ feeEnabled, deliveryFee, freeDeliveryEnabled, freeDeliveryOver, extraPickupFee, version: settings.version });
       toast.success(message);
       onSaved();
     } catch (failure) {

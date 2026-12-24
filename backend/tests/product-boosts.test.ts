@@ -49,7 +49,7 @@ import StoreBoost from '../models/StoreBoost.js';
 import BoostCount from '../models/BoostCount.js';
 import { countBoosts, MAX_ITEMS } from '../services/boostCounts.js';
 import { browser } from './agent.js';
-import { header } from './partners.js';
+import { header, saveSettingsPage } from './partners.js';
 
 const SECRET = `sk_test_${randomBytes(16).toString('hex')}`;
 const adminLogin = { email: 'owner@greenfarm.test', password: 'Static-admin-pass' };
@@ -185,7 +185,7 @@ test('paying from earnings: only while seller payments are open, only up to what
   const week = await packageId('One week');
   assert.match((await buy({ productId: ids.Kale, packageId: week, method: 'earnings' }).expect(409)).body.message, /isn't open yet/);
   const finance = { taxEnabled: false, taxRate: 0, riderShare: 0, commissionStartsAt: null, payoutsOpen: true, holdDays: 2 };
-  await admin.put('/api/admin/finance/settings').set(header).send(finance).expect(200);
+  await saveSettingsPage(admin, 'finance/settings', finance).expect(200);
   assert.equal((await overview()).payWith.earnings, 0);
   assert.match((await buy({ productId: ids.Kale, packageId: week, method: 'earnings' }).expect(409)).body.message, /holds GH₵0.00/);
   // GreenFarm owes Lake Farm 100 (a correction staff made), so 40 can be taken from it.

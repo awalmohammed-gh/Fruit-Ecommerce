@@ -8,7 +8,7 @@ import { connectDatabase } from '../config/database.js';
 import Order from '../models/Order.js';
 import type { OutgoingEmail } from '../services/smtp.js';
 import { browser } from './agent.js';
-import { becomePartner, header, paidCash, paidMomo } from './partners.js';
+import { becomePartner, header, paidCash, paidMomo, saveSettingsPage } from './partners.js';
 import { cancelUnconfirmedOrders, transaction } from '../services/orders.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 
@@ -186,7 +186,7 @@ test('confirmed, rider assigned, on its way and delivered each send one email; t
 });
 
 test('mobile money: no receipt until the office finds the money, then exactly one, even with order updates off', async () => {
-  await admin.put('/api/admin/delivery/payment-settings').set(header).send({ cashLimit: 1000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
+  await saveSettingsPage(admin, 'delivery/payment-settings', { cashLimit: 1000, momoNetwork: 'mtn', momoNumber: '0244000111', momoName: 'GreenFarm Ltd' }).expect(200);
   const order = await placed();
   await setStatus(order._id, 'Confirmed').expect(200);
   const delivery = await assignToRider(order._id);

@@ -25,7 +25,7 @@ import PlatformOperation, { recordOperation } from '../models/PlatformOperation.
 import Product from '../models/Product.js';
 import { optionsOf } from '../models/productOptions.js';
 import Refund, { REFUND_BEARERS } from '../models/Refund.js';
-import SellerAdjustment, { MAX_CORRECTION } from '../models/SellerAdjustment.js';
+import { MAX_CORRECTION } from '../models/SellerAdjustment.js';
 import SellerPayout, { type SellerPayoutDocument } from '../models/SellerPayout.js';
 import SellerPayoutDetails, { maskedNumber } from '../models/SellerPayoutDetails.js';
 import User from '../models/User.js';
@@ -50,7 +50,7 @@ import { isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrow
 import { paystackOn, paystackTestKey, PaystackUnavailable } from '../services/paystack.js';
 import { checkTransfer, confirmTransfer, sendTransfer, whyNotPaystack } from '../services/paystackTransfers.js';
 import { cashHeld, shortagesLeft } from '../services/riderPayments.js';
-import { cancelPayout, emptyBalance, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
+import { addCorrection, cancelPayout, emptyBalance, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
 import { tellPaid, tellSellers } from '../services/sellerNotices.js';
 import { endRequest } from '../services/withdrawals.js';
 
@@ -92,7 +92,7 @@ async function keep<T extends object>(document: { set: (values: object) => unkno
 async function shownSettings() {
   const [current, saved] = await Promise.all([financeSettings(), FinanceSettings.findById('finance').lean()]);
   return {
-    ...current, commissionOn: commissionOn(current), noticeDays: COMMISSION_NOTICE_DAYS, earliestStart: noticeDay().toISOString().slice(0, 10),
+    ...current, version: saved?.__v ?? null, commissionOn: commissionOn(current), noticeDays: COMMISSION_NOTICE_DAYS, earliestStart: noticeDay().toISOString().slice(0, 10),
     paystack: { ready: paystackOn(), test: paystackTestKey() },
     updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse(),
   };
@@ -290,12 +290,15 @@ export const financeController = {
   settings: async (_req: Request, res: Response) => res.json({ settings: await shownSettings() }),
   /**
    * PUT (Super Admin): every finance rule at once. Body: { taxEnabled, taxRate, riderShare, commissionStartsAt:
-   * "YYYY-MM-DD" | null, payoutsOpen, paystackPayouts (kept as it is when left out), holdDays }. A new start date gives sellers COMMISSION_NOTICE_DAYS whole days, because
+   * "YYYY-MM-DD" | null, payoutsOpen, paystackPayouts (kept as it is when left out), holdDays, version }.
+   * `version` is the one the page was given (null: never saved); another one means someone saved in between, and is refused. A new start date gives sellers COMMISSION_NOTICE_DAYS whole days, because
    * sellers were promised time to decide; they are told at once. New orders use the rest straight away.
    */
   saveSettings: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
     const { body } = req;
+    const saved = await FinanceSettings.findById('finance');
+    if (body.version !== (saved?.__v ?? null)) throw changedMeanwhile();
     const current = await financeSettings();
     let commissionStartsAt: Date | null = null;
     if (body.commissionStartsAt !== null) {
@@ -322,7 +325,7 @@ export const financeController = {
     if ((Object.keys(values) as (keyof FinanceValues)[]).every((key) => key === 'commissionStartsAt' ? sameStart : current[key] === values[key]))
       return void res.json({ message: 'Nothing changed', settings: await shownSettings() });
     const by = req.admin.email;
-    await keep(await FinanceSettings.findById('finance') ?? new FinanceSettings({ _id: 'finance', ...values, updatedBy: by }), values, by);
+    await keep(saved ?? new FinanceSettings({ _id: 'finance', ...values, updatedBy: by }), values, by);
     await recordOperation(req.admin, 'finance-settings-saved', { kind: 'finance', id: 'finance',
       label: `Tax ${values.taxEnabled ? `${values.taxRate}%` : 'off'}, rider ${values.riderShare}% of delivery, wait ${values.holdDays} days` },
       `percentages ${commissionStartsAt ? commissionStartsAt.toISOString().slice(0, 10) : 'off'}, pay ${values.payoutsOpen ? (values.paystackPayouts ? 'Paystack' : 'open') : 'off'}`);
@@ -583,16 +586,18 @@ export const financeController = {
     void tellSellers({ title: 'Your withdrawal was not accepted', message: `GreenFarm did not send the ${cedis(amount)} you asked for: ${reason}`, more: ['The money is still yours. You can ask again when this is put right.'] }, [seller._id]);
     res.json({ message: `${seller.name} was told why` });
   },
-  /** POST: puts a mistake right. Body: { amount, reason }; below zero takes money back from the next payment. */
+  /** POST: puts a mistake right. Body: { amount, reason, corrections }; below zero takes money back from the next payment. corrections: what they came to on screen. */
   correct: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
     const { amount } = req.body;
     if (typeof amount !== 'number' || !Number.isFinite(amount) || !amount || Math.abs(amount) > MAX_CORRECTION || roundMoney(amount) !== amount) throw new HttpError(400, 'Enter an amount in cedis, with at most two decimals');
+    const { corrections } = req.body;
+    if (typeof corrections !== 'number') throw new HttpError(400, 'Reload the page and try again');
     const note = validate.text(req.body, 'reason', { required: true, max: 300 });
     const seller = await sellerOf(req);
     await refuseOwnBusiness(req.admin.email, seller._id);
     await transaction(async (session) => {
-      await SellerAdjustment.create([{ vendorId: seller._id, kind: 'correction', amount, note, by: req.admin.email }], { session });
+      await addCorrection(seller._id, amount, corrections, note, req.admin.email, session);
       await recordOperation(req.admin, 'seller-correction-added', { kind: 'seller', id: String(seller._id), label: seller.name }, `${amount < 0 ? '-' : '+'}${cedis(Math.abs(amount))}`, session, note);
     });
     void tellSellers({ title: 'A correction to your earnings', message: `GreenFarm ${amount < 0 ? 'took' : 'added'} ${cedis(Math.abs(amount))} ${amount < 0 ? 'from' : 'to'} your next payment: ${note}` }, [seller._id]);
@@ -639,7 +644,7 @@ export const financeController = {
     res.json({ sums: refundSums(order, past, picks, withDelivery, isOwnOrder(order) ? 'greenfarm' : paidBy) });
   },
   /**
-   * POST: records money given back. Body: { order, items, deliveryFee, paidBy, method, reference, reason, expected }.
+   * POST: records money given back. Body: { order, items, deliveryFee, paidBy, method, reference, reason, expected, refunded }.
    * Staff pay the customer first; mobile money needs its transaction ID. The customer and the seller are told.
    */
   refund: async (req: Request, res: Response) => {
@@ -649,9 +654,9 @@ export const financeController = {
     if (method !== 'cash' && method !== 'mobile-money') throw new HttpError(400, 'Choose how you paid the customer back');
     const reference = method === 'cash' ? '' : validate.text(body, 'reference', { max: 60 }).replace(/\s+/g, '').toUpperCase();
     if (method === 'mobile-money' && (!/^[A-Z0-9.-]{6,40}$/.test(reference) || !/\d/.test(reference))) throw new HttpError(400, 'Enter the transaction ID from the mobile money message');
-    if (typeof body.expected !== 'number') throw new HttpError(400, 'Reload the page and try again');
+    if (typeof body.expected !== 'number' || typeof body.refunded !== 'number') throw new HttpError(400, 'Reload the page and try again');
     const reason = validate.text(body, 'reason', { required: true, max: 300 });
-    const input = { ...readPicks(body), method, reference, reason, expected: body.expected };
+    const input = { ...readPicks(body), method, reference, reason, expected: body.expected, refunded: body.refunded };
     const id = validate.id(body.order, 'Order ID');
     const { refund, order, fromSeller } = await transaction(async (session) => {
       const done = await refundOrder(id, input, req.admin.email, session);

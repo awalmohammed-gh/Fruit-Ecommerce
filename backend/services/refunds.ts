@@ -69,6 +69,8 @@ export interface RefundInput {
   picks: RefundPick[]; withDelivery: boolean; paidBy: RefundBearer; method: 'cash' | 'mobile-money'; reference: string; reason: string;
   /** The total staff saw; a different one stops the refund. */
   expected: number;
+  /** What the order had already given back when staff opened it. The same refund sent again no longer matches it. */
+  refunded: number;
 }
 /**
  * Records one refund in the caller's transaction, and takes the seller's part from their next payment.
@@ -79,6 +81,8 @@ export async function refundOrder(orderId: string, input: RefundInput, by: strin
   if (!order) throw new HttpError(404, 'Order not found');
   const problem = refundProblem(order);
   if (problem) throw new HttpError(409, problem);
+  const before = order.refunded ?? 0;
+  if (before !== input.refunded) throw new HttpError(409, `GH₵${before.toFixed(2)} was already given back on this order. Close this and open it again before you record more.`);
   const past = await Refund.find({ order: order._id }).select('items goods').session(session).lean();
   const paidBy = isOwnOrder(order) ? 'greenfarm' : input.paidBy;
   const sums = refundSums(order, past, input.picks, input.withDelivery, paidBy);

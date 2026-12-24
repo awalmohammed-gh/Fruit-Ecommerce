@@ -32,11 +32,12 @@ function cedis(value: unknown, max: number, what: string) {
     throw new HttpError(400, `Enter ${what} from 0 to ${max} cedis, with at most two decimals`);
   return value;
 }
+const changedMeanwhile = () => new HttpError(409, 'Someone else changed the delivery fee just now. Reload the page and try again.');
 /** The charges as staff see them: the values in force, who last changed them and the recent history, newest first. */
 async function shownSettings() {
   // Tax has its own page (Finance), so it is left out here.
   const [{ taxRate: _tax, ...charges }, saved] = await Promise.all([deliveryCharges(), DeliverySettings.findById('delivery').lean()]);
-  return { ...charges, updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse() };
+  return { ...charges, version: saved?.__v ?? null, updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null, history: [...(saved?.history ?? [])].reverse() };
 }
 
 function region(value: unknown, label: string) {
@@ -67,18 +68,21 @@ export const deliveryRateController = {
   },
   /**
    * PUT: changes the charges that apply everywhere. Body: { feeEnabled, deliveryFee, freeDeliveryEnabled,
-   * freeDeliveryOver }, all required, and extraPickupFee (what a trip costs for each seller after the first; left out,
-   * it stays as it is, so a page opened before it existed can still save). New quotes and orders use them at once;
+   * freeDeliveryOver, version }, all required (version: the one the page was given, null when never saved; another one
+   * means someone saved in between, and is refused), and extraPickupFee (what a trip costs for each seller after the
+   * first; left out, it stays as it is). New quotes and orders use them at once;
    * placed orders keep their fee.
    * @returns 200 { message, settings }. 400 for a bad amount or an extra field; 409 when someone else saved meanwhile.
    * Writes: DeliverySettings (one document), with a history entry, and the operations log.
    */
   saveSettings: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
-    if (Object.keys(req.body).some((key) => !SETTINGS.some((field) => field === key))) throw new HttpError(400, 'This form contains a field you cannot change');
+    if (Object.keys(req.body).some((key) => key !== 'version' && !SETTINGS.some((field) => field === key))) throw new HttpError(400, 'This form contains a field you cannot change');
     const { feeEnabled, freeDeliveryEnabled } = req.body;
     if (typeof feeEnabled !== 'boolean') throw new HttpError(400, 'Choose whether customers pay for delivery');
     if (typeof freeDeliveryEnabled !== 'boolean') throw new HttpError(400, 'Choose whether larger orders are delivered free');
+    const saved = await DeliverySettings.findById('delivery');
+    if (req.body.version !== (saved?.__v ?? null)) throw changedMeanwhile();
     const current = await deliveryCharges();
     const values = {
       feeEnabled, deliveryFee: cedis(req.body.deliveryFee, MAX_DELIVERY_RATE, 'a delivery fee'),
@@ -87,14 +91,13 @@ export const deliveryRateController = {
     };
     if (SETTINGS.every((key) => current[key] === values[key])) return void res.json({ message: 'Nothing changed', settings: await shownSettings() });
     const by = req.admin.email;
-    const settings = await DeliverySettings.findById('delivery') ?? new DeliverySettings({ _id: 'delivery', ...values, updatedBy: by });
+    const settings = saved ?? new DeliverySettings({ _id: 'delivery', ...values, updatedBy: by });
     settings.set({ ...values, updatedBy: by });
     settings.history.push({ ...values, by, at: new Date() });
     if (settings.history.length > HISTORY_KEPT) settings.history.splice(0, settings.history.length - HISTORY_KEPT);
     // The version check (or the _id, the first time) refuses a save over someone else's, so no change is lost.
     await settings.save().catch((error: unknown) => {
-      if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000)
-        throw new HttpError(409, 'Someone else changed the delivery fee just now. Reload the page and try again.');
+      if (error instanceof mongoose.Error.VersionError || (error as { code?: number }).code === 11000) throw changedMeanwhile();
       throw error;
     });
     await recordOperation(req.admin, 'delivery-settings-saved', { kind: 'delivery-settings', id: 'delivery',

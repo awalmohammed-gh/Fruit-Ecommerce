@@ -45,7 +45,9 @@ For 7 days, 30 days, 90 days or a year:
    what the money is, and a "See the payments" button.
 4. **Where all the money received goes.** Everything received is split into four parts that add up to it:
    - GreenFarm's income;
-   - sellers' money (their goods, less GreenFarm's percentage);
+   - sellers' money (their goods, less GreenFarm's percentage and less boosts they paid from their earnings). Such a boost
+     is no new money: customers paid it before, and it moves from the sellers' part to GreenFarm's. In a short period the
+     sellers' part can be below zero, when they spent earnings from before it;
    - riders' part of delivery;
    - tax, kept aside and not income.
 5. **Every payment behind one source**, chosen with buttons rather than a drop-down:
