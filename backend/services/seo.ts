@@ -3,7 +3,7 @@
  * Seller Center (Phase A): /sell is the public Seller Center welcome page; /sell/apply and /sell/sign-in are private
  * (noindex) Seller Center pages, like the seller dashboard.
  * Seller Center Phase B: /sell/terms (the seller terms) is public and indexed. Phase D: /sell/status is private.
- * /promote-your-brand (2026-12-22, brands asking to advertise) is public and indexed.
+ * /promote-your-brand (2026-12-22, for brands that want to advertise) is public and indexed; its form isn't.
  * Phase 10 step 5: /promotions/:slug, a running promotion campaign, is public and indexed with the campaign's name,
  * headline and banner; a campaign that is a draft, scheduled or over is a 404.
  * Vendor store polish: GreenFarm's own shop page is titled "GreenFarm Store | GreenFarm" (its name is also the
@@ -69,6 +69,7 @@ const PRIVATE: [RegExp, string][] = [
   [/^\/sell\/apply$/, 'Seller application'],
   [/^\/sell\/sign-in$/, 'Seller Center sign in'],
   [/^\/sell\/status$/, 'Seller application status'],
+  [/^\/promote-your-brand\/start$/, 'Advertise your brand'],
   [/^\/admin(\/.*)?$/, 'GreenFarm Management'],
   [/^\/delivery-partner(\/(?!apply$).*)?$/, 'Delivery partner'],
   [/^\/delivery(\/.*)?$/, 'Delivery partner'],
@@ -244,7 +245,7 @@ async function describe(path: string, query: Query, siteUrl: string, content: Co
   if (path === '/promote-your-brand/pay') return { title: named('Your advert'), description: defaultDescription!, canonical: null, robots: 'noindex,nofollow' };
   if (path === '/promote-your-brand') return {
     title: named('Advertise your brand'),
-    description: `Show your brand to people who shop for food on ${siteName}. Choose a package and send us your picture.`,
+    description: `Show your brand to people who shop for food on ${siteName}. See how your picture will look, the packages and how it goes.`,
     canonical: '/promote-your-brand',
     image: socialImage!,
   };

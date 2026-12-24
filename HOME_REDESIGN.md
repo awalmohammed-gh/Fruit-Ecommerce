@@ -18,11 +18,12 @@ The home page, top to bottom (`frontend/src/pages/Home.tsx`):
 | 1 | Hero banner | Unchanged. |
 | 2 | What we offer | A soft green panel of twelve colour tiles, the same on phones, tablets and desktops, one for each thing GreenFarm offers, each opening its page (`StoreOffers.tsx`). When they are wider than the page the row slides every 3 seconds and can be swiped; it waits while someone uses it (`useAutoSlide.ts`). Replaced the Shop by Category circles, removed 2026-12-22. |
 | 3 | Flash Deals | Products on sale and in stock, biggest discount first (the existing product list). The store's orange background on every screen. |
+| – | Advertise your brand | The invitation to brands (2026-12-24), right above Affordable Finds: a small moving copy of the store. See `BRAND_ADVERTISING.md`. |
 | 4 | Affordable Finds | In stock and priced inside the admin's range, starting at GH₵5–50 (`GET /api/home/affordable`). |
 | – | Promotions, home top banner | Admin campaigns and promo banner, unchanged (shown only when set). |
 | 5 | Recently Viewed | The shopper's own last 20 products, with a Clear button. |
 | 6 | Sponsored Products | Paid, running boosts on public, in-stock products (`GET /api/home/sponsored`). Gold background, "Sponsored" on every card. |
-| 7 | Explore our services | Three links: Become a seller (`/sell`), Become a delivery partner (`/delivery-partner/apply`), Advertise with us and grow your brand (`/sell#advertise`). Below them, the 11 main categories as larger photo tiles. |
+| 7 | Explore our services | Three links: Become a seller (`/sell`), Become a delivery partner (`/delivery-partner/apply`), Advertise with us (`/promote-your-brand`). Below them, the 11 main categories as larger photo tiles. |
 | 8 | "<Store> Official Store" | One store with a paid Official Store advert running now: its name, logo, "Official Store" and "Sponsored" labels, its public in-stock products (best rated first) and Visit store (`GET /api/home/official-store`). Green background. Hidden while no store has paid. |
 | 9 | Popular Products | Most units on **delivered** orders in the last 30 days, at most 3 per seller first, then the best rated (`GET /api/home/popular`). |
 | 10–12 | Vegetables, Grains, Fruits | Best rated, in stock, in those categories (the existing product list). |
@@ -128,8 +129,8 @@ The same Boosts pages, the same two ways to pay and the same rules as Product Bo
 - **On the home page:** one paid store at a time. When several stores have paid, they take turns every 10 minutes. A
   store whose products are all sold out is skipped. The row is labelled Sponsored and Official Store.
 - **Staff:** the Boosts list shows both kinds ("Product Boost" or "Official Store advert") and either can be stopped.
-- **Seller welcome page:** `/sell#advertise` explains Sponsored Products and the Official Store row, for the
-  services box's "Advertise with us" link.
+- **Seller welcome page:** `/sell#advertise` explains Sponsored Products and the Official Store row, for
+  sellers; the page for brands links to it.
 
 ## Featured products deleted, featured sellers kept
 

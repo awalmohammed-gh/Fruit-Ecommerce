@@ -4,7 +4,8 @@ Outside businesses (not sellers) pay GreenFarm to show a picture advert.
 
 ## How it goes
 
-1. The business opens `/promote-your-brand`, picks a package, sends its picture or GIF (or asks GreenFarm to design it
+1. The business opens `/promote-your-brand` and sees its own name or picture in a small moving copy of the store, in each
+   place. On the form (`/promote-your-brand/start`) it picks a package, sends its picture or GIF (or asks GreenFarm to design it
    for an extra price), and says when it starts. It can also ask us to choose the package.
 2. The Super Admin sees the advert as shoppers will and presses **Approve**, or **Send back** with a reason (emailed).
    Staff add only what is missing: the package, the pictures we design, the price while a package has none.
@@ -94,8 +95,15 @@ says what will happen; the server decides it (`backend/services/advertDeletion.t
 
 ## Where it is
 
-- Public: `/promote-your-brand` (`frontend/src/pages/promoteBrand/`), outside the store in its own layout
-  (`frontend/src/layout/BrandRequestLayout.tsx`), linked from `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
+- Public: `/promote-your-brand` (`frontend/src/pages/promoteBrand/BrandLanding.tsx`), the page to read first, and
+  `/promote-your-brand/start` (`PromoteBrand.tsx`), the form, which search engines leave out. Both are outside the store in
+  their own layout (`frontend/src/layout/BrandRequestLayout.tsx`). A chosen package travels in the address
+  (`?package=premium`); the name and picture only in the tab's memory (`draft.ts`). Linked from the home page (the banner
+  above Affordable Finds, "What we offer" and "Advertise with us"), `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
+- The example store: `frontend/src/components/brands/StoreStage.tsx` (drawn with CSS, no real advert and nothing counted),
+  `PlaceButtons.tsx`, `hooks/usePlaceTour.ts`, `utils/brandTour.ts`; used by the page and by the home page's banner
+  (`components/landing/BrandInvite.tsx`), which staff can hide in Settings → Homepage sections. When a real place changes
+  its look, change the example too.
 - Store: GET `/api/content/brand-pictures`; `frontend/src/components/brands/BrandAdvert.tsx`,
   `hooks/useBrandPicture.ts`, `utils/brandPictures.ts`; used by `Hero.tsx`, `Home.tsx` and `Product.tsx`.
 - Counting: POST `/api/content/brand-pictures/:id/seen` and `/opened`; `frontend/src/utils/brandCounts.ts`,
@@ -109,4 +117,4 @@ says what will happen; the server decides it (`backend/services/advertDeletion.t
 - Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
 - Deleting: `backend/services/advertDeletion.ts`, `frontend/src/pages/admin/lib/advertDeletion.ts`; also used by
   `/admin/marketplace/boosts` and the seller's Boosts page.
-- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `product-boosts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`; the income in `backend/tests/finance.test.ts`.
+- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `product-boosts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`, `brand-landing.test.ts`; the income in `backend/tests/finance.test.ts`.

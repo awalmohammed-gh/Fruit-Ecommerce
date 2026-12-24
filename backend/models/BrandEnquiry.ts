@@ -1,5 +1,5 @@
 /**
- * A message from a business that wants to advertise, sent from the public page /promote-your-brand (2026-12-22).
+ * A message from a business that wants to advertise, sent from the public page /promote-your-brand/start (2026-12-22).
  * Module: brand advertising. Nothing is ever shown to shoppers because of one: the Super Admin approves it, which makes
  * the brand and its campaign and asks the business to pay, or sends it back with a reason. Written only by
  * services/brandAdverts.ts.

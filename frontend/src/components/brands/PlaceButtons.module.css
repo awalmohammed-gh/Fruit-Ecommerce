@@ -1,0 +1,13 @@
+/* The places beside the example store (PlaceButtons.tsx). */
+.places { display: grid; }
+.places button { position: relative; display: grid; gap: 2px; min-height: 44px; align-content: center; padding: .5rem 0; border: 0; border-bottom: 2px solid rgb(20 35 26 / .16); background: none; color: #46513f; font: inherit; font-size: var(--gf-type-body); line-height: 1.4; text-align: left; cursor: pointer; }
+.places strong { font-weight: 500; }
+.places button:hover, .places button[aria-pressed=true] { color: #14231a; }
+.places button[aria-pressed=true] strong { font-weight: 700; }
+.places button span { font-size: var(--gf-type-label); }
+.places button::after { content: ""; position: absolute; inset: auto 0 -2px; height: 2px; background: #1b6b3a; transform: scaleX(0); transform-origin: left; }
+.places button[aria-pressed=true]::after { transform: none; }
+/* The same time as STAY_MS in hooks/usePlaceTour.ts. */
+.places button[aria-pressed=true][data-moving=true]::after { animation: fill 4.8s linear; }
+.places button:focus-visible { outline: 2px solid #0d6b38; outline-offset: 2px; border-radius: 4px; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: none; } }

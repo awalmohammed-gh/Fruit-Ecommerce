@@ -1,0 +1,9 @@
+/* What only the page for brands has in its header (BrandRequestLayout.tsx). Hidden where there is no room for it. */
+.parts, .start { display: none; }
+@media (min-width: 1180px) {
+  .parts { display: flex; gap: .25rem; margin-inline: auto; }
+  .parts a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: .85rem; border-radius: .7rem; color: var(--sc-ink); font-size: .92rem; font-weight: 500; text-decoration: none; }
+  .parts a:hover { background: var(--sc-paper); }
+  .start { display: inline-flex; align-items: center; min-height: 2.4rem; padding: 0 1.05rem; border-radius: .7rem; background: var(--sc-green); color: white; font-size: .88rem; font-weight: 600; text-decoration: none; }
+  .start:hover { background: #2d4a35; }
+}

@@ -35,7 +35,8 @@ const PAGE = '/promote-your-brand';
 /** Null when the site's public address isn't set up properly. */
 export const payPage = () => storefrontLink(settings.siteUrl, settings.production, `${PAGE}/pay`);
 export const payLink = (id: unknown) => storefrontLink(settings.siteUrl, settings.production, `${PAGE}/pay#${payCode(id)}`);
-export const requestPage = () => storefrontLink(settings.siteUrl, settings.production, PAGE);
+/** The request form itself: who gets this link has seen the page that explains it. */
+export const requestPage = () => storefrontLink(settings.siteUrl, settings.production, `${PAGE}/start`);
 export const brandEmailsOn = () => settings.email !== null;
 
 export interface BrandContact { name: string; email: string }

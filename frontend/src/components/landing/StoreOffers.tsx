@@ -23,6 +23,7 @@ export default function StoreOffers({ affordable }: { affordable: { min: number;
     { label: "Flash Deals", to: "/deals", icon: Tag, tone: "red" },
     { label: "New Arrivals", to: "/products?sort=newest", icon: Sparkles, tone: "gold" },
     { label: "Affordable Finds", to: `/products?minPrice=${affordable.min}&maxPrice=${affordable.max}&stock=in&sort=price_asc`, icon: Coins, tone: "green" },
+    { label: "Advertise Your Brand", to: "/promote-your-brand", icon: Megaphone, tone: "orange" },
     { label: "Pre-order", to: "/products?availability=preorder", icon: CalendarClock, tone: "blue" },
     { label: "Organic", to: "/products?organic=true", icon: Leaf, tone: "green" },
     { label: "Local Sellers", to: "/vendors", icon: Store, tone: "orange" },
@@ -30,7 +31,6 @@ export default function StoreOffers({ affordable }: { affordable: { min: number;
     { label: "Wishlist", to: "/wishlist", icon: Heart, tone: "red" },
     { label: "Sell With Us", to: "/sell", icon: Wallet, tone: "green" },
     { label: "Deliver With Us", to: "/delivery-partner/apply", icon: Bike, tone: "orange" },
-    { label: "Advertise", to: "/sell#advertise", icon: Megaphone, tone: "gold" },
     { label: "Help & Support", to: "/account/help", icon: Headset, tone: "blue" },
   ];
   const row = useRef<HTMLUListElement>(null);

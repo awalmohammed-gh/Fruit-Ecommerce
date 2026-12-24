@@ -1,7 +1,8 @@
 /**
- * PromoteBrand (/promote-your-brand, 2026-12-22): the page where a business that doesn't sell on GreenFarm asks to
- * advertise. Module: promoteBrand (brand advertising). Linked from "Advertise with us" (pages/sellerCenter/
- * SellerWelcome.tsx) and the footer. Public, in its own layout without the store's header and footer
+ * PromoteBrand (/promote-your-brand/start, 2026-12-22): the page where a business that doesn't sell on GreenFarm asks to
+ * advertise. Module: promoteBrand (brand advertising). Reached from
+ * /promote-your-brand (BrandLanding.tsx), which explains it first: a package chosen there comes in the address
+ * (?package=premium), and the name and picture tried there come from draft.ts. Public, in its own layout without the store's header and footer
  * (layout/BrandRequestLayout.tsx).
  * Three steps: the package (or we choose), the pictures or GIFs (or GreenFarm designs them), and the start with the
  * business's details. The price is always in view.
@@ -11,14 +12,15 @@
  * brandsApi.enquire; the server works out the price again and refuses the request if it has changed meanwhile.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeftIcon, CheckIcon, CircleCheckIcon, Loader2Icon } from "lucide-react";
 import { errorMessage } from "../../components/toast/toast";
 import { ApiError } from "../../frontApisRoute/client";
 import { brandsApi, placeName, type BrandOptions } from "../../frontApisRoute/brands";
 import { useUploadRule } from "../../hooks/useUploadRule";
 import { cedis, endOf, moment, priceOf, startOf } from "../../utils/brandTimes";
-import { EMPTY, packageOf, problemsOf, STEPS, webAddress, type Answers, type Key, type Pictures, type Problems } from "./form";
+import { firstAnswers, packageOf, problemsOf, STEPS, webAddress, type Answers, type Key, type Pictures, type Problems } from "./form";
+import { readDraft } from "./draft";
 import { DetailsStep, PackageStep, PictureStep } from "./Steps";
 import styles from "./PromoteBrand.module.css";
 
@@ -26,9 +28,10 @@ const TITLES = ["Choose your package", "Your picture", "When it starts, and who 
 
 export default function PromoteBrand() {
   const [options, setOptions] = useState<BrandOptions | null>(null);
-  const [form, setForm] = useState<Answers>(EMPTY);
+  const [address] = useSearchParams();
+  const [form, setForm] = useState<Answers>(() => firstAnswers(address.get("package"), readDraft().name));
   const [step, setStep] = useState(0);
-  const [pictures, setPictures] = useState<Pictures>({ wide: null, phone: null });
+  const [pictures, setPictures] = useState<Pictures>(() => ({ wide: readDraft().picture, phone: null }));
   const { maxBytes } = useUploadRule("brand-picture");
   const [problems, setProblems] = useState<Problems>({});
   const [error, setError] = useState("");
@@ -115,7 +118,7 @@ export default function PromoteBrand() {
     <div className={styles.page}>
       <header className={styles.head}>
         <h1>Advertise your brand on GreenFarm</h1>
-        <p>You don't need to sell here. Choose a package and send your picture. When we approve it, you pay and it shows by itself.</p>
+        <p>You don't need to sell here. Choose a package and send your picture. When we approve it, you pay and it shows by itself. <Link to="/promote-your-brand">See how it will look</Link></p>
       </header>
       <form onSubmit={(event) => { void submit(event); }} noValidate aria-busy={busy} className={styles.layout}>
         <section className={styles.panel} aria-labelledby="brand-step-title">

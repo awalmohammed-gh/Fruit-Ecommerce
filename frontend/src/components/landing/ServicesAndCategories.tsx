@@ -2,7 +2,8 @@
  * "Explore our services" and the main categories, in one box on the home page (2026-12-22, restyled the same day).
  * Feature: storefront landing page. Not reusable outside the home page.
  * Top, on dark green: three services, each a link: become a seller (/sell), become a delivery partner
- * (/delivery-partner/apply), advertise with us (/sell#advertise, which explains Product Boosts and Official Store adverts).
+ * (/delivery-partner/apply), advertise with us (/promote-your-brand, which shows how a brand looks here; sellers find
+ * their own adverts from there).
  * Below: GreenFarm's main categories as photo cards with the name on the photo, each opening its category page, then
  * "All products". The number of products shows on wider screens, for categories that have some.
  * Props: none. Hooks: useStoreCategories (the shared category list).
@@ -18,7 +19,7 @@ import { responsiveImage } from "../../utils/links";
 const SERVICES: { icon: LucideIcon; title: string; text: string; to: string; action: string }[] = [
   { icon: Store, title: "Become a seller", text: "Open your shop on GreenFarm and reach shoppers across Ghana.", to: "/sell", action: "Start selling" },
   { icon: Bike, title: "Become a delivery partner", text: "Deliver GreenFarm orders to homes near you.", to: "/delivery-partner/apply", action: "Apply to deliver" },
-  { icon: Megaphone, title: "Advertise with us", text: "Grow your brand: show your products or your whole store on the home page.", to: "/sell#advertise", action: "See how" },
+  { icon: Megaphone, title: "Advertise with us", text: "Show your brand to people while they shop for food. See how it will look.", to: "/promote-your-brand", action: "See how" },
 ];
 
 export default function ServicesAndCategories() {

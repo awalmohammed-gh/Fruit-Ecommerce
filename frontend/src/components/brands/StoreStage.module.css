@@ -1,0 +1,100 @@
+/* The small model of the store (StoreStage.tsx). --u is 1% of a computer screen's width, or 1/40 of a phone's; --k is 1%
+   of the brand picture's width. Class names stay neutral: ad blockers hide elements by names with "ad" in them. */
+.stage { position: relative; --glide: 1.15s cubic-bezier(.62, .02, .18, 1); }
+.stage[data-device=both] { padding: 0 18% 4% 0; }
+/* Whatever the page around it does to its own text, the letters in here follow the screen's size. */
+.stage p { margin: 0; font-size: inherit; line-height: inherit; }
+.stage img { max-width: none; }
+
+.device { container-type: inline-size; overflow: hidden; border: clamp(3px, .5vw, 6px) solid #17241c; border-radius: clamp(9px, 1.1vw, 15px); background: #17241c; box-shadow: 0 22px 45px -22px rgb(20 35 26 / .55); }
+.device[data-phone=true] { width: min(17rem, 72%); margin-inline: auto; border-radius: clamp(14px, 1.7vw, 24px); }
+.stage[data-device=both] .device[data-phone=true] { position: absolute; right: 0; bottom: 0; width: 22%; border-width: clamp(2px, .35vw, 5px); border-radius: clamp(9px, 1.1vw, 17px); }
+
+.screen { --u: 1cqi; --k: calc(var(--u) * .94); --pad: calc(var(--u) * 3); --gap: calc(var(--u) * 2); --topbar: calc(var(--u) * 7); --view: calc(var(--u) * 53);
+  --hero: calc(var(--k) * 28.57); --offers: calc(var(--u) * 9); --shelf: calc(var(--u) * 22); --card: calc(var(--u) * 21); --text: calc(var(--u) * 2.1);
+  overflow: hidden; border-radius: clamp(5px, .7vw, 9px); background: #fbfbf9; color: #14231a; font-size: var(--text); line-height: 1.2; text-align: left; user-select: none; }
+[data-phone=true] .screen { --u: 2.5cqi; --k: calc(var(--u) * .36); --pad: calc(var(--u) * 2); --topbar: calc(var(--u) * 6.5); --view: calc(var(--u) * 70);
+  --hero: calc(var(--k) * 62.5); --offers: calc(var(--u) * 8.5); --shelf: calc(var(--u) * 18); --card: calc(var(--u) * 15.5); --text: calc(var(--u) * 2);
+  border-radius: clamp(9px, 1.2vw, 18px); }
+
+.top { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--gap); height: var(--topbar); padding-inline: var(--pad); border-bottom: 1px solid #e5e9e1; background: #fff; color: #14231a; }
+.top img { width: calc(var(--topbar) * .62); height: calc(var(--topbar) * .62); border-radius: 22%; }
+.top > svg { width: calc(var(--topbar) * .45); height: calc(var(--topbar) * .45); }
+.search { display: flex; flex: 1; align-items: center; gap: .5em; max-width: calc(var(--u) * 56); height: calc(var(--topbar) * .58); margin-inline: auto; padding-inline: .9em; border-radius: 99px; background: #f1f4ef; color: #5b675f; font-size: calc(var(--text) * .85); white-space: nowrap; }
+.search svg { width: 1.2em; height: 1.2em; }
+
+/* The two pages lie on top of each other. The home page glides to the place; the category page takes over at the end. */
+.view { position: relative; height: var(--view); overflow: hidden; }
+.home, .category { position: absolute; inset: 0 0 auto; display: grid; gap: var(--gap); padding: var(--gap) var(--pad); }
+.home { transition: transform var(--glide), opacity .45s ease; }
+.category { opacity: 0; transform: translate3d(12%, 0, 0); transition: opacity .35s ease, transform .5s ease; }
+/* The picture between two rows, in the middle of the screen. */
+[data-place=home-row] .home { transform: translate3d(0, calc((var(--view) - var(--hero)) / 2 - var(--hero) - var(--offers) - var(--shelf) * 2 - var(--gap) * 5), 0); }
+[data-place=category] .home { opacity: 0; transition: opacity .45s ease, transform 0s .5s; }
+[data-place=category] .category { opacity: 1; animation: down 1.9s .15s cubic-bezier(.62, .02, .18, 1) both; }
+/* Opens at its top, then scrolls down until the picture is whole. */
+@keyframes down { 0% { transform: translate3d(12%, 0, 0); } 32%, 48% { transform: none; } 100% { transform: translate3d(0, calc(var(--u) * -12), 0); } }
+[data-phone=true] .category { --card: calc(var(--u) * 17); }
+
+.hero { height: var(--hero); overflow: hidden; border-radius: calc(var(--u) * 1.6); }
+.slides { display: grid; grid-template-columns: 100% 100%; height: 100%; transition: transform 0s 1.1s; }
+/* The shop's own slide is seen first; then the brand's glides in, as in the real banner. */
+[data-place=home-banner] .slides { transform: translate3d(-100%, 0, 0); transition: transform var(--glide) .75s; }
+.own { position: relative; display: grid; align-items: center; overflow: hidden; background: #0f2e1f; }
+.own img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .72; }
+.own p { position: relative; max-width: 9.5em; padding-left: calc(var(--k) * 5); color: #fff; font-size: calc(var(--k) * 4.6); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; text-shadow: 0 1px 8px rgb(0 0 0 / .45); }
+[data-phone=true] .own p { font-size: calc(var(--k) * 9); }
+
+.offers { display: flex; align-items: center; justify-content: space-between; height: var(--offers); padding-inline: calc(var(--u) * 2.5); border-radius: calc(var(--u) * 1.4); background: #dff1e3; }
+.offers span { width: calc(var(--offers) * .6); height: calc(var(--offers) * .6); border-radius: 28%; }
+.shelf { height: var(--shelf); overflow: hidden; }
+.shelf > p, .heading { font-weight: 700; letter-spacing: -.02em; }
+.shelf > p { padding-block: calc(var(--u) * .4) calc(var(--u) * 1.1); }
+.shelf[data-deals=true] > p { margin-bottom: calc(var(--u) * .8); padding: calc(var(--u) * .7) calc(var(--u) * 1.4); border-radius: calc(var(--u) * .8); background: #f28c28; color: #14231a; }
+p.heading { font-size: calc(var(--text) * 1.5); }
+.goods { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: calc(var(--u) * 1.5); }
+.category .goods { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+[data-phone=true] .category .goods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.goods > span { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: calc(var(--u) * .9); height: calc(var(--shelf) - var(--u) * 5.4); padding: calc(var(--u) * .9); border: 1px solid #e5e9e1; border-radius: calc(var(--u) * 1.2); background: #fff; }
+.category .goods > span { height: var(--card); }
+.goods img { width: 100%; height: 100%; min-height: 0; border-radius: calc(var(--u) * .8); object-fit: cover; }
+.goods i, .goods b { height: calc(var(--u) * 1.05); border-radius: 9px; background: #d5dcd4; }
+.goods i { width: 82%; }
+.goods b { width: 46%; background: #1b6b3a; }
+/* The rest of the page steps back while a place is lit. */
+.offers, .shelf, .category .goods, .heading { transition: opacity .7s ease .5s; }
+[data-place=home-banner] :is(.offers, .shelf), [data-place=home-row] :is(.offers, .shelf), [data-place=category] :is(.goods, .heading) { opacity: .42; }
+[data-place=category] :is(.goods, .heading) { transition-delay: 1.3s; }
+
+.poster { position: relative; height: var(--hero); overflow: hidden; border-radius: calc(var(--u) * 1.6); background: #4b1f3f; }
+.slides .poster { border-radius: 0; }
+.posterBack { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(calc(var(--k) * 1.4)); }
+.posterOwn { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tag { position: absolute; top: calc(var(--k) * 1.4); right: calc(var(--k) * 1.4); max-width: 72%; overflow: hidden; padding: .3em .8em; border-radius: 99px; background: rgb(255 255 255 / .94); color: #26352b; font-size: calc(var(--k) * 1.7); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+[data-phone=true] .tag { font-size: calc(var(--k) * 3.6); }
+
+.example { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(circle at 78% 60%, #7a3560 0 24%, transparent 24.4%), radial-gradient(circle at 78% 60%, #5f2a4f 0 38%, transparent 38.4%), #4b1f3f; color: #fff4dc; }
+.example p { position: absolute; left: calc(var(--k) * 5); top: 50%; display: grid; gap: .3em; transform: translateY(-50%); }
+/* A long name gets smaller letters, so it always stays on one line. */
+.example strong { font-size: min(var(--k) * 8.6, var(--k) * 84 / var(--letters)); font-weight: 700; line-height: 1.08; letter-spacing: -.03em; white-space: nowrap; }
+.example p span { color: #f2c14e; font-size: calc(var(--k) * 2.5); font-weight: 500; }
+.packs { position: absolute; right: calc(var(--k) * 5); bottom: calc(var(--k) * 1.6); width: calc(var(--k) * 32); }
+[data-phone=true] .example { background: radial-gradient(circle at 66% 82%, #7a3560 0 30%, transparent 30.4%), radial-gradient(circle at 66% 82%, #5f2a4f 0 46%, transparent 46.4%), #4b1f3f; }
+[data-phone=true] .example p { top: calc(var(--k) * 10); transform: none; }
+[data-phone=true] .example strong { font-size: min(var(--k) * 12.5, var(--k) * 140 / var(--letters)); }
+[data-phone=true] .example p span { font-size: calc(var(--k) * 4.6); }
+[data-phone=true] .packs { right: calc(var(--k) * 12); bottom: calc(var(--k) * 2); width: calc(var(--k) * 36); }
+
+/* The lit picture comes forward, its packs rise and a light passes over it once. */
+.poster[data-lit=true] .packs { animation: rise 1s 1.15s cubic-bezier(.2, .9, .25, 1.15) backwards; }
+.poster[data-lit=true] .example p { animation: arrive .8s 1.05s cubic-bezier(.2, .8, .2, 1) backwards; }
+.poster::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .38) 50%, transparent 60%); transform: translateX(-100%); }
+.poster[data-lit=true]::after { animation: light 1.1s 2s ease-in-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(34%); } }
+@keyframes arrive { from { opacity: 0; translate: calc(var(--k) * -5) 0; } }
+@keyframes light { to { transform: translateX(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage *, .stage *::after { transition: none !important; animation: none !important; }
+  [data-place=category] .category { transform: translate3d(0, calc(var(--u) * -12), 0); }
+}
