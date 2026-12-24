@@ -181,7 +181,7 @@ const ProductDetails = ({ product: listing, onReviewChanged }: { product: Produc
                 {cartItem ? <Check aria-hidden="true" /> : <ShoppingCart aria-hidden="true" />}{primaryLabel}
               </button>
             </div>
-            <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">{preorder ? "Order now" : "Buy now"}</button>
+            <button type="button" onClick={buyNow} disabled={!available} className="pd-buy-now">{preorder ? "Order" : "Buy now"}</button>
             {displayQuantity >= limit && available && <p role="status" className="pd-limit">{preorder ? `Up to ${limit} per customer.` : limit >= MAX_PER_PRODUCT ? `Up to ${MAX_PER_PRODUCT} per order.` : `You've selected all ${limit} available.`}</p>}
           </m.div> : <m.p variants={fadeUp} className="pd-unavailable">Online checkout is currently unavailable for this seller.</m.p>}
           <m.div variants={fadeUp}><WishlistButton product={product} labelled /></m.div>

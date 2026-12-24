@@ -2,8 +2,8 @@
  * PreorderBoard: a seller's pre-orders in one place. What is on pre-order and how much of it customers wait for, with
  * "Goods arrived" and "Change date" for each, and the waiting orders in the order they will be supplied.
  *
- * Module: components/admin, pre-orders. Used by pages/seller/SellerPreorders.tsx (a business's own) and
- * pages/admin/AdminPreorders.tsx (GreenFarm's own products).
+ * Module: components/admin, pre-orders. Used by pages/seller/SellerPreorders.tsx. The admin Pre-orders page has its own
+ * list, and uses this file's parts for GreenFarm's products: ArrivalDialog, DateDialog and WaitingOrders.
  * Props: name (keys the data: one board never shows another seller's), client (frontApisRoute/preorders.ts), canWrite,
  * productLink and orderLink (where a row leads; without productLink the product is only named).
  * State: the open dialog. Hooks: useResource. Both changes answer with the refreshed board, shown at once.
@@ -84,21 +84,6 @@ export default function PreorderBoard({ name, client, canWrite, productLink, ord
       ),
     }] : []),
   ];
-  const orders: Column<PreorderWaitingOrder>[] = [
-    { key: "number", header: "Order", primary: true, render: (order) => <div className={ui.cellStack}><Link to={orderLink(order)} className={`${ui.cellPrimary} ${ui.mono}`} style={{ textDecoration: "none" }}>#{order.number}</Link><span className={ui.cellSecondary}>{date(order.createdAt)}</span></div> },
-    { key: "customer", header: "Customer", render: (order) => <div className={ui.cellStack}><span>{order.customer.firstName || "Customer"}</span><span className={ui.cellSecondary}>{order.deliveryArea}</span></div> },
-    {
-      key: "items", header: "Items", render: (order) => (
-        <ul className={styles.items}>
-          {order.items.map((item, index) => (
-            <li key={`${item.variant ?? ""}-${index}`}>{number(item.quantity)} × {item.name}, {item.unit}{item.ready && <Badge tone="success">Here</Badge>}</li>
-          ))}
-        </ul>
-      ),
-    },
-    { key: "expected", header: "Expected", render: (order) => (order.expectedFrom ? shortExpected({ expectedFrom: order.expectedFrom, expectedTo: order.expectedTo }) : "–") },
-    { key: "subtotal", header: "Products", align: "right", render: (order) => <strong className={ui.num}>{money(order.subtotal)}</strong> },
-  ];
 
   return (
     <>
@@ -115,11 +100,7 @@ export default function PreorderBoard({ name, client, canWrite, productLink, ord
           loading={board.loading} error={board.error} onRetry={board.reload} skeletonRows={3} rowTone={(option) => (option.overdue ? "danger" : undefined)}
           empty={{ icon: CalendarClockIcon, title: "Nothing on pre-order", text: "When goods are on their way, open the product and choose “On pre-order”. Customers can then order before they arrive." }} />
       </Panel>
-      <Panel flush title="Waiting customers" description={data && data.totals.orders > data.orders.length ? `The first ${number(data.orders.length)} of ${number(data.totals.orders)}. Goods go to the oldest order first.` : "Goods go to the oldest order first."}>
-        <DataTable label="Orders waiting for goods" columns={orders} rows={data?.orders ?? null} rowKey={(order) => order._id}
-          loading={board.loading} error={board.error} onRetry={board.reload} skeletonRows={3}
-          empty={{ icon: ShoppingBagIcon, title: "Nobody is waiting", text: "Pre-orders customers place appear here until their goods arrive." }} />
-      </Panel>
+      <WaitingOrders board={board} orderLink={orderLink} />
 
       {dialog?.kind === "arrival" && <ArrivalDialog option={dialog.option} client={client} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "date" && <DateDialog option={dialog.option} client={client} onClose={() => setDialog(null)} onDone={done} />}
@@ -127,7 +108,34 @@ export default function PreorderBoard({ name, client, canWrite, productLink, ord
   );
 }
 
-interface DialogProps { option: PreorderOption; client: PreorderClient; onClose: () => void; onDone: (answer: PreorderBoardData & { message: string }) => void }
+interface WaitingProps { board: { data: PreorderBoardData | null; loading: boolean; error: string | null; reload: () => void }; orderLink: (order: PreorderWaitingOrder) => string }
+
+/** The customers waiting for goods, in the order they will be supplied. Also on the admin Pre-orders page. */
+export function WaitingOrders({ board: { data, loading, error, reload }, orderLink }: WaitingProps) {
+  const columns: Column<PreorderWaitingOrder>[] = [
+    { key: "number", header: "Order", primary: true, render: (order) => <div className={ui.cellStack}><Link to={orderLink(order)} className={`${ui.cellPrimary} ${ui.mono}`} style={{ textDecoration: "none" }}>#{order.number}</Link><span className={ui.cellSecondary}>{date(order.createdAt)}</span></div> },
+    { key: "customer", header: "Customer", render: (order) => <div className={ui.cellStack}><span>{order.customer.firstName || "Customer"}</span><span className={ui.cellSecondary}>{order.deliveryArea}</span></div> },
+    {
+      key: "items", header: "Items", render: (order) => (
+        <ul className={styles.items}>
+          {order.items.map((item, index) => (
+            <li key={`${item.variant ?? ""}-${index}`}>{number(item.quantity)} × {item.name}, {item.unit}{item.ready && <Badge tone="success">Here</Badge>}</li>
+          ))}
+        </ul>
+      ),
+    },
+    { key: "expected", header: "Expected", render: (order) => (order.expectedFrom ? shortExpected({ expectedFrom: order.expectedFrom, expectedTo: order.expectedTo }) : "–") },
+    { key: "subtotal", header: "Products", align: "right", render: (order) => <strong className={ui.num}>{money(order.subtotal)}</strong> },
+  ];
+  return (
+    <Panel flush title="Waiting customers" description={data && data.totals.orders > data.orders.length ? `The first ${number(data.orders.length)} of ${number(data.totals.orders)}. Goods go to the oldest order first.` : "Goods go to the oldest order first."}>
+      <DataTable label="Orders waiting for goods" columns={columns} rows={data?.orders ?? null} rowKey={(order) => order._id} loading={loading} error={error} onRetry={reload} skeletonRows={3}
+        empty={{ icon: ShoppingBagIcon, title: "Nobody is waiting", text: "Pre-orders customers place appear here until their goods arrive." }} />
+    </Panel>
+  );
+}
+
+export interface DialogProps { option: Omit<PreorderOption, "state">; client: PreorderClient; onClose: () => void; onDone: (answer: PreorderBoardData & { message: string }) => void }
 
 /** Runs a change, keeping the dialog open with the server's message when it is refused. */
 function useChange(onDone: DialogProps["onDone"]) {
@@ -148,7 +156,7 @@ function useChange(onDone: DialogProps["onDone"]) {
 }
 
 /** Records how many arrived. The key stays the same while the number does, so a retry never counts the goods twice. */
-function ArrivalDialog({ option, client, onClose, onDone }: DialogProps) {
+export function ArrivalDialog({ option, client, onClose, onDone }: DialogProps) {
   const [{ value, key }, setEntry] = useState(() => ({ value: "", key: newCheckoutKey() }));
   const { busy, error, run } = useChange(onDone);
   const quantity = Number(value);
@@ -184,7 +192,7 @@ function ArrivalDialog({ option, client, onClose, onDone }: DialogProps) {
 }
 
 /** A new expected date, with the reason customers are given. They can cancel free of charge, as before. */
-function DateDialog({ option, client, onClose, onDone }: DialogProps) {
+export function DateDialog({ option, client, onClose, onDone }: DialogProps) {
   const [expectedFrom, setFrom] = useState("");
   const [expectedTo, setTo] = useState("");
   const [reason, setReason] = useState("");

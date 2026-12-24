@@ -15,8 +15,8 @@
  * for listings from before the field existed. The low-stock level is the admin's (Homepage sections), 5 by default.
  * The label is information only: the basket and checkout check stock again on the server.
  * Cart: useCart(). "Add to cart" becomes a quantity stepper once the product is in the basket; a product with several
- * options says "Choose option" and opens its page, as does an open pre-order. No loading state of its own: the row
- * shows placeholders until data arrives.
+ * options says "Choose option" and opens its page. An open pre-order's badge and button say "Order"; the button opens its
+ * page, which says when the goods are expected. No loading state of its own: the row shows placeholders until data arrives.
  */
 import { Link } from "react-router-dom";
 import { CircleAlert, CircleCheck, CircleX, Clock, Leaf, Minus, Plus, ShoppingCart, Star } from "lucide-react";
@@ -47,7 +47,7 @@ interface ProductCardProps {
 const ProductCard = ({ product, variant, sponsored = false }: ProductCardProps) => {
   const { items, addToCart, updateQuantity } = useCart();
   const { lowStockAt } = homeSettings(useSiteContent().data?.home);
-  const { available, muted, link, blocked, expected } = cardState(product);
+  const { available, muted, badge, link, blocked } = cardState(product);
   const cartItem = items.find((item) => item.product._id === product._id);
   const stock = stockLabel(product.unitStock ?? product.stock, lowStockAt, product.preorder);
   const StockIcon = STOCK_ICONS[stock.state];
@@ -79,6 +79,7 @@ const ProductCard = ({ product, variant, sponsored = false }: ProductCardProps) 
             <span className="product-card-discount">-{product.discount}%</span>
           )}
         </div>
+        {link === "Order" && <span className="product-card-order">{badge}</span>}
       </Link>
       <WishlistButton product={product} />
       </div>
@@ -112,7 +113,6 @@ const ProductCard = ({ product, variant, sponsored = false }: ProductCardProps) 
           <p className="product-card-stock" data-state={stock.state}>
             <StockIcon aria-hidden="true" />{stock.text}
           </p>
-          {expected && <p className="text-ui-caption text-app-text-light">{expected}</p>}
 
           {product.checkoutAvailable === false ? (
             <span className="text-ui-caption text-app-text-light">Online checkout unavailable</span>

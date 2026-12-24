@@ -70,7 +70,7 @@ It builds on [selling options](PRODUCT_SELLING_OPTIONS.md), so that feature must
 | GET | `/api/vendors/:slug/preorders` | Seller, `orders:read` | Options on pre-order, waiting orders, totals |
 | POST | `/api/vendors/:slug/preorders/:productId/:variantId/arrivals` | Seller, `catalog:write` and `orders:write` | `{ quantity }` with an `Idempotency-Key` header |
 | PATCH | `/api/vendors/:slug/preorders/:productId/:variantId/date` | Seller, `catalog:write` and `orders:write` | `{ expectedFrom, expectedTo, reason }` |
-| GET | `/api/admin/preorders?vendor=&state=&page=` | `orders:read` | Every seller's. `state`: `waiting`, `overdue` or `open` |
+| GET | `/api/admin/preorders` | `orders:read` | Every seller's, with the page's figures, tab counts and filter choices. Filters: `owner=own`, `state` (`open`, `waiting`, `late`, `closed`), `q` (product, size, seller or listing ID), `dates` (`arrive-7`, `arrive-30`, `arrive-90`, `close-7`), `vendor`, `category`, `page`, `limit` |
 | GET | `/api/admin/preorders/own` | `orders:read` | GreenFarm's own products |
 | POST, PATCH | `/api/admin/preorders/:productId/:variantId/arrivals`, `/date` | `catalog:write` and `orders:write` | The same two actions, for GreenFarm's own products only |
 | PATCH | `/api/admin/vendors/:vendorId/preorders` | `vendors:manage` | `{ suspended, reason }`: stop or allow a seller's new pre-orders |
@@ -117,9 +117,11 @@ Places left = `limit - reserved`. Still to come = `reserved - allocated`.
 | `models/StockArrival.ts` | Goods received | Schema |
 | `services/preorders.ts` | Form rules, pricing and places: `applyAvailability`, `quotePreorder`, `takePlaces` | Reads vendors, products and orders; writes products |
 | `services/preorderFulfilment.ts` | `recordArrival`, `changeExpectedDate`, `catchUp`, `sweepPreorders` | Writes products, orders and arrivals, in transactions |
+| `services/preorderList.ts` | `listPreorders`: the administrator's list, one status per listing, and its figures | Reads products, orders, vendors and categories |
 | `services/afterCommit.ts` | Runs follow-up work once a transaction has succeeded | None |
 | `controllers/preorderController.ts` | The Pre-orders pages, for sellers and administrators | Through the services |
 | `tests/preorders.test.ts` | 16 tests through the real API | Temporary database |
+| `tests/admin-preorders-page.test.ts` | 6 tests of the administrator's list | Temporary database |
 
 ### Backend, changed
 
@@ -145,8 +147,10 @@ Places left = `limit - reserved`. Still to come = `reserved - allocated`.
 | `frontApisRoute/preorders.ts` | The seller and administrator requests |
 | `components/product/PreorderTerms.tsx` | Expected date, closing date and terms on the product page |
 | `components/OrderTracking/PreorderStatus.tsx` | What the customer is waiting for, on the order page |
-| `components/admin/PreorderBoard.tsx` (and its `.module.css`) | The Pre-orders page, with "Goods arrived" and "Change date" |
-| `pages/seller/SellerPreorders.tsx`, `pages/admin/AdminPreorders.tsx` | The two pages that use it |
+| `components/admin/PreorderBoard.tsx` (and its `.module.css`) | The seller's Pre-orders page, with "Goods arrived" and "Change date" |
+| `pages/seller/SellerPreorders.tsx` | The seller's page |
+| `pages/admin/AdminPreorders.tsx`, `pages/admin/preorders/` | The administrator's page: figures, tabs, filters, table, details, bulk actions and Create Pre-order. Stop, open and create work on GreenFarm's own products only |
+| `pages/admin/lib/preorderPage.ts`, `tests/preorder-page.test.ts` | That page's rules, and 6 tests of them |
 | `tests/preorders.test.ts` | 9 tests of dates, states and form checks |
 
 ### Frontend, changed
@@ -154,7 +158,7 @@ Places left = `limit - reserved`. Still to come = `reserved - allocated`.
 | Area | What changed |
 | --- | --- |
 | `components/admin/SellingOptionsEditor.tsx`, `utils/optionForm.ts` | "Product availability" and the pre-order details in the product form |
-| `components/card/`, `pages/ProductPage.tsx`, `utils/catalogFilters.ts` | The Pre-order label and the shop's filter |
+| `components/card/`, `pages/ProductPage.tsx`, `utils/catalogFilters.ts` | A card's badge and button both say "Order" and it names no date; the product page tells the date. The shop's filter |
 | `pages/Product.tsx`, `components/product/` | Pre-ordering from the product page |
 | `components/cart/`, `components/common/CartModal.tsx`, `pages/Cart.tsx`, `pages/Checkout.tsx`, `components/Checkout/CheckoutReview.tsx` | The separate basket group, its checkout and the tick box |
 | `pages/MyOrders.tsx`, `pages/OrderTracking.tsx`, `components/OrderTracking/OrderTimeLine.tsx` | The Pre-orders tab and the new first step |

@@ -8,11 +8,12 @@ import { SearchInput } from "../../../components/admin/Filters";
 import { DATES, DELIVERIES, PAYMENTS, type filtersFrom } from "../lib/orderPage";
 import styles from "./orders.module.css";
 
-function Pick({ icon: Icon, name, value, options, onChange }: { icon: LucideIcon; name: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
+/** One filter. `plain` leaves out the name, for choices that say it themselves ("All Vendors"). */
+export function Pick({ icon: Icon, name, plain = false, value, options, onChange }: { icon: LucideIcon; name: string; plain?: boolean; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
     <div className={styles.pick} data-on={value ? "" : undefined}>
       <Icon aria-hidden="true" />
-      <span aria-hidden="true">{name}: <b>{options.find((option) => option.value === value)?.label ?? "Chosen"}</b></span>
+      <span aria-hidden="true">{!plain && `${name}: `}<b>{options.find((option) => option.value === value)?.label ?? "Chosen"}</b></span>
       <ChevronDownIcon aria-hidden="true" />
       <select aria-label={name} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

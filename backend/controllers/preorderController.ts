@@ -2,8 +2,9 @@
  * The Pre-orders pages: what customers are waiting for, recording goods that came, and changing the expected date.
  *
  * Module: pre-orders. Routes: routes/vendorRoutes.ts (/api/vendors/:vendorSlug/preorders, the seller's team) and
- * routes/adminRoutes.ts (/api/admin/preorders). The work is done by services/preorderFulfilment.ts; placing a pre-order is
- * services/checkout.ts, and cancelling one is the ordinary order cancel.
+ * routes/adminRoutes.ts (/api/admin/preorders). The changes are made by services/preorderFulfilment.ts and the platform's
+ * list is services/preorderList.ts; placing a pre-order is services/checkout.ts, and cancelling one is the ordinary order
+ * cancel.
  *
  * Security and vendor isolation:
  * - The seller comes from vendorAuth (a verified membership); the platform's changes are for GreenFarm's own products
@@ -18,7 +19,6 @@ import { preorderPolicy } from '../config/preorderPolicy.js';
 import { roundMoney } from '../config/pricing.js';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
-import { pageOffset } from '../middleware/pagination.js';
 import * as validate from '../middleware/validate.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
 import Order from '../models/Order.js';
@@ -26,42 +26,25 @@ import { recordOperation } from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
 import Vendor from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
-import { optionsOf, type ProductOption } from '../models/productOptions.js';
-import { isOverdue, placesLeft, preorderOf, preorderState, priceNow, stillWaiting } from '../models/preorderOptions.js';
 import { notifyVendor } from '../services/notifications.js';
+import { listPreorders, PRODUCT_FIELDS, rowsOf } from '../services/preorderList.js';
 import { changeExpectedDate, recordArrival, type PreorderChange, type PreorderTarget } from '../services/preorderFulfilment.js';
 
 /** Waiting orders one answer carries. They are served oldest first, so the rest come up as these are supplied. */
 const ORDERS_SHOWN = 100;
-/** Products on pre-order the platform page reads in one go. */
-const PRODUCTS_READ = 1000;
+/** Listings on one page of the platform's list, unless it asks for another number (up to 100). */
 const PAGE = 25;
 
-type ListedProduct = { _id: Types.ObjectId; name: string; slug?: string | null; image: string; unit: string; price: number; stock: number; variants?: ArrayLike<unknown> | null };
-/** One row per option on pre-order, with its counts. `value` is what the goods still waited for are worth. */
-function rowsOf(product: ListedProduct) {
-  return optionsOf(product).flatMap((option: ProductOption) => {
-    const preorder = preorderOf(option);
-    if (!preorder) return [];
-    const { expectedFrom, expectedTo, opensAt, closesAt, limit, perCustomer, note, paused, reserved, allocated, held } = preorder;
-    return [{
-      productId: product._id, variantId: option._id, name: product.name, label: option.label, slug: product.slug, image: product.image, price: priceNow(option),
-      state: preorderState(preorder), overdue: isOverdue(preorder), expectedFrom, expectedTo, opensAt, closesAt, limit, perCustomer, note, paused: !!paused,
-      reserved, allocated, held, waiting: stillWaiting(preorder), placesLeft: placesLeft(preorder), value: roundMoney(stillWaiting(preorder) * priceNow(option)),
-    }];
-  });
-}
 type Row = ReturnType<typeof rowsOf>[number];
 /** Late ones first, then by expected date. */
 const byDate = (a: Row, b: Row) => Number(b.overdue) - Number(a.overdue) || a.expectedFrom.getTime() - b.expectedFrom.getTime();
-const listFields = 'name slug image unit price stock variants vendorId';
 
 /** The options on pre-order and the orders waiting for them, inside one seller's scope. */
 async function sellerAnswer(vendorId: Types.ObjectId) {
   const data = vendorData(vendorId);
   const waiting = data.where({ status: 'Pre-ordered' as const }, true);
   const [products, orders, [totals], vendor] = await Promise.all([
-    Product.find(data.where({ 'variants.availability': 'pre-order' }, true)).select(listFields).lean(),
+    Product.find(data.where({ 'variants.availability': 'pre-order' }, true)).select(PRODUCT_FIELDS).lean(),
     Order.find(waiting).sort({ createdAt: 1, _id: 1 }).limit(ORDERS_SHOWN)
       .select('number items subtotal createdAt preorder customer.name shippingAddress.city shippingAddress.region').lean(),
     Order.aggregate<{ orders: number; value: number }>([{ $match: waiting }, { $group: { _id: null, orders: { $sum: 1 }, value: { $sum: '$subtotal' } } }]),
@@ -147,38 +130,26 @@ export const sellerPreorders = handlersFor(sellerScope);
 export const platformPreorders = {
   ...handlersFor(platformScope),
   /**
-   * GET /api/admin/preorders?vendor=&state=&page= (orders:read): every seller's options on pre-order, late ones first.
-   * @param req.query.state "waiting" (customers are waiting), "overdue", "open", or nothing for all.
-   * @returns { options (with their seller), figures: { orders, value, delayed, overdue }, pagination }. No customer details.
+   * GET /api/admin/preorders (orders:read): every seller's options on pre-order, late ones first.
+   * @param req.query.owner "own" for GreenFarm's own only. @param req.query.state open, waiting, late or closed.
+   * @param req.query q (product, seller or listing ID), vendor, category, dates, page, limit.
+   * @returns one page of options with their seller and status, the count of each tab, the figures above the list and the
+   * choices for the filters (services/preorderList.ts). No customer details.
    */
   all: async (req: Request, res: Response) => {
-    const vendor = typeof req.query.vendor === 'string' && req.query.vendor ? new Types.ObjectId(validate.id(req.query.vendor, 'Vendor ID')) : null;
-    const state = typeof req.query.state === 'string' ? req.query.state : '';
-    const keep: Record<string, (row: Row) => boolean> = { '': () => true, waiting: (row) => row.waiting > 0, overdue: (row) => row.overdue, open: (row) => row.state === 'open' };
-    if (!Object.hasOwn(keep, state)) throw new HttpError(400, 'Choose a valid pre-order filter');
-    const page = Number(req.query.page ?? 1);
-    if (!Number.isInteger(page) || page < 1) throw new HttpError(400, 'Page must be a whole number of 1 or more');
-    const owner = vendor ? vendorData(vendor).where({}, true) : {};
-    const [products, [totals]] = await Promise.all([
-      Product.find({ 'variants.availability': 'pre-order', ...owner }).select(listFields).limit(PRODUCTS_READ).lean(),
-      Order.aggregate<{ orders: number; value: number; delayed: number }>([
-        { $match: { status: 'Pre-ordered', ...owner } },
-        { $group: { _id: null, orders: { $sum: 1 }, value: { $sum: '$total' }, delayed: { $sum: { $cond: [{ $gt: ['$preorder.expectedFrom', '$preorder.agreedFrom'] }, 1, 0] } } } },
-      ]),
-    ]);
-    const ownerOf = (product: { vendorId?: Types.ObjectId | null }) => String(product.vendorId ?? GREENFARM_VENDOR_ID);
-    const sellers = await Vendor.find({ _id: { $in: [...new Set(products.map(ownerOf))] } }).select('name slug preordersSuspended.at').lean();
-    const sellerOf = new Map(sellers.map((seller) => [String(seller._id), {
-      _id: seller._id, name: seller.name, slug: seller.slug, suspended: !!seller.preordersSuspended, own: seller._id.equals(GREENFARM_VENDOR_ID),
-    }]));
-    const rows = products.flatMap((product) => rowsOf(product).map((row) => ({ ...row, seller: sellerOf.get(ownerOf(product)) ?? null })));
-    const shown = rows.filter(keep[state]!).sort(byDate);
-    const offset = pageOffset(page, PAGE);
-    res.json({
-      options: shown.slice(offset, offset + PAGE),
-      figures: { orders: totals?.orders ?? 0, value: roundMoney(totals?.value ?? 0), delayed: totals?.delayed ?? 0, overdue: rows.filter((row) => row.overdue).length },
-      pagination: { page, limit: PAGE, total: shown.length, totalPages: Math.max(1, Math.ceil(shown.length / PAGE)) },
-    });
+    const text = (key: string) => (typeof req.query[key] === 'string' ? req.query[key].trim().slice(0, 100) : '');
+    const whole = (key: string, usual: number, most = Number.MAX_SAFE_INTEGER) => {
+      const value = Number(req.query[key] ?? usual);
+      if (!Number.isInteger(value) || value < 1 || value > most) throw new HttpError(400, `${key === 'page' ? 'Page' : 'Rows per page'} must be a whole number of 1 or more`);
+      return value;
+    };
+    const vendor = text('vendor'), state = text('state');
+    res.json(await listPreorders({
+      own: text('owner') === 'own', vendorId: vendor ? new Types.ObjectId(validate.id(vendor, 'Vendor ID')) : null,
+      // "overdue" is what notifications sent before this page's redesign link to.
+      status: state === 'overdue' ? 'late' : state,
+      q: text('q'), dates: text('dates'), category: text('category'), page: whole('page', 1), limit: whole('limit', PAGE, 100),
+    }));
   },
   /**
    * PATCH /api/admin/vendors/:vendorId/preorders { suspended, reason } (vendors:manage): stops or allows a seller's new

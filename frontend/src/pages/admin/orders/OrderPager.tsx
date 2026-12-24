@@ -1,6 +1,6 @@
 /**
- * OrderPager: "Showing 1–10 of 25 orders", rows per page and the page numbers under the orders table. Module:
- * pages/admin/orders. Props: pagination (from the server), onPage, onRows.
+ * OrderPager: "Showing 1–10 of 25 orders", rows per page and the page numbers under a table. Module: pages/admin/orders;
+ * also under the listings of the Pre-orders page. Props: pagination (from the server), noun ("order"), onPage, onRows.
  */
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Select } from "../../../components/admin/Filters";
@@ -9,11 +9,11 @@ import { number } from "../lib/format";
 import { PAGE_SIZES, pagesShown } from "../lib/orderPage";
 import styles from "./orders.module.css";
 
-export default function OrderPager({ pagination: { page, limit, total, totalPages }, onPage, onRows }: { pagination: Pagination; onPage: (page: number) => void; onRows: (rows: string) => void }) {
+export default function OrderPager({ pagination: { page, limit, total, totalPages }, noun = "order", onPage, onRows }: { pagination: Pagination; noun?: string; onPage: (page: number) => void; onRows: (rows: string) => void }) {
   if (!total) return null;
   return (
-    <nav className={styles.pager} aria-label="Order pages">
-      <span>Showing {number((page - 1) * limit + 1)}–{number(Math.min(page * limit, total))} of {number(total)} {total === 1 ? "order" : "orders"}</span>
+    <nav className={styles.pager} aria-label={`Pages of ${noun}s`}>
+      <span>Showing {number((page - 1) * limit + 1)}–{number(Math.min(page * limit, total))} of {number(total)} {total === 1 ? noun : `${noun}s`}</span>
       <label>Rows per page: <Select label="Rows per page" value={String(limit)} onChange={onRows} options={PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) }))} /></label>
       {totalPages > 1 && <div>
         <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronLeftIcon aria-hidden="true" /></button>

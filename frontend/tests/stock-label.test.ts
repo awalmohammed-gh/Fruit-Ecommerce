@@ -14,7 +14,7 @@ test("cards say the real count, a low count, or why there is none", () => {
 });
 
 test("a pre-order is never shown as stock", () => {
-  assert.deepEqual(stockLabel(0, 5, { state: "open" }), { state: "preorder", text: "Available for pre-order" });
+  assert.deepEqual(stockLabel(0, 5, { state: "open" }), { state: "preorder", text: "Available to order" });
   assert.deepEqual(stockLabel(0, 5, { state: "full" }), { state: "closed", text: "Fully pre-ordered" });
   assert.deepEqual(stockLabel(0, 5, { state: "closed" }), { state: "closed", text: "Pre-orders closed" });
   assert.equal(stockLabel(4, 5, { state: "open" }).text, "Only 4 left", "stock on hand comes first");
