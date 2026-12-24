@@ -51,13 +51,6 @@
 }
 .iconTile svg { width: 1.5rem; height: 1.5rem; }
 .location .iconTile { background: #ebf4e5; color: #185520; }
-.switch { width: 3.75rem; height: 2.1rem; border-radius: 1.25rem; position: relative; background: #666f68; }
-/* A 44px tall tap area around the switch, without changing how it looks. */
-.switch::after { content: ""; position: absolute; inset: -0.45rem -0.25rem; }
-.switch::before { content: ""; position: absolute; inset: 0.18rem auto auto 0.18rem; width: 1.74rem; height: 1.74rem; border-radius: 50%; background: #fff; }
-.switch[aria-checked="true"] { background: var(--queue-green-light); }
-.switch[aria-checked="true"]::before { transform: translateX(1.65rem); }
-.switch:disabled { opacity: 0.55; cursor: default; }
 
 .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
 .filters button, .pagination button {
@@ -255,6 +248,9 @@
   .columns { grid-template-columns: minmax(0, 1fr); }
   .panel { min-height: 0; }
   .queueList { max-height: 24rem; }
+  /* Beside the location card there is no room for the filters: they get the whole width under it. */
+  .location { grid-row: auto; }
+  .filters { grid-column: 1 / -1; }
 }
 
 @media (max-width: 42rem) {

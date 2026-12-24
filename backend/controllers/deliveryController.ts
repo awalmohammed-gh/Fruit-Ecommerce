@@ -340,13 +340,20 @@ export function deliveryController(config: AppConfig) {
       const open = dashboardRows.filter((row) => row.active);
       const assigned = open.filter((row) => row.status === "Assigned").length;
       const inProgress = open.filter((row) => IN_PROGRESS.includes(row.status)).length;
-      const cashOrders = await Order.find({
-        paymentMethod: "cash",
-        $or: [
-          { _id: { $in: deliveredToday.map((row) => row.order) }, isPaid: true, paidAt: todayRange },
-          { _id: { $in: open.map((row) => row.order) }, isPaid: false },
-        ],
-      }).select("total isPaid payment.method").lean();
+      const [earnedOrders, cashOrders] = await Promise.all([
+        Order.find({ _id: { $in: deliveredToday.map((row) => row.order) } }).select("number riderShare").lean(),
+        Order.find({
+          paymentMethod: "cash",
+          $or: [
+            { _id: { $in: deliveredToday.map((row) => row.order) }, isPaid: true, paidAt: todayRange },
+            { _id: { $in: open.map((row) => row.order) }, isPaid: false },
+          ],
+        }).select("total isPaid payment.method").lean(),
+      ]);
+      const earnings = {
+        total: roundMoney(earnedOrders.reduce((sum, order) => sum + (order.riderShare ?? 0), 0)),
+        orders: earnedOrders.map((order) => ({ number: order.number, amount: order.riderShare ?? 0 })),
+      };
       const cash = cashOrders.reduce((totals, order) => ({
         collected: roundMoney(totals.collected + (order.isPaid && order.payment?.method !== "mobile-money" ? order.total : 0)),
         mobileMoney: roundMoney(totals.mobileMoney + (order.payment?.method === "mobile-money" ? order.total : 0)),
@@ -359,7 +366,7 @@ export function deliveryController(config: AppConfig) {
         completed: deliveredToday.length,
         inProgress,
       };
-      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, day, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit, missing: missing.get(String(req.deliveryPartner._id)) ?? 0 } } });
+      res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, day, earnings, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit, missing: missing.get(String(req.deliveryPartner._id)) ?? 0 } } });
     },
     // view=active: everything the partner currently holds. view=history: finished deliveries, filterable and paged.
     deliveries: async (req: Request, res: Response) => {
@@ -382,7 +389,10 @@ export function deliveryController(config: AppConfig) {
           // "to" includes the whole day.
           range[operator] = key === "to" ? new Date(day.getTime() + 86_400_000) : day;
         }
-        if (Object.keys(range).length) filter.assignedAt = range;
+        if (Object.keys(range).length) {
+          const dateField = param(req, "dateField") === "completedAt" ? "completedAt" : "assignedAt";
+          filter[dateField] = range;
+        }
         const search = param(req, "q").replace(/^#/, "").trim().slice(0, 100);
         if (search) {
           const pattern = new RegExp(escapeRegex(search), "i");

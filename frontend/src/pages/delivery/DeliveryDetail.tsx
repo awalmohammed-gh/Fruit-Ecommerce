@@ -85,7 +85,7 @@ export default function DeliveryDetail() {
         </dl>
         <div className="mt-2 flex flex-wrap gap-x-4">
           {order.pickup.phone && <a href={`tel:${order.pickup.phone}`} className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline tabular-nums"><PhoneIcon className="size-4" aria-hidden="true" /> Call the seller</a>}
-          <a href={deliveryDirections({ line1: order.pickup.address, line2: "", city: order.pickup.city, region: order.pickup.region, digitalAddress: order.pickup.digitalAddress, landmark: "" })} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
+          <a href={deliveryDirections({ ...order.pickup, line1: order.pickup.address })} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 text-ui-button font-semibold text-app-green hover:underline">
             <NavigationIcon className="size-4" aria-hidden="true" /> Open in Maps
           </a>
         </div>

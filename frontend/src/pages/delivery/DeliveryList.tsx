@@ -1,7 +1,7 @@
 /**
  * DeliveryList (/delivery-partner/deliveries): the partner's assigned deliveries (feature: delivery partner portal):
  * new ones waiting to be accepted and accepted ones being carried out, with search, the selected delivery's details,
- * the next step for it, and live location sharing. Module: pages/delivery.
+ * the next step for it, and whether live location is on. Module: pages/delivery.
  * Hooks: useActiveDeliveries, useDeliveryActions, useLocationShare, useResource.
  * Trips (one checkout for several sellers, since 2026-12-22): a part collected with other sellers' parts for the same
  * customer says which part it is, and the amount shown is what is still due for all of them, collected once.
@@ -25,6 +25,13 @@ import { tripStepLabel } from "../../utils/oneCheckout";
 import { useActiveDeliveries } from "./useActiveDeliveries";
 import { TO_ACCEPT_FILTER } from "../../utils/navBadges";
 import styles from "./DeliveryList.module.css";
+
+/** Live location is always on while an order is carried; there is nothing to switch. */
+const LOCATION = {
+  on: "On: customers can follow their order",
+  off: "Turns on by itself at pickup",
+  blocked: "Blocked: allow location in your phone's browser settings",
+};
 
 // The same groups as the dashboard: new deliveries waiting to be accepted, and accepted ones being carried out.
 const filters = [
@@ -133,7 +140,7 @@ export default function DeliveryList() {
   // The menu's "to accept" badge opens this page with ?show=to-accept: start on that tab (also when already here).
   const [params, setParams] = useSearchParams();
   const askedToAccept = `show=${params.get("show")}` === TO_ACCEPT_FILTER;
-  const [filter, setFilter] = useState<Filter>(askedToAccept ? "toAccept" : "all");
+  const [filter, setFilter] = useState<Filter>(askedToAccept ? "toAccept" : params.get("show") === "in-progress" ? "inProgress" : "all");
   const [asked, setAsked] = useState(askedToAccept);
   const [search, setSearch] = useState("");
   const [historySearch, setHistorySearch] = useState("");
@@ -186,11 +193,10 @@ export default function DeliveryList() {
         <div><h1>Deliveries</h1><p>Manage and complete your assigned orders.</p></div>
         <section className={styles.location} aria-labelledby="queue-location-heading">
           <span className={styles.iconTile}><MapPin aria-hidden="true" /></span>
-          <div><h2 id="queue-location-heading">Location sharing</h2>
-            <p>{!location.available ? "Available after pickup" : location.sharing ? "Your live location is being shared" : "Share your live location with customers"}</p>
+          <div role="status"><h2 id="queue-location-heading">Live location</h2>
+            <p>{LOCATION[location.state]}</p>
           </div>
-          <button className={styles.switch} type="button" role="switch" aria-label="Location sharing"
-            aria-checked={location.sharing} disabled={!location.available} onClick={location.toggle} />
+          {location.state === "blocked" && <button className={styles.outlineButton} type="button" onClick={location.retry}>Try again</button>}
         </section>
         <div className={styles.filters} role="group" aria-label="Filter deliveries">
           {filters.map(({ key, label }) => <button key={key} type="button" aria-pressed={filter === key}

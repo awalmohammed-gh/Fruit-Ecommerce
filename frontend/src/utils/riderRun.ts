@@ -7,12 +7,14 @@
  * - groupStops: the deliveries as stops, the most urgent first.
  * - planRun: the stop to work on now, the accepted ones after it, and the new ones waiting for a yes or no.
  * - stopTask: what the rider does next at a stop (collect from a seller, set off, or hand over).
+ * - routePlaces: every address of a stop, the pickups first and the customer last.
  * - partHoldingUp: why a collected part can't leave yet (another part isn't with the rider), or "".
  * - moneyAtDoor: what to collect at the door for the whole stop.
  * - whenWords: a time as people say it, with the date when it wasn't today.
  */
 import type { PartnerDelivery } from "../frontApisRoute/delivery.ts";
 import type { DeliveryStatus, PickupPoint } from "../types/index.ts";
+import { addressWords } from "./delivery.ts";
 import { tripDue } from "./doorPayment.ts";
 
 /** A part of the customer's order that isn't with this rider: nobody has it yet, or someone else does. */
@@ -92,6 +94,35 @@ export function stopTask(stop: Stop): StopTask {
   if (next.status === "Accepted") return { kind: "collect", title: `Collect from ${sellerOf(next)}`, pickup: next.order?.pickup ?? null };
   if (next.status === "Picked Up") return { kind: "set-off", title: `Take it to ${customerOf(stop)}`, pickup: null };
   return { kind: "hand-over", title: `Deliver to ${customerOf(stop)}`, pickup: null };
+}
+
+export interface RoutePlace {
+  id: string;
+  kind: "Pickup" | "Drop-off";
+  /** The seller or the customer. */
+  name: string;
+  /** "" when it isn't known. */
+  address: string;
+  gps: string;
+  /** The seller's pickup directions, or the customer's landmark. */
+  hint: string;
+  /** Collected already. */
+  done: boolean;
+}
+/** The addresses of a stop in the order to go. GreenFarm's own goods are collected at the store. */
+export function routePlaces(stop: Stop, storeAddress: string): RoutePlace[] {
+  const pickups = stop.parts.map((part): RoutePlace => {
+    const point = part.order?.pickup, name = sellerOf(part);
+    return {
+      id: part._id, kind: "Pickup", name, gps: point?.digitalAddress ?? "", hint: point?.directions ?? "", done: stepOf(part) >= 2,
+      address: point ? addressWords({ ...point, line1: point.address }) : name === "GreenFarm" ? storeAddress : "",
+    };
+  });
+  const home = stop.next.order?.address;
+  return [...pickups, {
+    id: stop.id, kind: "Drop-off", name: customerOf(stop), done: false,
+    address: home ? addressWords(home) : "", gps: home?.digitalAddress ?? "", hint: home?.landmark ?? "",
+  }];
 }
 
 /**

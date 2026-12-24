@@ -155,7 +155,7 @@ test('only management reviews applications; approval leads to activation and log
   await applicant.post('/api/delivery/login').set(header).send({ email: kojo.email, password: 'wrong-password' }).expect(401);
   await applicant.post('/api/delivery/login').set(header).send({ email: kojo.email, password: partnerPassword }).expect(200);
   assert.deepEqual((await applicant.get('/api/delivery/summary').expect(200)).body.summary, {
-    assigned: 0, inProgress: 0, completed: 0, today: 0,
+    assigned: 0, inProgress: 0, completed: 0, today: 0, earnings: { total: 0, orders: [] },
     activity: { total: 0, completed: 0, inProgress: 0 },
     day: { delivered: 0, failed: 0, finished: [] },
     cash: { collected: 0, mobileMoney: 0, expected: 0, held: 0, heldOrders: 0, limit: 1000, missing: 0 },

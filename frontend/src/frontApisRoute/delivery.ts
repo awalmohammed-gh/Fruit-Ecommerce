@@ -86,7 +86,7 @@ export interface PartnerDelivery {
     codeChecked?: boolean;
     /** GreenFarm's mobile money account, for the current delivery. Null: take cash only. */
     mobileMoney?: MobileMoney | null;
-    items: { name: string; unit: string; quantity: number }[];
+    items: { name: string; image?: string; unit: string; quantity: number }[];
     deliveryInstructions?: string;
     recipient: { name: string; phone: string };
     address: { line1: string; line2: string; city: string; region: string; digitalAddress: string; landmark: string };
@@ -105,6 +105,7 @@ export interface DoorAnswer { state: "paid" | "pending" | "code" | "failed" | "p
 /** One customer's door, finished today: every order number, how it ended and what they paid. */
 export interface FinishedStop { _id: string; numbers: string[]; status: "Delivered" | "Failed Delivery"; completedAt: string; amount: number; method: PaymentWay | null }
 export interface DeliverySummary {
+  earnings?: { total: number; orders: { number: string; amount: number }[] };
   assigned: number;
   inProgress: number;
   completed: number;
@@ -115,7 +116,7 @@ export interface DeliverySummary {
   /** Today's payments; held is every cash order still to hand in, and limit what the office wants a rider to stay under. */
   cash?: { collected: number; mobileMoney: number; expected: number; held: number; heldOrders: number; limit: number; /** Missing from past hand-ins and not settled yet. */ missing?: number };
 }
-export interface HistoryQuery { status?: DeliveryStatus | ""; from?: string; to?: string; page?: number; q?: string }
+export interface HistoryQuery { dateField?: "completedAt"; status?: DeliveryStatus | ""; from?: string; to?: string; page?: number; q?: string }
 
 export const FAILURE_REASONS = ["Customer unreachable", "Wrong or incomplete address", "Customer refused delivery", "Customer asked to reschedule", "Vehicle problem", "Other"] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];

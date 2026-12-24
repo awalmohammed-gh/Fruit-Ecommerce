@@ -13,7 +13,7 @@
 import { Suspense, useEffect, useState } from "react";
 import NotificationBell from "../../components/notifications/NotificationBell";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";
-import { HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, UserIcon } from "lucide-react";
+import { Wallet, HistoryIcon, HomeIcon, LogOutIcon, PackageIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, UserIcon } from "lucide-react";
 import StoreIcon from "../../components/brand/StoreIcon";
 import toast from "../../components/toast/toast";
 import type { PartnerApplication, PartnerProfileInput } from "../../frontApisRoute/delivery";
@@ -21,8 +21,10 @@ import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import Loading from "../../components/card/Loading";
 import { deliveryApi } from "../../frontApisRoute/delivery";
 import { stopLocationShare } from "../../components/Delivery/useLocationShare";
+import KeepLocationOn from "./KeepLocationOn";
 import { useLiveBadges } from "../../hooks/useLiveBadges";
 import { riderLive, useLiveChanges } from "../../hooks/useLiveChanges";
+import { useConnection } from "../../pwa/connection";
 import { compactCount, riderBadgeView } from "../../utils/navBadges";
 
 /**
@@ -33,6 +35,7 @@ const pages = [
   { to: "/delivery-partner/dashboard", label: "Dashboard", short: "Home", icon: HomeIcon, description: "Your delivery overview for today. Manage your current delivery and next steps.", wide: true },
   { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: PackageIcon, description: "Manage and complete your assigned orders.", wide: true },
   { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true },
+  { to: "/delivery-partner/earnings", label: "Earnings", short: "Earnings", icon: Wallet, description: "Your share of delivery fees for orders completed today.", wide: true },
   { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true },
 ];
 const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true };
@@ -40,12 +43,12 @@ const pageFor = (pathname: string) => (/\/deliveries\/[^/]+\/?$/.test(pathname) 
 
 // Header and content share this container, so they always line up.
 const CONTAINER = "w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8";
-const DASHBOARD_CONTAINER = "w-full max-w-[96rem] mx-auto px-4 sm:px-6 xl:pl-10";
+const DASHBOARD_CONTAINER = "w-full max-w-[96rem] mx-auto px-4 sm:px-6 xl:px-6";
 const QUEUE_CONTAINER = "w-full max-w-[100rem] mx-auto px-4 sm:px-5";
 const SIDEBAR_KEY = "greenfarm.driver.sidebar";
 const readCollapsed = () => { try { return localStorage.getItem(SIDEBAR_KEY) === "collapsed"; } catch { return false; } };
 
-interface PartnerContext { partner: PartnerApplication; updateProfile: (input: PartnerProfileInput) => Promise<string> }
+interface PartnerContext { locationSlot: HTMLDivElement | null; partner: PartnerApplication; updateProfile: (input: PartnerProfileInput) => Promise<string> }
 // eslint-disable-next-line react-refresh/only-export-components
 export const usePartner = () => useOutletContext<PartnerContext>();
 
@@ -69,6 +72,8 @@ function Brand({ compact = false, onGreen = false }: { compact?: boolean; onGree
  * offsets for the header and phone navigation all live here.
  */
 export default function DeliveryLayout() {
+  const [locationSlot, setLocationSlot] = useState<HTMLDivElement | null>(null);
+  const connection = useConnection();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { partner, loading, error, logout, refresh, updateProfile } = usePartnerAuth();
@@ -108,9 +113,9 @@ export default function DeliveryLayout() {
   };
 
   return (
-    <div className={`min-h-dvh lg:flex ${dashboard ? "bg-[#f7f3ed]" : queue ? "bg-[#f8f5ef]" : "bg-app-cream"}`}>
+    <div className={`min-h-dvh lg:flex ${dashboard ? "bg-[#fafbf9]" : queue ? "bg-[#f8f5ef]" : "bg-app-cream"}`}>
       {/* Desktop sidebar: part of the flex row (not fixed), so the main area always gets exactly the width that's left. */}
-      <aside className={`hidden lg:flex lg:flex-col shrink-0 h-dvh sticky top-0 overflow-y-auto bg-[#0e301f] py-5 transition-[width] duration-200 ${collapsed ? "w-19 px-3" : "w-58 xl:w-64 2xl:w-[17.375rem] px-4 xl:px-5"}`}>
+      <aside className={`hidden lg:flex lg:flex-col shrink-0 h-dvh sticky top-0 overflow-y-auto bg-[#002719] pt-4 pb-0 transition-[width] duration-200 ${collapsed ? "w-19 px-3" : "w-56 xl:w-64 px-3"}`}>
         <div className={collapsed ? "flex justify-center" : "px-2 pt-1"}><Brand compact={collapsed} onGreen /></div>
         <nav aria-label="Driver workspace" className="my-10 space-y-1">
           {pages.map(({ to, label, icon: Icon }) => {
@@ -118,12 +123,12 @@ export default function DeliveryLayout() {
             const named = badge ? `${label}, ${badge.label}` : label;
             return (
               <NavLink key={to} to={badge?.to ?? to} title={collapsed ? named : undefined} aria-label={collapsed || badge ? named : undefined}
-                className={({ isActive }) => `relative flex items-center gap-4 min-h-13 rounded-xl text-ui-nav font-medium py-2 ${collapsed ? "justify-center" : "px-4"} ${isActive ? (queue ? "bg-[#30682d] text-white" : "bg-[#eff3df] text-[#0e301f]") : "text-white/90 hover:bg-white/10 hover:text-white"}`}>
+                className={({ isActive }) => `relative flex items-center gap-4 min-h-13 rounded-xl text-ui-nav font-semibold py-2 ${collapsed ? "justify-center" : "px-4"} ${isActive ? (queue ? "bg-[#30682d] text-white" : "bg-[#e7f7e8] text-[#064922]") : "text-white/90 hover:bg-white/10 hover:text-white"}`}>
                 <Icon className="size-5 shrink-0" aria-hidden="true" />{!collapsed && label}
                 {/* Amber, like the admin and seller badges for work that waits on this person. */}
                 {badge && (collapsed
                   ? <span className="absolute top-2.5 right-3 size-2.5 rounded-full bg-amber-400 ring-2 ring-[#0e301f]" aria-hidden="true" />
-                  : <span className="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-amber-100 text-amber-900 text-ui-caption font-bold leading-6 text-center tabular-nums" aria-hidden="true">{compactCount(badge.count)}</span>)}
+                  : <span className="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-orange-600 text-white text-ui-caption font-bold leading-6 text-center tabular-nums" aria-hidden="true">{compactCount(badge.count)}</span>)}
               </NavLink>
             );
           })}
@@ -142,6 +147,7 @@ export default function DeliveryLayout() {
               <div className="min-w-0 flex-1">
                 <div className="text-ui-body font-semibold text-white truncate" title={partner?.fullName}>{partner ? partner.fullName : placeholder}</div>
                 <p className="text-ui-caption text-white/85 truncate">Delivery partner</p>
+                <p className="mt-1 flex items-center gap-2 text-xs font-medium text-white"><span className={`size-2 rounded-full ${connection === "online" ? "bg-green-400" : "bg-amber-400"}`} />{connection === "online" ? "Online" : "Offline"}</p>
               </div>
             </div>
             <button type="button" onClick={signOut} className="flex w-full min-h-10 items-center justify-center gap-2 rounded-lg border border-white/15 text-ui-button font-medium text-white/90 hover:text-white hover:bg-white/10">
@@ -149,18 +155,20 @@ export default function DeliveryLayout() {
             </button>
           </div>
         )}
+        {!collapsed && <img src="/content/rider-sidebar.webp" alt="" className="w-full h-auto max-h-[12vh] object-cover object-bottom mt-2" />}
       </aside>
 
       {/* min-w-0 lets the main area shrink below its content's width, so wide content can't push past the sidebar. */}
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
-        <header className={`sticky top-0 z-30 backdrop-blur border-b border-app-border ${dashboard ? "bg-[#fbf8f4]/95" : "bg-white/95"}`}>
-          <div className={`${container} flex items-center gap-3 ${dashboard ? "min-h-17" : queue ? "min-h-15" : "min-h-14"}`}>
+        <header className={`sticky top-0 z-30 backdrop-blur border-b border-app-border bg-white/95`}>
+          <div className={`${container} flex items-center gap-3 ${dashboard ? "min-h-14" : queue ? "min-h-15" : "min-h-14"}`}>
             <div className="lg:hidden min-w-0"><Brand /></div>
             <button type="button" onClick={toggleSidebar} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed}
               className="hidden lg:inline-flex -ml-2.5 p-2.5 text-zinc-500 hover:text-app-green hover:bg-app-cream rounded-lg">
               {collapsed ? <PanelLeftOpenIcon className="size-5" aria-hidden="true" /> : <PanelLeftCloseIcon className="size-5" aria-hidden="true" />}
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-4">
+              {dashboard && <div ref={setLocationSlot} />}
               {partner && <NotificationBell key={partner._id} account="partner" ownerId={partner._id} indicator={dashboard || queue ? "dot" : "count"} />}
               {dashboard && <span className="hidden sm:block h-6 w-px bg-[#d7d0c7]" aria-hidden="true" />}
               <Link to="/delivery-partner/profile" className="flex min-h-10 min-w-10 items-center justify-center gap-2 lg:gap-4 rounded-full pr-1" aria-label="My profile">
@@ -173,7 +181,8 @@ export default function DeliveryLayout() {
         </header>
 
         {/* The one content shell for every page. pb-28 on phones keeps content clear of the bottom navigation. */}
-        <main className={`${container} flex-1 py-6 pb-28 lg:pb-10 wrap-break-word ${partner ? "" : "flex flex-col"}`}>
+        <main className={`${container} flex-1 ${dashboard ? "pt-0" : "pt-6"} pb-28 lg:pb-10 wrap-break-word ${partner ? "" : "flex flex-col"}`}>
+          {partner && !dashboard && !queue && <KeepLocationOn ownerId={partner._id} />}
           {partner ? (
             <div className={page.wide ? "" : "max-w-3xl"}>
               {/* The dashboard has its own greeting heading; the assigned deliveries page has its own too. */}
@@ -182,7 +191,7 @@ export default function DeliveryLayout() {
                 <p className="text-ui-body text-app-text-light mt-0.5">{page.description}</p>
               </div>}
               <Suspense fallback={<Loading fill label="Loading" />}>
-                <Outlet context={{ partner, updateProfile } satisfies PartnerContext} />
+                <Outlet context={{ partner, updateProfile, locationSlot } satisfies PartnerContext} />
               </Suspense>
             </div>
           ) : loading ? <Loading fill label="Opening your workspace" /> : (
@@ -196,7 +205,7 @@ export default function DeliveryLayout() {
       </div>
 
       {/* Phones and tablets: thumb-reachable bottom navigation instead of the sidebar */}
-      <nav aria-label="Driver workspace" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-app-border grid grid-cols-4 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <nav aria-label="Driver workspace" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-app-border grid grid-cols-5 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {pages.map(({ to, short, icon: Icon }) => {
           const badge = badgeFor(to);
           return (
