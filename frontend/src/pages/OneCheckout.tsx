@@ -78,7 +78,9 @@ export default function OneCheckout() {
   const ready=!!address && !addressesLoading && !addressSaving && !addressesError && !!quote?.delivery && !unavailable.length && !quoteResult.loading && !quoteResult.error && !problems.length && !cartLoading && !cartSaving && !cartError && quote.parts.length>0;
   const terms=quote?.terms ?? "";
   const accepted=!terms || acceptedTerms===terms;
-  const fixCart=()=>{for(const problem of problems){const line=quoted(problem.productId,problem.variantId);if(problem.reason==="unavailable" || problem.available===0) removeFromCart(line); else updateQuantity(line,problem.available);}};
+  const fixCart=()=>{for(const problem of problems){const line=quoted(problem.productId,problem.variantId);if(problem.reason==="unavailable" || problem.available===0) removeFromCart(line); else updateQuantity(line,problem.available);}
+    // A line the basket no longer shows changes nothing on this page when it goes, so ask for the new quote ourselves.
+    quoteResult.reload();};
   const placeOrder=async()=>{
     if(!ready || !accepted || !address || !quote || paymentMethod!=="cash" || loading || placing.current) return;
     placing.current=true;setLoading(true);setOrderError("");

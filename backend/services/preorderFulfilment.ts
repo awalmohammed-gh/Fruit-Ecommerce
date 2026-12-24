@@ -31,6 +31,7 @@ import { dayEnd, expectedText, isOverdue, preorderOf, stillWaiting, type Preorde
 import { inBackground } from './background.js';
 import { notifyAdmin, notifyOrder, notifyVendor } from './notifications.js';
 import { saveSummary, setStatus, transaction } from './orders.js';
+import { safeMessage } from './securityLog.js';
 import { checkDates, latestExpected } from './preorders.js';
 
 const productFields = 'name unit price originalPrice discount stock variants vendorId';
@@ -210,6 +211,7 @@ export async function changeExpectedDate({ vendorId, productId, variantId }: Pre
  * The regular check (server.ts every 15 minutes, serverless.ts after a request): finishes anything that was interrupted,
  * and tells the seller and GreenFarm once about each date that passed while customers wait. It cancels nothing.
  * Nothing a customer sees depends on it: whether a pre-order is open is worked out from its dates.
+ * An option that fails (a damaged order) is logged and skipped, so the others are still served.
  * @returns how many late dates were reported.
  */
 export async function sweepPreorders(now = new Date()) {
@@ -221,7 +223,8 @@ export async function sweepPreorders(now = new Date()) {
       const preorder = preorderOf(option);
       if (!preorder || !stillWaiting(preorder)) continue;
       const variantId = new mongoose.Types.ObjectId(String(option._id));
-      await catchUp(vendorId, product._id, variantId);
+      await catchUp(vendorId, product._id, variantId).catch((error: unknown) =>
+        console.error(`Unable to update the pre-orders for ${product._id}:`, safeMessage(error)));
       if (!isOverdue(preorder, now) || preorder.overdueRevision === preorder.revision) continue;
       const told = await transaction(async (session) => {
         // Claimed first, so two instances sweeping at once send one notice.

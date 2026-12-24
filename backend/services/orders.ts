@@ -35,6 +35,7 @@ import { sendOrderEmails, startOrderEmails } from "./orderEmails.js";
 import { customerPaymentState, receiptOf } from "./receipts.js";
 import { afterCommit, runAfterCommit, startAfterCommit } from "./afterCommit.js";
 import { queueStandingRefresh } from "./vendorStanding.js";
+import { safeMessage } from "./securityLog.js";
 // These two modules use each other, but only inside functions, so the order they load in doesn't matter.
 import { catchUp } from "./preorderFulfilment.js";
 
@@ -287,14 +288,15 @@ export function receiptStatus(orders: { status: string; isPaid?: boolean | null 
 
 /**
  * Cancels orders a vendor hasn't confirmed within orderLimits.confirmWithinHours and puts their stock back
- * on sale, so unconfirmed orders can't hold stock indefinitely. Returns how many were cancelled.
+ * on sale, so unconfirmed orders can't hold stock indefinitely. Oldest first; an order that can't be cancelled (a
+ * damaged record) is logged and skipped, so it never holds up the others. Returns how many were cancelled.
  */
 export async function cancelUnconfirmedOrders(now = new Date()) {
   const cutoff = new Date(now.getTime() - orderLimits.confirmWithinHours * 3_600_000);
   const note = `Cancelled automatically: not confirmed within ${orderLimits.confirmWithinHours} hours`;
   let cancelled = 0;
   // Platform maintenance enumerates only expired orders and pins each mutation to the recorded owner.
-  const expired = await Order.find({ status: "Order Placed", createdAt: { $lt: cutoff } }).select("_id vendorId").limit(200).lean();
+  const expired = await Order.find({ status: "Order Placed", createdAt: { $lt: cutoff } }).select("_id vendorId").sort({ createdAt: 1 }).limit(200).lean();
   for (const { _id, vendorId } of expired) {
     const data = vendorData(vendorId ?? GREENFARM_VENDOR_ID);
     const done = await transaction(async (session) => {
@@ -309,6 +311,9 @@ export async function cancelUnconfirmedOrders(now = new Date()) {
       await order.save({ session });
       await restoreStock(order, session);
       return true;
+    }).catch((error: unknown) => {
+      console.error(`Unable to cancel unconfirmed order ${_id}:`, safeMessage(error));
+      return false;
     });
     if (done) cancelled += 1;
   }

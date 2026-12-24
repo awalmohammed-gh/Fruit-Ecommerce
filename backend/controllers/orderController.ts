@@ -37,7 +37,7 @@ import { riderPayments } from "../services/riderPayments.js";
 import { doorRequestFor, paystackOn } from "../services/paystack.js";
 import { presentOneCheckout } from "../services/oneCheckout.js";
 import { tripSummaries } from "../services/trips.js";
-import { present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
+import { newDeliveryOtp, present, restoreStock, setStatus, transaction, withPartner } from "../services/orders.js";
 import { bySeller, checkWaitingLimit, customerAddress, placeSellerOrder, placedWith, presentCheckout, publicQuote, quoteCheckout } from "../services/checkout.js";
 import Vendor from "../models/Vendor.js";
 
@@ -295,6 +295,9 @@ export const orderController = {
       order.fulfilment = "pickup";
       order.pickup = { riderName, riderPhone, requestedAt: new Date() };
       order.riderNotice = null;
+      // Their rider takes this order alone, so it leaves the trip: the GreenFarm rider brings the rest without it. It
+      // also gets a code of its own, because the trip's code would let their rider finish that delivery too.
+      if (order.trip) { order.set("trip", undefined); order.deliveryOtp = newDeliveryOtp(); }
       await order.save({ session });
       await notifyAdmin("order", {
         title: was ? "Customer changed their rider" : "Customer's own rider will collect",
@@ -306,7 +309,10 @@ export const orderController = {
     const order = await ownOrder(req.params.id, req.user._id);
     res.json({ message: changed ? "GreenFarm has been told your rider is coming" : "Nothing changed", order: present(order!, "customer") });
   },
-  /** Back to delivery by a GreenFarm rider, before the customer's own rider has collected it. */
+  /**
+   * Back to delivery by a GreenFarm rider, before the customer's own rider has collected it. An order that left its trip
+   * stays out of it and is delivered on its own: the rest may already be on the way.
+   */
   cancelPickup: async (req: Request, res: Response) => {
     const changed = await transaction(async (session) => {
       const order = await beforeRider(req, session);
