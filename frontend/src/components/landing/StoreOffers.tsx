@@ -1,10 +1,10 @@
 /**
- * "What we offer": round buttons above Flash Deals, one for each thing GreenFarm offers, each opening its page.
+ * "What we offer": a panel of colour tiles above Flash Deals, one for each thing GreenFarm offers, each opening its page.
  * Feature: storefront landing page. Not reusable outside the home page.
  * Props: affordable (the Affordable Finds price range, from the homepage settings).
- * When the buttons are wider than the page the row slides: by itself every few seconds (hooks/useAutoSlide.ts), by
+ * When the tiles are wider than the page the row slides: by itself every few seconds (hooks/useAutoSlide.ts), by
  * swiping or the trackpad, and with arrows on wider screens. It has no pause button, at the owner's request: it waits by
- * itself while someone points at it, touches it or tabs into it. When they all fit, they are centred and nothing moves.
+ * itself while someone points at it, touches it or tabs into it. When they all fit, they share the width and nothing moves.
  * State: whether the row overflows and at which end it is.
  */
 import { useEffect, useRef, useState } from "react";
@@ -69,7 +69,7 @@ export default function StoreOffers({ affordable }: { affordable: { min: number;
           {offers.map(({ label, to, icon: Icon, tone }) => (
             <li key={label}>
               <Link to={to} className="home-offer" data-tone={tone} draggable={false}>
-                <span className="home-offer-round"><Icon aria-hidden="true" /></span>
+                <span className="home-offer-tile"><Icon aria-hidden="true" /></span>
                 <span className="home-offer-name">{label}</span>
               </Link>
             </li>
