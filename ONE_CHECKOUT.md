@@ -5,15 +5,16 @@ own order. Parts picked up in the same region come together with **one rider**, 
 delivery code** and pays **once**. When the rider records the payment, every seller's order is marked Delivered
 and Paid in the same step, so each seller's sales and stock records are complete.
 
-Older orders are unchanged. One seller's own checkout (`/checkout/:vendorSlug`) still works for links that open it.
+Older orders are unchanged. One seller's own checkout (`/checkout/:vendorSlug`) is the same page with only that seller's items: "Buy now" and older links open it.
 
 ## What the customer sees
 
-- **Basket (`/cart`)**: one "Proceed to checkout" button. There are no checkout buttons for each seller any more.
-- **Checkout (`/checkout`, `pages/OneCheckout.tsx`)**: the address, then each seller's part with its delivery fee,
-  then how the order comes. For example: "One rider collects from GreenFarm and Accra Fresh and brings everything
-  together: one delivery code, one payment", and "Lake Farm's items come in a separate delivery". Then the total and
-  one Place order button. If the basket has pre-ordered goods, the customer ticks a box accepting their expected dates.
+- **Basket (`/cart`)**: one list and one "Proceed to checkout" button. Since 2026-12-24 it doesn't name sellers or show
+  a subtotal for each; the server still knows every product's seller. Recently Viewed and Top Selling Items are below it.
+- **Checkout (`/checkout`, `pages/Checkout.tsx`)**: since 2026-12-24 one page with the shop's header and footer, instead
+  of three steps: the address, the items, the payment, and a summary with one Place order button. It doesn't name
+  sellers. If the goods come in several deliveries, each one is titled ("Delivery 1", "Pre-order") with what is paid when
+  it arrives. If the basket has pre-ordered goods, the customer ticks a box accepting that their dates are estimates.
 - **Receipt (`/my-orders/checkout/:id`)**: a "Thank you" message and how each delivery comes. Parts brought together
   say "paid with the rest of this delivery". If pre-orders were in the same checkout, a link opens their receipt.
 - **Order page (`/my-orders/:id`)**: "Comes together with …" lists the other parts. The amount to pay at the door

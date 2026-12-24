@@ -2,12 +2,13 @@
  * The cart drawer: a modal dialog opened from the header and after Add to Cart. Feature: cart and checkout.
  * Props: none. State: none of its own; reads and changes the server cart through useCart, and the delivery and tax
  * rules through usePricing (fetched only once the drawer opens). Reusable: mounted once by the layout.
- * Loading/error/empty: the cart's error with Retry, and an empty state with "Continue Shopping".
- * With several sellers the lines sit under "From <seller>" and the total is the server's before delivery: the fee
- * depends on which sellers share a rider to the customer's address, so it is shown at checkout. With one seller the
- * drawer estimates delivery and tax.
- * The button opens the one checkout for the whole basket (/checkout, pages/OneCheckout.tsx); each seller still
- * receives its own order. Pre-orders are a part of their own (utils/sellerGroups.ts) and are marked.
+ * Loading/error/empty: the cart's error with Retry, and an empty state with "Keep Shopping".
+ * All lines are one list that doesn't name sellers, as on the basket page. When the basket will be more than one order
+ * (several sellers, or pre-orders beside goods in stock), the total is the server's before delivery: the fee depends on
+ * who shares a rider to the customer's address, so it is shown at checkout. Otherwise the drawer estimates delivery and tax.
+ * "Keep Shopping" closes the window and "View full cart" opens the basket page.
+ * The main button opens the one checkout for the whole basket (/checkout, pages/Checkout.tsx); each seller still
+ * receives its own order. A pre-ordered line says when it is expected.
  */
 import { useNavigate } from "react-router-dom";
 import { usePricing } from "../../hooks/usePricing";
@@ -18,7 +19,7 @@ import { sizedImage } from "../../utils/links";
 import { lineKey } from "../../utils/sellingOptions";
 import { shortExpected } from "../../utils/preorders";
 import { taxLabel } from "../../utils/commission";
-import { CHECKOUT_PATH, groupKey } from "../cart/cartShared";
+import { CHECKOUT_PATH } from "../cart/cartShared";
 import {
   ArrowRightIcon,
   MinusIcon,
@@ -37,6 +38,7 @@ const CartModal = () => {
     cartTotals,
     updateQuantity,
     removeFromCart,
+    cartCount,
     cartTotal,
     isCartOpen,
     setIsCartOpen,
@@ -65,9 +67,6 @@ const CartModal = () => {
 
   // An estimate from the server's pricing rules; checkout confirms the exact amounts.
   const several = sellerGroups.length > 1;
-  // What the drawer says above a part: its seller, and whether it is a pre-order. One seller's goods in stock need neither.
-  const heading = (group: (typeof sellerGroups)[number]) =>
-    (group.mode === "preorder" ? `Pre-order from ${group.seller.name}` : several ? `From ${group.seller.name}` : undefined);
   // One seller: an estimate with the standard delivery fee. Several sellers: what delivery costs depends on who shares a
   // rider to the customer's address, so only checkout can say; the total here is the server's, before delivery.
   const estimated = estimate(cartTotal);
@@ -93,7 +92,7 @@ const CartModal = () => {
             </div>
             <h2 id="cart-modal-title" className="font-serif text-ui-section text-app-green">Your Cart</h2>
             <span className="px-2.5 py-0.5 text-ui-caption font-bold bg-app-orange text-white rounded-full">
-              {items.length} {items.length > 1 ? "items" : "item"}
+              {cartCount} {cartCount === 1 ? "item" : "items"}
             </span>
           </div>
           <button
@@ -124,14 +123,11 @@ const CartModal = () => {
                 onClick={() => setIsCartOpen(false)}
                 className="px-6 py-2.5 bg-app-green text-white rounded-xl hover:bg-green-800 transition-all duration-300"
               >
-                Continue Shopping
+                Keep Shopping
               </button>
             </div>
           ) : (
-            sellerGroups.map((group) => (
-              <div key={groupKey(group)} className="space-y-3" role={heading(group) ? "group" : undefined} aria-label={heading(group)}>
-              {heading(group) && <p className="text-ui-caption font-semibold uppercase tracking-widest text-app-text-light">{heading(group)}</p>}
-              {group.items.map((item) => (
+            items.map((item) => (
               <div
                 className="flex gap-3 bg-linear-to-r from-app-cream/50 to-app-cream/30 rounded-xl p-3 hover:shadow-md transition-all duration-300 group"
                 key={lineKey(item)}
@@ -156,8 +152,8 @@ const CartModal = () => {
                     })}{" "}
                     / {item.product.unit}
                   </p>
-                  {item.mode === "preorder" && item.product.preorder && <p className="text-ui-caption text-app-green mt-0.5">Expected {shortExpected(item.product.preorder)}</p>}
-                  <div className="flex items-center justify-between mt-2">
+                  {item.mode === "preorder" && item.product.preorder && <p className="text-ui-caption text-app-green mt-0.5">Pre-order, expected {shortExpected(item.product.preorder)}</p>}
+                  <div className="flex flex-wrap items-center justify-between gap-y-2 mt-2">
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -184,7 +180,7 @@ const CartModal = () => {
                         <PlusIcon className="size-3" />
                       </button>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="ml-auto flex items-center gap-2">
                       <span className="text-ui-body font-semibold text-app-orange">
                         {(item.product.price * item.quantity).toLocaleString(
                           "en-GH",
@@ -205,8 +201,6 @@ const CartModal = () => {
                     </div>
                   </div>
                 </div>
-              </div>
-              ))}
               </div>
             ))
           )}
@@ -275,18 +269,6 @@ const CartModal = () => {
               </div>
 
               <button
-                type="button"
-                onClick={() => {
-                  setIsCartOpen(false);
-                  navigate("/cart");
-                }}
-                className="w-full py-3 border border-app-green/20 text-app-green font-semibold rounded-xl hover:bg-green-50 flex-center gap-2"
-              >
-                View full cart
-                <ShoppingBagIcon className="size-4" aria-hidden="true" />
-              </button>
-
-              <button
                 onClick={() => {
                   setIsCartOpen(false);
                   navigate(CHECKOUT_PATH);
@@ -296,6 +278,15 @@ const CartModal = () => {
                 Proceed to checkout
                 <ArrowRightIcon className="size-4 group-hover:translate-x-1 transition-transform duration-300" />
               </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setIsCartOpen(false)} className="min-h-11 rounded-xl border border-app-green/20 px-2 font-semibold text-app-green hover:bg-green-50">
+                  Keep Shopping
+                </button>
+                <button type="button" onClick={() => { setIsCartOpen(false); navigate("/cart"); }} className="min-h-11 rounded-xl border border-app-green/20 px-2 font-semibold text-app-green hover:bg-green-50">
+                  View full cart
+                </button>
+              </div>
             </div>
           </div>
         )}

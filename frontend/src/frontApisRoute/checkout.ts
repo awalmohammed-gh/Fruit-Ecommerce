@@ -9,9 +9,9 @@
  * Pre-orders: mode "preorder" quotes and places the seller's pre-ordered lines instead of those in stock. The quote then says
  * when the goods are expected, with `terms`, a key for the dates shown: placing sends it back, and if the dates changed
  * meanwhile the server places nothing and answers with the new ones.
- * Used by pages/Checkout.tsx.
+ * Used by hooks/useCheckout.ts.
  *
- * One checkout for several sellers (since 2026-12-22, used by pages/OneCheckout.tsx): quoteAll prices the whole basket
+ * One checkout for several sellers (since 2026-12-22): quoteAll prices the whole basket
  * (GET /api/checkout/quote), every seller's part with its delivery fee, the deliveries (parts collected in one region
  * travel together with one rider) and pre-ordered goods; placeAll places it once (POST /api/checkout/orders): every
  * seller gets its own order. The same rules hold: only the address, instructions, the total shown and the pre-order

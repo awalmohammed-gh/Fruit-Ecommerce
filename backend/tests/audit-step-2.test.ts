@@ -5,7 +5,7 @@
  *   GreenFarm rider, so their own rider could no longer collect it.
  * - One order that can't be saved stopped the automatic cancelling of every other unconfirmed order.
  *
- * The basket and checkout page faults of the same step are in the browser only (pages/OneCheckout.tsx, CartModal.tsx).
+ * The basket and checkout page faults of the same step are in the browser only (hooks/useCheckout.ts, CartModal.tsx).
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';

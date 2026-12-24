@@ -63,8 +63,8 @@ Each of these does one job:
   `pages/admin/components/VendorProfile.tsx` (suspend, reinstate, trusted seller).
 - **Marketplace vendor section:** `components/landing/VendorDiscovery.tsx` (home page) and
   `pages/VendorDirectory.tsx`.
-- **Multi-vendor cart grouping:** `components/cart/CartSellerGroup.tsx`, with `CartLine.tsx` and `CartSummary.tsx`.
-  The grouping itself is in `utils/sellerGroups.ts`.
+- **Basket:** `pages/Cart.tsx` with `components/cart/` (`CartLine.tsx`, `CartSummary.tsx`, `CartSuggestions.tsx`). One list
+  that doesn't name sellers. Which seller each line belongs to is arranged in `utils/sellerGroups.ts`, for checkout.
 
 ## Data loading and isolation
 
