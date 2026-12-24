@@ -1,6 +1,8 @@
 /**
- * Storefront footer (December 2026 design): the brand with social accounts and "Get the App", the Shop, My Account and
- * Partner With Us links, the store's contact details, and a last row with the copyright, policies and promises.
+ * Storefront footer: the brand with social accounts and "Get the App", the Shop, My Account and Partner With Us links, the
+ * store's contact details, and a last row with the copyright, policies and promises. Redesigned 2026-12-24 at the owner's
+ * request: smaller text, no lines or icons beside the headings; on phones the four lists sit two by two.
+ * The app installed on a phone has no footer (phoneApp.css).
  * Module: layout; parent: AppLayout. Styles: footer.css.
  * The text under the name is the store description from Admin → Settings → Store details; the phone, email and address
  * come from useStoreContact, shared with the Help page and the product page.
@@ -9,7 +11,7 @@
  */
 import { Link } from "react-router-dom";
 import { SiFacebook, SiInstagram, SiTiktok, SiYoutube } from "@icons-pack/react-simple-icons";
-import { Banknote, Clock, Handshake, Headset, Mail, MapPin, Phone, ShieldCheck, ShoppingCart, Smartphone, Truck, UserRound } from "lucide-react";
+import { Banknote, Clock, Mail, MapPin, Phone, ShieldCheck, Smartphone, Truck } from "lucide-react";
 import { useSiteContent, useStoreContact } from "../hooks/useSiteContent";
 import StoreIcon from "../components/brand/StoreIcon";
 import InstallAppButton from "../components/pwa/InstallApp";
@@ -32,7 +34,6 @@ const policies = [
 const navGroups = [
   {
     title: "Shop",
-    Icon: ShoppingCart,
     links: [
       { label: "All Products", to: "/products" },
       { label: "Shop by Category", to: "/categories" },
@@ -42,7 +43,6 @@ const navGroups = [
   },
   {
     title: "My Account",
-    Icon: UserRound,
     links: [
       { label: "My Account", to: "/account" },
       // My Orders is both: each order there opens its tracking page.
@@ -53,12 +53,12 @@ const navGroups = [
   },
   {
     title: "Partner With Us",
-    Icon: Handshake,
     links: [
       { label: "Become a Seller", to: "/sell" },
       { label: "Advertise Your Brand", to: "/promote-your-brand" },
       { label: "Seller Sign In", to: "/sell/sign-in" },
       { label: "Seller Application Status", to: "/sell/status" },
+      { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },
     ],
   },
 ];
@@ -87,7 +87,7 @@ export default function Footer() {
     },
     { Icon: Mail, label: "Email", value: <a href={`mailto:${email}`}>{email}</a> },
     { Icon: MapPin, label: "Location", value: address },
-    { Icon: Clock, label: "Delivery Hours", value: "Daily · 7:00 AM – 8:00 PM" },
+    { Icon: Clock, label: "Delivery Hours", value: "Daily · 7:00\u00a0AM – 8:00\u00a0PM" },
   ];
 
   return (
@@ -96,7 +96,7 @@ export default function Footer() {
         <div className="footer-main">
           <div className="footer-brand">
             <Link to="/" className="footer-wordmark" aria-label={`${siteName} home`}>
-              <StoreIcon size={44} tile />
+              <StoreIcon size={34} tile />
               <span>{siteName}</span>
             </Link>
             <p className="footer-summary">{description}</p>
@@ -105,19 +105,19 @@ export default function Footer() {
                 {socialAccounts.map(({ name, Icon, url }) => (
                   <li key={name}>
                     {url
-                      ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={name}><Icon size={17} title="" aria-hidden="true" /></a>
-                      : <span><Icon size={17} title={`${name} (coming soon)`} /></span>}
+                      ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={name}><Icon size={15} title="" aria-hidden="true" /></a>
+                      : <span><Icon size={15} title={`${name} (coming soon)`} /></span>}
                   </li>
                 ))}
               </ul>
               {/* Installing the store as an app: always here, unlike the one-off offer. Hidden inside the app. */}
-              <InstallAppButton className="footer-install"><Smartphone size={17} aria-hidden="true" /> Get the App</InstallAppButton>
+              <InstallAppButton className="footer-install"><Smartphone size={15} aria-hidden="true" /> Get the App</InstallAppButton>
             </div>
           </div>
 
-          {navGroups.map(({ title, Icon, links }) => (
+          {navGroups.map(({ title, links }) => (
             <nav key={title} className="footer-group" aria-label={title}>
-              <h2><Icon aria-hidden="true" /> {title}</h2>
+              <h2>{title}</h2>
               <ul>
                 {links.map((link) => (
                   <li key={link.label}>
@@ -125,18 +125,15 @@ export default function Footer() {
                   </li>
                 ))}
               </ul>
-              {title === "Partner With Us" && (
-                <Link to="/delivery-partner/apply" className="footer-deliver"><Truck aria-hidden="true" /> Become a Delivery Partner</Link>
-              )}
             </nav>
           ))}
 
           <div className="footer-contact">
-            <h2><Headset aria-hidden="true" /> Get in Touch</h2>
+            <h2>Get in Touch</h2>
             <ul>
               {contacts.map(({ Icon, label, value }, index) => (
                 <li key={index}>
-                  <span className="footer-contact-icon" aria-hidden="true"><Icon /></span>
+                  <Icon aria-hidden="true" />
                   <div>
                     <span className="footer-contact-label">{label}</span>
                     <span className="footer-contact-value">{value}</span>

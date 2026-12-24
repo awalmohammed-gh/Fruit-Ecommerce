@@ -22,15 +22,14 @@
 .nav-search{position:relative;flex:1;min-width:10rem;max-width:24rem;margin-left:auto}
 .nav-search input{width:100%;height:46px;padding:0 44px 0 44px;border-radius:30px;border:1px solid #ddd3c3;background:#fff;font-size:var(--gf-type-field);color:var(--nav-text);transition:border-color .2s,box-shadow .2s}
 .nav-search input::placeholder{color:#8a8f86}
+/* Empty: no "clear" button to leave room for, so the whole hint fits. */
+.nav-search input:placeholder-shown{padding-right:14px}
 .nav-search input::-webkit-search-cancel-button{display:none}
 .nav-search input:hover{border-color:#cbbfa9}
 .nav-search input:focus{outline:none;border-color:#7f9a74;box-shadow:0 0 0 4px #7f9a7426}
 .nav-search>svg{position:absolute;left:16px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:#7b8178;pointer-events:none}
 .nav-search-submit{position:absolute;inset:0 auto auto 0;width:44px;height:44px;border-radius:50%}
 .nav-search-submit:focus-visible{outline:2px solid var(--color-app-orange-dark);outline-offset:-4px}
-/* "/" focuses the search box from anywhere on the page; the hint shows while it's empty. */
-.nav-search kbd{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;border:1px solid #e3dacb;background:#faf6ef;font:600 12px/1 var(--font-sans,inherit);color:#8a8f86;pointer-events:none}
-.nav-search input:focus~kbd{display:none}
 .nav-search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#7b8178}
 .nav-search-clear:hover{background:#f1ece2;color:var(--nav-green)}
 .nav-search-clear svg{width:16px;height:16px}
@@ -135,11 +134,13 @@
   .nav-search-row{display:block;position:sticky;top:calc(64px + env(safe-area-inset-top, 0px));z-index:39;padding-block-end:12px;background:color-mix(in srgb,var(--nav-cream,#fcf8f2) 94%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid #ece2d3;transition:transform .25s ease,box-shadow .25s}
   .nav-search-row.is-scrolled{box-shadow:0 8px 24px #4a35140f;border-color:transparent}
   .nav-search-row.is-hidden{transform:translateY(calc(-100% - 1px));box-shadow:none}
-  [data-mobile-navigation] .nav-search-row{top:env(safe-area-inset-top, 0px);z-index:40;height:68px;padding-block:12px 11px;background:var(--nav-cream,#fbfbf9);backdrop-filter:none;-webkit-backdrop-filter:none}
+  [data-mobile-navigation] .nav-search-row{top:env(safe-area-inset-top, 0px);z-index:40;height:68px;padding-block:12px 11px;border-bottom-color:transparent;background:var(--gf-frame);backdrop-filter:none;-webkit-backdrop-filter:none}
+  /* Nothing of the page may show above the strip: not behind the phone's clock, nor in the one-pixel gap some screens
+     leave above a sticky bar. Fixed, because only that is always drawn from the screen's very edge. */
+  [data-mobile-navigation] .nav-search-row::before{content:"";position:fixed;inset:0 0 auto;height:calc(2px + env(safe-area-inset-top, 0px));background:inherit}
   .nav-search-row>.nav-search{width:var(--gf-store-width);min-width:0;max-width:none;margin-inline:auto}
   /* 16px stops iPhones zooming the page when the search box is focused. */
   .nav-search input{height:44px}
-  .nav-search kbd{display:none}
   .nav-search-row:focus-within{transform:none}
 }
 @media(prefers-reduced-motion:reduce){.store-navbar,.nav-menu,.nav-search-row,.nav-link svg,.nav-acc-row>svg,.nav-acc-group>svg{transition:none}}
@@ -151,7 +152,6 @@
   .nav-bar { height: auto; min-height: 68px; padding-block: .7rem; gap: clamp(.65rem, 2vw, 2rem); }
   .nav-bar > .nav-search { max-width: 34rem; margin-inline: auto; }
   .nav-bar > .nav-search input { padding-right: 132px; border-color: #d9ded8; }
-  .nav-bar > .nav-search kbd { display: none; }
   .nav-bar > .nav-search .nav-search-submit {
     inset: 4px 4px 4px auto;
     display: grid;

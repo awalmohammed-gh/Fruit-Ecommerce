@@ -1,0 +1,77 @@
+/* The Deals page banner (DealsBanner.tsx): the words on the left and three deal cards on the right; on phones the cards
+   go under the words. The cards keep their size while they load, so nothing below moves. */
+.deals-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(1.5rem, 3.5vw, 3.5rem);
+  margin-block-start: .875rem;
+  padding: clamp(1.5rem, 2.6vw, 2.25rem) clamp(1.5rem, 3.2vw, 3rem);
+  overflow: hidden;
+  border-radius: 1.25rem;
+  /* One big soft circle behind the cards, like a market lamp. */
+  background: radial-gradient(circle at 78% 55%, #cf5014 0 24%, #cf501400 24.3%), linear-gradient(120deg, #a8360b, #c2410c 60%);
+  color: white;
+}
+.deals-banner-label { display: flex; align-items: center; gap: .4rem; font-size: var(--gf-type-label); font-weight: 600; }
+.deals-banner-label svg { width: 1.1rem; height: 1.1rem; color: #ffd538; fill: #ffd538; }
+.deals-banner h1 {
+  margin-block-start: .5rem;
+  font-size: clamp(1.75rem, 1rem + 2.7vw, 3.1rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.035em;
+}
+.deals-banner h1 strong { color: #ffd538; font-weight: 700; }
+.deals-banner h1 span { display: block; }
+.deals-banner-detail { max-width: 40ch; margin-block: .75rem 1.25rem; font-size: var(--gf-type-body); line-height: 1.5; text-wrap: balance; }
+.deals-banner-shop {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .5rem 1.4rem;
+  border-radius: 99px;
+  background: white;
+  color: #8f2f0a;
+  font-weight: 600;
+}
+.deals-banner-shop:hover { background: #ffedd5; }
+.deals-banner-shop svg { width: 1.05rem; height: 1.05rem; }
+.deals-banner :is(a, button):focus-visible { outline: 2px solid #ffd538; outline-offset: 3px; }
+
+.deals-banner-best { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.5rem, 1vw, .9rem); }
+.deals-banner-best a, .deals-banner-waiting { display: block; border-radius: .9rem; background: white; }
+/* The same height as a card: a square picture and two lines. */
+.deals-banner-waiting::before { content: ""; display: block; padding-block-end: 100%; margin-block-end: 3.4rem; }
+.deals-banner-waiting { opacity: .35; }
+.deals-banner-best a { position: relative; height: 100%; padding: .4rem .4rem .6rem; color: #142e22; box-shadow: 0 10px 24px -12px #5c1c0299; }
+.deals-banner-photo { display: block; aspect-ratio: 1; overflow: hidden; border-radius: .65rem; background: #f7f1e9; }
+.deals-banner-photo img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; transition: transform .25s ease; }
+.deals-banner-best a:hover img { transform: scale(1.05); }
+.deals-banner-off { position: absolute; inset: .7rem auto auto .7rem; padding: .1rem .5rem; border-radius: 99px; background: #ffd538; color: #3b1c00; font-size: var(--gf-type-caption); font-weight: 700; }
+.deals-banner-name { display: block; margin: .45rem .25rem 0; overflow: hidden; font-size: var(--gf-type-caption); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.deals-banner-price { display: block; margin-inline: .25rem; font-size: var(--gf-type-label); font-weight: 700; line-height: 1.4; }
+
+@media (max-width: 767px) {
+  .deals-banner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin-block-start: .5rem;
+    padding: 1.1rem .9rem .9rem;
+    border-radius: 1rem;
+    background: radial-gradient(circle at 92% 8%, #cf5014 0 6.5rem, #cf501400 6.6rem), linear-gradient(120deg, #a8360b, #c2410c 60%);
+  }
+  .deals-banner h1 { margin-block-start: .35rem; font-size: clamp(1.6rem, 7.4vw, 2.2rem); }
+  .deals-banner-detail { margin-block: .5rem .85rem; }
+  .deals-banner-shop { min-height: 2.5rem; padding-inline: 1.2rem; }
+  .deals-banner-best { gap: .5rem; }
+  .deals-banner-best a { padding: .3rem .3rem .45rem; border-radius: .75rem; box-shadow: none; }
+  .deals-banner-photo { border-radius: .55rem; }
+  .deals-banner-off { inset: .5rem auto auto .5rem; padding-inline: .4rem; font-size: .6875rem; }
+  .deals-banner-price { font-size: .8125rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deals-banner-photo img { transition: none; }
+  .deals-banner-best a:hover img { transform: none; }
+}

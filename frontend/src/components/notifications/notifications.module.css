@@ -47,6 +47,7 @@
 /* The Notifications page (pages/Notifications.tsx): the same list as an ordinary part of the page, with finger-sized actions. */
 .panel.page { position: static; width: auto; max-width: none; max-height: none; box-shadow: none; overflow: visible; }
 .page .header h1 { margin: 0; font-size: var(--gf-type-section); font-weight: var(--gf-weight-section); }
-.page .list { max-height: none; }
+/* Not a scroll box here: as one, it would keep every swipe to itself (overscroll-behavior above) and the page couldn't move. */
+.page .list { max-height: none; overflow: visible; overscroll-behavior: auto; }
 .page .toolbar button, .page .footer button { min-height: 44px; }
 .page .dismiss { width: 44px; height: 44px; margin: 4px 4px 0 0; }

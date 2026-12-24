@@ -56,7 +56,7 @@
     height: var(--store-fixed-bottom);
     padding: 0 env(safe-area-inset-right, 0px) var(--store-safe-bottom) env(safe-area-inset-left, 0px);
     border-top: 1px solid var(--color-app-border);
-    background: var(--color-app-cream);
+    background: var(--gf-frame);
   }
 
   .store-mobile-tab {
@@ -66,9 +66,9 @@
     align-items: center;
     justify-content: center;
     min-height: 44px;
-    gap: 4px;
-    color: var(--color-app-text-light);
-    font-size: .6875rem;
+    gap: 3px;
+    color: #55605a;
+    font-size: clamp(.6875rem, 3.1vw, .75rem);
     font-weight: var(--gf-weight-nav);
     line-height: 1.2;
   }
@@ -78,14 +78,9 @@
     font-weight: var(--gf-weight-section);
   }
 
-  .store-mobile-tab[aria-current]::before {
-    content: "";
-    position: absolute;
-    inset-block-start: 2px;
-    width: 20px;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--color-app-orange);
+  /* The open page's icon sits on a green pill, as in Android's own apps. */
+  .store-mobile-tab[aria-current] .store-mobile-tab-icon {
+    background: #d5ead6;
   }
 
   .store-mobile-tab:focus-visible {
@@ -95,6 +90,12 @@
 
   .store-mobile-tab-icon {
     position: relative;
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 30px;
+    border-radius: 15px;
+    transition: background-color .2s ease;
   }
 
   .store-mobile-tab-icon svg {
@@ -107,11 +108,11 @@
     display: grid;
     place-items: center;
     position: absolute;
-    inset: -5px auto auto 65%;
+    inset: -2px auto auto 58%;
     min-width: 18px;
     height: 18px;
     padding-inline: 3px;
-    border: 1px solid var(--color-app-cream);
+    border: 1px solid var(--gf-frame);
     border-radius: 9px;
     background: var(--color-app-orange);
     color: var(--color-app-green);

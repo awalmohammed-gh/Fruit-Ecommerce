@@ -256,10 +256,29 @@
 .home-offer:focus-visible { outline: 2px solid #e96500; outline-offset: -2px; border-radius: .75rem; }
 .home-offers .home-shelf-slide { top: 2.75rem; }
 @media (max-width: 767px) {
-  /* Four and a half to a row, so the next one peeks in and shows there is more. */
-  .home-offers-row > li { flex-basis: clamp(4.4rem, 20.5vw, 5.5rem); }
-  .home-offer-round { width: 4rem; height: 4rem; }
-  .home-offer-round svg { width: 1.6rem; height: 1.6rem; }
+  /* Phones: a soft green panel of big colour tiles, like the icons on a phone. Three and a bit to a row, so the next one
+     peeks in and shows there is more. */
+  .home-offers { overflow: hidden; padding: var(--home-panel); border-radius: 1rem; background: #dff1e3; }
+  .home-offers h2 { color: #0b5a2d; }
+  .home-offers .home-shelf-slider { margin-inline-end: calc(-1 * var(--home-panel)); }
+  .home-offers-row { gap: .6rem; padding: 0 var(--home-panel) 0 0; }
+  .home-offers-row > li { flex-basis: clamp(5.25rem, 26vw, 7.5rem); }
+  .home-offer { --tile: #0b6b36; gap: .4rem; color: #123d25; }
+  .home-offer[data-tone=orange] { --tile: #c2410c; }
+  .home-offer[data-tone=gold] { --tile: #92600a; }
+  .home-offer[data-tone=red] { --tile: #b3261e; }
+  .home-offer[data-tone=blue] { --tile: #14608f; }
+  .home-offer-round {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border: 0;
+    border-radius: 1.1rem;
+    background: radial-gradient(circle at 85% 12%, #ffffff40 0 24%, transparent 25%), var(--tile);
+    box-shadow: none;
+    color: white;
+  }
+  .home-offer-round svg { width: 44%; height: 44%; stroke-width: 1.7; }
 }
 @media (prefers-reduced-motion: reduce) { .home-offer-round { transition: none; } }
 
@@ -470,22 +489,27 @@
   .home-vendor-card { grid-template-columns: minmax(0, 31%) minmax(0, 1fr); }
 }
 @media (max-width: 767px) {
-  .greenfarm-home section[id] { scroll-margin-top: 136px; }
-  /* Phones: each slide is its own rounded card, the next card peeks in at the screen's right edge, and the dots sit
-     under the banner (no arrows: phones swipe). The banner runs to the right edge of the screen so the peek does;
-     the gap between cards equals the page margin on the left, so the previous card stays out of sight. Cards are
-     short and wide, so they keep the label, heading and main button, and leave the description to wider screens. */
+  .greenfarm-home { --home-panel: .75rem; background: var(--gf-frame); }
+  .greenfarm-home section[id] { scroll-margin-top: 80px; }
+  .home-sections { row-gap: .75rem; padding-block: .75rem 1rem; }
+  .home-hero-wrap:has(.home-hero) { padding-block-start: .5rem; }
+  /* Phones: each slide is its own rounded card in the middle of the screen, the cards before and after it peek in at
+     both edges, and the dots sit under the banner (no arrows: phones swipe). The banner runs from edge to edge; the
+     space on its left is as wide as the gap and peek on its right, which centres the card. Cards are short and wide,
+     so they keep the label, heading and main button, and leave the description to wider screens. */
   .home-hero-wrap > .home-hero {
-    --hero-gap: var(--gf-store-gutter);
-    --hero-next: 1.25rem;
-    width: calc(100% + var(--gf-store-gutter));
+    --hero-gap: .5rem;
+    --hero-next: .625rem;
+    width: calc(100% + 2 * var(--gf-store-gutter));
+    margin-inline: calc(-1 * var(--gf-store-gutter));
+    padding-inline-start: calc(var(--hero-gap) + var(--hero-next));
     min-height: 0;
     border-radius: 0;
     background: transparent;
     color: #fffdf8;
   }
   .home-hero-wrap .home-hero-track { min-height: clamp(11.75rem, 52vw, 14rem); }
-  .home-hero-wrap .home-hero-slide { border-radius: .85rem; }
+  .home-hero-wrap .home-hero-slide { border-radius: 1rem; }
   .home-hero-wrap .home-hero-photo { object-position: 75% center; }
   .home-hero-wrap .home-hero-inner { padding: 1rem 1.1rem 1.1rem; }
   .home-hero-wrap .home-hero-copy { max-width: min(100%, 17.5rem); }
@@ -497,7 +521,7 @@
   .home-hero-wrap .home-hero-actions a { min-height: 2.1rem; padding: .35rem 1rem; }
   .home-hero-wrap .home-hero-controls {
     position: static;
-    margin-block-start: .65rem;
+    margin-block-start: .4rem;
     /* Centred under the card, not under the card and its peek. */
     padding-inline-end: calc(var(--hero-gap) + var(--hero-next));
     justify-content: center;
@@ -522,6 +546,34 @@
   .greenfarm-home #delivery-partner-banner img { object-position: right 20%; }
   .greenfarm-home #delivery-partner-banner a { width: min(100%, 22rem); justify-content: center; }
   /* Phones swipe the row; the arrows are for pointers. */
+  /* Every row is a rounded panel as wide as the screen allows, and its cards slide off the panel's edge. */
+  .home-shelf, .home-shelf[data-tone="sponsored"], .home-shelf[data-tone="deals"], .home-shelf[data-tone="store"] {
+    overflow: hidden;
+    padding: var(--home-panel);
+    border-radius: 1rem;
+  }
+  .home-shelf { border: 1px solid var(--home-line); background: white; }
+  .home-shelf .home-shelf-slider { margin-inline-end: calc(-1 * var(--home-panel)); }
+  .home-shelf .home-shelf-row { padding-inline-end: var(--home-panel); }
+  /* Flash Deals stands out in the store's orange, with a round arrow to the deals page. */
+  .home-shelf[data-tone="deals"] { border-color: #c2410c; background: #c2410c; color: white; }
+  .home-shelf[data-tone="deals"] .home-section-detail { color: #fff1e7; }
+  .home-shelf[data-tone="deals"] .home-section-heading { align-items: center; flex-wrap: nowrap; }
+  .home-shelf[data-tone="deals"] .home-section-link { justify-content: center; width: 3.25rem; height: 2.25rem; border-radius: 99px; background: white; color: #9a3412; }
+  .home-shelf[data-tone="deals"] .home-section-link > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .home-shelf[data-tone="deals"] .home-section-link svg { width: 1.2rem; height: 1.2rem; }
+  .home-shelf[data-tone="deals"] .home-catalog-status { border-color: #ffffff66; }
+  /* The card as in an app: a bigger picture, and a round basket button beside the price instead of a wide one below.
+     "Order", "Choose option" and the quantity keep the full width: they need their words. */
+  .home-sections .product-card { padding: 0 0 .4rem; overflow: hidden; border-radius: .75rem; }
+  .home-sections .product-card-photo { aspect-ratio: 1; border-radius: 0; }
+  .home-sections .product-card-photo img { padding: .35rem; }
+  .home-sections .product-card-body { padding: .5rem .55rem .15rem; }
+  .home-sections .product-card-buy:has(> button.product-card-add) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; align-items: center; gap: .3rem .35rem; }
+  .home-sections .product-card-buy > button.product-card-add { grid-area: 1 / 2 / span 2; align-self: end; width: 2.5rem; height: 2.5rem; padding: 0; }
+  .home-sections .product-card-buy > button.product-card-add > span { display: none; }
+  .home-sections .product-card-buy > button.product-card-add svg { width: 1.15rem; height: 1.15rem; }
+  .home-sections .product-card-stock { gap: .2rem; font-size: clamp(.625rem, 3vw, .75rem); white-space: nowrap; }
   /* Phones: a little over two cards in view, so the next one shows there is more to swipe; no arrows. */
   .home-shelf-row { grid-auto-columns: calc((100% - .55rem) / 2.2); }
   .home-shelf-slide { display: none; }

@@ -23,7 +23,10 @@
 
 :root {
     --gf-store-max-width: clamp(74rem, 86vw, 96rem);
-    --gf-store-gutter: clamp(1rem, 3vw, 2rem);
+    --gf-store-gutter: clamp(0.75rem, 3vw, 2rem);
+    /* The app's edges on phones: the search strip, the bottom tabs and, through index.html and the app manifest, the
+       phone's own bars, so the screen reads as one piece. Keep the three the same (tests/phone-app.test.ts). */
+    --gf-frame: #fbfbf9;
     --gf-store-width: min(var(--gf-store-max-width), calc(100% - 2 * var(--gf-store-gutter)));
 
     /* Fluid bounds use rem so the scale follows the browser's font preference. */

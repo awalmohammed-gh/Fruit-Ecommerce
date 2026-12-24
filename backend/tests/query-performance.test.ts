@@ -126,6 +126,23 @@ test('the shop sorts and pages on the indexes without changing which listings or
   assert.deepEqual([fruit?.productCount, fruit?.cover], [5, 'https://example.com/p.webp']);
 });
 
+test('the "Save up to" figure on the Deals page is worked out from the old and new prices', async () => {
+  const figure = async () => ((await visitor.get('/api/products/offers/summary').expect(200)).body as { maxDiscount: number }).maxDiscount;
+  // Saved through the model, as every product form does. The discount sent (90) is ignored: 80 down to 50 is 38%.
+  const honey = await Product.create({
+    vendorId: GREENFARM_VENDOR_ID, name: 'Forest Honey', description: 'Fresh', category: 'fresh-fruits', image: 'https://example.com/p.webp', unit: '1 kg', stock: 5,
+    originalPrice: 80, price: 50, discount: 90,
+  });
+  assert.equal(await figure(), 38);
+  honey.price = 40;
+  await honey.save();
+  assert.equal(await figure(), 50, 'a lower price raises it');
+  honey.stock = 0;
+  await honey.save();
+  assert.equal(await figure(), 20, 'sold out: the next biggest deal in stock (Open Mango)');
+  await honey.deleteOne();
+});
+
 test('a shop page reads about as many listings as it returns, in index order', async () => {
   await Product.collection.insertMany(Array.from({ length: 400 }, (_, index) => listing(`Bulk ${index}`, {
     vendorId: GREENFARM_VENDOR_ID, publicationStatus: 'published', moderationStatus: 'approved', createdAt: new Date(Date.now() - (index + 100) * 60_000),
