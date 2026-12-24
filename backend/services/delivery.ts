@@ -211,9 +211,11 @@ export async function pickupPoints(orders: ({ vendorId?: Types.ObjectId | null }
 export const pickupFor = (points: Map<string, PickupPoint>, order: { vendorId?: Types.ObjectId | null } | null | undefined) =>
   (order?.vendorId && points.get(String(order.vendorId))) || null;
 
-type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "deliveryFee" | "tax" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId" | "riderArrivedAt">;
+type OrderForPartner = Pick<OrderDocument, "_id" | "number" | "shippingAddress" | "deliveryInstructions" | "total" | "deliveryFee" | "tax" | "paymentMethod" | "isPaid" | "payment" | "items" | "status" | "assignment" | "deliveryPartner" | "vendorId" | "riderArrivedAt" | "riderShare">;
 /**
- * Only what the partner needs to complete the delivery: no email or account, and nothing about who earns what. The item
+ * Only what the partner needs to complete the delivery: no email or account, and of who earns what only the rider's own
+ * part (`earned`), once they delivered it. How the customer paid is left out of a delivery that ended without this rider
+ * delivering it: the payment was then taken by someone else. The item
  * prices, delivery fee and tax are the ones on the customer's own receipt, so the rider can answer "what am I paying
  * for?" at the door; they add up to `total`. `pickup` (Phase 11)
  * is where to collect an independent seller's order, sent only while the delivery is the partner's current work.
@@ -230,7 +232,8 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
       _id: order._id, number: order.number, total: order.total, deliveryFee: order.deliveryFee ?? 0, tax: order.tax ?? 0, paymentMethod: order.paymentMethod, isPaid: order.isPaid,
       // provider "paystack": paid by mobile money through Paystack (at the door, or on the order page before
       // 2026-12-22), so there is nothing to collect.
-      payment: order.payment ? { method: order.payment.method, reference: order.payment.reference ?? "", ...(order.payment.provider && { provider: order.payment.provider }) } : null,
+      payment: order.payment && (assignment.active || assignment.status === "Delivered") ? { method: order.payment.method, reference: order.payment.reference ?? "", ...(order.payment.provider && { provider: order.payment.provider }) } : null,
+      earned: assignment.status === "Delivered" ? order.riderShare ?? 0 : null,
       mobileMoney: current ? mobileMoney : null,
       // Whether the rider can send a mobile money request to the customer's phone (Paystack), when the rider arrived,
       // and whether a request is waiting for the customer right now.

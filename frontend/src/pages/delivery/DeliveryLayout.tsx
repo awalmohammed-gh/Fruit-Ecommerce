@@ -29,16 +29,17 @@ import { compactCount, riderBadgeView } from "../../utils/navBadges";
 
 /**
  * Every workspace page, in one place: navigation, page title and description, and how wide the page may get.
- * "wide" pages (lists of cards) use the whole content area; the others stay at a comfortable reading width.
+ * "wide" pages (lists of cards) use the whole content area; the others stay at a comfortable reading width. A "titled"
+ * page has a heading of its own; for the others the layout shows the label and description.
  */
 const pages = [
-  { to: "/delivery-partner/dashboard", label: "Dashboard", short: "Home", icon: HomeIcon, description: "Your delivery overview for today. Manage your current delivery and next steps.", wide: true },
-  { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: TruckIcon, description: "Manage and complete your assigned orders.", wide: true },
-  { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true },
-  { to: "/delivery-partner/earnings", label: "Earnings", short: "Earnings", icon: Wallet, description: "Your share of delivery fees for orders completed today.", wide: true },
-  { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true },
+  { to: "/delivery-partner/dashboard", label: "Dashboard", short: "Home", icon: HomeIcon, description: "Your delivery overview for today. Manage your current delivery and next steps.", wide: true, titled: true },
+  { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: TruckIcon, description: "Manage and complete your assigned orders.", wide: true, titled: true },
+  { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true, titled: true },
+  { to: "/delivery-partner/earnings", label: "Earnings", short: "Earnings", icon: Wallet, description: "Your share of delivery fees for orders delivered.", wide: true, titled: true },
+  { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true, titled: false },
 ];
-const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true };
+const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true, titled: false };
 const pageFor = (pathname: string) => (/\/deliveries\/[^/]+\/?$/.test(pathname) ? DETAIL_PAGE : pages.find((page) => pathname.startsWith(page.to)) ?? pages[0]!);
 
 // Header and content share this container, so they always line up.
@@ -113,7 +114,7 @@ export default function DeliveryLayout() {
   };
 
   return (
-    <div className={`min-h-dvh lg:flex ${dashboard ? "bg-[#fafbf9]" : queue ? "bg-[#f7f8f6]" : "bg-app-cream"}`}>
+    <div className={`min-h-dvh lg:flex ${dashboard ? "bg-[#fafbf9]" : page.titled ? "bg-[#f7f8f6]" : "bg-app-cream"}`}>
       {/* Desktop sidebar: part of the flex row (not fixed), so the main area always gets exactly the width that's left. */}
       <aside className={`hidden lg:flex lg:flex-col shrink-0 h-dvh sticky top-0 overflow-y-auto bg-[#002719] pt-4 pb-0 transition-[width] duration-200 ${collapsed ? "w-19 px-3" : "w-56 xl:w-64 px-3"}`}>
         <div className={collapsed ? "flex justify-center" : "px-2 pt-1"}><Brand compact={collapsed} onGreen /></div>
@@ -186,8 +187,7 @@ export default function DeliveryLayout() {
           {partner && !dashboard && !queue && <KeepLocationOn ownerId={partner._id} />}
           {partner ? (
             <div className={page.wide ? "" : "max-w-3xl"}>
-              {/* The dashboard has its own greeting heading; the assigned deliveries page has its own too. */}
-              {!queue && !dashboard && <div className="mb-5">
+              {!page.titled && <div className="mb-5">
                 <h1 className="text-ui-page text-[#0e301f] tracking-tight">{page.label}</h1>
                 <p className="text-ui-body text-app-text-light mt-0.5">{page.description}</p>
               </div>}

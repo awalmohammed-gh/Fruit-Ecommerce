@@ -176,6 +176,7 @@ total sold, GreenFarm's cut, their cut. Only members who may see earnings get it
 | Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx` and its parts in `pages/seller/earnings/`, `pages/seller/PayoutDetailsDialog.tsx` |
 | Tests | `backend/tests/finance.test.ts`, `backend/tests/seller-earnings-page.test.ts`, `frontend/tests/seller-earnings.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts`, `commission-ranges.test.ts`, `seller-commission.test.ts` |
 
-Balances are worked out from the orders each time instead of being stored, so they can't drift. Customers and riders
-never receive the percentage, GreenFarm's part or the rider's part (`present` in `backend/services/orders.ts`).
+Balances are worked out from the orders each time instead of being stored, so they can't drift. Customers never
+receive the percentage, GreenFarm's part or the rider's part (`present` in `backend/services/orders.ts`). A rider sees only
+their own part of the orders they delivered, on Earnings and Delivery History (`backend/services/riderHistory.ts`).
 No migration is needed: new fields are optional, and the new collections and indexes are made when the server starts.

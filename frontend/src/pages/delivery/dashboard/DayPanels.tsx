@@ -16,7 +16,7 @@ export function DayTrack({ summary, moving, waiting }: { summary: DeliverySummar
   const cards = [
     { label: "In Progress", value: moving, hint: "Currently on delivery", icon: Truck, to: "deliveries?show=in-progress" },
     { label: "New Requests", value: waiting, hint: "Waiting for your response", icon: Package, to: "deliveries?show=to-accept" },
-    { label: "Completed Today", value: summary?.activity?.completed, hint: "Deliveries completed", icon: CircleCheck, to: "history?status=Delivered&today=1" },
+    { label: "Completed Today", value: summary?.activity?.completed, hint: "Deliveries completed", icon: CircleCheck, to: "history?period=today&status=Delivered" },
     { label: "Today's Earnings", value: summary?.earnings && cedis(summary.earnings.total), hint: "Your delivery earnings", icon: Coins, to: "earnings" },
   ];
   return <nav className={styles.metrics} aria-label="Delivery overview">

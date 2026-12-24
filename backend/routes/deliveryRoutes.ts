@@ -25,7 +25,7 @@ export function deliveryRoutes(config: AppConfig) {
   const changes = perAccount('delivery-change', config.requestLimits.deliveryChange);
   router.get('/profile', partner, controller.profile); router.patch('/profile', partner, changes, controller.updateProfile);
   router.patch('/password', partner, changes, controller.changePassword); router.post('/logout-everywhere', partner, controller.logoutEverywhere);
-  router.get('/summary', partner, controller.summary); router.get('/badges', partner, controller.badges); router.get('/changes', partner, controller.changes); router.get('/attention', partner, controller.attention); router.get('/deliveries', partner, controller.deliveries);
+  router.get('/summary', partner, controller.summary); router.get('/badges', partner, controller.badges); router.get('/changes', partner, controller.changes); router.get('/attention', partner, controller.attention); router.get('/deliveries', partner, controller.deliveries); router.get('/history-totals', partner, controller.historyTotals);
   router.get('/deliveries/:id', partner, controller.delivery);
   router.patch('/deliveries/:id/status', partner, changes, controller.advance);
   // At the customer's address: an older page's "I've arrived" (the customer is told), and mobile money at the door:

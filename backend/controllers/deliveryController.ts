@@ -30,7 +30,7 @@ import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
 import type { ClientSession } from "mongoose";
 import DeliveryPartner from "../models/DeliveryPartner.js";
-import DeliveryAssignment, { DELIVERY_STATUSES, FAILURE_REASONS, type AssignmentDocument, type DeliveryStatus } from "../models/DeliveryAssignment.js";
+import DeliveryAssignment, { FAILURE_REASONS, type AssignmentDocument, type DeliveryStatus } from "../models/DeliveryAssignment.js";
 import Order, { type OrderDocument } from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
@@ -52,18 +52,31 @@ import { riderBadges } from "../services/navBadges.js";
 import { listQuery, riderActions } from "../services/actionCenter.js";
 import { riderChanges } from "../services/liveChanges.js";
 import { riderDay } from "../services/riderDay.js";
+import { finishedStatuses, historyTotals, type Period } from "../services/riderHistory.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
 const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per code every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total deliveryFee tax paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt trip parentOrderId";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total deliveryFee tax paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt trip parentOrderId riderShare";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
-const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));
 const dayStart = (date: Date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 const param = (req: Request, key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
+/** The days asked for with ?from= and ?to= (dates such as 2026-05-01; "to" includes the whole day). */
+function periodOf(req: Request): Period {
+  const period: Period = {};
+  for (const key of ["from", "to"] as const) {
+    const value = param(req, key);
+    if (!value) continue;
+    const day = new Date(`${value}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(day.getTime())) throw new HttpError(400, `${fieldName(key)} must be a date such as 2026-05-01`);
+    if (key === "from") period.$gte = day;
+    else period.$lt = new Date(day.getTime() + 86_400_000);
+  }
+  return period;
+}
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // What goes on the customer's order timeline for each step.
@@ -368,31 +381,22 @@ export function deliveryController(config: AppConfig) {
       };
       res.json({ summary: { assigned, inProgress, completed, today: assignedToday.length, activity, day, earnings, cash: { ...cash, held: toHandIn?.amount ?? 0, heldOrders: toHandIn?.orders ?? 0, limit: cashLimit, missing: missing.get(String(req.deliveryPartner._id)) ?? 0 } } });
     },
-    // view=active: everything the partner currently holds. view=history: finished deliveries, filterable and paged.
+    // GET /history-totals: what the rider's finished deliveries add up to, for ?from= and ?to= or for always.
+    historyTotals: async (req: Request, res: Response) => {
+      res.json({ totals: await historyTotals(req.deliveryPartner._id, periodOf(req)) });
+    },
+    // view=active: everything the partner currently holds. view=history: finished deliveries, the latest first,
+    // by status, by the day they ended (?from=, ?to=) and by order number (?q=), 20 on a page.
     deliveries: async (req: Request, res: Response) => {
       const history = param(req, "view") === "history";
       const filter: Record<string, unknown> = { deliveryPartner: req.deliveryPartner._id };
       let page = 1;
       if (history) {
-        const status = param(req, "status");
-        if (status && !FINISHED.includes(status as DeliveryStatus)) throw new HttpError(400, "Choose a valid status");
-        filter.status = status || { $in: FINISHED };
-        // Finished assignments are always closed (services/delivery.ts record()). Saying so lets the history page read
-        // the partner's closed assignments newest first from the { deliveryPartner, active, assignedAt } index (Phase 16).
-        filter.active = false;
-        const range: Record<string, Date> = {};
-        for (const [key, operator] of [["from", "$gte"], ["to", "$lt"]] as const) {
-          const value = param(req, key);
-          if (!value) continue;
-          const day = new Date(`${value}T00:00:00Z`);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(day.getTime())) throw new HttpError(400, `${fieldName(key)} must be a date such as 2026-05-01`);
-          // "to" includes the whole day.
-          range[operator] = key === "to" ? new Date(day.getTime() + 86_400_000) : day;
-        }
-        if (Object.keys(range).length) {
-          const dateField = param(req, "dateField") === "completedAt" ? "completedAt" : "assignedAt";
-          filter[dateField] = range;
-        }
+        const statuses = finishedStatuses(param(req, "status"));
+        if (!statuses) throw new HttpError(400, "Choose a valid status");
+        filter.status = { $in: statuses };
+        const period = periodOf(req);
+        if (Object.keys(period).length) filter.completedAt = period;
         const search = param(req, "q").replace(/^#/, "").trim().slice(0, 100);
         if (search) {
           const pattern = new RegExp(escapeRegex(search), "i");
@@ -406,7 +410,7 @@ export function deliveryController(config: AppConfig) {
       } else {
         filter.active = true;
       }
-      const query = DeliveryAssignment.find(filter).sort({ assignedAt: history ? -1 : 1 });
+      const query = DeliveryAssignment.find(filter).sort(history ? { completedAt: -1, _id: -1 } : { assignedAt: 1 });
       const [assignments, total] = await Promise.all([
         history ? query.skip((page - 1) * HISTORY_PAGE).limit(HISTORY_PAGE) : query.limit(100),
         DeliveryAssignment.countDocuments(filter),
