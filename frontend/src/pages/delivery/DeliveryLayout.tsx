@@ -38,8 +38,6 @@ const pages = [
   { to: "/delivery-partner/earnings", label: "Earnings", short: "Earnings", icon: Wallet, description: "Your share of delivery fees for orders completed today.", wide: true },
   { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true },
 ];
-/** The sidebar starts with the work; the phone's menu starts with Home, like the shop's. */
-const sidebarPages = [pages[1]!, pages[0]!, ...pages.slice(2)];
 const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true };
 const pageFor = (pathname: string) => (/\/deliveries\/[^/]+\/?$/.test(pathname) ? DETAIL_PAGE : pages.find((page) => pathname.startsWith(page.to)) ?? pages[0]!);
 
@@ -120,7 +118,7 @@ export default function DeliveryLayout() {
       <aside className={`hidden lg:flex lg:flex-col shrink-0 h-dvh sticky top-0 overflow-y-auto bg-[#002719] pt-4 pb-0 transition-[width] duration-200 ${collapsed ? "w-19 px-3" : "w-56 xl:w-64 px-3"}`}>
         <div className={collapsed ? "flex justify-center" : "px-2 pt-1"}><Brand compact={collapsed} onGreen /></div>
         <nav aria-label="Driver workspace" className="my-10 space-y-1">
-          {sidebarPages.map(({ to, label, icon: Icon }) => {
+          {pages.map(({ to, label, icon: Icon }) => {
             const badge = badgeFor(to);
             const named = badge ? `${label}, ${badge.label}` : label;
             return (
