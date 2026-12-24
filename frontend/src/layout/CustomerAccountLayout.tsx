@@ -1,13 +1,14 @@
 /**
- * CustomerAccountLayout: the customer account area (feature: customer account): a side menu (My orders, Addresses,
- * the Account settings sections, Help, Sign out) beside the page, which opens through an Outlet with
- * AccountOutlet { user, onState, revision }. Module: layout; mounted inside CustomerRoute.
+ * CustomerAccountLayout: the customer account area (feature: customer account): a side menu (components/settings/
+ * accountLinks.ts, and Sign out) beside the page, which opens through an Outlet with AccountOutlet. Phones have no side
+ * menu: the Account page (pages/AccountHome.tsx) lists the same pages, and each of them has a link back to it on top.
+ * Module: layout; mounted inside CustomerRoute.
  * Leaving a settings section with unsaved changes asks first (PortalDialog). AccountDashboard is keyed by the user's
  * ID, so another account never sees this one's unsaved form.
  */
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BellIcon, ChevronDownIcon, ContactIcon, HeartIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, InboxIcon, MapPinIcon, Package2Icon, SlidersHorizontalIcon, StoreIcon, UserIcon } from 'lucide-react';
+import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { ChevronLeftIcon, LogOutIcon } from 'lucide-react';
 import { useCustomerAuth } from '../context/CustomerAuthContext';
 import type { AuthUser } from '../frontApisRoute/auth';
 import type { FormState } from '../hooks/useSettingsForm';
@@ -15,28 +16,15 @@ import PortalDialog from '../components/Delivery/PortalDialog';
 import Loading from '../components/card/Loading';
 import toast, { errorMessage } from '../components/toast/toast';
 import UserAvatar from '../components/navbar/UserAvatar';
-import { settingsSections } from '../utils/customerAccountRoutes';
+import type { Selling } from '../components/navbar/useSellerLink';
+import { sidebarLinks } from '../components/settings/accountLinks';
 import s from '../components/settings/settings.module.css';
 
-const icons = {
-  profile: UserIcon, account: ContactIcon, security: KeyRoundIcon,
-  preferences: SlidersHorizontalIcon, notifications: BellIcon, help: LifeBuoyIcon,
-};
-const links = [
-  ...settingsSections.filter(({ key }) => key !== 'help').map(({ key, label }) => ({
-    to: `/account/${key}`, label, icon: icons[key],
-  })),
-  { to: '/my-orders', label: 'My orders', icon: Package2Icon },
-  { to: '/my-address', label: 'Saved addresses', icon: MapPinIcon },
-  { to: '/notifications', label: 'Your notifications', icon: InboxIcon },
-  { to: '/wishlist', label: 'Wishlist', icon: HeartIcon },
-  { to: '/following', label: 'Stores you follow', icon: StoreIcon },
-  { to: '/account/help', label: 'Help & support', icon: icons.help },
-];
-
-export type AccountOutlet = { user: AuthUser; onState: FormState; revision: number };
+/** What every account page gets: the user; onState and revision for the settings forms; the rest for the Account page. */
+export type AccountOutlet = { user: AuthUser; onState: FormState; revision: number; selling: Selling; signOut: () => Promise<void>; signingOut: boolean };
 
 function AccountDashboard({ user }: { user: AuthUser }) {
+  const selling = useOutletContext<Selling>();
   const { logout } = useCustomerAuth();
   const { key, pathname } = useLocation();
   const navigate = useNavigate();
@@ -44,11 +32,10 @@ function AccountDashboard({ user }: { user: AuthUser }) {
   const [pending, setPending] = useState<{ key: string; action: 'logout' | { path: string } } | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [menuKey, setMenuKey] = useState<string | null>(null);
-  const menuOpen = menuKey === key;
   const dirty = form.key === key && form.dirty;
   const busy = form.key === key && form.busy;
-  const current = links.find(({ to }) => matchPath({ path: to, end: to !== '/my-orders' }, pathname));
+  // An order's own page already has a link back to the orders.
+  const inList = sidebarLinks.some(({ to }) => matchPath(to, pathname));
   const onState = useCallback<FormState>((dirty, busy) => setForm({ key, dirty, busy }), [key]);
 
   useEffect(() => {
@@ -87,14 +74,9 @@ function AccountDashboard({ user }: { user: AuthUser }) {
           <UserAvatar name={user.fullName} avatar={user.avatar} className="size-10 shrink-0" />
           <div><strong>{user.fullName}</strong><span>My account</span></div>
         </div>
-        <button type="button" className={s.menuButton} aria-controls="customer-account-nav" aria-expanded={menuOpen}
-          onClick={() => setMenuKey(menuOpen ? null : key)}>
-          <span>{current?.label ?? 'My account'}</span><ChevronDownIcon size={18} aria-hidden="true" />
-        </button>
-        <nav id="customer-account-nav" className={s.nav} data-open={menuOpen} aria-label="My account">
-          {links.map(({ to, label, icon: Icon }) => <NavLink key={to} end={to !== '/my-orders'} to={to}
-            className={to === '/my-orders' ? s.navDivider : undefined}
-            onClick={(event) => { if (!event.defaultPrevented && current?.to === to) setMenuKey(null); }}>
+        <nav className={s.nav} aria-label="My account">
+          {sidebarLinks.map(({ to, label, icon: Icon }) => <NavLink key={to} end={to !== '/my-orders'} to={to}
+            className={to === '/my-orders' ? s.navDivider : undefined}>
             <Icon size={18} aria-hidden="true" />{label}
           </NavLink>)}
           <button type="button" className={s.navDivider} disabled={busy || signingOut}
@@ -104,8 +86,9 @@ function AccountDashboard({ user }: { user: AuthUser }) {
         </nav>
       </aside>
       <div className={s.content}>
+        {inList && <Link to="/account" className={s.back}><ChevronLeftIcon size={20} aria-hidden="true" />Account</Link>}
         <Suspense fallback={<Loading label="Loading your account page" />}>
-          <Outlet context={{ user, onState, revision } satisfies AccountOutlet} />
+          <Outlet context={{ user, onState, revision, selling, signOut, signingOut } satisfies AccountOutlet} />
         </Suspense>
       </div>
     </div>

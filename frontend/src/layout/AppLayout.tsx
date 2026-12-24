@@ -28,7 +28,7 @@ const AppLayout = () => {
   const catalog = storePath === "/products" || storePath.startsWith("/category/");
   // The navbar's category lists load in a quiet moment, and any category link as it is about to be clicked. Not on
   // sign-in and checkout pages, which have no navbar.
-  // One check of the shopper's seller status, for the header and the phone's Account tab.
+  // One check of the shopper's seller status, for the header and the phone's Account page (which gets it through the Outlets).
   const { user } = useCustomerAuth();
   const selling = useSellerLink(signIn || checkout ? null : user);
   useCatalogPrefetch(signIn || checkout ? [] : navCatalogPaths);
@@ -43,12 +43,12 @@ const AppLayout = () => {
       <main className="flex-1">
          {/* The header and footer stay while a page's code downloads the first time. */}
          <Suspense fallback={signIn ? <Loading fullScreen/> : <PageSkeleton/>}>
-           <Outlet/>
+           <Outlet context={selling}/>
          </Suspense>
       </main>
       {checkout && <CheckoutBenefits/>}
       {!signIn && <><Footer/><CartModal/><CartSignInDialog/></>}
-      {mobileNavigation && <MobileBottomNav path={storePath} selling={selling} />}
+      {mobileNavigation && <MobileBottomNav path={storePath} />}
     </div>
     </MotionConfig>
   )

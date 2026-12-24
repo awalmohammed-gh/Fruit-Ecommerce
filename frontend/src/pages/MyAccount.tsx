@@ -1,7 +1,8 @@
 /**
  * The customer's account settings pages (/account/:section). Feature: customer account.
- * MyAccount sends /account (and older ?tab= links) to a section; SettingsPage shows that section: profile, account
- * details, security, preferences, notifications, or Help & support.
+ * /account itself is the list of account pages on phones (pages/AccountHome.tsx) and goes to Profile on wider screens;
+ * older ?tab= links go to their section. SettingsPage shows one section: profile, account details, security,
+ * preferences, notifications, or Help & support.
  * Help & support shows the store's phone, email and address from Admin → Settings (useStoreContact), the same
  * details as the footer; it used to show leftover template placeholders.
  */
@@ -13,8 +14,10 @@ import SecuritySettings from '../components/settings/SecuritySettings';
 import PreferenceSettings from '../components/settings/PreferenceSettings';
 import type { AccountOutlet } from '../layout/CustomerAccountLayout';
 import type { AuthUser } from '../frontApisRoute/auth';
+import { usePhone } from '../hooks/usePhone';
 import { useStoreContact } from '../hooks/useSiteContent';
 import { settingsSections, type SettingsSection } from '../utils/customerAccountRoutes';
+import AccountHome from './AccountHome';
 import s from '../components/settings/settings.module.css';
 
 // Push notifications on this device: only downloaded when the Notifications section opens.
@@ -79,11 +82,13 @@ function SettingsPage({ section }: { section: SettingsSection }) {
 
 export default function MyAccount({ section }: { section?: SettingsSection }) {
   const { search, hash } = useLocation();
+  const phone = usePhone();
   if (section) return <SettingsPage section={section} />;
 
   const params = new URLSearchParams(search);
   const tab = params.get('tab');
   const destination = settingsSections.find(({ key }) => key === (tab === 'password' ? 'security' : tab));
+  if (phone && !destination) return <AccountHome />;
   params.delete('tab');
   return <Navigate replace to={{ pathname: `/account/${destination?.key ?? 'profile'}`, search: params.toString(), hash }} />;
 }

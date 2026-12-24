@@ -53,6 +53,7 @@ const OrderReceipt = lazyPage(() => import("./pages/OrderReceipt"));
 const CheckoutOrder = lazyPage(() => import("./pages/CheckoutOrder"));
 const Addresses = lazyPage(() => import("./pages/Addresses"));
 const FollowedStores = lazyPage(() => import("./pages/FollowedStores"));
+const RecentlyViewed = lazyPage(() => import("./pages/RecentlyViewed"));
 const MyAccount = lazyPage(() => import("./pages/MyAccount"));
 const CustomerAccountLayout = lazyPage(() => import("./layout/CustomerAccountLayout"));
 const Products = lazyPage(() => import("./pages/Product"));
@@ -212,6 +213,7 @@ const App = () => {
               <Route path="my-orders/:id/receipt" element={<OrderReceipt />} />
               <Route path="my-address" element={<Addresses />} />
               <Route path="following" element={<FollowedStores />} />
+              <Route path="recently-viewed" element={<RecentlyViewed />} />
               <Route path="notifications" element={<Notifications />} />
             </Route>
           </Route>

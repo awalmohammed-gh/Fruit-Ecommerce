@@ -1,5 +1,5 @@
 /**
- * The storefront's selling link, shared by the header button and the account menu (desktop and phone), so the user's
+ * The storefront's selling link, shared by the header button, the account menu and the phone's Account page, so the user's
  * seller businesses are fetched once per page load. Module: components/navbar.
  *
  * Labels: "Become a Seller" (/sell) when signed out, while the check runs, or for a shopper with no business;
@@ -9,7 +9,7 @@
  *
  * Hooks: useResource (sellerApi.mine, GET /api/vendors/mine, only when signed in), useLocation (checks again on
  * entering the seller pages, where an application is sent or its status changes). refresh() checks again on demand
- * (the account menu calls it on each open); the current label stays until the answer arrives.
+ * (the account menu and the Account page call it on each open); the current label stays until the answer arrives.
  *
  * It also says which stores are the visitor's own, so looking at their own paid boosts isn't counted (hooks/useBoostCount.ts).
  *
@@ -25,6 +25,8 @@ import { sellerApi, type Seller } from "../../frontApisRoute/vendors";
 import type { AuthUser } from "../../context/CustomerAuthContext";
 
 export interface SellerLink { name: string; path: string; icon: LucideIcon }
+/** What useSellerLink returns: the link, and refresh() to check again. */
+export interface Selling { link: SellerLink; refresh: () => void }
 
 const becomeSeller: SellerLink = { name: "Become a Seller", path: "/sell", icon: StoreIcon };
 
@@ -38,7 +40,7 @@ export function sellerLinkFor(vendors: Seller[] | undefined): SellerLink {
 }
 
 /** The selling link for the signed-in user (or the default when signed out), and a way to check again. */
-export function useSellerLink(user: AuthUser | null) {
+export function useSellerLink(user: AuthUser | null): Selling {
   const { pathname } = useLocation();
   // Scoped to the user (Phase 15): after a switch of account the previous account's businesses are never used,
   // and while signed out nothing is.

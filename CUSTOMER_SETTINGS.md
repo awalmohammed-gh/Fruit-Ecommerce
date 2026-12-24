@@ -1,6 +1,6 @@
 # Customer settings
 
-Open `/account` to manage Profile, Account, Security, Preferences, and Notifications. Desktop uses a compact navigation column; phones use a full-width section selector. GreenFarm's existing typography, colors, avatar fallback, toast system, and dialog component are retained.
+Open `/account` to manage Profile, Account, Security, Preferences, and Notifications. Desktop uses a compact navigation column; on phones `/account` lists every account page (PHONE_NAVIGATION.md). GreenFarm's existing typography, colors, avatar fallback, toast system, and dialog component are retained.
 
 Profile edits save full name and optional phone. Email remains read-only, preserving the existing sign-in policy, and delivery addresses remain on their existing page. Account shows readable account details without database IDs. Security includes password visibility controls, inline validation, and the existing password/session-revocation API. Password fields clear after a request and when leaving the section.
 

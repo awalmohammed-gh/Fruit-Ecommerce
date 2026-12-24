@@ -2,7 +2,7 @@
  * CustomerRoute: the route guard for pages that need a signed-in customer (feature: authentication). Module: routes.
  * See the JSDoc below. It decides only what to show; the server authorizes every request.
  */
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useOutletContext } from "react-router-dom";
 import { useCustomerAuth } from "../context/CustomerAuthContext";
 import Loading from "../components/card/Loading";
 import { SettingsSkeleton } from '../components/settings/SettingsUi';
@@ -18,6 +18,8 @@ import { SettingsSkeleton } from '../components/settings/SettingsUi';
 export default function CustomerRoute({ signInPath = "/login", signedOutPath = "/" }: { signInPath?: string; signedOutPath?: string }) {
   const { user, loading, error, retrySession, signedOut } = useCustomerAuth();
   const location = useLocation();
+  // What the layout above gives its pages (AppLayout: the selling link) passes through unchanged.
+  const context = useOutletContext();
   if (loading) return /^\/account(?:\/|$)/.test(location.pathname) ? <SettingsSkeleton /> : <Loading label="Loading your account" />;
   if (error) {
     return (
@@ -27,7 +29,7 @@ export default function CustomerRoute({ signInPath = "/login", signedOutPath = "
       </div>
     );
   }
-  if (user) return <Outlet />;
+  if (user) return <Outlet context={context} />;
   // Pressing Sign out on a customer page leaves for the homepage; it shouldn't queue the page up for the next sign-in.
   if (signedOut) return <Navigate to={signedOutPath} replace />;
   // Otherwise the shopper signs in and comes back here (checkout, orders, addresses, account).

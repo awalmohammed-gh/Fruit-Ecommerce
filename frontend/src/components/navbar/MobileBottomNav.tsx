@@ -2,16 +2,16 @@
  * MobileBottomNav: the tab bar at the bottom of the store on phones: Home, Cart, Categories (pages/Categories.tsx),
  * Wishlist and Account. Module: components/navbar; rendered by the store layout.
  * Badges: items in the basket, saved products, and new notifications on Account (all kept current by their own stores).
- * Account: signed in it opens the account menu above the tabs (UserMenu); signed out it is a link to sign in and back.
+ * Account opens the list of account pages (pages/AccountHome.tsx); signed out it is a link to sign in and back.
  * Tapping Categories while its page is open closes it: back to the page the shopper came from, or home when they opened
  * it directly. Tapping any other tab of the page already open goes back to its top; other tabs leave scrolling to ScrollMemory.
- * Props: path (the current address), selling (the account menu's selling link, useSellerLink).
+ * Props: path (the current address).
  */
 import {
   HeartIcon, HouseIcon, ListIcon, ShoppingCartIcon, UserIcon, XIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
 import { useCustomerAuth, type AuthUser } from "../../context/CustomerAuthContext";
@@ -22,8 +22,7 @@ import { signInReturnPath } from "../../utils/customerRedirect";
 import { moveCategories, prepareCategories } from "./categoriesMotion";
 import { activeMobileTab } from "./navConfig";
 import { useActiveCategory } from "./useMenuCategories";
-import type { useSellerLink } from "./useSellerLink";
-import UserMenu from "./UserMenu";
+import UserAvatar from "./UserAvatar";
 import "./mobileNavigation.css";
 
 // Tapping the tab of the page already open goes back to its top. A tab for another page is left to ScrollMemory
@@ -35,9 +34,11 @@ function scrollToTop(event: MouseEvent<HTMLAnchorElement>) {
   }
 }
 
-function TabLink({ to, state, label, icon: Icon, current, count, note, onReach, onClick = scrollToTop }: {
+function TabLink({ to, state, label, icon: Icon, picture, current, count, note, onReach, onClick = scrollToTop }: {
   to: string; state?: unknown; label: string; icon: LucideIcon; current?: boolean; count?: number;
-  /** Said after the label by screen readers. */
+  /** Shown instead of the icon. */
+  picture?: ReactNode;
+  /** Said after the label by screen readers, in place of "3 items" when there is a count. */
   note?: string;
   /** A finger, pointer or the keyboard has reached the tab, just before a tap. */
   onReach?: () => void;
@@ -46,23 +47,25 @@ function TabLink({ to, state, label, icon: Icon, current, count, note, onReach, 
   return (
     <Link to={to} state={state} className="store-mobile-tab" aria-current={current ? "page" : undefined} onPointerDown={onReach} onFocus={onReach} onClick={onClick}>
       <span className="store-mobile-tab-icon">
-        <Icon aria-hidden="true" />
+        {picture ?? <Icon aria-hidden="true" />}
         {!!count && <span className="store-mobile-tab-badge" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
       </span>
       {label}
-      {note && <span className="sr-only">, {note}</span>}
-      {count !== undefined && <span className="sr-only">, {count} {count === 1 ? "item" : "items"}</span>}
+      {note ? <span className="sr-only">, {note}</span>
+        : count !== undefined && <span className="sr-only">, {count} {count === 1 ? "item" : "items"}</span>}
     </Link>
   );
 }
 
-type Selling = ReturnType<typeof useSellerLink>;
-function AccountTab({ user, current, selling }: { user: AuthUser; current: boolean; selling: Selling }) {
+/** Signed in: the shopper's photo, and how many notifications are new. */
+function AccountTab({ user, current }: { user: AuthUser; current: boolean }) {
   const { unreadCount } = useNotifications("customer", user._id, noticeVersion(user.preferences));
-  return <UserMenu user={user} variant="tab" current={current} unread={unreadCount} selling={selling.link} onOpen={selling.refresh} />;
+  return <TabLink to="/account" label="Account" icon={UserIcon} current={current} count={unreadCount}
+    picture={<UserAvatar name={user.fullName} avatar={user.avatar} className="size-[23px] text-[.625rem]" />}
+    note={unreadCount ? `${unreadCount} new ${unreadCount === 1 ? "notification" : "notifications"}` : "signed in"} />;
 }
 
-export default function MobileBottomNav({ path, selling }: { path: string; selling: Selling }) {
+export default function MobileBottomNav({ path }: { path: string }) {
   const location = useLocation();
   const { search } = location;
   const { cartCount } = useCart();
@@ -92,7 +95,7 @@ export default function MobileBottomNav({ path, selling }: { path: string; selli
         : <TabLink to={to} label="Categories" icon={ListIcon} current={active === "categories"} onReach={() => void prepareCategories()} onClick={(event) => move(event, "open", () => void navigate(to))} />}
       <TabLink to="/wishlist" label="Wishlist" icon={HeartIcon} current={active === "wishlist"} count={saved} />
       {/* While the session is checked, or if that failed, the account page sorts it out (it waits, or asks to retry). */}
-      {user ? <AccountTab key={user._id} user={user} current={active === "account"} selling={selling} />
+      {user ? <AccountTab key={user._id} user={user} current={active === "account"} />
         : loading || error ? <TabLink to="/account" label="Account" icon={UserIcon} current={active === "account"} onClick={() => { if (error) retrySession(); }} />
         : <TabLink to="/login" state={{ from: signInReturnPath(location) }} label="Account" icon={UserIcon} note="sign in" />}
     </nav>
