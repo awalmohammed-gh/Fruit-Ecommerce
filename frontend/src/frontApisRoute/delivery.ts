@@ -76,6 +76,8 @@ export interface PartnerDelivery {
     isPaid: boolean;
     /** How the customer paid, once paid. Null before that, and on older deliveries. provider "paystack": mobile money confirmed by Paystack. */
     payment?: { method: PaymentWay; reference: string; provider?: "paystack" } | null;
+    /** The rider's own part of the delivery fee. Null until they delivered it. */
+    earned?: number | null;
     /** The partner can send a mobile money request to the customer's phone (Paystack) at the door. */
     momoOnline?: boolean;
     /** When the partner arrived (current delivery only), and whether a mobile money request is waiting for the customer. */
@@ -119,7 +121,14 @@ export interface DeliverySummary {
   /** Today's payments; held is every cash order still to hand in, and limit what the office wants a rider to stay under. */
   cash?: { collected: number; mobileMoney: number; expected: number; held: number; heldOrders: number; limit: number; /** Missing from past hand-ins and not settled yet. */ missing?: number };
 }
-export interface HistoryQuery { dateField?: "completedAt"; status?: DeliveryStatus | ""; from?: string; to?: string; page?: number; q?: string }
+/** Finished deliveries: "Closed" is every one that never went to the customer; from and to are the days they ended. */
+export interface HistoryQuery { status?: DeliveryStatus | "Closed" | ""; from?: string; to?: string; page?: number; q?: string }
+/** What a period's finished deliveries add up to; `days` are the days with a delivered order, newest first. */
+export interface HistoryTotals {
+  delivered: number; failed: number; closed: number;
+  earned: number; cash: number; mobileMoney: number;
+  days: { date: string; delivered: number; earned: number }[];
+}
 
 export const FAILURE_REASONS = ["Customer unreachable", "Wrong or incomplete address", "Customer refused delivery", "Customer asked to reschedule", "Vehicle problem", "Other"] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
@@ -166,6 +175,7 @@ export const deliveryApi = {
   active: () => partnerRequest<{ deliveries: PartnerDelivery[] }>("/delivery/deliveries"),
   get: (id: string) => partnerRequest<{ delivery: PartnerDelivery }>(`/delivery/deliveries/${encodeURIComponent(id)}`),
   history: (query: HistoryQuery) => partnerRequest<{ deliveries: PartnerDelivery[]; pagination: Pagination }>(`/delivery/deliveries${toQuery({ view: "history", ...query })}`),
+  historyTotals: (days: { from?: string; to?: string }) => partnerRequest<{ totals: HistoryTotals }>(`/delivery/history-totals${toQuery(days)}`),
   advance: (id: string, status: "Accepted" | "Picked Up" | "On The Way") => partnerRequest<DeliveryResult>(delivery(id, "status"), json("PATCH", { status })),
   decline: (id: string, reason: string) => partnerRequest<DeliveryResult>(delivery(id, "decline"), json("POST", { reason })),
   fail: (id: string, reason: FailureReason, note: string) => partnerRequest<DeliveryResult>(delivery(id, "fail"), json("POST", { reason, note })),

@@ -156,7 +156,8 @@ Delivery queries start with the partner: `{ deliveryPartner, active, assignedAt 
    - Now it sends 20 at a time, newest first, with "Show older orders". Counts and totals come from the server.
    - Paging is by cursor (the last order's creation time and ID), so an order placed meanwhile can't make one repeat or vanish.
 5. **Rider history and summary** ([controllers/deliveryController.ts](controllers/deliveryController.ts)):
-   - History adds `active: false`. Finished assignments are always closed by `record()` in `services/delivery.ts`, so this matches the same assignments and lets the partner index give the order.
+   - Since 2026-12-24 history is ordered by when each delivery ended, then by ID, so deliveries that ended at the same moment never repeat or go missing between pages. It reads one rider's finished deliveries (`{ deliveryPartner, status, completedAt }` serves the days) and sorts them in memory: a few thousand at most. Before, it went by `assignedAt` with `active: false`, in index order.
+   - The history page's totals ([services/riderHistory.ts](services/riderHistory.ts)) read the same index for the chosen days, then each order by its ID. No index was added.
    - The summary names the partner in every `$or` branch. Before, MongoDB read every rider's deliveries through the status index.
 6. **Seller analytics:** one pass gives the daily series and the period totals, read through `{ vendorId, createdAt }`.
 7. **Customer stats** (admin customers page and overview): one pass over the users instead of three counts ([services/customerCounts.ts](services/customerCounts.ts)).

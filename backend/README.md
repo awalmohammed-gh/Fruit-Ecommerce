@@ -132,6 +132,7 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | POST | `/api/admin/delivery/applications/:id/activation-code` | Admin: new reference code for an approved applicant who lost theirs |
 | GET/PATCH | `/api/delivery/profile` | Partner: view, or update phone, location, availability and emergency contact |
 | GET | `/api/delivery/summary` | Partner: assigned, in progress, completed and today counts, today's payments and the cash to hand in |
+| GET | `/api/delivery/history-totals?from=&to=` | Partner: what their finished deliveries add up to, by the day they ended: how many, their own earnings, and the cash and mobile money customers paid |
 | GET | `/api/delivery/deliveries` | Partner: their open deliveries, or `view=history` with `status`, `from`, `to`, `page` |
 | PATCH | `/api/delivery/deliveries/:id/status` | Partner: Assigned → Accepted → Picked Up → On The Way, one step at a time |
 | POST | `/api/delivery/deliveries/:id/decline` | Partner: turn down a delivery they haven't accepted (optional `reason`) |

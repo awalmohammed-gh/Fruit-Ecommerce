@@ -1,0 +1,24 @@
+/* The heading and period buttons of the rider's Delivery History and Earnings pages. */
+.top { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; color: #13211a; }
+.top > span { display: grid; place-items: center; flex: none; width: 4rem; height: 4rem; border-radius: 1rem; background: #dcf4df; color: #06401f; }
+.top > span svg { width: 2.2rem; height: 2.2rem; }
+.top h1 { letter-spacing: -0.03em; line-height: 1.15; }
+.top p { margin-top: 0.2rem; color: #55615a; font-size: var(--gf-type-body); }
+
+.periods { display: inline-flex; max-width: 100%; margin-bottom: 1rem; padding: 0.25rem; border: 1px solid #e3e7e3; border-radius: 0.9rem; background: #fff; }
+.periods button { min-height: 2.6rem; padding: 0.3rem 1rem; border-radius: 0.7rem; color: #37433c; font-size: var(--gf-type-button); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+.periods button:hover { background: #eef6ef; }
+.periods button:focus-visible { outline: 3px solid #f76a08; outline-offset: 2px; }
+.periods button[aria-pressed="true"] { background: #06401f; color: #fff; }
+
+@media (max-width: 47.99rem) {
+  .top { gap: 0.75rem; }
+  .top > span { width: 3rem; height: 3rem; }
+  .top > span svg { width: 1.7rem; height: 1.7rem; }
+  .top p { font-size: var(--gf-type-label); line-height: 1.4; }
+  .periods { display: flex; }
+  .periods button { flex: 1 1 auto; padding-inline: 0.3rem; font-size: 0.82rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .periods button { transition: none; }
+}

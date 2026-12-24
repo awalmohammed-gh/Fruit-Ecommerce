@@ -1,0 +1,110 @@
+/* The rider's Earnings page: the period's total and chart, its days, and two notes beside them. The layout follows the
+   width the page really has (container queries), since the sidebar can be open or folded. */
+.page {
+  --ink: #13211a;
+  --green: #06401f;
+  --leaf: #14753a;
+  --muted: #55615a;
+  --line: #e3e7e3;
+  container: earnings / inline-size;
+  color: var(--ink);
+}
+.page :is(button, summary) { cursor: pointer; }
+.page :is(button, summary, a):focus-visible { outline: 3px solid #f76a08; outline-offset: 2px; }
+.page svg { flex: none; }
+.quiet { color: var(--muted); font-size: var(--gf-type-label); line-height: 1.5; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; align-items: start; gap: 1.25rem; }
+.main, .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.side { position: sticky; top: 4.75rem; }
+.panel { min-width: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: #fff; }
+.panel h2 { display: flex; align-items: center; gap: 0.6rem; font-size: 1rem; font-weight: 700; }
+.panel h2 svg { width: 1.25rem; height: 1.25rem; color: var(--leaf); }
+
+/* ---------- The total ---------- */
+.head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem 2rem; }
+.total { font-size: 2.5rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.change { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.6rem; padding: 0.25rem 0.7rem; border-radius: 0.6rem; background: #eef1ee; color: #37433c; font-size: 0.82rem; font-weight: 600; }
+.change[data-way="up"] { background: #daf3dd; color: #0b5a2a; }
+.change[data-way="down"] { background: #fdf0dc; color: #7a4300; }
+.change svg { width: 1.05rem; height: 1.05rem; }
+.head dl { display: grid; gap: 0.35rem; min-width: 14rem; font-size: 0.875rem; }
+.head dl div { display: flex; justify-content: space-between; gap: 1.25rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--line); }
+.head dl div:last-child { border-bottom: 0; }
+.head dt { color: var(--muted); }
+.head dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- The chart ---------- */
+.chart { margin-top: 1.25rem; }
+.chart figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.7rem; min-height: 1.6rem; margin-bottom: 0.9rem; font-size: 0.85rem; }
+.chart figcaption span { color: var(--muted); }
+.chart figcaption strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.plot { --labels: 1.6rem; position: relative; height: 12.5rem; margin-bottom: var(--labels); padding-left: 2.6rem; }
+/* Its number stands to the left of the line. */
+.gridLine { position: absolute; right: 0; left: 2.2rem; text-indent: -2.2rem; height: 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.72rem; line-height: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
+.bars { position: relative; display: flex; gap: 2px; height: 100%; }
+.bars button { position: relative; display: flex; flex: 1 1 0; align-items: end; justify-content: center; min-width: 0; height: 100%; border-radius: 0.3rem 0.3rem 0 0; }
+.bars i { display: block; width: min(100%, 2.25rem); border-radius: 0.25rem 0.25rem 0 0; background: #2f9150; transition: background-color 0.15s; }
+.bars[data-many] i { width: min(100%, 1rem); }
+.bars button:hover { background: #14753a12; }
+.bars [data-on] i { background: var(--green); }
+.bars button > span { position: absolute; top: calc(100% + 0.4rem); left: 50%; color: var(--muted); font-size: 0.72rem; line-height: 1.2; white-space: nowrap; transform: translateX(-50%); }
+
+/* ---------- Day by day ---------- */
+.row { border-top: 1px solid var(--line); }
+h2 + .row { margin-top: 0.75rem; }
+.row summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; min-height: 3.5rem; padding: 0.6rem 0.35rem; border-radius: 0.6rem; list-style: none; }
+.row summary::-webkit-details-marker { display: none; }
+.row summary:hover { background: #f5f9f5; }
+.row summary > span { display: grid; min-width: 0; font-size: 0.9rem; }
+.row summary > span span { color: var(--muted); font-size: 0.8rem; }
+.row summary strong { font-weight: 600; }
+.row b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.row summary > b { color: var(--leaf); }
+.row summary svg { width: 1.15rem; height: 1.15rem; color: var(--muted); transition: transform 0.2s; }
+.row[open] summary svg { transform: rotate(180deg); }
+.orders { margin-bottom: 0.9rem; padding: 0.6rem 1rem 0.35rem; border-radius: 0.8rem; background: #f6f9f6; font-size: 0.85rem; }
+.orders li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding-block: 0.5rem; border-bottom: 1px solid var(--line); }
+.orders li > span { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.orders li strong { margin-right: 0.6rem; color: var(--ink); font-weight: 600; }
+.orders p { padding-block: 0.6rem; color: var(--muted); }
+.page :is(.orders, .side) a, .orders button { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--leaf); font-size: var(--gf-type-button); font-weight: 600; }
+.page :is(.orders, .side) a:hover, .orders button:hover { text-decoration: underline; }
+.note { display: flex; gap: 0.6rem; margin-block: 0.75rem; padding: 0.7rem 0.85rem; border-radius: 0.75rem; background: #fdf3df; color: #5d3a07; font-size: 0.85rem; }
+.note svg { width: 1.2rem; height: 1.2rem; }
+.empty { padding: 2rem 1rem 1.25rem; color: var(--muted); font-size: var(--gf-type-body); text-align: center; }
+
+/* ---------- Beside it ---------- */
+.side ul { display: grid; gap: 0.5rem; margin-block: 0.75rem; font-size: 0.85rem; line-height: 1.5; }
+.side li { position: relative; padding-left: 1rem; }
+.side li::before { content: ""; position: absolute; top: 0.5rem; left: 0; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: #2f9150; }
+.side ul + .quiet { padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.cash { margin-top: 0.4rem; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.missing { margin-top: 0.5rem; color: #b3231b; font-size: 0.85rem; font-weight: 600; }
+
+.loading { height: 30rem; border-radius: 1rem; background: #eaeeea; animation: wait 1.4s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: 0.5; } }
+
+/* ---------- Less room ---------- */
+@container earnings (max-width: 60rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@container earnings (max-width: 40rem) {
+  .columns, .main, .side { gap: 0.9rem; }
+  .side { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: 1rem; }
+  .total { font-size: 2.1rem; }
+  .head > *, .head dl { flex: 1 1 100%; min-width: 0; }
+  .plot { height: 10.5rem; padding-left: 2.2rem; }
+  /* The day on its own line, so the chart doesn't jump while pointing at bars; every second month is named. */
+  .chart figcaption > span:first-child { flex-basis: 100%; }
+  .bars[data-months] button:nth-child(odd) > span { display: none; }
+  .orders { padding-inline: 0.8rem; }
+  /* The fee goes under the order's number. */
+  .orders li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; }
+  .orders li b { grid-column: 2; grid-row: 1 / 3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page * { transition: none !important; animation: none !important; }
+}
