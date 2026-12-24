@@ -1,0 +1,91 @@
+/* The rider's Profile page: who they are on the left, what they change on the right. The layout follows the width the
+   page really has (container queries), since the sidebar can be open or folded. */
+.page {
+  --ink: #13211a;
+  --green: #06401f;
+  --leaf: #14753a;
+  --muted: #55615a;
+  --line: #e3e7e3;
+  container: profile / inline-size;
+  color: var(--ink);
+}
+.page button { cursor: pointer; }
+.page button:disabled { cursor: default; opacity: 0.6; }
+.page button:focus-visible { outline: 3px solid #f76a08; outline-offset: 2px; }
+.page svg { flex: none; }
+.columns { display: grid; grid-template-columns: 20rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+
+/* ---------- Who they are ---------- */
+.who { position: sticky; top: 4.75rem; overflow: hidden; border: 1px solid var(--line); border-radius: 1rem; background: #fff; }
+.name { display: flex; align-items: center; gap: 0.9rem; padding: 1.25rem; background: var(--green); color: #fff; }
+.name > span { display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: #dcf4df; color: var(--green); font-size: 1.5rem; font-weight: 700; }
+.name > div { min-width: 0; }
+.name h2 { font-size: 1.15rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.name p { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.2rem; color: #d3ecd8; font-size: 0.82rem; }
+.name svg { width: 1rem; height: 1rem; }
+.counts { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); border-bottom: 1px solid var(--line); }
+.counts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0.9rem 0.5rem 0.9rem 1.25rem; }
+.counts div + div { padding-left: 0.75rem; border-left: 1px solid var(--line); }
+.counts dt { color: var(--muted); font-size: 0.75rem; line-height: 1.35; }
+.counts dd { font-size: 0.95rem; font-weight: 700; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.papers { padding: 0.5rem 1.25rem; font-size: 0.875rem; }
+.papers div { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.6rem; }
+.papers div + div { border-top: 1px solid var(--line); }
+.papers dt { flex: none; color: var(--muted); }
+.papers dd { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.locked { display: flex; gap: 0.6rem; padding: 0.85rem 1.25rem; background: #f5f8f5; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+.locked svg { width: 1rem; height: 1rem; margin-top: 0.15rem; }
+
+/* ---------- What they change ---------- */
+.card { min-width: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: #fff; }
+.card > header { display: flex; align-items: start; gap: 0.75rem; }
+.card > header > svg { width: 1.35rem; height: 1.35rem; margin-top: 0.1rem; color: var(--leaf); }
+.card > header > div { flex: 1; min-width: 0; }
+.card h2 { font-size: 1rem; font-weight: 700; line-height: 1.5; }
+.card > header p, .row p { color: var(--muted); font-size: var(--gf-type-label); line-height: 1.5; overflow-wrap: anywhere; }
+.page .quietButton { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.75rem; padding: 0.4rem 1rem; border: 1px solid #c9d6cb; border-radius: 0.75rem; background: #fff; color: var(--leaf); font-size: var(--gf-type-button); font-weight: 600; transition: background-color 0.15s; }
+.page .quietButton:hover:not(:disabled) { background: #eef6ef; }
+.quietButton svg { width: 1rem; height: 1rem; }
+
+.details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1.25rem; margin-top: 1rem; padding-left: 2.1rem; }
+.details dt { color: var(--muted); font-size: 0.8rem; }
+.details dd { font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+.form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem 1.25rem; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.form > div > label, .choices legend { display: block; margin-bottom: 0.4rem; color: var(--ink); font-size: var(--gf-type-label); font-weight: 600; }
+.form :is(input, select)[aria-invalid] { border-color: #b3231b; }
+.error { margin-top: 0.35rem; color: #b3231b; font-size: 0.82rem; font-weight: 500; }
+.refused { grid-column: 1 / -1; padding: 0.7rem 0.9rem; border-radius: 0.75rem; background: #fdecea; color: #9c1f17; font-size: 0.875rem; }
+.wide, .form > .choices, .page [data-wide] { grid-column: 1 / -1; }
+.page .save { display: inline-flex; grid-column: 1 / -1; justify-self: end; align-items: center; justify-content: center; gap: 0.5rem; min-width: 8rem; min-height: 2.9rem; padding: 0.5rem 1.5rem; border-radius: 0.8rem; background: var(--green); color: #fff; font-size: var(--gf-type-button); font-weight: 600; transition: background-color 0.15s; }
+.page .save:hover:not(:disabled) { background: var(--leaf); }
+.save svg { width: 1.1rem; height: 1.1rem; }
+
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
+.choices label { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.4rem 1rem; border: 1px solid #c9d6cb; border-radius: 0.75rem; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.choices label:hover { background: #eef6ef; }
+.choices label:has(:checked) { border-color: var(--green); background: var(--green); color: #fff; }
+.choices label:has(:focus-visible) { outline: 3px solid #f76a08; outline-offset: 2px; }
+.choices input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.25rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.row > div { flex: 1 1 15rem; min-width: 0; }
+.row h3 { font-size: 0.95rem; font-weight: 600; }
+.row > .form { flex: 1 1 100%; margin-top: 0; }
+
+/* ---------- Less room ---------- */
+@container profile (max-width: 56rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .who { position: static; }
+}
+@container profile (max-width: 34rem) {
+  .columns, .main { gap: 0.9rem; }
+  .card { padding: 1rem; }
+  .form { grid-template-columns: minmax(0, 1fr); }
+  .details { padding-left: 0; }
+  .page .save { justify-self: stretch; }
+  .row .quietButton { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page * { transition: none !important; }
+}

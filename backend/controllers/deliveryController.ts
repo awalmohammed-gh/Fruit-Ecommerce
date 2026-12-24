@@ -52,6 +52,7 @@ import { riderBadges } from "../services/navBadges.js";
 import { listQuery, riderActions } from "../services/actionCenter.js";
 import { riderChanges } from "../services/liveChanges.js";
 import { riderDay } from "../services/riderDay.js";
+import { phonePattern } from "../services/orderList.js";
 import { finishedStatuses, historyTotals, type Period } from "../services/riderHistory.js";
 
 // Compared against when the email has no password set, so every failed sign-in takes as long as a wrong password.
@@ -184,9 +185,9 @@ async function byReference(body: unknown) {
   return partner;
 }
 
-/** Whether another rider (or a waiting applicant) already has this phone number. `own`: the application to leave out. */
+/** Whether another rider (or a waiting applicant) already has this phone number, however it was typed. `own`: the application to leave out. */
 const phoneTaken = (phone: string, own?: unknown) =>
-  DeliveryPartner.exists({ phone, applicationStatus: { $ne: "Rejected" }, ...(own ? { _id: { $ne: own } } : {}) });
+  DeliveryPartner.exists({ phone: phonePattern(phone, true) ?? phone, applicationStatus: { $ne: "Rejected" }, ...(own ? { _id: { $ne: own } } : {}) });
 
 export function deliveryController(config: AppConfig) {
   // Failed sign-ins per partner account, and wrong delivery codes per delivery.
@@ -276,11 +277,13 @@ export function deliveryController(config: AppConfig) {
     profile: async (req: Request, res: Response) => {
       res.json({ partner: ownApplication(req.deliveryPartner) });
     },
+    /** PATCH /profile: only the details sent are changed; the emergency contact's name and phone go together. */
     updateProfile: async (req: Request, res: Response) => {
       const fields = validate.partnerProfile(req.body);
       if (typeof fields.phone === "string" && await phoneTaken(fields.phone, req.deliveryPartner._id))
         throw new HttpError(409, "This phone number is already used by another delivery partner");
       Object.assign(req.deliveryPartner, fields);
+      if (fields.phone || fields.emergencyContact) validate.contactIsSomeoneElse(req.deliveryPartner.phone, req.deliveryPartner.emergencyContact!.phone);
       await req.deliveryPartner.save();
       res.json({ message: "Profile updated", partner: ownApplication(req.deliveryPartner) });
     },

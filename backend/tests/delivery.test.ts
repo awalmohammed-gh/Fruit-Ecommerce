@@ -172,6 +172,17 @@ test('partners update safe profile fields only', async () => {
   assert.equal(partner.city, 'Kasoa');
   assert.equal(partner.fullName, before.fullName);
   await kwame.patch('/api/delivery/profile').set(header).send({ region: 'Atlantis' }).expect(400);
+
+  // The emergency contact is someone else, whichever of the two numbers changes and however it is typed.
+  const save = (body: object) => kwame.patch('/api/delivery/profile').set(header).send(body);
+  await save({ emergencyContactName: 'Me', emergencyContactPhone: '+233 55 123 4567' }).expect(400);
+  await save({ phone: before.emergencyContact.phone }).expect(400);
+  // Another rider's number is refused with spaces or the country code too; their own number typed differently is fine.
+  const other = await DeliveryPartner.findOne({ _id: { $ne: before._id }, applicationStatus: { $ne: 'Rejected' } }).lean();
+  await save({ phone: `+233 ${other!.phone.slice(1, 3)} ${other!.phone.slice(3)}` }).expect(409);
+  assert.equal((await save({ phone: '055 123 4567' }).expect(200)).body.partner.phone, '055 123 4567');
+  const saved = (await kwame.get('/api/delivery/profile').expect(200)).body.partner;
+  assert.deepEqual([saved.city, saved.emergencyContact], ['Kasoa', before.emergencyContact], 'details that were refused or not sent stay as they were');
 });
 
 test('assignment goes to activated partners only and reassignment keeps the trail', async () => {

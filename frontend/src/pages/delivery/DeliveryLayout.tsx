@@ -37,7 +37,7 @@ const pages = [
   { to: "/delivery-partner/deliveries", label: "Deliveries", short: "Deliveries", icon: TruckIcon, description: "Manage and complete your assigned orders.", wide: true, titled: true },
   { to: "/delivery-partner/history", label: "Delivery History", short: "History", icon: HistoryIcon, description: "Deliveries you've finished, newest first.", wide: true, titled: true },
   { to: "/delivery-partner/earnings", label: "Earnings", short: "Earnings", icon: Wallet, description: "Your share of delivery fees for orders delivered.", wide: true, titled: true },
-  { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true, titled: false },
+  { to: "/delivery-partner/profile", label: "Profile", short: "Profile", icon: UserIcon, description: "Keep your contact details current so GreenFarm can reach you.", wide: true, titled: true },
 ];
 const DETAIL_PAGE = { label: "Delivery details", description: "Where to go, who to call and the next step.", wide: true, titled: false };
 const pageFor = (pathname: string) => (/\/deliveries\/[^/]+\/?$/.test(pathname) ? DETAIL_PAGE : pages.find((page) => pathname.startsWith(page.to)) ?? pages[0]!);
@@ -49,7 +49,7 @@ const QUEUE_CONTAINER = "w-full max-w-[100rem] mx-auto px-4 sm:px-5";
 const SIDEBAR_KEY = "greenfarm.driver.sidebar";
 const readCollapsed = () => { try { return localStorage.getItem(SIDEBAR_KEY) === "collapsed"; } catch { return false; } };
 
-interface PartnerContext { locationSlot: HTMLDivElement | null; partner: PartnerApplication; updateProfile: (input: PartnerProfileInput) => Promise<string> }
+interface PartnerContext { locationSlot: HTMLDivElement | null; partner: PartnerApplication; updateProfile: (input: Partial<PartnerProfileInput>) => Promise<string> }
 // eslint-disable-next-line react-refresh/only-export-components
 export const usePartner = () => useOutletContext<PartnerContext>();
 

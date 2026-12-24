@@ -160,7 +160,8 @@ export const deliveryApi = {
   // The signed-in partner after a refresh, or null when nobody is signed in.
   me: () => apiRequest<{ partner: PartnerApplication | null }>("/delivery/me"),
   profile: () => partnerRequest<{ partner: PartnerApplication }>("/delivery/profile"),
-  updateProfile: (input: PartnerProfileInput) => partnerRequest<{ partner: PartnerApplication; message: string }>("/delivery/profile", json("PATCH", input)),
+  /** Only the details sent are changed; the emergency contact's name and phone go together. */
+  updateProfile: (input: Partial<PartnerProfileInput>) => partnerRequest<{ partner: PartnerApplication; message: string }>("/delivery/profile", json("PATCH", input)),
   // Signs out the partner's other devices; this browser gets a fresh sign-in.
   changePassword: (currentPassword: string, newPassword: string) => partnerRequest<{ message: string }>("/delivery/password", json("PATCH", { currentPassword, newPassword })),
   // A forgotten password, as for customers (auth.ts): ask for a link, check it, then set a new password with it.

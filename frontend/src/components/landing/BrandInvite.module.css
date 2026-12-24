@@ -12,10 +12,6 @@
 /* The space is kept before the example store loads: 100 : 60 for the screen, and its frame. */
 .stage { display: block; width: 100%; max-width: 38rem; min-height: min(20rem, 24vw); margin-inline: auto; }
 
-@media (max-width: 767px) {
-  .invite { grid-template-columns: minmax(0, 1fr); gap: 1rem; border-radius: 1rem; }
-  .stage { order: -1; min-height: 47vw; }
-  .words > div { width: 100%; }
-  .go { justify-content: center; width: 100%; }
-}
+/* Not on phones (the owner's choice). While hidden it never comes near the screen, so its pictures aren't loaded. */
+@media (max-width: 767px) { .invite { display: none; } }
 @media (prefers-reduced-motion: reduce) { .go svg { transition: none; } }

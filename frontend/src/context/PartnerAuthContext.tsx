@@ -21,7 +21,7 @@ interface PartnerAuth {
   activate: (email: string, reference: string, password: string) => Promise<void>;
   /** `everywhere`: on every device the account is signed in on, not only this one. */
   logout: (everywhere?: boolean) => Promise<void>;
-  updateProfile: (input: PartnerProfileInput) => Promise<string>;
+  updateProfile: (input: Partial<PartnerProfileInput>) => Promise<string>;
   /** Re-reads the partner when the API refuses a request or a session check fails. */
   refresh: () => void;
 }
@@ -91,7 +91,7 @@ export function PartnerAuthProvider({ children }: { children: ReactNode }) {
     setCheckedAttempt(attempt);
     announceSessionChange("partner");
   };
-  const updateProfile = async (input: PartnerProfileInput) => {
+  const updateProfile = async (input: Partial<PartnerProfileInput>) => {
     const { partner: updated, message } = await deliveryApi.updateProfile(input);
     setPartner((current) => current?._id === updated._id ? updated : current);
     return message;
