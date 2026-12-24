@@ -15,6 +15,7 @@ import { Banknote, Clock, Mail, MapPin, Phone, ShieldCheck, Smartphone, Truck } 
 import { useSiteContent, useStoreContact } from "../hooks/useSiteContent";
 import StoreIcon from "../components/brand/StoreIcon";
 import InstallAppButton from "../components/pwa/InstallApp";
+import { whatsappLink } from "../utils/links";
 import "./footer.css";
 
 // TO FILL IN: the store's own accounts (full https:// addresses) and policy pages. While an address is empty, the
@@ -69,9 +70,6 @@ const highlights = [
   { Icon: Banknote, text: "Pay on Delivery" },
 ];
 
-/** A phone number as WhatsApp's links need it: digits only, with Ghana's 233 in place of a leading 0. */
-const whatsappNumber = (phone: string) => phone.replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "233");
-
 export default function Footer() {
   const { data } = useSiteContent();
   const siteName = data?.seo?.siteName || "GreenFarm";
@@ -82,7 +80,7 @@ export default function Footer() {
   const contacts = [
     {
       Icon: Phone,
-      label: <>Call / <a href={`https://wa.me/${whatsappNumber(phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${phone}`}>WhatsApp</a></>,
+      label: <>Call / <a href={whatsappLink(phone)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${phone}`}>WhatsApp</a></>,
       value: <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>,
     },
     { Icon: Mail, label: "Email", value: <a href={`mailto:${email}`}>{email}</a> },

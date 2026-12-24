@@ -58,7 +58,7 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync("greenfarm-no-account", 12);
 // Wrong delivery codes allowed per code every 15 minutes, however many devices try.
 const CODE_ATTEMPTS = 5;
 
-const ORDER_FIELDS = "number shippingAddress deliveryInstructions total paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt trip parentOrderId";
+const ORDER_FIELDS = "number shippingAddress deliveryInstructions total deliveryFee tax paymentMethod isPaid payment items status assignment deliveryPartner vendorId riderArrivedAt trip parentOrderId";
 const HISTORY_PAGE = 20;
 const IN_PROGRESS: DeliveryStatus[] = ["Accepted", "Picked Up", "On The Way"];
 const FINISHED: DeliveryStatus[] = DELIVERY_STATUSES.filter((status) => !["Assigned", ...IN_PROGRESS].includes(status));

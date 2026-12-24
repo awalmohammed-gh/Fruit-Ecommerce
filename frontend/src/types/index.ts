@@ -172,7 +172,7 @@ export interface OrderAssignment {
 }
 
 /** Where a rider collects an independent seller's order (admin view; the rider's current delivery). */
-export interface PickupPoint { name: string; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
+export interface PickupPoint { name: string; logo: string; /** GreenFarm checked this seller. */ verified: boolean; phone: string; address: string; city: string; region: string; digitalAddress: string; directions: string }
 
 /** What a pre-order's customer agreed to, what is expected now, and what changed since. Kept after it is confirmed. */
 export interface OrderPreorder {

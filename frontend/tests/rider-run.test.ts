@@ -20,9 +20,9 @@ const trip = (parts: Part[]): TripSummary => {
 const delivery = (id: string, status: DeliveryStatus, { at = '10:00', total = 50, name = 'Ama Owusu', travels = null as TripSummary | null, isPaid = false, seller = '' } = {}): PartnerDelivery => ({
   _id: `d-${id}`, status, assignedAt: `2026-12-24T${at}:00.000Z`, completedAt: null, notes: '', failureReason: '', updatedAt: '',
   history: [{ status, note: '', by: 'partner', at: `2026-12-24T${at}:30.000Z` }],
-  order: { _id: id, number: id.toUpperCase(), total, paymentMethod: 'cash', isPaid, items: [{ name: 'Yam', unit: '1kg', quantity: 2 }], recipient: { name, phone: '0241234567' },
+  order: { _id: id, number: id.toUpperCase(), total, deliveryFee: 0, tax: 0, paymentMethod: 'cash', isPaid, items: [{ name: 'Yam', unit: '1kg', quantity: 2, price: total / 2 }], recipient: { name, phone: '0241234567' },
     address: { line1: '4 Oxford Street', line2: '', city: 'Accra', region: 'Greater Accra', digitalAddress: '', landmark: '' },
-    pickup: seller ? { name: seller, phone: '020', address: '12 Market Road', city: 'Accra', region: 'Greater Accra', digitalAddress: '', directions: '' } : null, trip: travels },
+    pickup: seller ? { name: seller, logo: '', verified: false, phone: '020', address: '12 Market Road', city: 'Accra', region: 'Greater Accra', digitalAddress: '', directions: '' } : null, trip: travels },
 });
 
 test("several sellers' parts for one customer are one stop, and the part furthest behind comes next", () => {

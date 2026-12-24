@@ -4,7 +4,7 @@
  * without a reload, and every 5 seconds while the partner waits at a door for the customer's money (a mobile money
  * payment on their order page). The counts also follow the 30-second refresh, since cash handed in to the office
  * changes them without changing a delivery. Module: pages/delivery.
- * Options: liveSummary (also keep the summary counts live). API: deliveryApi.active and summary.
+ * API: deliveryApi.active and summary.
  */
 import { useMemo } from "react";
 import { deliveryApi } from "../../frontApisRoute/delivery";
@@ -19,7 +19,7 @@ const REFRESH_EVERY = 30_000;
 const AT_THE_DOOR = 5_000;
 
 // The partner's open deliveries (most urgent first) and their counts, kept current without a manual reload.
-export function useActiveDeliveries({ liveSummary = true } = {}) {
+export function useActiveDeliveries() {
   const owner = usePartnerAuth().partner?._id ?? null;
   const deliveries = useResource(owner && `partner-deliveries:${owner}`, deliveryApi.active, owner);
   const summary = useResource(owner && `partner-summary:${owner}`, deliveryApi.summary, owner);
@@ -28,9 +28,9 @@ export function useActiveDeliveries({ liveSummary = true } = {}) {
   const waiting = list.some(awaitingPayment);
 
   const { reload: reloadDeliveries } = deliveries, { reload: reloadSummary } = summary;
-  useLiveChanges(riderLive(owner ?? undefined), "deliveries", () => { reloadDeliveries(); if (liveSummary) reloadSummary(); });
+  useLiveChanges(riderLive(owner ?? undefined), "deliveries", () => { reloadDeliveries(); reloadSummary(); });
   useVisiblePolling(reloadDeliveries, AT_THE_DOOR, waiting);
-  useVisiblePolling(reloadSummary, REFRESH_EVERY, liveSummary);
+  useVisiblePolling(reloadSummary, REFRESH_EVERY);
 
   return {
     deliveries: list,

@@ -131,9 +131,6 @@
 .top h1 { font-size:clamp(1.55rem,2.25vw,2.4rem); line-height:1.2; letter-spacing:-.045em; font-weight:750; color:#101914; }
 .top p { margin-top:.25rem; color:#354735; }
 .top .date { display:flex; align-items:center; gap:.45rem; font-size:.83rem; color:#154d2c; font-weight:600; margin-bottom:.4rem; }
-.locationPill { display:inline-flex; align-items:center; gap:.32rem; min-height:2.25rem; padding:.37rem .7rem; background:#edf2ef; color:#47564e; border-radius:2rem; font-size:.78rem; font-weight:650; white-space:nowrap; }
-.locationPill[data-state=on] { color:#046726; background:#dcf4df; }
-.locationPill[data-state=blocked] { color:#6d1b12; background:#fdeeea; }
 .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.75rem; margin:0 0 1.25rem; }
 .metrics a { --accent:#167135; --tint:#f4faf5; --disc:#dff3e3; display:flex; align-items:center; gap:.7rem; min-width:0; padding:1rem .85rem; border:1px solid color-mix(in srgb,var(--accent) 19%, white); border-radius:.92rem; background:var(--tint); box-shadow:0 2px 4px #10291a09; }
 .metrics a:nth-child(2) { --accent:#b45f0c; --tint:#fffaf3; --disc:#ffedcf; }
@@ -229,7 +226,7 @@ html:has(.mapBox[data-full=true]) { overflow:hidden; }
   .top { margin:0 -1rem 1rem; padding-inline:1rem; border-radius:0; background-image:linear-gradient(90deg,#fafbf9 10%,#fafbf9ee 55%,#fafbf9b8),url('/content/rider-header.webp'); }
   .metrics { gap:.5rem; }
   .metrics a { padding:.7rem; gap:.45rem; }
-  .metrics small,.metrics a>svg,.locationPill span { display:none; }
+  .metrics small,.metrics a>svg { display:none; }
   .metrics strong { font-size:.76rem; }
   .stopHead { flex-wrap:wrap; }
   .stopBody { padding:1.15rem 1.1rem .6rem; }

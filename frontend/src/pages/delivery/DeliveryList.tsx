@@ -1,255 +1,187 @@
 /**
- * DeliveryList (/delivery-partner/deliveries): the partner's assigned deliveries (feature: delivery partner portal):
- * new ones waiting to be accepted and accepted ones being carried out, with search, the selected delivery's details,
- * the next step for it, and whether live location is on. Module: pages/delivery.
- * Hooks: useActiveDeliveries, useDeliveryActions, useLocationShare, useResource.
- * Trips (one checkout for several sellers, since 2026-12-22): a part collected with other sellers' parts for the same
- * customer says which part it is, and the amount shown is what is still due for all of them, collected once.
+ * DeliveryList (/delivery-partner/deliveries): the rider's deliveries. Module: pages/delivery.
+ *
+ * Four cards on top (to accept, in progress, completed, today's earnings), the queue on the left and the chosen
+ * delivery on the right with everything needed to carry it out. On a phone the chosen delivery takes the whole page,
+ * and the phone's back button returns to the queue.
+ *
+ * The address holds what is on screen: ?show= is the list (utils/deliveryQueue.ts; the menu's badge and the dashboard's
+ * cards link to one) and &order= the chosen delivery. So a reload, a link and the back button all show the same thing.
+ * A chosen delivery stays open when a step moves it to another list; nothing chosen means the first one is shown.
+ * Completed deliveries are searched and paged by the server; the open ones are few and are sorted here.
+ * Parts: deliveries/QueueCard and deliveries/DeliveryPanel. Hooks: useActiveDeliveries, useDeliveryActions,
+ * useLocationShare, useResource.
  */
-import { useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import {
-  Banknote, ChevronLeft, ChevronRight, Clock, Flag,
-  MapPin, Navigation, Package, Phone, Search, UserRound,
-} from "lucide-react";
-import { PrimaryAction } from "../../components/Delivery/DeliveryCard";
-import DeliverySteps from "../../components/Delivery/DeliverySteps";
-import { useLocationShare } from "../../components/Delivery/useLocationShare";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ChevronLeft, ChevronRight, CircleCheck, ClipboardCheck, Funnel, Package, Search, Truck, Wallet } from "lucide-react";
 import { EmptyCard, ErrorCard, LoadingCards } from "../../components/Delivery/States";
 import { useDeliveryActions } from "../../components/Delivery/useDeliveryActions";
+import { useLocationShare } from "../../components/Delivery/useLocationShare";
 import { deliveryApi, type PartnerDelivery } from "../../frontApisRoute/delivery";
 import { useResource } from "../../hooks/useResource";
-import { cedis, deliveryDirections, deliveryStatusLabel, deliveryTone, time } from "../../utils/delivery";
-import { paymentText, tripDue } from "../../utils/doorPayment";
-import { tripStepLabel } from "../../utils/oneCheckout";
+import { cedis } from "../../utils/delivery";
+import { cleanSearch, inQueue, QUEUE_ORDERS, viewFrom, type QueueOrder, type QueueView } from "../../utils/deliveryQueue";
+import DeliveryPanel from "./deliveries/DeliveryPanel";
+import QueueCard from "./deliveries/QueueCard";
+import LocationPill, { BlockedLocation } from "./LocationPill";
 import { useActiveDeliveries } from "./useActiveDeliveries";
-import { TO_ACCEPT_FILTER } from "../../utils/navBadges";
 import styles from "./DeliveryList.module.css";
 
-/** Live location is always on while an order is carried; there is nothing to switch. */
-const LOCATION = {
-  on: "On: customers can follow their order",
-  off: "Turns on by itself at pickup",
-  blocked: "Blocked: allow location in your phone's browser settings",
-};
-
-// The same groups as the dashboard: new deliveries waiting to be accepted, and accepted ones being carried out.
-const filters = [
-  { key: "all", label: "All" },
-  { key: "toAccept", label: "To accept" },
-  { key: "inProgress", label: "In progress" },
-  { key: "completed", label: "Completed" },
-] as const;
-type Filter = (typeof filters)[number]["key"];
-type Actions = ReturnType<typeof useDeliveryActions>;
-
-const toAccept = (delivery: PartnerDelivery) => delivery.status === "Assigned";
-
-function QueueStatus({ delivery }: { delivery: PartnerDelivery }) {
-  return <span className={styles.badge} data-tone={deliveryTone(delivery.status)}>{deliveryStatusLabel(delivery.status)}</span>;
-}
-
-/** The trip this delivery is a part of, when it travels with other parts; null when it travels alone. */
-const tripOf = (order: PartnerDelivery["order"]) => (order?.trip && order.trip.parts.length > 1 ? order.trip : null);
-/** "Part 1 of 2: ...", or null for a delivery travelling alone. */
-const tripLine = (order: PartnerDelivery["order"]) => {
-  const trip = tripOf(order);
-  return trip && order ? tripStepLabel(Math.max(0, trip.parts.findIndex((part) => part._id === order._id)), trip.parts.length) : null;
-};
-
-function QueueRow({ delivery, selected, onSelect }: {
-  delivery: PartnerDelivery; selected: boolean; onSelect: () => void;
-}) {
-  const { order } = delivery;
-  const address = order && (order.address.line1 || order.address.city);
-  const trip = tripOf(order);
-  return (
-    <li>
-      <button type="button" className={styles.queueRow} aria-pressed={selected} onClick={onSelect}>
-        <span className={styles.queueTop}>
-          <span className={styles.queueName}><strong>{order ? "Order #" + order.number : "Delivery"}</strong>
-            {order && <span>{order.recipient.name}</span>}
-          </span>
-          <QueueStatus delivery={delivery} />
-        </span>
-        {address && <span className={styles.queueAddress}><MapPin aria-hidden="true" /><span>{address}</span></span>}
-        {trip && <span className={styles.queueTrip}>{tripLine(order)}</span>}
-        <span className={styles.queueMeta}>
-          {order && <strong><Banknote aria-hidden="true" />{trip ? `${cedis(tripDue(order.total, trip))} for all ${trip.parts.length}` : cedis(order.total)}</strong>}
-          <span><Clock aria-hidden="true" />Assigned at {time(delivery.assignedAt)}</span>
-          <ChevronRight className={styles.rowChevron} aria-hidden="true" />
-        </span>
-      </button>
-    </li>
-  );
-}
-
-function SelectedDelivery({ delivery, actions }: { delivery: PartnerDelivery; actions: Actions }) {
-  const { order, status } = delivery;
-  const detailsPath = "/delivery-partner/deliveries/" + encodeURIComponent(delivery._id);
-  const complete = status === "Delivered";
-  const trip = tripOf(order);
-  return (
-    <>
-      <header className={styles.detailHeading}>
-        <div><h2>Delivery details</h2>{order && <p>Order #{order.number}</p>}</div>
-        <QueueStatus delivery={delivery} />
-      </header>
-      <div className={styles.detailBody}>
-        <DeliverySteps status={delivery.status} className={styles.progress} />
-        {trip && order && <p className={styles.queueTrip}>{tripLine(order)}: {trip.parts.map((part) => `${part.seller} (#${part.number})`).join(", ")}</p>}
-        {order ? <>
-          <div className={styles.infoRow}>
-            <span className={styles.iconTile}><UserRound aria-hidden="true" /></span>
-            <div><p className={styles.fieldLabel}>Customer</p><p className={styles.value}>{order.recipient.name}</p></div>
-            {order.recipient.phone && <a className={styles.outlineButton} href={"tel:" + order.recipient.phone}><Phone aria-hidden="true" />{order.recipient.phone}</a>}
-          </div>
-          <div className={styles.infoRow}>
-            <span className={styles.iconTile}><MapPin aria-hidden="true" /></span>
-            <div><p className={styles.fieldLabel}>Delivery address</p>
-              <p className={styles.value}>{[order.address.line1, order.address.line2].filter(Boolean).join(", ")}</p>
-              <p className={styles.muted}>{[order.address.city, order.address.region].filter(Boolean).join(", ")}</p>
-            </div>
-            <a className={styles.outlineButton} href={deliveryDirections(order.address)} target="_blank" rel="noreferrer"><Navigation aria-hidden="true" />Get directions</a>
-          </div>
-          <div className={styles.cash} data-paid={order.isPaid}>
-            <span className={styles.iconTile}><Banknote aria-hidden="true" /></span>
-            <div><h3>{paymentText(order)}</h3><p>{order.isPaid ? order.payment?.reference ? `Transaction ID ${order.payment.reference}` : "Paid" : complete ? "Unpaid" : trip ? `Amount to collect once, for all ${trip.parts.length} parts` : "Amount to collect"}</p></div>
-            <strong>{cedis(order.isPaid || complete ? order.total : tripDue(order.total, trip))}</strong>
-          </div>
-          {(order.deliveryInstructions || delivery.notes) && <div className={styles.instructions}>
-            {order.deliveryInstructions && <p><strong>Customer instructions</strong> {order.deliveryInstructions}</p>}
-            {delivery.notes && <p><strong>Delivery notes</strong> {delivery.notes}</p>}
-          </div>}
-          {!complete && <PrimaryAction delivery={delivery} actions={actions} className={styles.primary} />}
-        </> : <p className={styles.muted}>The order information is unavailable.</p>}
-        <footer className={styles.detailActions}>
-          {!complete && <button type="button" className={styles.report} disabled={actions.working !== null} onClick={() => {
-            if (status === "Assigned") actions.decline(delivery);
-            else actions.fail(delivery);
-          }}><Flag aria-hidden="true" />{status === "Assigned" ? "Decline delivery" : "Report an issue"}</button>}
-          <Link to={detailsPath}>View order details <ChevronRight aria-hidden="true" /></Link>
-        </footer>
-      </div>
-    </>
-  );
-}
+const TABS: { view: QueueView; label: string }[] = [
+  { view: "", label: "All" },
+  { view: "to-accept", label: "To Accept" },
+  { view: "in-progress", label: "In Progress" },
+];
 
 export default function DeliveryList() {
-  const { deliveries, summary, loaded, error, reload } = useActiveDeliveries({ liveSummary: false });
-  // The menu's "to accept" badge opens this page with ?show=to-accept: start on that tab (also when already here).
+  const { deliveries, summary, loaded, error, reload } = useActiveDeliveries();
+  const location = useLocationShare(deliveries, loaded);
   const [params, setParams] = useSearchParams();
-  const askedToAccept = `show=${params.get("show")}` === TO_ACCEPT_FILTER;
-  const [filter, setFilter] = useState<Filter>(askedToAccept ? "toAccept" : params.get("show") === "in-progress" ? "inProgress" : "all");
-  const [asked, setAsked] = useState(askedToAccept);
+  const route = useLocation();
+  const navigate = useNavigate();
+  const view = viewFrom(params.get("show"));
+  const chosen = params.get("order");
+  const completed = view === "completed";
+
   const [search, setSearch] = useState("");
   const [historySearch, setHistorySearch] = useState("");
+  const [order, setOrder] = useState<QueueOrder>("urgent");
+  const [sorting, setSorting] = useState(false);
   const [page, setPage] = useState(1);
-  if (asked !== askedToAccept) {
-    setAsked(askedToAccept);
-    if (askedToAccept) { setFilter("toAccept"); setPage(1); }
-  }
-  const [selectedId, setSelectedId] = useState<string>();
-  const detail = useRef<HTMLElement>(null);
-  const location = useLocationShare(deliveries, loaded);
-  const completed = filter === "completed";
-  const query = search.trim().replace(/^#/, "").trim();
-  const history = useResource(completed ? "delivery-queue:" + historySearch + ":" + page : null, () =>
+  const history = useResource(completed ? `delivery-queue:${historySearch}:${page}` : null, () =>
     deliveryApi.history({ status: "Delivered", q: historySearch, page }));
-  const actions = useDeliveryActions(() => {
-    reload();
-    history.reload();
-  });
+  const actions = useDeliveryActions(() => { reload(); history.reload(); });
 
-  const submitHistorySearch = () => {
-    if (!completed || query === historySearch) return;
-    setHistorySearch(query);
-    setPage(1);
-  };
-
-  const waiting = deliveries.filter(toAccept);
-  const moving = deliveries.filter((delivery) => !toAccept(delivery));
-  const counts = { all: deliveries.length, toAccept: waiting.length, inProgress: moving.length, completed: summary?.completed };
-  const searchTerm = query.toLowerCase();
-  const openQueue = filter === "toAccept" ? waiting : filter === "inProgress" ? moving : deliveries;
-  const filtered = openQueue.filter((delivery) => !searchTerm ||
-    [delivery.order?.number, delivery.order?.recipient.name].some((field) => field?.toLowerCase().includes(searchTerm)));
+  const listed = completed ? history.data?.deliveries ?? [] : inQueue(deliveries, view, search, order);
   const pending = completed ? history.loading : !loaded && !error;
   const failure = completed ? history.error : error;
-  const rows = completed ? (pending ? [] : history.data?.deliveries ?? []) : filtered;
-  const total = completed ? history.data?.pagination.total : rows.length;
-  const pager = completed && !pending && !failure ? history.data?.pagination : null;
-  const selection = rows.find((delivery) => delivery._id === selectedId) ?? rows[0];
-  const select = (id: string) => {
-    setSelectedId(id);
-    if (window.matchMedia("(max-width: 53rem), (min-width: 64rem) and (max-width: 71rem)").matches) {
-      detail.current?.focus();
-    }
+  const pages = completed && !pending && !failure ? history.data?.pagination : null;
+  const total = completed ? history.data?.pagination.total : listed.length;
+  const known = completed ? listed : deliveries;
+  const opened = known.find(({ _id }) => _id === chosen);
+  const shown = opened ?? listed[0];
+
+  const waiting = deliveries.filter(({ status }) => status === "Assigned").length;
+  const counts: Partial<Record<QueueView, number>> = { "": deliveries.length, "to-accept": waiting, "in-progress": deliveries.length - waiting };
+
+  const address = (show: QueueView, id?: string) => ({ ...(show && { show }), ...(id && { order: id }) });
+  const openList = (next: QueueView) => {
+    setPage(1);
+    if (next === "completed") setHistorySearch(cleanSearch(search));
+    setParams(address(next), { replace: true });
+  };
+  // The first choice adds a step to the browser's history, so "back" returns to the queue; later ones replace it.
+  const choose = (id: string) => setParams(address(view, id), chosen ? { replace: true, state: route.state } : { state: { fromQueue: true } });
+  const backToQueue = () => {
+    if ((route.state as { fromQueue?: boolean } | null)?.fromQueue) navigate(-1);
+    else setParams(address(view), { replace: true });
+  };
+  // Working on a delivery chooses it, so the same one stays on screen after its status changes.
+  const keep = (delivery: PartnerDelivery) => { if (delivery._id !== chosen) choose(delivery._id); };
+  const typeSearch = (text: string) => {
+    setSearch(text);
+    if (chosen) setParams(address(view), { replace: true });
   };
 
+  // Where the queue is hidden (phones), a chosen delivery opens at its top, and going back returns to the same card.
+  const queue = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const queueTop = useRef(0);
+  const alone = useRef(false);
+  const openedId = opened?._id;
+  useEffect(() => {
+    if (openedId && !queue.current?.offsetParent) {
+      alone.current = true;
+      window.scrollTo(0, 0);
+      panel.current?.focus({ preventScroll: true });
+    } else if (alone.current) {
+      alone.current = false;
+      window.scrollTo(0, queueTop.current);
+    }
+  }, [openedId]);
+
+  const noMatch = Boolean(completed ? historySearch : cleanSearch(search));
+  const cards = [
+    { view: "to-accept" as const, label: "To Accept", value: loaded ? waiting : null, icon: ClipboardCheck, tone: "amber" },
+    { view: "in-progress" as const, label: "In Progress", value: loaded ? deliveries.length - waiting : null, icon: Truck, tone: "blue" },
+    { view: "completed" as const, label: "Completed", value: summary?.completed, icon: CircleCheck, tone: "green" },
+  ];
+
   return (
-    <div className={styles.page}>
-      <div className={styles.toolbar}>
-        <div><h1>Deliveries</h1><p>Manage and complete your assigned orders.</p></div>
-        <section className={styles.location} aria-labelledby="queue-location-heading">
-          <span className={styles.iconTile}><MapPin aria-hidden="true" /></span>
-          <div role="status"><h2 id="queue-location-heading">Live location</h2>
-            <p>{LOCATION[location.state]}</p>
-          </div>
-          {location.state === "blocked" && <button className={styles.outlineButton} type="button" onClick={location.retry}>Try again</button>}
-        </section>
-        <div className={styles.filters} role="group" aria-label="Filter deliveries">
-          {filters.map(({ key, label }) => <button key={key} type="button" aria-pressed={filter === key}
-            onClick={() => {
-              setFilter(key); setPage(1); if (key === "completed") setHistorySearch(query);
-              // Another tab: drop the badge's filter from the address, so the menu link can open "To accept" again.
-              if (asked && key !== "toAccept") setParams({}, { replace: true });
+    <>
+      <LocationPill state={location.state} />
+      <div className={styles.page} data-open={opened ? "" : undefined}>
+        <header className={styles.top}>
+          <span aria-hidden="true"><Truck /></span>
+          <div><h1>My Deliveries</h1><p>Manage your assigned deliveries, pick up orders, collect payments and complete deliveries.</p></div>
+        </header>
+        <BlockedLocation {...location} />
+
+        <div className={styles.cards}>
+          {cards.map(({ view: opens, label, value, icon: Icon, tone }) => (
+            <button key={opens} type="button" data-tone={tone} aria-pressed={view === opens} onClick={() => openList(opens)}>
+              <i aria-hidden="true"><Icon /></i><span>{label}<strong>{value ?? "–"}</strong></span>
+            </button>
+          ))}
+          <Link to="/delivery-partner/earnings" data-tone="green">
+            <i aria-hidden="true"><Wallet /></i><span>Today's Earnings<strong>{summary?.earnings ? cedis(summary.earnings.total) : "–"}</strong></span>
+          </Link>
+        </div>
+
+        <div className={styles.columns}>
+          <section ref={queue} className={styles.queue} aria-labelledby="queue-heading">
+            <div className={styles.queueHead}>
+              <h2 id="queue-heading">{completed ? "Completed" : "Delivery Queue"}{!pending && !failure && total != null && ` (${total})`}</h2>
+              {!completed && <button type="button" aria-expanded={sorting} aria-controls="queue-sort" aria-label="Sort the queue" title="Sort the queue"
+                data-changed={order !== "urgent" || undefined} onClick={() => setSorting(!sorting)}><Funnel aria-hidden="true" /></button>}
+            </div>
+            {sorting && !completed && <fieldset id="queue-sort" className={styles.sort}>
+              <legend>Show first</legend>
+              {QUEUE_ORDERS.map(({ key, label }) => <label key={key}>
+                <input type="radio" name="queue-order" value={key} checked={order === key} onChange={() => setOrder(key)} />{label}
+              </label>)}
+            </fieldset>}
+            <div className={styles.tabs} role="group" aria-label="Filter the queue">
+              {TABS.map(({ view: opens, label }) => <button key={label} type="button" aria-pressed={view === opens} onClick={() => openList(opens)}>
+                {label} ({loaded ? counts[opens] : "–"})
+              </button>)}
+            </div>
+            <form className={styles.search} role="search" onSubmit={(event) => {
+              event.preventDefault();
+              if (completed) { setHistorySearch(cleanSearch(search)); setPage(1); }
             }}>
-            {label} ({(key === "completed" || loaded) ? counts[key] ?? "–" : "–"})
-          </button>)}
+              <Search aria-hidden="true" />
+              <label className="sr-only" htmlFor="queue-search">{completed ? "Search by order ID" : "Search by order ID or customer name"}</label>
+              <input id="queue-search" type="search" enterKeyHint="search" maxLength={100} value={search}
+                placeholder={completed ? "Search by order ID…" : "Search by order ID or customer name…"} onChange={(event) => typeSearch(event.target.value)} />
+              {completed && <button type="submit">Search</button>}
+            </form>
+
+            {failure && !pending ? <ErrorCard message={failure} onRetry={completed ? history.reload : reload} />
+              : pending ? <LoadingCards />
+              : listed.length ? <ul className={styles.list} onClickCapture={() => { if (!chosen) queueTop.current = window.scrollY; }}>
+                {listed.map((delivery) => <QueueCard key={delivery._id} delivery={delivery} selected={shown?._id === delivery._id} onSelect={() => choose(delivery._id)} />)}
+              </ul>
+              : <EmptyCard icon={Package} title={noMatch ? "No matching deliveries" : completed ? "Nothing completed yet" : "No deliveries here"}
+                  text={noMatch ? completed ? "Check the order ID and try again." : "Try another order ID or customer name." : completed ? "Orders you deliver appear here." : "Orders given to you appear here by themselves."} />}
+
+            {pages && pages.totalPages > 1 && <div className={styles.pages}>
+              <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft aria-hidden="true" /></button>
+              <span>Page {pages.page} of {pages.totalPages}</span>
+              <button type="button" aria-label="Next page" disabled={page >= pages.totalPages} onClick={() => setPage(page + 1)}><ChevronRight aria-hidden="true" /></button>
+            </div>}
+          </section>
+
+          <section ref={panel} className={styles.panel} tabIndex={-1} aria-label="Chosen delivery">
+            {shown && !pending && !failure
+              ? <DeliveryPanel key={shown._id} delivery={shown} onBack={backToQueue}
+                  actions={{ ...actions, next: (delivery) => { keep(delivery); actions.next(delivery); } }} />
+              : <div className={styles.nothing}><Truck aria-hidden="true" /><p>{pending ? "Loading your deliveries…" : "Choose a delivery to see where to go and what to collect."}</p></div>}
+          </section>
         </div>
       </div>
-
-      <div className={styles.columns}>
-        <section className={styles.panel} aria-labelledby="queue-heading">
-          <form className={styles.searchBar} role="search" onSubmit={(event) => {
-            event.preventDefault();
-            submitHistorySearch();
-          }}>
-            <label className="sr-only" htmlFor="queue-search">Search by order ID or customer name</label>
-            {completed ? <button type="submit" aria-label="Search completed deliveries"><Search aria-hidden="true" /></button> : <Search aria-hidden="true" />}
-            <input id="queue-search" type="search" placeholder="Search by order ID or customer name…" value={search} maxLength={100}
-              enterKeyHint="search" onChange={(event) => setSearch(event.target.value)} />
-          </form>
-          <div className={styles.queue}>
-            <h2 id="queue-heading">Delivery queue
-              {!pending && !failure && total != null && <span> · {total} {total === 1 ? "order" : "orders"}</span>}
-            </h2>
-            {failure && !pending ? <ErrorCard message={failure} onRetry={completed ? history.reload : reload} />
-              : pending ? <LoadingCards count={1} />
-              : rows.length ? <ul className={styles.queueList}>
-                {rows.map((delivery) => <QueueRow key={delivery._id} delivery={delivery} selected={selection?._id === delivery._id}
-                  onSelect={() => select(delivery._id)} />)}
-              </ul> : <EmptyCard icon={Package} title={(completed ? historySearch : query) ? "No matching deliveries" : completed ? "No completed deliveries" : "No deliveries to show"}
-                text={(completed ? historySearch : query) ? "Try another order ID or customer name." : completed ? "Completed orders appear here." : "Assigned orders appear here as soon as they're available."} />}
-            {pager && pager.totalPages > 1 && <div className={styles.pagination}>
-              <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft aria-hidden="true" /></button>
-              <span>Page {pager.page} of {pager.totalPages}</span>
-              <button type="button" aria-label="Next page" disabled={page >= pager.totalPages} onClick={() => setPage(page + 1)}><ChevronRight aria-hidden="true" /></button>
-            </div>}
-          </div>
-        </section>
-
-        <section className={styles.panel + " " + styles.details} ref={detail} tabIndex={-1} aria-label="Selected delivery">
-          {selection && !pending && !failure ? <SelectedDelivery key={selection._id} delivery={selection} actions={actions} /> : <>
-            <header className={styles.detailHeading}><h2>Delivery details</h2></header>
-            <div className={styles.detailBody}>
-              {pending ? <LoadingCards count={1} /> : <p className={styles.muted}>Select a delivery to see its details.</p>}
-            </div>
-          </>}
-        </section>
-      </div>
       {actions.dialogs}
-    </div>
+    </>
   );
 }
