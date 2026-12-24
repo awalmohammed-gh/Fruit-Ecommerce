@@ -5,6 +5,7 @@
  */
 export const HOME_SECTIONS = [
   { key: "deals", label: "Flash Deals" },
+  { key: "brandInvite", label: "Advertise your brand (invites businesses)" },
   { key: "affordable", label: "Affordable Finds" },
   { key: "recent", label: "Recently Viewed" },
   { key: "sponsored", label: "Sponsored Products" },

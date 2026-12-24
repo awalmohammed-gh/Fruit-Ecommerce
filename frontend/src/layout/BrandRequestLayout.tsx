@@ -1,25 +1,32 @@
 /**
- * The environment of the brand request page (2026-12-22). Module: layout.
- * Routes (App.tsx): /promote-your-brand (pages/promoteBrand/PromoteBrand.tsx), where a business asks to advertise, and
- * /promote-your-brand/pay (BrandPay.tsx), where it pays with its private link.
+ * The environment of the pages for brands (2026-12-22). Module: layout.
+ * Routes (App.tsx): /promote-your-brand (pages/promoteBrand/BrandLanding.tsx), which shows and explains it,
+ * /promote-your-brand/start (PromoteBrand.tsx), where a business asks to advertise, and /promote-your-brand/pay (BrandPay.tsx), where it pays with its private link.
  *
  * It isn't for shoppers, so it sits outside the customer store: no store header, search, categories, footer or phone
- * bottom bar. The header has the GreenFarm logo (back to the store), "Brand advertising", Help (GreenFarm's phone and
- * email in a small panel, closed by Escape or a click outside) and Exit.
+ * bottom bar. The header has the GreenFarm logo and "Brand advertising" (to /promote-your-brand), on that page links to
+ * its parts and a button to the form (from 1180px; the page has them too), Help (GreenFarm's phone and
+ * email in a small panel, closed by Escape or a click outside) and Exit, back to the store.
  * It uses the seller application's header styles (seller-center.css and onboarding.css, the sc- and ob- classes), like
  * layout/DeliveryOnboardingLayout.tsx. Reusable: no. Security: display only.
  */
 import { Suspense, useEffect, useId, useRef, useState } from "react";
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { CircleHelpIcon, MailIcon, PhoneIcon, XIcon } from "lucide-react";
 import StoreIcon from "../components/brand/StoreIcon";
 import Loading from "../components/card/Loading";
 import { useSellerSupport } from "../hooks/useSellerSupport";
 import "../pages/sellerCenter/seller-center.css";
 import "../pages/sellerCenter/onboarding.css";
+import styles from "./BrandRequestLayout.module.css";
+
+const HOME = "/promote-your-brand";
+/** The parts of the page for brands (pages/promoteBrand/BrandLanding.tsx), by their ids. */
+const PARTS = [["how", "How it goes"], ["packages", "Packages"], ["questions", "Questions"]] as const;
 
 export default function BrandRequestLayout() {
   const support = useSellerSupport();
+  const onHome = useLocation().pathname.replace(/\/$/, "") === HOME;
   const [helpOpen, setHelpOpen] = useState(false);
   const panelId = useId();
   const helpRef = useRef<HTMLDivElement>(null);
@@ -36,13 +43,15 @@ export default function BrandRequestLayout() {
       <a href="#ob-main" className="sc-skip">Skip to content</a>
       <header className="ob-header">
         <div className="ob-header-inner">
-          <Link to="/" className="ob-brand" aria-label="GreenFarm store">
+          <Link to={HOME} className="ob-brand" aria-label="GreenFarm brand advertising">
             <StoreIcon size={32} />
             <span className="ob-brand-name">Green<strong>Farm</strong></span>
             <span className="ob-brand-divider" aria-hidden="true" />
             <span className="ob-brand-tag">Brand advertising</span>
           </Link>
+          {onHome && <nav className={styles.parts} aria-label="On this page">{PARTS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}</nav>}
           <div className="ob-header-actions">
+            {onHome && <Link to={`${HOME}/start`} className={styles.start}>Advertise my brand</Link>}
             <div className="ob-help" ref={helpRef}>
               <button type="button" className="ob-header-button" aria-label="Help" aria-expanded={helpOpen} aria-controls={panelId} onClick={() => setHelpOpen((open) => !open)}>
                 <CircleHelpIcon aria-hidden="true" /> <span>Help</span>

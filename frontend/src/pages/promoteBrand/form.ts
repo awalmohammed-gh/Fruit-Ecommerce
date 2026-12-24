@@ -3,8 +3,8 @@
  * Used by PromoteBrand.tsx and its steps. The server checks everything again (backend/services/brandAdverts.ts).
  */
 import type { BrandOptions, PackageKey } from "../../frontApisRoute/brands";
-import { fullDuring, moment, startOf } from "../../utils/brandTimes";
-import { formatBytes } from "../../utils/uploadRules";
+import { fullDuring, moment, startOf } from "../../utils/brandTimes.ts";
+import { formatBytes } from "../../utils/uploadRules.ts";
 
 export interface Answers {
   /** "unsure": GreenFarm chooses. "yes": GreenFarm makes the picture. */
@@ -16,6 +16,11 @@ export interface Pictures { wide: File | null; phone: File | null }
 export type Problems = Partial<Record<Key | "picture", string>>;
 export const EMPTY: Answers = { package: "", design: "no", day: "", time: "08:00", company: "", contactName: "", phone: "", email: "", website: "", message: "", fax: "" };
 export const STEPS = ["Package", "Picture", "Details"] as const;
+
+const CHOICES: readonly string[] = ["starter", "standard", "premium", "full", "unsure"] satisfies Answers["package"][];
+/** What is already known when the form opens: the package from the address, if it is one, and the name tried before. */
+export const firstAnswers = (chosen: string | null, company: string): Answers =>
+  ({ ...EMPTY, company, package: chosen && CHOICES.includes(chosen) ? chosen as Answers["package"] : "" });
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const packageOf = (form: Answers, options: BrandOptions | null) => options?.packages.find((entry) => entry.key === form.package) ?? null;

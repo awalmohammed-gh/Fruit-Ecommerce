@@ -1,0 +1,106 @@
+/* The page for brands (BrandLanding.tsx), inside layout/BrandRequestLayout.tsx, whose --sc- colours it uses. The maize
+   lead continues the home page's banner (components/landing/BrandInvite.module.css). */
+.page { padding-bottom: 0; }
+.inner { width: min(72rem, 92%); margin-inline: auto; }
+.page > .inner { padding-top: clamp(2.5rem, 5vw, 4.25rem); scroll-margin-top: 3rem; }
+.page h1, .page h2 { font-weight: 700; letter-spacing: -.03em; line-height: 1.12; color: var(--sc-ink); text-wrap: balance; }
+.page h2 { font-size: clamp(1.35rem, 1.1rem + 1vw, 1.9rem); }
+.page h3 { font-size: var(--gf-type-card); font-weight: 650; line-height: 1.3; color: var(--sc-ink); }
+/* Weak on purpose (:where): the example store inside the page has its own sizes. */
+:where(.page) p { font-size: var(--gf-type-body); line-height: 1.6; }
+
+.lead { padding-block: clamp(1.75rem, 4vw, 3.25rem) clamp(1.75rem, 3.5vw, 3rem); background: #f4e7bf; }
+.head h1 { font-size: clamp(1.8rem, 1.2rem + 3vw, 3.35rem); }
+.head p { max-width: 44rem; margin-top: .75rem; color: #3b4a36; }
+
+.tryIt { display: grid; grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr); align-items: start; gap: clamp(1.5rem, 4vw, 3.5rem); margin-top: clamp(1.25rem, 2.6vw, 2.25rem); }
+.controls { display: grid; gap: 1.1rem; min-width: 0; }
+.field { display: grid; gap: .4rem; }
+.field label, .label { font-size: var(--gf-type-label); font-weight: 600; }
+.field input:not([hidden]) { width: 100%; min-height: 3rem; padding: .5rem .9rem; border: 1.5px solid #8f8a63; border-radius: .7rem; background: #fff; color: var(--sc-ink); font: inherit; font-size: 1.0625rem; font-weight: 600; }
+.field input::placeholder { color: #6b6f5b; font-weight: 400; }
+.field input:focus { border-color: #1b6b3a; outline: 3px solid rgb(27 107 58 / .22); }
+.pictureRow { display: flex; flex-wrap: wrap; gap: .5rem; }
+.quiet { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .4rem .95rem; border: 1.5px solid #8f8a63; border-radius: .7rem; background: transparent; color: var(--sc-ink); font: inherit; font-size: var(--gf-type-label); font-weight: 600; cursor: pointer; }
+.quiet:hover { border-color: var(--sc-ink); background: #fff8e0; }
+.quiet svg { width: 1.1rem; height: 1.1rem; }
+.page .note { color: #4a5540; font-size: var(--gf-type-label); }
+.page .problem { color: #9b1c14; font-size: var(--gf-type-label); }
+.problem button { min-height: 2.75rem; padding-inline: .5rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+.show { display: grid; gap: 1rem; min-width: 0; }
+.screens { display: flex; justify-self: center; gap: .25rem; padding: .25rem; border-radius: .85rem; background: #e4d5a4; }
+.screens button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.5rem; padding: .3rem .95rem; border: 0; border-radius: .65rem; background: none; color: #3b4a36; font: inherit; font-size: var(--gf-type-label); font-weight: 600; cursor: pointer; }
+.screens button[aria-pressed=true] { background: #fff; color: var(--sc-ink); }
+.screens svg { width: 1rem; height: 1rem; }
+
+.leadLinks { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin-top: clamp(1.25rem, 2.6vw, 2rem); }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.1rem; padding: .5rem 1.5rem; border-radius: .8rem; background: var(--sc-green); color: #fff; font-size: 1rem; font-weight: 600; text-decoration: none; }
+.primary:hover { background: #2d4a35; }
+.primary svg { width: 1.15rem; height: 1.15rem; }
+.textLink { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--sc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: .25em; }
+
+/* How it goes: a real order, so it is numbered and joined by a line. */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 1.6rem; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; padding: 0 1.5rem 0 0; counter-increment: step; }
+.steps li::before { content: counter(step); position: relative; z-index: 1; display: grid; place-items: center; width: 2.35rem; height: 2.35rem; margin-bottom: .85rem; border-radius: 50%; background: var(--sc-green); color: #fff; font-weight: 700; }
+.steps li:not(:last-child)::after { content: ""; position: absolute; top: 1.1rem; left: 2.35rem; right: 0; height: 2px; background: #c9d3cb; }
+.steps p { margin-top: .3rem; color: var(--sc-muted); }
+
+.packages { display: grid; margin-top: 1rem; padding: 0; list-style: none; }
+.packages li { display: grid; grid-template-columns: 68px minmax(0, 1fr) 5.5rem minmax(7rem, auto) auto; align-items: center; gap: .5rem 1.25rem; padding-block: 1.1rem; border-top: 1px solid #d6ddd5; }
+.packages li:last-child { border-bottom: 1px solid #d6ddd5; }
+.packageText p, .days, .page .price { color: var(--sc-muted); }
+.page .price { font-size: var(--gf-type-label); }
+.price strong { color: var(--sc-ink); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.packages li:last-child .packageText { grid-column: 2 / 5; }
+.unsure { display: grid; place-items: center; width: 68px; height: 52px; border: 1.5px dashed #9fb0a4; border-radius: 8px; color: var(--sc-leaf); font-size: 1.4rem; font-weight: 700; }
+.choose { display: inline-flex; align-items: center; justify-content: center; min-width: 6.25rem; min-height: 2.75rem; padding: .3rem 1rem; border: 1.5px solid var(--sc-green); border-radius: .7rem; color: var(--sc-green); font-size: var(--gf-type-body); font-weight: 600; text-decoration: none; }
+.choose:hover { background: var(--sc-green); color: #fff; }
+.loading { height: 24rem; margin-top: 1rem; border-radius: 1rem; background: #e9ede8; }
+
+/* The two shapes, drawn in their real proportions. */
+.pictures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem); }
+.pictures > div > p { margin-top: .6rem; color: var(--sc-muted); }
+.shapes { display: flex; align-items: flex-end; gap: 1rem; }
+.shapes p { display: grid; place-content: center; border: 1.5px dashed #7f9486; border-radius: .75rem; background: #fff; text-align: center; line-height: 1.35; }
+.shapes strong { font-size: var(--gf-type-label); }
+.shapes span { color: var(--sc-muted); font-size: var(--gf-type-label); }
+.wideShape { flex: 3.5; aspect-ratio: 1820 / 520; }
+.phoneShape { flex: 1.45; aspect-ratio: 1080 / 675; }
+
+.questions { margin-top: .9rem; border-bottom: 1px solid #d6ddd5; }
+.questions details { border-top: 1px solid #d6ddd5; }
+.questions summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding-block: .6rem; color: var(--sc-ink); font-size: 1rem; font-weight: 600; cursor: pointer; list-style: none; }
+.questions summary::-webkit-details-marker { display: none; }
+.questions summary::after { content: ""; flex: none; width: .55rem; height: .55rem; margin-right: .25rem; border: solid var(--sc-leaf); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s ease; }
+.questions details[open] summary::after { transform: rotate(225deg); }
+.questions details p { max-width: 46rem; padding-bottom: 1.1rem; color: var(--sc-muted); }
+.questions a { color: var(--sc-leaf); font-weight: 600; text-decoration: underline; }
+
+.last { margin-top: clamp(2.5rem, 5vw, 4.25rem); padding-block: clamp(2rem, 4vw, 3.25rem); background: #f4e7bf; }
+.last p { margin: .35rem 0 1.25rem; color: #3b4a36; }
+
+/* The store stands straight under the name, so its change is seen while typing; the places and the picture follow. */
+@media (max-width: 900px) {
+  .tryIt { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .controls { display: contents; }
+  .controls > :not(:first-child) { order: 1; }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .steps li { min-height: 5rem; padding: 0 0 1.35rem 3.4rem; }
+  .steps li:last-child { min-height: 0; padding-bottom: 0; }
+  .steps li::before { position: absolute; top: 0; left: 0; margin: 0; }
+  .steps li:not(:last-child)::after { top: 2.35rem; bottom: 0; left: 1.1rem; right: auto; width: 2px; height: auto; }
+  .pictures { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .packages li { grid-template-columns: 68px minmax(0, 1fr) auto; row-gap: 0; }
+  .packages .days { grid-column: 2; grid-row: 2; }
+  .packages .price { grid-column: 2; grid-row: 3; }
+  .packages .choose { grid-column: 3; grid-row: 1 / 4; min-width: 5.25rem; }
+  .packages li:last-child .packageText { grid-column: 2; }
+  .shapes { flex-direction: column; align-items: stretch; }
+  .phoneShape { width: 60%; }
+  .leadLinks .primary, .last .primary { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .questions summary::after { transition: none; } }

@@ -44,6 +44,7 @@ const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Categories = lazyPage(() => import("./pages/Categories"));
 const Wishlist = lazyPage(() => import("./pages/Wishlist"));
+const BrandLanding = lazyPage(() => import("./pages/promoteBrand/BrandLanding"));
 const PromoteBrand = lazyPage(() => import("./pages/promoteBrand/PromoteBrand"));
 const BrandPay = lazyPage(() => import("./pages/promoteBrand/BrandPay"));
 const Notifications = lazyPage(() => import("./pages/Notifications"));
@@ -333,9 +334,10 @@ const App = () => {
           <Route path="/delivery-partner/status" element={<DeliveryStatus />} />
         </Route>
 
-        {/* Businesses that don't sell here ask to advertise: also outside the store, with only the form. */}
+        {/* Businesses that don't sell here ask to advertise: also outside the store. First the page that shows how it looks, then the form. */}
         <Route element={<BrandRequestLayout />}>
-          <Route path="/promote-your-brand" element={<PromoteBrand />} />
+          <Route path="/promote-your-brand" element={<BrandLanding />} />
+          <Route path="/promote-your-brand/start" element={<PromoteBrand />} />
           <Route path="/promote-your-brand/pay" element={<BrandPay />} />
         </Route>
 

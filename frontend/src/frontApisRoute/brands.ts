@@ -1,7 +1,7 @@
 /**
  * Brand advertising (2026-12-22): outside businesses that pay to show a picture advert. Module: marketing API.
  * - Anyone: brandsApi.options (packages and full times) and brandsApi.enquire (the answers with the pictures or GIFs),
- *   for the form at /promote-your-brand.
+ *   for /promote-your-brand and its form (/promote-your-brand/start).
  * - A brand with its private link: payView, startPay and renew (/promote-your-brand/pay). The code from the link is the
  *   only key; it is sent in the body, never in an address.
  * - Marketing: requests, brands and campaigns (/api/admin/marketplace/brand-…); approving and sending back are the

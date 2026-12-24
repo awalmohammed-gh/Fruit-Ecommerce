@@ -6,11 +6,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ImagePlusIcon, Trash2Icon } from "lucide-react";
 import BrandPicture from "../../components/brands/BrandPicture";
-import { BRAND_PLACES, PHONE_PICTURE, placeName, WIDE_PICTURE, type BrandOptions, type BrandPlace } from "../../frontApisRoute/brands";
+import { BRAND_PLACES, PHONE_PICTURE, placeName, WIDE_PICTURE, type BrandOptions } from "../../frontApisRoute/brands";
 import { useUploadRule } from "../../hooks/useUploadRule";
 import { cedis, dayFromNow, endOf, moment, startOf } from "../../utils/brandTimes";
 import { acceptOf, limitLabel, uploadProblem } from "../../utils/uploadRules";
 import { packageOf, type Answers, type Key, type Pictures, type Problems } from "./form";
+import PlaceSketch from "./PlaceSketch";
 import styles from "./PromoteBrand.module.css";
 
 export interface StepProps { form: Answers; problems: Problems; busy: boolean; options: BrandOptions | null; change: (key: Key, value: string) => void }
@@ -25,19 +26,6 @@ function Field({ name, label, optional, hint, problem, children }: FieldProps) {
       {children({ id, name, className: styles.box!, ...(problem && { "aria-invalid": true as const }), ...(note && { "aria-describedby": `${id}-note` }) })}
       {note && <p id={`${id}-note`} className={problem ? styles.problem : styles.hint}>{note}</p>}
     </div>
-  );
-}
-
-/** A tiny page with the package's places filled in, so nobody has to imagine them. */
-function PlaceSketch({ places }: { places: BrandPlace[] }) {
-  const on = (place: BrandPlace) => places.includes(place) ? styles.sketchOn : styles.sketchOff;
-  const home = places.some((place) => place !== "category");
-  return (
-    <svg className={styles.sketch} viewBox="0 0 68 52" aria-hidden="true">
-      <rect x="1" y="1" width="66" height="50" rx="7" className={styles.sketchPage} />
-      {home ? <><rect x="7" y="6" width="54" height="15" rx="2.5" className={on("home-banner")} /><rect x="7" y="24" width="54" height="5" rx="2.5" className={styles.sketchOff} /><rect x="7" y="32" width="54" height="8" rx="2.5" className={on("home-row")} /><rect x="7" y="43" width="54" height="4" rx="2" className={styles.sketchOff} /></>
-        : <>{[7, 26, 45].map((x) => <rect key={x} x={x} y="6" width="16" height="12" rx="2.5" className={styles.sketchOff} />)}<rect x="7" y="22" width="54" height="10" rx="2.5" className={on("category")} />{[7, 26, 45].map((x) => <rect key={x} x={x} y="36" width="16" height="11" rx="2.5" className={styles.sketchOff} />)}</>}
-    </svg>
   );
 }
 
