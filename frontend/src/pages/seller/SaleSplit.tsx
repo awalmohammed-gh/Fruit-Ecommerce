@@ -1,6 +1,6 @@
 /**
  * SaleSplit: how the money of a seller's sale is shared: the total, GreenFarm's cut and the seller's cut, as a bar and
- * in words. Module: pages/seller. Used by SellerOrderDetail (one order) and SellerEarnings (every paid order).
+ * in words. Module: pages/seller. Used by SellerOrderDetail.
  *
  * Props: total (what the goods sold for), greenfarm (its percentage, in money), seller (what is left for the seller),
  * rate (" (10%)" when one percentage applies to everything), refunded (what a refund costs the seller, after GreenFarm

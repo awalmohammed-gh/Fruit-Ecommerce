@@ -65,15 +65,20 @@ const short = (value: Date, options: Intl.DateTimeFormatOptions) => value.toLoca
 /** One column of the income chart: its axis label, its full name, and each source's money in it. */
 export interface IncomeColumn { label: string; detail: string; start: Date; values: Record<IncomeSource, number>; total: number }
 
-/** The chart's columns with their labels. A week or month cut short by the period's start says from which day. */
+/** A chart column's axis label and full name. A week or month cut short by the period's start says from which day. */
+export function columnName(bucket: { start: string; end: string }, unit: Income["unit"]) {
+  const start = new Date(bucket.start), last = new Date(new Date(bucket.end).getTime() - 86_400_000);
+  const label = unit === "month" ? short(start, { month: "short" }) : short(start, { day: "numeric", month: "short" });
+  const detail = unit === "day" ? short(start, { weekday: "long", day: "numeric", month: "long" })
+    : unit === "week" ? `${short(start, { day: "numeric", month: "short" })} to ${short(last, { day: "numeric", month: "short" })}`
+    : start.getUTCDate() === 1 ? short(start, { month: "long", year: "numeric" }) : `${short(start, { day: "numeric", month: "long" })} to ${short(last, { day: "numeric", month: "long", year: "numeric" })}`;
+  return { start, label, detail };
+}
+
+/** The income chart's columns with their names. */
 export function incomeColumns({ buckets, unit }: Pick<Income, "buckets" | "unit">): IncomeColumn[] {
   return buckets.map((bucket) => {
-    const start = new Date(bucket.start), last = new Date(new Date(bucket.end).getTime() - 86_400_000);
-    const label = unit === "month" ? short(start, { month: "short" }) : short(start, { day: "numeric", month: "short" });
-    const detail = unit === "day" ? short(start, { weekday: "long", day: "numeric", month: "long" })
-      : unit === "week" ? `${short(start, { day: "numeric", month: "short" })} to ${short(last, { day: "numeric", month: "short" })}`
-      : start.getUTCDate() === 1 ? short(start, { month: "long", year: "numeric" }) : `${short(start, { day: "numeric", month: "long" })} to ${short(last, { day: "numeric", month: "long", year: "numeric" })}`;
     const total = Math.round(Object.values(bucket.values).reduce((sum, value) => sum + value, 0) * 100) / 100;
-    return { label, detail, start, values: bucket.values, total };
+    return { ...columnName(bucket, unit), values: bucket.values, total };
   });
 }

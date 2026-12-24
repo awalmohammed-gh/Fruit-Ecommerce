@@ -90,7 +90,7 @@ The code is in `backend/services/paystackTransfers.ts`.
 
 ### When a seller asks for their money
 
-Sellers don't have to wait for the promised day: **Request withdrawal** on their Earnings page asks for everything that is
+Sellers don't have to wait for the promised day: **Withdraw cash** on their Home and Earnings pages asks for everything that is
 ready. It moves no money. You see it on Pay Sellers ("Asked for their money"), on the menu's number and under Needs Your
 Attention. Then **Pay** as above, or **Say no** with a reason the seller reads. The seller sees Requested, Being sent, Paid.
 
@@ -138,8 +138,8 @@ groups those figures for the ring (adds up to the income) and the bar (adds up t
 a file in `pages/admin/finance/overview/`. The same money has the same colour in both; sellers' sales and GreenFarm's
 percentage of them share the blue. Tests: `frontend/tests/money-overview.test.ts`.
 
-Sellers see the same split on each order and on their Earnings page (`pages/seller/SaleSplit.tsx`): total sold, GreenFarm's
-cut, their cut. Only members who may see earnings get it, and it uses the percentage saved on the order when it was placed.
+Sellers see the same split on each order (`pages/seller/SaleSplit.tsx`) and on their Earnings page (`pages/seller/earnings/`):
+total sold, GreenFarm's cut, their cut. Only members who may see earnings get it, and it uses the percentage saved on the order when it was placed.
 
 ## For developers
 
@@ -155,10 +155,11 @@ cut, their cut. Only members who may see earnings get it, and it uses the percen
 | Saved on each order at checkout | `backend/services/checkout.ts`, `models/Order.ts` (`taxRate`, `commission`, `riderShare`, per-item `commissionRate`, `commission` and `commissionRule`: which rule decided it) |
 | The agreement, and who accepted it | `backend/config/sellerAgreements.ts`, `services/vendorAgreements.ts`, `controllers/sellerAgreementController.ts` |
 | What sellers are owed, and paying once | `backend/services/sellerEarnings.ts`, `models/SellerPayout.ts`, `models/SellerAdjustment.ts` |
+| The chart, order list and totals on a seller's Earnings page | `backend/services/sellerEarningsReport.ts` (reads only) |
 | Refunds | `backend/services/refunds.ts`, `models/Refund.ts` |
 | Missing cash | `backend/services/riderPayments.ts`, `models/RiderShortage.ts` |
-| Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx`, `pages/seller/PayoutDetailsDialog.tsx` |
-| Tests | `backend/tests/finance.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts`, `commission-ranges.test.ts`, `seller-commission.test.ts` |
+| Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx` and its parts in `pages/seller/earnings/`, `pages/seller/PayoutDetailsDialog.tsx` |
+| Tests | `backend/tests/finance.test.ts`, `backend/tests/seller-earnings-page.test.ts`, `frontend/tests/seller-earnings.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts`, `commission-ranges.test.ts`, `seller-commission.test.ts` |
 
 Balances are worked out from the orders each time instead of being stored, so they can't drift. Customers and riders
 never receive the percentage, GreenFarm's part or the rider's part (`present` in `backend/services/orders.ts`).

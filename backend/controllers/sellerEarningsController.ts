@@ -2,7 +2,7 @@
  * A seller's own money (/api/vendors/:slug). Module: finance, seller workspace.
  * - commission (catalog:read): the percentages that count for this business, so the product page can say what it receives.
  * - earnings (earnings:read): what it earned, GreenFarm's percentage, and, once the admin has opened payments, what is
- *   waiting, ready and paid.
+ *   waiting, ready and paid. chart and orders (the same permission): its money over time, and every order.
  * - payoutDetails (payouts:write, the owner only): where GreenFarm sends the money. Asks for the password again.
  * - withdraw, stopWithdrawal (the owner only): asking for the money that is ready (services/withdrawals.ts), with the
  *   password again, and taking that back.
@@ -29,16 +29,31 @@ import { authorizedVendor } from '../middleware/vendorAuth.js';
 import { plannedDays, sheetAt, type Place } from '../services/commission.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { transaction } from '../services/orders.js';
-import { earningOrders, sellerBalance, unpaidOrders } from '../services/sellerEarnings.js';
+import { incomePeriod, splitPeriod } from '../services/income.js';
+import { earningOrders, sellerBalance } from '../services/sellerEarnings.js';
+import { earningsOver, ORDER_STATES, ordersOf, payoutTotals, type OrderState } from '../services/sellerEarningsReport.js';
 import { notifyAdmin } from '../services/notifications.js';
 import { tellSellers } from '../services/sellerNotices.js';
-import { endRequest, requestWithdrawal, withdrawalOf } from '../services/withdrawals.js';
+import { ACCOUNT_WAIT_HOURS, endRequest, requestWithdrawal, withdrawalOf } from '../services/withdrawals.js';
 
-const SHOWN = 100;
-/** The seller's account as their own pages show it. */
+const SHOWN = 100, DAY = 86_400_000;
+/** The periods to choose from, and the longest one a seller can choose with two dates. */
+const PERIODS = [7, 30, 90], MAX_DAYS = 366;
+
+/** ?days=7|30|90, or null when it is left out. */
+function chosenDays(value: unknown) {
+  if (value === undefined) return null;
+  if (!PERIODS.includes(Number(value))) throw new HttpError(400, 'Choose 7, 30 or 90 days');
+  return Number(value);
+}
+/** ?page= and ?size=: a whole number within its limits; anything else is the default. */
+const whole = (value: unknown, fallback: number, max: number) => (typeof value === 'string' && /^[1-9]\d{0,4}$/.test(value) ? Math.min(Number(value), max) : fallback);
+
+/** The seller's account as their own pages show it. `isNew`: changed so lately that no money can be withdrawn to it yet. */
 async function shownDetails(vendorId: typeof GREENFARM_VENDOR_ID) {
   const saved = await SellerPayoutDetails.findById(vendorId).lean();
-  return saved && { method: saved.method, provider: saved.provider, number: maskedNumber(saved.number), name: saved.name, branch: saved.branch, changedAt: saved.changedAt };
+  return saved && { method: saved.method, provider: saved.provider, number: maskedNumber(saved.number), name: saved.name, branch: saved.branch, changedAt: saved.changedAt,
+    isNew: saved.changedAt.getTime() + ACCOUNT_WAIT_HOURS * 3_600_000 > Date.now() };
 }
 
 export const sellerEarnings = {
@@ -66,25 +81,28 @@ export const sellerEarnings = {
     res.json({ on, startsAt: settings.commissionStartsAt, ...at(first), upcoming: plannedDays(rows, first).map((from) => ({ from, ...at(from) })) });
   },
 
-  /** GET: totals for all time, the orders not paid yet, corrections and payments. States and balances only once payments are open. */
+  /**
+   * GET: totals for all time, the last 30 days beside the 30 before, corrections and payments. Balances only once
+   * payments are open. The orders themselves come from `orders`.
+   */
   earnings: async (req: Request, res: Response) => {
     const { id: vendorId, permissions } = authorizedVendor(req);
     const settings = await financeSettings();
-    const [[totals], balance, orders, corrections, payouts, details, withdrawal] = await Promise.all([
+    const recent = incomePeriod(30), before = splitPeriod(recent.since.getTime() - 30 * DAY, recent.since.getTime());
+    const [[totals], balance, corrections, payouts, details, withdrawal, payments, last30, earlier] = await Promise.all([
       Order.aggregate<{ orders: number; sales: number; commission: number }>([
         { $match: earningOrders(vendorId) }, { $group: { _id: null, orders: { $sum: 1 }, sales: { $sum: '$subtotal' }, commission: { $sum: { $ifNull: ['$commission', 0] } } } },
       ]),
-      settings.payoutsOpen ? sellerBalance(vendorId) : null, unpaidOrders(vendorId, { limit: SHOWN }),
+      settings.payoutsOpen ? sellerBalance(vendorId) : null,
       SellerAdjustment.find({ vendorId, payout: null }).sort({ createdAt: -1 }).limit(SHOWN).select('kind amount note createdAt').lean(),
       SellerPayout.find({ vendorId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1, _id: -1 }).limit(24).lean(), shownDetails(vendorId),
-      settings.payoutsOpen ? withdrawalOf(vendorId) : null,
+      settings.payoutsOpen ? withdrawalOf(vendorId) : null, payoutTotals(vendorId), earningsOver(vendorId, recent), earningsOver(vendorId, before),
     ]);
     res.json({
       open: settings.payoutsOpen, holdDays: settings.holdDays, paymentDays: PAYMENT_DAYS, percentage: { on: commissionOn(settings), startsAt: settings.commissionStartsAt },
       totals: { orders: totals?.orders ?? 0, sales: roundMoney(totals?.sales ?? 0), commission: roundMoney(totals?.commission ?? 0), earned: roundMoney((totals?.sales ?? 0) - (totals?.commission ?? 0)) },
-      balance,
-      orders: orders.map(({ _id, number, paidAt, subtotal, part, net, state }) => ({ _id, number, at: paidAt, sales: subtotal, commission: part, receive: net, ...(settings.payoutsOpen && { state }) })),
-      corrections,
+      recent: { sales: last30.totals.sales, before: earlier.totals.sales, daily: last30.columns.map((day) => day.sales) },
+      balance, payments, corrections,
       // Who at GreenFarm handled a payment is not shown.
       payouts: payouts.map(({ _id, amount, status, to, orders, corrections, reference, createdAt, finishedAt }) => ({
         _id, amount, status, to: `${to.provider} ${maskedNumber(to.number)}`, orders: orders.map(({ order, number, sales, commission, amount }) => ({ _id: order, number, sales, commission, receive: amount })),
@@ -94,6 +112,38 @@ export const sellerEarnings = {
       withdrawal: withdrawal && { amount: withdrawal.amount, minimum: withdrawal.minimum, request: withdrawal.request, sending: withdrawal.sending, refused: withdrawal.refused, whyNot: withdrawal.whyNot },
       details, canChangeDetails: permissions.includes('payouts:write'),
       networks: Object.entries(MOMO_NETWORKS).map(([key, label]) => ({ key, label })),
+    });
+  },
+
+  /** GET ?days=7|30|90 or ?from=&to= (both days included, at most a year): what was sold and earned, by day, week or month. */
+  chart: async (req: Request, res: Response) => {
+    const { id: vendorId } = authorizedVendor(req);
+    const { from, to } = req.query;
+    if (from === undefined && to === undefined) return void res.json(await earningsOver(vendorId, incomePeriod(chosenDays(req.query.days) ?? 30)));
+    const firstDay = validate.day(from, 'the first day'), lastDay = validate.day(to, 'the last day');
+    if (!firstDay || !lastDay) throw new HttpError(400, 'Choose the first and the last day');
+    const first = firstDay.getTime(), last = lastDay.getTime();
+    if (last < first) throw new HttpError(400, "The last day can't be before the first");
+    if (last > Date.now()) throw new HttpError(400, 'Choose days up to today');
+    if ((last - first) / DAY >= MAX_DAYS) throw new HttpError(400, 'Choose a year or less');
+    res.json(await earningsOver(vendorId, splitPeriod(first, last + DAY)));
+  },
+
+  /**
+   * GET ?days=&state=&page=&size=: every order that earned something, the newest payment first. Where its money is
+   * (`state`) is only told once payments are open; before that, only that an order was paid earlier.
+   */
+  orders: async (req: Request, res: Response) => {
+    const { id: vendorId } = authorizedVendor(req);
+    const { payoutsOpen } = await financeSettings();
+    const days = chosenDays(req.query.days), state = (req.query.state ?? null) as OrderState | null;
+    if (state && !ORDER_STATES.includes(state)) throw new HttpError(400, 'Choose where the money is from the list');
+    if (state && !payoutsOpen) throw new HttpError(409, "GreenFarm doesn't pay sellers through this page yet");
+    const page = whole(req.query.page, 1, 10_000), size = whole(req.query.size, 10, 100);
+    const { orders, total } = await ordersOf(vendorId, { since: days ? incomePeriod(days).since : null, state, page, size });
+    res.json({
+      orders: orders.map(({ state: where, ...order }) => ({ ...order, state: payoutsOpen || where === 'paid' ? where : null })),
+      page, size, total, pages: Math.max(1, Math.ceil(total / size)),
     });
   },
 

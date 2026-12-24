@@ -45,13 +45,12 @@ const countIf = (condition: unknown) => sumIf(condition, 1);
 const riderPart = { $cond: [{ $ne: ['$fulfilment', 'pickup'] }, { $ifNull: ['$riderShare', 0] }, 0] };
 
 /**
- * The period ending today (UTC), and where the chart's columns start: days for 7 and 30 days, weeks (from Monday) for
- * 90 and months for a year. The first column starts on the period's first day, so the columns add up to the totals.
+ * Where a chart's columns start between two UTC midnights: days for up to a month, weeks (from Monday) for up to three
+ * months, then months. The first column starts on the period's first day, so the columns add up to the totals.
  */
-export function incomePeriod(days: number, now = new Date()) {
-  const until = dayStart(now) + DAY;
-  const since = until - days * DAY;
-  const unit = days <= 30 ? 'day' : days <= 90 ? 'week' : 'month';
+export function splitPeriod(since: number, until: number) {
+  const days = Math.round((until - since) / DAY);
+  const unit = days <= 31 ? 'day' : days <= 92 ? 'week' : 'month';
   const starts = [since];
   for (;;) {
     const last = new Date(starts[starts.length - 1]!);
@@ -62,6 +61,12 @@ export function incomePeriod(days: number, now = new Date()) {
     starts.push(next);
   }
   return { since: new Date(since), until: new Date(until), unit, boundaries: [...starts, until].map((time) => new Date(time)) } as const;
+}
+
+/** The last `days` days, today included. */
+export function incomePeriod(days: number, now = new Date()) {
+  const until = dayStart(now) + DAY;
+  return splitPeriod(until - days * DAY, until);
 }
 
 type Period = ReturnType<typeof incomePeriod>;

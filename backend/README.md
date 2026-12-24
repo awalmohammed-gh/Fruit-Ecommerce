@@ -112,6 +112,7 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | POST | `/api/admin/finance/payouts/:id/paid`, `/cancel` | What happened to a payment being sent (`finance:write`) |
 | GET, POST | `/api/admin/finance/refunds...` | Refunds, the sums for one, and recording it (`finance:write`) |
 | GET | `/api/vendors/:slug/commission`, `/earnings` | Seller: the percentages that count for them; their own money (`earnings:read`) |
+| GET | `/api/vendors/:slug/earnings/chart`, `/earnings/orders` | Seller: earnings by day, week or month (`days` 7, 30 or 90, or `from` and `to`); each paid order (`days`, `state`, `page`, `size`) (`earnings:read`) |
 | GET, POST | `/api/vendors/:slug/agreements` | Seller: the agreements and which are accepted; only the owner accepts (`accepted: [{ key, version }]`) |
 | GET, POST | `/api/admin/finance/agreements`, `/remind` | Admin: who accepted the current agreement; asking the others, once a day (POST: Super Admin) |
 | PUT | `/api/vendors/:slug/payout-details` | Seller's owner: where their money goes (asks for the password) |

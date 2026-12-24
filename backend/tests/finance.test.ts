@@ -452,7 +452,7 @@ test("a seller's money waits for the cash, then for the waiting days, and is pai
 
   // Closed: the seller sees what was earned, without promises.
   const closed = await earnings();
-  assert.deepEqual([closed.open, closed.balance, closed.totals, 'state' in closed.orders[0]], [false, null, { orders: 2, sales: 60, commission: 4.8, earned: 55.2 }, false]);
+  assert.deepEqual([closed.open, closed.balance, closed.totals], [false, null, { orders: 2, sales: 60, commission: 4.8, earned: 55.2 }]);
   await lakePacker.get('/api/vendors/lake-farm/earnings').expect(403);
   await hillOwner.get('/api/vendors/lake-farm/earnings').expect(404);
 
