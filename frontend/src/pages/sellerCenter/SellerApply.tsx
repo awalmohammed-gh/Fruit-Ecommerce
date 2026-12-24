@@ -55,7 +55,8 @@ const editableStatus = (status: string) => status === "draft" || status === "cha
 
 export default function SellerApply() {
   const { user, loading, error: sessionError, retrySession } = useCustomerAuth();
-  const resource = useResource(user ? `seller-application:${user._id}` : null, sellerApplicationApi.get);
+  // Scoped to the account: after "Not you? Sign out" the next person on this page never sees the previous application.
+  const resource = useResource(user ? `seller-application:${user._id}` : null, sellerApplicationApi.get, user?._id ?? null);
 
   if (loading) return <Loading label="Checking your account" />;
   if (sessionError) return <Problem message={sessionError} onRetry={retrySession} />;

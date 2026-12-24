@@ -19,7 +19,7 @@ import { vendorPath } from "../utils/links";
 
 export default function FollowedStores() {
   const { user, updatePreferences } = useCustomerAuth();
-  const list = useResource(user ? `followed-stores:${user._id}` : null, () => followsApi.list());
+  const list = useResource(user ? `followed-stores:${user._id}` : null, () => followsApi.list(), user?._id ?? null);
   const [leaving, setLeaving] = useState("");
   const [turningOn, setTurningOn] = useState(false);
   const stores = list.data?.stores ?? [];

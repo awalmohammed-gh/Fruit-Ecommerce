@@ -26,7 +26,8 @@ export function useFollow(slug: string, name: string, followers = 0) {
   const { user, updatePreferences } = useCustomerAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const state = useResource<FollowState>(user ? `follow:${user._id}:${slug}` : null, () => followsApi.state(slug));
+  // Scoped to this customer and store: another account's answer, or another store's, is never shown.
+  const state = useResource<FollowState>(user ? `follow:${user._id}:${slug}` : null, () => followsApi.state(slug), user ? `${user._id}:${slug}` : null);
   const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState<FollowPromptState>(null);
   const update = state.update;

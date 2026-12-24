@@ -5,9 +5,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { scopedData, UNSCOPED } from '../src/utils/resourceScope.ts';
 import toast, { dismissAll, getToasts } from '../src/components/toast/toast.ts';
 
+const root = join(import.meta.dirname, '..');
 const sellerA = { vendors: [{ slug: 'kofi-farms' }] };
 
 test('unscoped resources keep their previous data while the next page or filter loads', () => {
@@ -35,4 +38,15 @@ test('dismissAll clears every toast, including ones still on their timers', () =
   assert.deepEqual(getToasts(), []);
   dismissAll(); // nothing left: a no-op
   assert.deepEqual(getToasts(), []);
+});
+
+test("every request made for the signed-in account says whose data it is", () => {
+  // Without it, the previous account's data stays on screen while the next account's loads, or if that fails.
+  const pages = globSync('src/**/*.{ts,tsx}', { cwd: root });
+  assert.ok(pages.length > 100);
+  const missing = pages.flatMap((page) => {
+    const calls = readFileSync(join(root, page), 'utf8').match(/useResource(<[^(]*>)?\(\s*(user \? )?`[^`]*\$\{(user\._id|userId)\}[\s\S]*?\);/g) ?? [];
+    return calls.filter((call) => !/(user\?\._id \?\? null|userId|: null)[,\s]*\);$/.test(call)).map((call) => `${page}: ${call.split('\n')[0]}`);
+  });
+  assert.deepEqual(missing, []);
 });

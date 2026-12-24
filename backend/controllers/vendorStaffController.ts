@@ -24,6 +24,10 @@ function staffGrant(body: Record<string, unknown>) {
 
 const expires = 7 * 24 * 60 * 60 * 1000;
 
+/** A role with its permissions as one text, whatever their order, to see whether two grants are the same. */
+const grantText = ({ role, permissions }: { role: string; permissions?: readonly string[] | null | undefined }) =>
+  JSON.stringify([role, permissions ? [...permissions].sort() : null]);
+
 export const vendorStaff = {
   /**
    * GET /api/vendors/:slug/members (members:invite). The business's team, with each member's name and email so the
@@ -41,7 +45,11 @@ export const vendorStaff = {
     }) });
   },
 
-  /** Invites an existing active account without revealing whether an arbitrary email belongs to GreenFarm. */
+  /**
+   * Invites an existing active account without revealing whether an arbitrary email belongs to GreenFarm. Inviting
+   * someone again before they accept replaces the role and permissions, so a mistake can be corrected; the same
+   * invitation again changes nothing. A member who already joined is changed in the team list instead.
+   */
   invite: async (req: Request, res: Response) => {
     bodyObject(req.body);
     const address = email(req.body);
@@ -54,7 +62,8 @@ export const vendorStaff = {
       const existing = await VendorMembership.findOne(data.where({ userId: user._id })).select('+invitation').session(session);
       if (existing?.active || existing?.role === 'owner') return;
       const now = new Date();
-      if (existing?.status === 'invited' && existing.invitation && existing.invitation.expiresAt > now) return;
+      const waiting = existing?.status === 'invited' && !!existing.invitation && existing.invitation.expiresAt > now;
+      if (waiting && grantText(existing) === grantText(grant)) return;
       const member = existing ?? new VendorMembership(data.insert({ userId: user._id }));
       member.set({
         ...grant, status: 'invited',
