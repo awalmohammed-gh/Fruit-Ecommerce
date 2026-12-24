@@ -2,7 +2,8 @@
  * One payment of a seller's earnings. Module: finance. Written only by services/sellerEarnings.ts.
  *
  * Two steps, so the same money can't go out twice. "sending": the orders and corrections it covers are locked to it
- * (Order.payout, SellerAdjustment.payout) while someone sends the money by hand, outside this system. Then "paid" with
+ * (Order.payout, SellerAdjustment.payout) while the money is sent: by a person, outside this system, or by Paystack
+ * (`via`, services/paystackTransfers.ts), whose own answer is then the only thing that finishes it. Then "paid" with
  * the transaction's reference, or "cancelled", which frees them again. A seller has one "sending" payout at most, and a
  * reference is used once (unique indexes below), so neither a second tap nor two staff at once can pay twice.
  * Amounts, orders and the account it goes to are fixed when it starts; records are never deleted.
@@ -11,6 +12,9 @@ import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose'
 
 export const PAYOUT_STATUSES = ['sending', 'paid', 'cancelled'] as const;
 export type PayoutStatus = typeof PAYOUT_STATUSES[number];
+/** Who sends the money. Payments from before Paystack could have none saved: they were by hand. */
+export const PAYOUT_WAYS = ['hand', 'paystack'] as const;
+export type PayoutWay = typeof PAYOUT_WAYS[number];
 
 const money = { type: Number, required: true, immutable: true } as const;
 const person = { type: String, maxlength: 254 } as const;
@@ -40,6 +44,10 @@ const schema = new mongoose.Schema({
   status: { type: String, enum: PAYOUT_STATUSES, required: true, default: 'sending' },
   // True only while sending: carries the "one at a time" index.
   open: { type: Boolean, default: undefined },
+  via: { type: String, enum: PAYOUT_WAYS, default: 'hand', immutable: true },
+  // Paystack only: its own code for the transfer, and whether it waits for the code it sent to the business's phone.
+  transferCode: { type: String, maxlength: 100 },
+  needsCode: { type: Boolean, default: undefined },
   reference: { type: String, trim: true, maxlength: 60 },
   cancelReason: { type: String, trim: true, maxlength: 300 },
   startedBy: { ...person, required: true, immutable: true },

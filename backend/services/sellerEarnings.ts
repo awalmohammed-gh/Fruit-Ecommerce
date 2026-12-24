@@ -19,7 +19,7 @@
 import type { ClientSession, PipelineStage, Types } from 'mongoose';
 import Order from '../models/Order.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
-import SellerPayout, { type SellerPayoutDocument } from '../models/SellerPayout.js';
+import SellerPayout, { type PayoutWay, type SellerPayoutDocument } from '../models/SellerPayout.js';
 import SellerPayoutDetails from '../models/SellerPayoutDetails.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { roundMoney } from '../config/pricing.js';
@@ -123,7 +123,7 @@ const alreadyOpen = () => new HttpError(409, 'A payment to this seller is alread
  * Starts paying a seller, in the caller's transaction: locks exactly what was on screen to a new "sending" payout.
  * `expected` and `detailsAt` are what the staff member saw; either having changed refuses the payout (409).
  */
-export async function startPayout(vendorId: Types.ObjectId, expected: number, detailsAt: string, by: string, session: ClientSession) {
+export async function startPayout(vendorId: Types.ObjectId, expected: number, detailsAt: string, by: string, session: ClientSession, via: PayoutWay = 'hand') {
   if (!(await financeSettings(session)).payoutsOpen) throw new HttpError(409, "Paying sellers isn't open yet. The Super Admin opens it in the finance settings.");
   const to = await SellerPayoutDetails.findById(vendorId).session(session).lean();
   if (!to) throw new HttpError(409, "This seller hasn't said where to send their money yet");
@@ -134,7 +134,7 @@ export async function startPayout(vendorId: Types.ObjectId, expected: number, de
   if (amount !== expected) throw new HttpError(409, 'The amount changed while you were looking. Reload the page and check it.');
   const { method, provider, number, name, branch } = to;
   const [payout] = await SellerPayout.create([{
-    vendorId, amount, to: { method, provider, number, name, branch }, status: 'sending', open: true, startedBy: by,
+    vendorId, amount, to: { method, provider, number, name, branch }, status: 'sending', open: true, startedBy: by, via,
     orders: orders.map((order) => ({ order: order._id, number: order.number, sales: order.subtotal, commission: order.part, amount: order.net })),
     corrections: corrections.map((entry) => ({ adjustment: entry._id, note: entry.note, amount: entry.amount })),
   }], { session });
@@ -151,32 +151,38 @@ export function rethrowPayoutClash(error: unknown): never {
   throw error;
 }
 
-async function findPayout(id: string, session: ClientSession): Promise<SellerPayoutDocument> {
+/** The payment to finish. Only the one who sends it may: staff can't guess what Paystack did, nor the other way round. */
+async function findPayout(id: string, session: ClientSession, via: PayoutWay): Promise<SellerPayoutDocument> {
   const payout = await SellerPayout.findById(id).session(session);
   if (!payout) throw new HttpError(404, 'Payment not found');
+  if ((payout.via ?? 'hand') !== via) throw new HttpError(409, via === 'hand' ? 'Paystack is sending this payment. Check it with Paystack instead.' : 'This payment is sent by hand');
   return payout;
 }
 
 /** The money was sent. `changed` is false when it was already marked paid with the same reference (a second tap). */
-export async function markPaid(id: string, reference: string, by: string, session: ClientSession) {
-  const payout = await findPayout(id, session);
-  if (payout.status === 'paid' && payout.reference === reference) return { payout, changed: false };
+export async function markPaid(id: string, reference: string, by: string, session: ClientSession, via: PayoutWay = 'hand') {
+  const payout = await findPayout(id, session, via);
+  if (payout.status === 'paid' && payout.reference === reference) return { payout, changed: false, wasPaid: true };
   if (payout.status !== 'sending') throw new HttpError(409, payout.status === 'paid' ? 'This payment is already marked as paid' : 'This payment was cancelled');
-  payout.set({ status: 'paid', open: undefined, reference, finishedBy: by, finishedAt: new Date() });
+  payout.set({ status: 'paid', open: undefined, needsCode: undefined, reference, finishedBy: by, finishedAt: new Date() });
   await payout.save({ session });
   // The seller has their money, so a withdrawal request is answered (services/withdrawals.ts).
   await SellerPayoutDetails.updateOne({ _id: payout.vendorId }, { $unset: { request: 1 } }, { session });
-  return { payout, changed: true };
+  return { payout, changed: true, wasPaid: false };
 }
 
-/** The money wasn't sent: its orders and corrections are ready to be paid again. A withdrawal request stays open. */
-export async function cancelPayout(id: string, reason: string, by: string, session: ClientSession) {
-  const payout = await findPayout(id, session);
-  if (payout.status === 'cancelled') return { payout, changed: false };
-  if (payout.status === 'paid') throw new HttpError(409, "This payment is already marked as paid, so it can't be cancelled. Add a correction instead.");
-  payout.set({ status: 'cancelled', open: undefined, cancelReason: reason, finishedBy: by, finishedAt: new Date() });
+/**
+ * The money wasn't sent: its orders and corrections are ready to be paid again. A withdrawal request stays open.
+ * One marked as paid can't be cancelled by staff; only Paystack can say that money it sent came back (`wasPaid`).
+ */
+export async function cancelPayout(id: string, reason: string, by: string, session: ClientSession, via: PayoutWay = 'hand') {
+  const payout = await findPayout(id, session, via);
+  const wasPaid = payout.status === 'paid';
+  if (payout.status === 'cancelled') return { payout, changed: false, wasPaid };
+  if (wasPaid && via === 'hand') throw new HttpError(409, "This payment is already marked as paid, so it can't be cancelled. Add a correction instead.");
+  payout.set({ status: 'cancelled', open: undefined, needsCode: undefined, cancelReason: reason, finishedBy: by, finishedAt: new Date() });
   await payout.save({ session });
   await Order.updateMany({ payout: payout._id }, { $set: { payout: null } }, { session });
   await SellerAdjustment.updateMany({ payout: payout._id }, { $set: { payout: null } }, { session });
-  return { payout, changed: true };
+  return { payout, changed: true, wasPaid };
 }

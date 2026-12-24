@@ -17,6 +17,7 @@ import { HttpError } from '../middleware/errors.js';
 import { securityLog } from '../services/securityLog.js';
 import { BOOST_REFERENCE, settleBoostPayment } from '../services/boosts.js';
 import { BRAND_REFERENCE, settleBrandPayment } from '../services/brandPay.js';
+import { settleTransfer } from '../services/paystackTransfers.js';
 import { cancelDoorRequest, chargeAtDoor, isMomoNetwork, momoPhone, settleOpenPayment, settlePayment, signedByPaystack, submitDoorCode } from '../services/paystack.js';
 import type { AppConfig } from '../types.js';
 
@@ -106,8 +107,9 @@ export function momoController(config: AppConfig) {
 }
 
 /**
- * POST /api/payments/paystack/webhook: Paystack's notice that something happened to a payment. Only charge.success is
- * acted on, and only after reading the payment back from Paystack. Answers 200 once handled (also for references that
+ * POST /api/payments/paystack/webhook: Paystack's notice that something happened to a payment. Only charge.success
+ * and transfer.success, .failed and .reversed (a seller's money, services/paystackTransfers.ts) are acted on, and only
+ * after reading the payment back from Paystack. Answers 200 once handled (also for references that
  * aren't GreenFarm's, so Paystack stops sending them), 401 for a bad signature, 500 when it couldn't be recorded (Paystack
  * then sends it again).
  */
@@ -123,5 +125,6 @@ export async function paystackWebhook(req: Request, res: Response) {
   // GF-BST…: a seller's Product Boost. GF-BRD…: a brand's advert. Every other GF- reference: an order.
   if (event?.event === 'charge.success' && typeof reference === 'string' && /^GF-[A-Z0-9]{1,20}-[A-F0-9]{10}$/.test(reference))
     await (BOOST_REFERENCE.test(reference) ? settleBoostPayment(reference) : BRAND_REFERENCE.test(reference) ? settleBrandPayment(reference) : settlePayment(reference));
+  if (typeof event?.event === 'string' && event.event.startsWith('transfer.') && typeof reference === 'string') await settleTransfer(reference);
   res.sendStatus(200);
 }

@@ -29,6 +29,7 @@ import styles from "../pages.module.css";
 const describe = (rules: FinanceRules) => [
   rules.taxEnabled ? `tax ${percentText(rules.taxRate)}` : "tax off", `rider gets ${percentText(rules.riderShare)} of delivery`,
   rules.commissionStartsAt ? `percentages from ${date(rules.commissionStartsAt)}` : "percentages off", rules.payoutsOpen ? `paying sellers after ${plural(rules.holdDays, "day")}` : "paying sellers off",
+  ...(rules.paystackPayouts ? ["Paystack can send"] : []),
 ].join(", ");
 const dayOf = (value: string | null) => value?.slice(0, 10) ?? "";
 
@@ -68,6 +69,7 @@ function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Sett
   const [percentages, setPercentages] = useState(!!settings.commissionStartsAt);
   const [start, setStart] = useState(dayOf(settings.commissionStartsAt));
   const [payoutsOpen, setPayoutsOpen] = useState(settings.payoutsOpen);
+  const [paystackPayouts, setPaystackPayouts] = useState(settings.paystackPayouts);
   const [hold, setHold] = useState(String(settings.holdDays));
   const [asking, setAsking] = useState(false);
   const { busy, error, submit } = useSubmit("Unable to save these settings");
@@ -78,13 +80,13 @@ function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Sett
   const newStart = from !== dayOf(settings.commissionStartsAt);
   const earliest = settings.earliestStart;
   const startWrong = percentages && (!start || (newStart && start < earliest));
-  const changed = taxEnabled !== settings.taxEnabled || taxRate !== settings.taxRate || riderShare !== settings.riderShare || newStart || payoutsOpen !== settings.payoutsOpen || holdDays !== settings.holdDays;
+  const changed = taxEnabled !== settings.taxEnabled || taxRate !== settings.taxRate || riderShare !== settings.riderShare || newStart || payoutsOpen !== settings.payoutsOpen || paystackPayouts !== settings.paystackPayouts || holdDays !== settings.holdDays;
   const ready = changed && taxRate !== null && riderShare !== null && holdDays !== null && !startWrong;
   // Both of these send a message to every seller.
   const opening = payoutsOpen && !settings.payoutsOpen;
   const save = () => {
     if (taxRate === null || riderShare === null || holdDays === null) return;
-    void submit(() => financeApi.saveSettings({ taxEnabled, taxRate, riderShare, commissionStartsAt: from || null, payoutsOpen, holdDays }), onSaved).finally(() => setAsking(false));
+    void submit(() => financeApi.saveSettings({ taxEnabled, taxRate, riderShare, commissionStartsAt: from || null, payoutsOpen, paystackPayouts, holdDays }), onSaved).finally(() => setAsking(false));
   };
 
   return (
@@ -109,9 +111,12 @@ function SettingsForm({ settings, missing, canWrite, onSaved }: { settings: Sett
             </div>}
           </div>
         </Panel>
-        <Panel title="Paying sellers" description="You decide when each seller gets their money, within 7 days after it is ready: the seller agreement promises that. Nothing is sent by itself." actions={<Badge tone={settings.payoutsOpen ? "success" : "neutral"}>{settings.payoutsOpen ? "Open" : "Closed"}</Badge>}>
+        <Panel title="Paying sellers" description="You decide when each seller gets their money, within 7 days after it is ready: the seller agreement promises that. Nothing is sent until staff press Pay." actions={<Badge tone={settings.payoutsOpen ? "success" : "neutral"}>{settings.payoutsOpen ? "Open" : "Closed"}</Badge>}>
           <div className={styles.stack16}>
             <Switch title="Open payments to sellers" text="Off: the amounts are still worked out here, but nobody can be paid and sellers don't see a balance" checked={payoutsOpen} onChange={setPayoutsOpen} />
+            {settings.paystack.ready || settings.paystackPayouts ? <Switch title="Let Paystack send the money" text="Staff still press Pay and type their password. Off: they send it by hand" checked={paystackPayouts} onChange={setPaystackPayouts} />
+              : <Notice tone="info">Paystack isn't set up, so staff send the money by hand.</Notice>}
+            {paystackPayouts && <Notice tone={settings.paystack.test ? "warning" : "info"}>{settings.paystack.test ? "Your Paystack key is a test key: payments look real here, but no money reaches the seller. Use it only to try this out." : "Only for mobile money accounts. Keep enough money in your Paystack balance; Paystack also takes its fee from there."}</Notice>}
             <NumberField label="Waiting days" unit="days" value={hold} onChange={setHold} invalid={holdDays === null} hint="From 0 to 60. How long after the customer paid before the seller's money can be sent, so there is time for complaints." />
           </div>
         </Panel>

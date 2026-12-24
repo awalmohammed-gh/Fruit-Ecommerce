@@ -318,13 +318,13 @@ function sellerPaymentWork(sources: Sources) {
     },
   });
   const payments = async (filter: object, sort: Record<string, 1 | -1>, limit: number) => {
-    const rows = await SellerPayout.find(filter).select('vendorId startedBy finishedBy finishedAt createdAt').sort(sort).limit(limit).lean(), sellers = await names(rows.map((row) => row.vendorId));
+    const rows = await SellerPayout.find(filter).select('vendorId via startedBy finishedBy finishedAt createdAt').sort(sort).limit(limit).lean(), sellers = await names(rows.map((row) => row.vendorId));
     return rows.map((row) => ({ row, id: `seller-payment:${row._id}`, kind: 'seller-payment', urgent: false, reference: sellers.get(String(row.vendorId)) ?? 'Seller', action: open(row.vendorId) }));
   };
   sources['in-progress'].push({
     count: () => SellerPayout.countDocuments({ open: true }),
     list: async (limit) => (await payments({ open: true }, { createdAt: -1 }, limit)).map(({ row, ...item }) => ({
-      ...item, status: 'in-progress' as const, title: 'Payment to a seller started', description: 'Send the money, then record its transaction ID.', at: createdOf(row) ?? new Date(), handledBy: row.startedBy,
+      ...item, status: 'in-progress' as const, title: 'Payment to a seller started', description: row.via === 'paystack' ? 'Paystack is sending it. Check that it arrived.' : 'Send the money, then record its transaction ID.', at: createdOf(row) ?? new Date(), handledBy: row.startedBy,
     })),
   });
   const paid = () => ({ status: 'paid' as const, finishedAt: { $gte: recent() } });

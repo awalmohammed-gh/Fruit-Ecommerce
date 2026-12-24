@@ -1,6 +1,6 @@
 /**
  * useSubmit: saving something from a form or dialog. Module: hooks. Used by the finance pages and the seller's earnings.
- * submit runs one request at a time, shows the server's message as a toast and then calls `done`; a failure stays in
+ * submit runs one request at a time, shows the server's message as a toast (an empty one shows nothing) and then calls `done`; a failure stays in
  * `error` for the form to show, so nothing typed is lost.
  */
 import { useState } from "react";
@@ -15,7 +15,7 @@ export function useSubmit(fallback: string) {
     setError("");
     try {
       const result = await save();
-      toast.success(result.message);
+      if (result.message) toast.success(result.message);
       done(result);
     } catch (failure) {
       setError(errorMessage(failure, fallback));

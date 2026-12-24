@@ -7,9 +7,11 @@
 import { apiRequest } from "./client";
 import { toQuery, type Pagination } from "./products";
 
-export interface FinanceRules { taxEnabled: boolean; taxRate: number; riderShare: number; commissionStartsAt: string | null; payoutsOpen: boolean; holdDays: number }
+export interface FinanceRules { taxEnabled: boolean; taxRate: number; riderShare: number; commissionStartsAt: string | null; payoutsOpen: boolean; /** Staff may have Paystack send a seller's money. */ paystackPayouts: boolean; holdDays: number }
 export interface FinanceSettings extends FinanceRules {
   commissionOn: boolean; noticeDays: number; /** The first day ("YYYY-MM-DD") that still gives sellers their notice. */ earliestStart: string; updatedBy: string | null; updatedAt: string | null;
+  /** `test`: the key is a test key, which moves pretend money only. */
+  paystack: { ready: boolean; test: boolean };
   /** Recent changes, newest first. */
   history: (FinanceRules & { by: string; at: string })[];
 }
@@ -65,6 +67,8 @@ export interface SellerRow { _id: string; name: string; slug: string; status: st
 export interface Payout {
   _id: string; amount: number; status: "sending" | "paid" | "cancelled"; to: { method: string; provider: string; number: string; name: string; branch?: string };
   orders: { order: string; number: string; sales: number; commission: number; amount: number }[]; corrections: { note: string; amount: number }[];
+  /** Who sends it. needsCode: Paystack waits for the code it sent to the business's phone. */
+  via: "hand" | "paystack"; needsCode: boolean;
   reference: string; cancelReason: string; startedBy: string; createdAt: string; finishedBy: string | null; finishedAt: string | null;
   seller?: { _id: string; name: string } | null;
 }
@@ -74,6 +78,8 @@ export interface SellerMoney {
   next: { orders: UnpaidOrder[]; corrections: { _id: string; kind: string; amount: number; note: string; createdAt: string; by: string }[]; amount: number; more: boolean };
   later: UnpaidOrder[];
   details: { method: string; provider: string; number: string; name: string; branch: string; changedAt: string; changedRecently: boolean } | null;
+  /** Null while sending through Paystack is off. whyNot: why this seller can't be paid that way now. */
+  paystack: { whyNot: string | null; test: boolean } | null;
   /** The seller's withdrawal request that isn't paid or refused yet. */
   request: { amount: number; at: string } | null;
   payouts: Payout[];
@@ -129,8 +135,11 @@ export const financeApi = {
   saveRate: (path: string, input: RuleInput & { version: number | null; reason: string }) => apiRequest<{ message: string }>(`${base}/rates/${path}`, send("PUT", input)),
   sellers: () => apiRequest<{ sellers: SellerRow[]; payoutsOpen: boolean; holdDays: number; paymentDays: number }>(`${base}/sellers`),
   seller: (seller: string) => apiRequest<SellerMoney>(`${base}/sellers/${id(seller)}`),
-  pay: (seller: string, input: { expected: number; detailsAt: string }) => apiRequest<{ message: string; payout: Payout }>(`${base}/sellers/${id(seller)}/payouts`, send("POST", input)),
+  pay: (seller: string, input: { expected: number; detailsAt: string; via: Payout["via"] }) => apiRequest<{ message: string; payout: Payout }>(`${base}/sellers/${id(seller)}/payouts`, send("POST", input)),
   markPaid: (payout: string, reference: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/paid`, send("POST", { reference })),
+  /** Asks Paystack what happened to a payment it is sending. */
+  checkPayout: (payout: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/check`, send("POST", {})),
+  confirmPayout: (payout: string, code: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/code`, send("POST", { code })),
   cancelPayout: (payout: string, reason: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/cancel`, send("POST", { reason })),
   correct: (seller: string, input: { amount: number; reason: string }) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/corrections`, send("POST", input)),
   refuseWithdrawal: (seller: string, reason: string) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/withdrawal/refuse`, send("POST", { reason })),
