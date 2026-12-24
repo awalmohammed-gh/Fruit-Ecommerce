@@ -21,7 +21,7 @@ Phase 9 was built in five steps, each tested, browser-checked and committed sepa
 | Inventory | `inventory` | `catalog:read` | Stock figures and every listing, lowest stock first, with a quick "Update stock". |
 | Promotions | `promotions` | `catalog:write` | The seller's discounted products, with actions to start, change or end a discount. |
 | Orders | `orders` | `orders:read` | Stage tabs (needs action, in progress, completed, cancelled), confirm, pack and cancel actions (`orders:write`), and cursor paging. |
-| Order view | `orders/:orderId` | `orders:read` | Progress with actions, the seller's own items, products total and payment, the customer's first name and delivery area, and a status timeline. |
+| Order view | `orders/:orderId` | `orders:read` | Progress with the time of each step and what to do next, the seller's own items with what is left of each, the rider, a timeline, the customer's first name and delivery area, and a packing sheet to print. With `earnings:read` also how the sale is shared and where the seller's part is now. |
 | Sales & analytics | `analytics` | `analytics:read` | Gross sales, orders, average order and cancellations for 7, 30 or 90 days, a sales chart (weekly for 90 days), best sellers and all-time totals. |
 | Business profile | `profile` | `settings:write` | Description, location, category, and logo and cover uploads. The approved name is shown but locked. |
 | Settings | `settings` | `settings:read` or `members:invite` | The low-stock level and, for owners, the team: names, roles and access, invitations, role changes and removing access. |
@@ -39,7 +39,7 @@ Addresses typed by hand for a page the member can't open show "This page isn't a
 These decisions were agreed before work started:
 
 - **"Delete" archives** (`publicationStatus: 'archived'`). The listing leaves the store, past orders keep their link to it, and the seller can restore it as a draft. Archived listings are left out of lists and stock figures unless the Archived tab is open.
-- **Sellers see only the customer's first name and delivery area** (city, region), or nothing for pickup. GreenFarm riders deliver, so sellers never need a phone number, email, street address, delivery code, rider details or staff notes.
+- **Sellers see only the customer's first name and delivery area** (city, region), or nothing for pickup. GreenFarm riders deliver, so sellers never need the customer's phone number, email, street address, delivery code or staff notes. Of the rider they see the first name (agreed 2026-12-24), and a phone number only while that rider has the order and only with `orders:write`.
 - **Seller notifications are a separate feed**, not the customer bell. Notices belong to a business, and each one is shown to the members whose permissions cover it.
 - **Sellers upload images to Cloudinary** with the same file checks as the admin uploads, plus a per-account rate limit (40 an hour). Files go to `greenfarm/vendors/<vendorId>/products` or `/profile`.
 - **The business name stays locked** after approval (the server answers 409 to a change).

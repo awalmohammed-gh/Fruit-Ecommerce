@@ -4,8 +4,9 @@
  * address can only find this business's own order.
  *
  * Customer data (Phase 9, decision 2a): GreenFarm riders deliver, so a seller sees only the customer's first name and
- * delivery area (city and region). Never the full name, phone, email, street address, delivery code or rider's
- * details. Status-history notes are left out too, because platform staff write free text there.
+ * delivery area (city and region). Never the full name, phone, email, street address or delivery code.
+ * Status-history notes are left out too, because platform staff write free text there. Of the rider they see the first
+ * name, and the phone number only while the rider has the order (services/sellerOrder.ts, since 2026-12-24).
  *
  * Phase 12: a seller's status changes are checked against ORDER_TRANSITIONS (models/Order.ts) for the 'seller' actor,
  * a repeated change returns the order unchanged, and a cancel puts stock back exactly once (services/orders.ts).
@@ -28,6 +29,7 @@ import { lockApprovedVendor } from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import { notifyOrder } from '../services/notifications.js';
 import { restoreStock, setStatus, transaction } from '../services/orders.js';
+import { firstName, payoutOf, riderOf, stockOf } from '../services/sellerOrder.js';
 import { roundMoney } from '../config/pricing.js';
 
 // What the seller workspace can do to an order (each still checked against ORDER_TRANSITIONS).
@@ -75,37 +77,45 @@ export const vendorOrders = {
   /**
    * GET /api/vendors/:slug/history/:orderId (orders:read; also for a suspended business, like the history list).
    * @returns { order } with items, totals, the status timeline (status and time only), delivery stage, the
-   *   customer's first name and delivery area, and canUpdate (no active rider assignment and a status the seller
-   *   may still change). Errors: 400 malformed ID, 404 not this business's order. Reads orders and
-   *   deliveryassignments; writes nothing.
+   *   customer's first name and delivery area, the rider (riderOf), and canUpdate (no active rider assignment and a
+   *   status the seller may still change). Members who may see earnings also get the seller's part and where that money
+   *   is (payoutOf); members who may see products get what is left of each item (stockOf).
+   *   Errors: 400 malformed ID, 404 not this business's order. Writes nothing.
    */
   detail: async (req: Request, res: Response) => {
-    const { id: vendorId, data, permissions } = authorizedVendor(req);
+    const { id: vendorId, data, permissions, lowStockThreshold } = authorizedVendor(req);
     const orderId = id(req.params.orderId, 'Order ID');
     const order = await Order.findOne(data.where({ _id: orderId }))
       .select('number items status statusHistory fulfilment deliveryStatus subtotal commission refunded isPaid cancelReason createdAt preorder customer.name shippingAddress.city shippingAddress.region')
       .lean();
     if (!order) throw new HttpError(404, 'Order not found');
-    const riderAssigned = !!await DeliveryAssignment.exists({ order: order._id, active: true });
     const area = [order.shippingAddress?.city, order.shippingAddress?.region].filter(Boolean).join(', ');
     // What the business gets for this order. Only for members who may see earnings, and not for orders from before percentages.
     const seesMoney = permissions.includes('earnings:read') && !vendorId.equals(GREENFARM_VENDOR_ID) && typeof order.commission === 'number';
-    const corrections = seesMoney && order.refunded ? await SellerAdjustment.find({ vendorId, order: order._id }).select('amount').lean() : [];
+    const [rider, corrections, payout, stock] = await Promise.all([
+      riderOf(order._id, permissions.includes('orders:write')),
+      seesMoney && order.refunded ? SellerAdjustment.find({ vendorId, order: order._id }).select('amount').lean() : [],
+      seesMoney ? payoutOf(vendorId, order._id) : null,
+      permissions.includes('catalog:read') ? stockOf(data, order.items, lowStockThreshold) : null,
+    ]);
+    const riderAssigned = !!rider?.active;
     res.json({ order: {
       _id: order._id, number: order.number, status: order.status, subtotal: order.subtotal,
-      items: order.items.map(({ commissionRate, commission: _part, commissionRule: _rule, ...item }) => ({ ...item, ...(seesMoney && { commissionRate }) })),
+      items: order.items.map(({ commissionRate, commission: _part, commissionRule: _rule, ...item }) => ({
+        ...item, ...(seesMoney && { commissionRate }), ...(stock && { stock: stock.get(String(item.variant ?? item.product)) ?? null }),
+      })),
       ...(seesMoney && { earnings: { commission: order.commission, refunds: roundMoney(corrections.reduce((sum, entry) => sum + entry.amount, 0)),
-        receive: roundMoney(order.subtotal - order.commission! + corrections.reduce((sum, entry) => sum + entry.amount, 0)) } }),
+        receive: roundMoney(order.subtotal - order.commission! + corrections.reduce((sum, entry) => sum + entry.amount, 0)) }, payout }),
       isPaid: order.isPaid, paymentStatus: paymentStatus(order), fulfilment: order.fulfilment, deliveryStatus: order.deliveryStatus ?? null,
       cancelReason: order.cancelReason || undefined, createdAt: order.createdAt,
       timeline: (order.statusHistory ?? []).map(entry => ({ status: entry.status, at: entry.timestamp })),
-      customer: { firstName: (order.customer?.name ?? '').trim().split(/\s+/)[0] ?? '' },
+      customer: { firstName: firstName(order.customer?.name) },
       deliveryArea: order.fulfilment === 'pickup' ? null : area || null,
       ...(order.preorder && { preorder: {
         agreedFrom: order.preorder.agreedFrom, agreedTo: order.preorder.agreedTo, expectedFrom: order.preorder.expectedFrom, expectedTo: order.preorder.expectedTo,
         readyAt: order.preorder.readyAt, ready: order.preorder.lines.filter(line => line.readyAt).map(line => String(line.variant)),
       } }),
-      riderAssigned,
+      riderAssigned, rider,
       canUpdate: !riderAssigned && SELLER_ACTIONS.some(next => canTransition(order.status, next, 'seller')),
     } });
   },

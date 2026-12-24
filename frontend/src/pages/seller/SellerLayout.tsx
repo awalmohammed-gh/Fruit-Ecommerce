@@ -475,6 +475,8 @@ function SellerHeader({
   const page = seller
     ? sellerPageFor(pathname, encodeURIComponent(seller.slug))
     : undefined;
+  // One order's own page: "Orders" leads back to the list.
+  const inOrder = page?.path === "orders" && /\/orders\/[^/]+\/?$/.test(pathname);
   const crumbs = [
     {
       label: seller?.name ?? "Seller workspace",
@@ -482,7 +484,8 @@ function SellerHeader({
         ? `/seller/${encodeURIComponent(seller.slug)}/overview`
         : "/seller",
     },
-    ...(page ? [{ label: page.label, to: undefined }] : []),
+    ...(page ? [{ label: page.label, to: inOrder ? `/seller/${encodeURIComponent(seller!.slug)}/orders` : undefined }] : []),
+    ...(inOrder ? [{ label: "Order details", to: undefined }] : []),
   ];
   return (
     <header className={bar.header}>

@@ -44,7 +44,8 @@ export const cancelReasons: { value: PreorderCancelReason; label: string }[] = [
 /** An order status in a seller's words: "Packed" is "Ready for pickup"; every other status reads as it is. */
 export const sellerStatusLabel = (status: string) => status === "Packed" ? "Ready for pickup" : status;
 
-export interface ProgressStep { label: string; state: "done" | "current" | "upcoming" }
+/** key: the order status this step stands for. */
+export interface ProgressStep { key: string; label: string; state: "done" | "current" | "upcoming" }
 
 /**
  * The order's way from placed to delivered, for the progress bar. A cancelled order shows the steps it reached and
@@ -59,11 +60,11 @@ export function progressSteps(status: string, fulfilment: "delivery" | "pickup",
   const order = ["Pre-ordered", "Order Placed", "Confirmed", "Packed", "Assigned", "Out for Delivery", "Delivered"];
   if (status === "Cancelled") {
     const done = steps.filter(([key]) => reached.includes(key!) || (key === "Out for Delivery" && reached.includes("Assigned")));
-    return [...done.map(([, label]) => ({ label: label!, state: "done" as const })), { label: "Cancelled", state: "current" }];
+    return [...done.map(([key, label]) => ({ key: key!, label: label!, state: "done" as const })), { key: "Cancelled", label: "Cancelled", state: "current" }];
   }
   const position = order.indexOf(status === "Assigned" ? "Out for Delivery" : status);
   return steps.map(([key, label]) => {
     const index = order.indexOf(key!);
-    return { label: label!, state: index < position || status === "Delivered" ? "done" : index === position ? "current" : "upcoming" };
+    return { key: key!, label: label!, state: index < position || status === "Delivered" ? "done" : index === position ? "current" : "upcoming" };
   });
 }
