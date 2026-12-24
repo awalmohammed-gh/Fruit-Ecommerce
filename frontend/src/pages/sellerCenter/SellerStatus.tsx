@@ -48,7 +48,7 @@ const dateTime = (value: string) => new Date(value).toLocaleString(undefined, { 
 
 export default function SellerStatus() {
   const { user } = useCustomerAuth();
-  const status = useResource(user ? `seller-application-status:${user._id}` : null, sellerApplicationApi.get);
+  const status = useResource(user ? `seller-application-status:${user._id}` : null, sellerApplicationApi.get, user?._id ?? null);
   const data = status.data;
 
   let body;

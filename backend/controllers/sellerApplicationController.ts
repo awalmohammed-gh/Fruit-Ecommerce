@@ -48,7 +48,7 @@ import SellerApplication, {
 } from '../models/SellerApplication.js';
 import SellerApplicationDraft from '../models/SellerApplicationDraft.js';
 import User from '../models/User.js';
-import Vendor from '../models/Vendor.js';
+import Vendor, { reservedVendorSlugs } from '../models/Vendor.js';
 import { inBackground } from '../services/background.js';
 import { sendEmail } from '../services/email.js';
 import { sellerEmailCodeEmail } from '../services/emailTemplates.js';
@@ -108,8 +108,12 @@ export async function legacyApplication(user: User) {
   };
 }
 
-/** True when another business or a waiting application holds `slug` (the replaced older business doesn't count). */
+/**
+ * True when another business or a waiting application holds `slug` (the replaced older business doesn't count), or
+ * GreenFarm's own pages use it.
+ */
 async function slugTaken(slug: string, application?: { _id?: Types.ObjectId; replacesVendorId?: Types.ObjectId | null } | null) {
+  if (reservedVendorSlugs.has(slug)) return true;
   const vendor = await Vendor.findOne({ slug }).select('_id').lean();
   if (vendor && String(vendor._id) !== String(application?.replacesVendorId ?? '')) return true;
   return Boolean(await SellerApplication.exists({ slugClaim: slug, ...(application?._id ? { _id: { $ne: application._id } } : {}) }));

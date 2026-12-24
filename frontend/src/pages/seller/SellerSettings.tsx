@@ -136,7 +136,7 @@ function InviteDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
   if (sent) return (
     <Modal open onClose={onClose} title="Invitation sent"
       footer={<button type="button" className={`${ui.button} ${ui.primary}`} onClick={onClose}>Done</button>}>
-      <p style={{ margin: 0 }}>If <strong>{sent}</strong> has a GreenFarm account, the invitation appears on their seller page for 7 days. They join your team when they accept it.</p>
+      <p style={{ margin: 0 }}>If <strong>{sent}</strong> has a GreenFarm account, the invitation appears on their seller page for 7 days. They join your team when they accept it. Chose the wrong role? Invite them again with the right one.</p>
     </Modal>
   );
 

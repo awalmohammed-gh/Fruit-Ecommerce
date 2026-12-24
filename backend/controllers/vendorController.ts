@@ -18,6 +18,7 @@ import type { Request, Response } from "express";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import Vendor, {
   vendorSlug,
+  reservedVendorSlugs,
 } from "../models/Vendor.js";
 import VendorActivity from "../models/VendorActivity.js";
 import VendorMembership, {
@@ -133,7 +134,7 @@ export const vendorAdminController = {
       required: true,
       max: 60,
     }).toLowerCase();
-    if (slug === "greenfarm" || !vendorSlug.test(slug))
+    if (slug === "greenfarm" || reservedVendorSlugs.has(slug) || !vendorSlug.test(slug))
       throw new HttpError(400, "Choose an available vendor slug");
     const name = text(
       req.body,

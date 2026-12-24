@@ -19,6 +19,11 @@ import mongoose, { type ClientSession, type Types } from "mongoose";
 import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 
 export const vendorSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/**
+ * Words a shop can't have as its address: routes/vendorRoutes.ts uses them itself (/api/vendors/mine/changes), and
+ * would answer in place of the shop's own pages. Add a word here when a new fixed address starts there.
+ */
+export const reservedVendorSlugs: ReadonlySet<string> = new Set(["mine", "application", "invitations"]);
 export const vendorStatuses = ["pending", "approved", "rejected", "suspended"] as const;
 export const vendorOperatingStatuses = ["active", "paused"] as const;
 export const vendorVerificationStatuses = ["unverified", "verified", "rejected"] as const;

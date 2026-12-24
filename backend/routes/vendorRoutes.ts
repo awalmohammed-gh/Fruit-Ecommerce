@@ -15,7 +15,7 @@ import { Router } from 'express';
 import { customerAuth } from '../middleware/auth.js';
 import { authorizedVendor, vendorAuth as can } from '../middleware/vendorAuth.js';
 import { ipLimit, perAccount, perVendor } from '../middleware/rateLimit.js';
-import { listingQuota } from '../middleware/vendorQuotas.js';
+import { listingQuota, restoredListingQuota } from '../middleware/vendorQuotas.js';
 import { productsFor } from '../controllers/productController.js';
 import { uploadController } from '../controllers/uploadController.js';
 import { acceptUpload } from '../middleware/uploads.js';
@@ -88,7 +88,7 @@ export function vendorRoutes(config: AppConfig) {
   workspace.get('/products/stats', can('catalog:read'), reports, products.stats);
   workspace.get('/products/:id', can('catalog:read'), products.get);
   workspace.post('/products', can('catalog:write', 'selling'), teamChanges, listingQuota(config.vendorQuotas), products.create);
-  workspace.patch('/products/:id', can('catalog:write', 'selling'), teamChanges, products.update);
+  workspace.patch('/products/:id', can('catalog:write', 'selling'), teamChanges, restoredListingQuota(config.vendorQuotas), products.update);
   // "Delete" archives: the listing leaves the store, past orders keep their link to it.
   workspace.delete('/products/:id', can('catalog:write', 'selling'), teamChanges, products.archive);
   // Photos go to a Cloudinary folder named after the resolved vendor; counted before the file is read.
