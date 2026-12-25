@@ -12,7 +12,7 @@ import type { SellerSummary } from "../utils/sellerGroups";
 import type { DoorPayment } from "../utils/doorPayment";
 
 /** feeEnabled false: every delivery is free. freeDeliveryEnabled false: no order size makes delivery free. */
-export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number; feeEnabled?: boolean; freeDeliveryEnabled?: boolean }
+export interface PricingConfig { currency: string; freeDeliveryOver: number; deliveryFee: number; taxRate: number; feeEnabled?: boolean; freeDeliveryEnabled?: boolean; /** How a fee is worked out: the same everywhere, by route, or by distance. */ method?: "fixed" | "zone" | "distance" }
 export interface CartLine { productId: string; variantId?: string; quantity: number }
 export interface QuoteItem { product: string; variant?: string; name: string; image: string; unit: string; price: number; originalPrice: number; quantity: number; stock: number }
 /** The last three reasons are about pre-orders: closed, no places left, or more than one customer may take. */
@@ -123,8 +123,8 @@ export const adminOrdersApi = {
     apiRequest<{ changed: string[]; refused: { id: string; reason: string }[] }>("/admin/orders/status", { method: "PATCH", body: JSON.stringify({ ids, status }) }),
   // An order for a customer who phones: their account by its whole email or phone number, the server's prices, the order.
   findCustomer: (contact: string) => apiRequest<{ customers: PhoneCustomer[] }>(`/admin/orders/new/customer${toQuery({ contact })}`),
-  quoteNew: (seller: string, items: CartLine[], region: string) =>
-    apiRequest<{ quote: SellerQuote }>("/admin/orders/new/quote", { method: "POST", body: JSON.stringify({ seller, items, region }) }),
+  quoteNew: (seller: string, items: CartLine[], region: string, city: string) =>
+    apiRequest<{ quote: SellerQuote }>("/admin/orders/new/quote", { method: "POST", body: JSON.stringify({ seller, items, region, city }) }),
   // key identifies this order: sending it again (a double click, a retry) returns the same one.
   placeNew: (order: NewOrder, key: string) =>
     apiRequest<{ order: Order; message: string }>("/admin/orders", { method: "POST", body: JSON.stringify(order), headers: { "Idempotency-Key": key } }),

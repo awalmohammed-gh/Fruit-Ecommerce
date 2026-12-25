@@ -140,7 +140,9 @@ export function adminRoutes(config: AppConfig) {
   // Delivery rates by route (vendor checkout): staff with delivery:write set fees; each change is recorded on the rate.
   router.get('/delivery/rates', readDelivery, deliveryRates.list);
   router.put('/delivery/rates', writeDelivery, perAccount('admin-delivery-rate', { max: 120, windowMs: 60_000 }), deliveryRates.save);
-  // The delivery fee for every route: on or off, the default fee and the free-delivery level.
+  router.delete('/delivery/rates/:id', writeDelivery, perAccount('admin-delivery-rate', { max: 120, windowMs: 60_000 }), deliveryRates.remove);
+  router.get('/delivery/estimate', readDelivery, deliveryRates.estimate);
+  // The delivery fee for every route: on or off, the pricing method, the standard fee and the free-delivery level.
   router.put('/delivery/settings', writeDelivery, perAccount('admin-delivery-settings', { max: 30, windowMs: 60_000 }), deliveryRates.saveSettings);
   // Payment at the door: rider cash, hand-ins, mobile money checks, and completing a delivery without the code.
   // Each duty has its own part: cash and mobile money are Finance's, completing a delivery is Delivery's, and GreenFarm's

@@ -80,7 +80,7 @@ export const checkoutController = {
   quoteAll: async (req: Request, res: Response) => {
     const addressId = req.query.addressId === undefined || req.query.addressId === '' ? null : validate.id(req.query.addressId, 'Delivery address');
     const address = addressId ? await customerAddress(req.user._id, addressId) : null;
-    res.json({ quote: publicOneQuote(await quoteAll(req.user._id, address?.region ?? null)) });
+    res.json({ quote: publicOneQuote(await quoteAll(req.user._id, address?.place ?? null)) });
   },
   /**
    * POST /api/checkout/orders : places everything in the basket with one press: one order per seller (and per seller's
@@ -123,7 +123,7 @@ export const checkoutController = {
       addressId ? customerAddress(req.user._id, addressId) : null,
       sellerCart(req.user._id, seller._id, mode),
     ]);
-    res.json({ quote: publicSellerQuote(await quoteSeller(seller, lines, address?.region ?? null, null, mode === 'preorder' ? req.user._id : null)) });
+    res.json({ quote: publicSellerQuote(await quoteSeller(seller, lines, address?.place ?? null, null, mode === 'preorder' ? req.user._id : null)) });
   },
   /**
    * POST /api/checkout/:vendorSlug/orders : places this seller's order from the customer's cart.
@@ -146,10 +146,10 @@ export const checkoutController = {
     const placed = await transaction(async (session) => {
       // Pre-orders have their own limit (services/preorders.ts), so they never block everyday shopping.
       if (input.mode === 'now') await checkWaitingLimit(user._id, session);
-      const { region, shippingAddress } = await customerAddress(user._id, input.addressId, session);
+      const { place, shippingAddress } = await customerAddress(user._id, input.addressId, session);
       const { cart, lines } = await sellerCart(user._id, seller._id, input.mode, session);
       return placeSellerOrder({
-        user, seller, lines, toRegion: region, shippingAddress, cart,
+        user, seller, lines, place, shippingAddress, cart,
         deliveryInstructions: input.deliveryInstructions, expectedTotal: input.expectedTotal, expectedTerms: input.expectedTerms, checkoutKey, fingerprint,
       }, session);
     }).catch(async (error: unknown) => {

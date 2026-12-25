@@ -126,6 +126,8 @@ export default function CreateOrder({ onClose, onPlaced }: { onClose: () => void
   const [lines, setLines] = useState<Line[]>([]);
   const [place, setPlace] = useState("");
   const [address, setAddress] = useState(NO_ADDRESS);
+  // The town as it was when its box was left: a town can have its own delivery fee, but not every letter needs a new price.
+  const [town, setTown] = useState("");
   const [instructions, setInstructions] = useState("");
   const [placing, setPlacing] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -134,8 +136,9 @@ export default function CreateOrder({ onClose, onPlaced }: { onClose: () => void
 
   const saved = customer?.addresses.find((entry) => entry._id === place);
   const region = saved?.region ?? (place === NEW_ADDRESS ? address.region : "");
+  const city = saved?.city ?? (place === NEW_ADDRESS ? town : "");
   const items = lines.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity }));
-  const priced = useResource(seller && lines.length ? `new-order-quote:${seller.slug}:${region}:${JSON.stringify(items)}` : null, () => adminOrdersApi.quoteNew(seller!.slug, items, region));
+  const priced = useResource(seller && lines.length ? `new-order-quote:${seller.slug}:${region}:${city}:${JSON.stringify(items)}` : null, () => adminOrdersApi.quoteNew(seller!.slug, items, region, city));
   const quote = lines.length && !priced.loading ? priced.data?.quote : undefined;
   const wholeAddress = !!saved || (place === NEW_ADDRESS && !!(address.fullName.trim() && address.phone.trim() && address.addressLine1.trim() && address.city.trim() && address.region));
   const ready = !!customer && !!quote && !quote.problems.length && wholeAddress && quote.delivery?.available === true;
@@ -217,7 +220,7 @@ export default function CreateOrder({ onClose, onPlaced }: { onClose: () => void
           </div>
           {place === NEW_ADDRESS && <div className={styles.address}>
             {field("fullName", "Who receives it", { maxLength: 100 })}{field("phone", "Phone", { type: "tel", maxLength: 25 })}
-            {field("addressLine1", "Street and house", { maxLength: 200 })}{field("city", "Town or city", { maxLength: 100 })}
+            {field("addressLine1", "Street and house", { maxLength: 200 })}{field("city", "Town or city", { maxLength: 100, onBlur: () => setTown(address.city.trim()) })}
             <label className={ui.field}><span className={ui.label}>Region</span><select className={ui.select} value={address.region} onChange={(event) => setAddress({ ...address, region: event.target.value })}><option value="">Choose a region</option>{ghanaRegions.map((name) => <option key={name}>{name}</option>)}</select></label>
             {field("landmark", "Near (optional)", { maxLength: 200 })}
           </div>}
