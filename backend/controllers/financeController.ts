@@ -1,8 +1,8 @@
 /**
  * GreenFarm's money for platform staff (/api/admin/finance). Module: finance.
  * - overview: what came in over a period, kept apart (goods, GreenFarm's percentage, delivery, boosts, tax), and what is owed now.
- * - income, incomeEntries: every source of GreenFarm's money over a period, with its chart, and the payments behind one
- *   source (services/income.ts).
+ * - income, incomePayments: every source of GreenFarm's money over a period, with its chart, and every payment behind it
+ *   (services/income.ts).
  * - settings, saveSettings: tax, the rider's part of the delivery fee, the percentage's start date, opening payments.
  * - rates, products, saveRate: the percentages (normal, per category, per product and size).
  * - sellers, seller, pay, finish, correct, payouts: what each seller is owed, and paying them.
@@ -41,7 +41,7 @@ import { commissionOf, noticeDay, pesewas, placeSays, placesFor, plannedDays, ra
 import { isEmpty, rangesText, rateTarget, readRule, sameRule, shortRule } from '../services/commissionRules.js';
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
-import { boostIncome, brandIncome, INCOME_DAYS, INCOME_SOURCES, incomeEntries, incomeOver, type IncomeSource } from '../services/income.js';
+import { boostIncome, brandIncome, INCOME_DAYS, INCOME_SOURCES, INCOME_UNITS, incomeOver, incomePayments, MOST_DAY_COLUMNS, PAYMENT_FILTERS } from '../services/income.js';
 import { createNotification } from '../services/notifications.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 import { transaction } from '../services/orders.js';
@@ -50,7 +50,7 @@ import { isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrow
 import { paystackOn, paystackTestKey, PaystackUnavailable } from '../services/paystack.js';
 import { checkTransfer, confirmTransfer, sendTransfer, whyNotPaystack } from '../services/paystackTransfers.js';
 import { cashHeld, shortagesLeft } from '../services/riderPayments.js';
-import { addCorrection, cancelPayout, emptyBalance, markPaid, nextPayout, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
+import { addCorrection, cancelPayout, emptyBalance, markPaid, nextPayout, owedToSellers, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
 import { tellPaid, tellSellers } from '../services/sellerNotices.js';
 import { endRequest } from '../services/withdrawals.js';
 
@@ -60,6 +60,20 @@ const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
 /** The products the commission page is about: independent sellers', and not archived. */
 const sellersProducts = { vendorId: independent, publicationStatus: { $ne: 'archived' as const } };
 const cedis = (value: number) => `GH₵${value.toFixed(2)}`;
+/** The most payments sent at once (the Revenue page's export asks for several pages of these). */
+const MOST_PAYMENTS = 500;
+/** ?days for the income pages, 30 when left out. @throws 400 for a period that isn't offered. */
+function incomeDays(req: Request) {
+  const days = req.query.days === undefined ? 30 : Number(req.query.days);
+  if (!(INCOME_DAYS as readonly number[]).includes(days)) throw new HttpError(400, 'Choose 7, 30, 90 or 365 days');
+  return days;
+}
+/** An optional choice from a list; undefined when left out or empty. @throws 400 for anything else. */
+function oneOf<T extends string>(value: unknown, choices: readonly T[], message: string): T | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (!choices.includes(value as T)) throw new HttpError(400, message);
+  return value as T;
+}
 /** ?page, 1 when it isn't a number. Capped, as MongoDB refuses to skip an endless number of rows; past the end is an empty page. */
 const pageOf = (req: Request) => Math.min(100_000, Math.max(1, Number.parseInt(String(req.query.page ?? ''), 10) || 1));
 const pagination = (page: number, total: number) => ({ page, limit: PAGE, total, totalPages: Math.max(1, Math.ceil(total / PAGE)) });
@@ -272,19 +286,24 @@ export const financeController = {
     });
   },
 
-  /** GET ?days=7|30|90|365: every source of GreenFarm's money over the period, column by column for the chart. */
+  /**
+   * GET ?days=7|30|90|365&by=day|week|month: every source of GreenFarm's money over the period, column by column for the
+   * chart, the period before it, and what sellers are owed now.
+   */
   income: async (req: Request, res: Response) => {
-    const days = req.query.days === undefined ? 30 : Number(req.query.days);
-    if (!(INCOME_DAYS as readonly number[]).includes(days)) throw new HttpError(400, 'Choose 7, 30, 90 or 365 days');
-    res.json(await incomeOver(days));
+    const days = incomeDays(req), by = oneOf(req.query.by, INCOME_UNITS, 'Choose day, week or month');
+    if (by === 'day' && days > MOST_DAY_COLUMNS) throw new HttpError(400, 'Choose week or month for a whole year');
+    const [income, owed] = await Promise.all([incomeOver(days, by), owedToSellers()]);
+    res.json({ ...income, owedToSellers: owed });
   },
-  /** GET /income/:source?days=&page=: the payments behind one source, newest first, 20 to a page. */
-  incomeEntries: async (req: Request, res: Response) => {
-    const source = String(req.params.source) as IncomeSource;
-    if (!INCOME_SOURCES.includes(source)) throw new HttpError(404, 'There is no such source of money');
-    const days = req.query.days === undefined ? 30 : Number(req.query.days);
-    if (!(INCOME_DAYS as readonly number[]).includes(days)) throw new HttpError(400, 'Choose 7, 30, 90 or 365 days');
-    res.json(await incomeEntries(source, days, Math.min(pageOf(req), 500)));
+  /** GET /income/payments?days=&source=&filter=&q=&page=&limit=: every payment behind the income, newest first. */
+  incomePayments: async (req: Request, res: Response) => {
+    const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > MOST_PAYMENTS) throw new HttpError(400, `Choose from 1 to ${MOST_PAYMENTS} rows`);
+    res.json(await incomePayments({
+      days: incomeDays(req), source: oneOf(req.query.source, INCOME_SOURCES, 'There is no such source of money'), filter: oneOf(req.query.filter, PAYMENT_FILTERS, 'Choose a status from the list'),
+      q: String(req.query.q ?? '').trim().slice(0, 100), page: pageOf(req), limit,
+    }));
   },
 
   settings: async (_req: Request, res: Response) => res.json({ settings: await shownSettings() }),

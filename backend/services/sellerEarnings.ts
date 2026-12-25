@@ -96,6 +96,13 @@ export async function sellerBalances(vendorId?: Types.ObjectId, now = new Date()
   }
   return balances;
 }
+/** All GreenFarm owes sellers now, payments on their way included (the Money overview's total). */
+export async function owedToSellers() {
+  const [balances, [sending]] = await Promise.all([
+    sellerBalances(), SellerPayout.aggregate<{ amount: number }>([{ $match: { open: true } }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
+  ]);
+  return roundMoney([...balances.values()].reduce((sum, { waiting, holding, ready, corrections }) => sum + waiting.amount + holding.amount + ready.amount + corrections, sending?.amount ?? 0));
+}
 export const sellerBalance = async (vendorId: Types.ObjectId) => (await sellerBalances(vendorId)).get(String(vendorId)) ?? emptyBalance();
 
 export interface EarnedOrder { _id: Types.ObjectId; number: string; paidAt: Date; subtotal: number; part: number; net: number; state: MoneyState }

@@ -161,7 +161,7 @@ export function adminRoutes(config: AppConfig) {
   const writeFinance = [can('finance:write'), requireRecentPassword, financeChanges];
   const ownFinance = [requireFinanceOwner, requireRecentPassword, financeChanges];
   router.get('/finance/overview', readFinance, finance.overview);
-  router.get('/finance/income', readFinance, finance.income); router.get('/finance/income/:source', readFinance, finance.incomeEntries);
+  router.get('/finance/income', readFinance, finance.income); router.get('/finance/income/payments', readFinance, finance.incomePayments);
   router.get('/finance/settings', readFinance, finance.settings); router.put('/finance/settings', ownFinance, finance.saveSettings);
   router.get('/finance/agreements', readFinance, finance.agreements); router.post('/finance/agreements/remind', ownFinance, finance.remindAgreements);
   router.get('/finance/rates', readFinance, finance.rates); router.get('/finance/rates/products', readFinance, finance.products); router.get('/finance/rates/test', readFinance, finance.testRate); router.get('/finance/rates/history', readFinance, finance.rateHistory);

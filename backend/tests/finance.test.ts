@@ -659,35 +659,71 @@ test('every source of GreenFarm money is counted, explained and charted', async 
     assert.equal(new Date(shown.buckets.at(-1).end).getTime(), new Date(shown.until).getTime());
   }
 
-  // Each source lists the payments behind it, and they add up to its total.
-  for (const { key, amount: total, count } of income.sources) {
-    let page = 1, sum = 0, seen = 0;
-    for (;;) {
-      const list = (await admin.get(`/api/admin/finance/income/${key}?days=30&page=${page}`).expect(200)).body;
-      assert.equal(list.total, count, key);
-      sum += list.entries.reduce((all: number, entry: { amount: number }) => all + entry.amount, 0);
-      seen += list.entries.length;
-      if (page >= list.pages) break;
-      page += 1;
-    }
-    assert.deepEqual([round(sum), seen], [total, count], key);
+  // The chart can be asked for by day, week or month, and says the same money each time.
+  for (const [days, by] of [[7, 'month'], [30, 'week'], [90, 'day'], [365, 'week']] as const) {
+    const shown = (await admin.get(`/api/admin/finance/income?days=${days}&by=${by}`).expect(200)).body;
+    assert.equal(shown.unit, by);
+    const added = (pick: (bucket: Record<string, number>) => number) => round(shown.buckets.reduce((sum: number, bucket: Record<string, number>) => sum + pick(bucket), 0));
+    assert.deepEqual([added((bucket) => bucket.received!), added((bucket) => bucket.sellers!), added((bucket) => bucket.tax!), added((bucket) => bucket.refunds!)],
+      [shown.received.total, shown.received.sellers, shown.received.tax, shown.income.refunds], `${days} by ${by}`);
   }
-  const [boosted] = (await admin.get('/api/admin/finance/income/product-boosts?days=30').expect(200)).body.entries;
-  assert.deepEqual([boosted.title, boosted.from, boosted.amount], ['Avocado', 'Lake Farm Produce', 40]);
-  assert.match(boosted.detail, /One week, 7 days, paid from the seller's earnings/);
-  const [brandAdvert] = (await admin.get('/api/admin/finance/income/brand-adverts?days=30').expect(200)).body.entries;
-  assert.deepEqual([brandAdvert.title, brandAdvert.from, brandAdvert.detail], ['New year', 'Golden Oil', '7 days, paid by bank transfer, number GCB New year. Cancelled later']);
-  const [percentage] = (await admin.get('/api/admin/finance/income/commission?days=30').expect(200)).body.entries;
-  assert.match(percentage.title, /^Order #/);
-  assert.match(percentage.detail, /GreenFarm's percentage of .*'s sale of GH₵/);
+  await admin.get('/api/admin/finance/income?days=365&by=day').expect(400);
+  await admin.get('/api/admin/finance/income?by=hour').expect(400);
+
+  // What is in hand, and what sellers are owed, agree with the orders and the Money overview.
+  const unsettled = await Order.find({ status: 'Delivered', $or: [{ 'payment.method': 'cash', 'payment.handIn': null }, { 'payment.method': 'mobile-money', 'payment.check.state': { $ne: 'confirmed' } }] }).lean();
+  assert.equal(received.settled, round(received.total - unsettled.reduce((sum, order) => sum + order.total, 0)));
+  assert.equal(income.owedToSellers, view.now.sellers.total);
+  // Nothing was sold in the 30 days before; the advert paid for 400 days ago is before a year's figures, in the year before.
+  assert.deepEqual(income.previous, { income: 0, received: 0, sellers: 0, tax: 0 });
+  assert.deepEqual((await admin.get('/api/admin/finance/income?days=365').expect(200)).body.previous, { income: 500, received: 500, sellers: 0, tax: 0 });
+
+  // Every payment is in one list; each source's add up to its total, page by page.
+  type Payment = { _id: string; source: string; reference: string; order: string | null; from: string; detail: string; amount: number; paidBy: string | null; status: string; refunded: number; settlement: string };
+  const payments = async (query: string) => (await admin.get(`/api/admin/finance/income/payments?days=30&${query}`).expect(200)).body as { payments: Payment[]; pagination: { total: number; totalPages: number } };
+  const all: Payment[] = [];
+  for (let page = 1, pages = 1; page <= pages; page += 1) {
+    const list = await payments(`limit=3&page=${page}`);
+    pages = list.pagination.totalPages;
+    all.push(...list.payments);
+  }
+  assert.equal(new Set(all.map((row) => row._id)).size, all.length, 'no payment is listed twice');
+  for (const { key, amount: total, count } of income.sources) {
+    const mine = await payments(`source=${key}&limit=100`);
+    assert.deepEqual([round(mine.payments.reduce((sum, row) => sum + row.amount, 0)), mine.pagination.total, all.filter((row) => row.source === key).length], [total, count, count], key);
+  }
+  const [boosted] = (await payments('source=product-boosts')).payments;
+  assert.deepEqual([boosted!.from, boosted!.amount, boosted!.detail, boosted!.paidBy, boosted!.settlement, boosted!.order], ['Lake Farm Produce', 40, 'Avocado: One week, 7 days', "The seller's earnings", 'settled', null]);
+  const [brandAdvert] = (await payments('source=brand-adverts')).payments;
+  assert.deepEqual([brandAdvert!.from, brandAdvert!.detail, brandAdvert!.paidBy], ['Golden Oil', 'New year: 7 days, payment number GCB New year. Cancelled later', 'Bank transfer']);
+  const [percentage] = (await payments('source=commission')).payments;
+  assert.match(percentage!.detail, /GreenFarm's percentage of .*'s sale of GH₵/);
+
+  // Searching: an order number, a seller, a product, an exact amount; symbols are only text.
+  const found = async (q: string) => (await payments(`limit=100&q=${encodeURIComponent(q)}`)).payments;
+  assert.ok((await found(`#${percentage!.reference.toLowerCase()}`)).every((row) => row.reference === percentage!.reference));
+  assert.ok((await found('lake farm')).length > 1 && (await found('lake farm')).every((row) => row.from === 'Lake Farm Produce'));
+  assert.deepEqual((await found('avocado')).map((row) => row.source), ['product-boosts']);
+  assert.ok((await found('GH₵500.00')).some((row) => row.source === 'brand-adverts'));
+  assert.deepEqual(await found('.*'), []);
+
+  // Filters: what was given back, and what GreenFarm doesn't hold yet, one or the other for every payment.
+  const [paid, refunded, settled, waiting] = await Promise.all(['paid', 'refunded', 'settled', 'waiting'].map(async (filter) => (await payments(`limit=100&filter=${filter}`)).payments));
+  assert.equal(paid!.length + refunded!.length, all.length);
+  assert.equal(settled!.length + waiting!.length, all.length);
+  assert.ok(refunded!.length && refunded!.every((row) => row.refunded > 0) && paid!.every((row) => row.refunded === 0));
+  assert.deepEqual(new Set(waiting!.map((row) => row.order)), new Set(unsettled.map((order) => order.number)));
+  for (const order of await Order.find({ refunded: { $gt: 0 } }).lean()) {
+    const back = all.filter((row) => row.order === order.number).reduce((sum, row) => sum + row.refunded, 0);
+    if (all.some((row) => row.order === order.number && row.source !== 'delivery') && (all.some((row) => row.order === order.number && row.source === 'delivery') || !order.refundedDelivery)) assert.equal(round(back), order.refunded);
+  }
 
   await admin.get('/api/admin/finance/income?days=12').expect(400);
-  await admin.get('/api/admin/finance/income/tax').expect(404);
-  await admin.get('/api/admin/finance/income/commission?days=3').expect(400);
+  for (const wrong of ['source=tax', 'days=3', 'filter=lost', 'limit=0', 'limit=501', 'limit=many']) await admin.get(`/api/admin/finance/income/payments?${wrong}`).expect(400);
   // Only staff who may see money.
   const reporter = await operator('reports-only@greenfarm.test', ['reports:read']);
   await reporter.get('/api/admin/finance/income').expect(403);
-  await reporter.get('/api/admin/finance/income/commission').expect(403);
+  await reporter.get('/api/admin/finance/income/payments').expect(403);
   await request(app).get('/api/admin/finance/income').expect(401);
 });
 

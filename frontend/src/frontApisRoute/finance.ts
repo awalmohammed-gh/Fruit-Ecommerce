@@ -105,25 +105,48 @@ const base = "/admin/finance";
 /** Where GreenFarm's money comes from (services/income.ts), in the order the Revenue page shows them. */
 export const INCOME_SOURCES = ["own-goods", "commission", "delivery", "product-boosts", "store-adverts", "brand-adverts"] as const;
 export type IncomeSource = typeof INCOME_SOURCES[number];
+export type IncomeUnit = "day" | "week" | "month";
 /** Every source of GreenFarm's money over a period (GET /admin/finance/income). */
 export interface Income {
-  days: number; since: string; until: string; unit: "day" | "week" | "month";
+  days: number; since: string; until: string; unit: IncomeUnit;
   sources: { key: IncomeSource; amount: number; count: number }[];
   /** The chart's columns, oldest first; the first starts on the period's first day, so they add up to the totals. */
-  buckets: { start: string; end: string; values: Record<IncomeSource, number> }[];
+  buckets: { start: string; end: string; values: Record<IncomeSource, number>; /** GreenFarm's part of the refunds given in it. */ refunds: number; received: number; sellers: number; tax: number }[];
   income: { gross: number; refunds: number; net: number };
-  /** Everything received and who it belongs to: greenfarm + sellers + riders + tax = total. fromEarnings: boosts sellers paid with money already counted, so it is in GreenFarm's part and off the sellers', not in boosts. */
-  received: { customers: number; orders: number; boosts: number; fromEarnings: number; brands: number; total: number; greenfarm: number; sellers: number; riders: number; tax: number };
+  /** Everything received and who it belongs to: greenfarm + sellers + riders + tax = total. fromEarnings: boosts sellers paid with money already counted, so it is in GreenFarm's part and off the sellers', not in boosts. settled: what GreenFarm has; riders still hold the rest, or the office hasn't confirmed it. */
+  received: { customers: number; orders: number; boosts: number; fromEarnings: number; brands: number; total: number; settled: number; greenfarm: number; sellers: number; riders: number; tax: number };
   refunds: { count: number; total: number; greenfarm: number; tax: number };
+  /** The same length of time just before, to compare with. income is after refunds. */
+  previous: { income: number; received: number; sellers: number; tax: number };
+  /** All GreenFarm owes sellers now, whatever the period. */
+  owedToSellers: number;
 }
-/** One payment behind a source: where it came from. `order` is the order's number when it came from an order. */
-export interface IncomeEntry { _id: string; at: string; amount: number; title: string; from: string; detail: string; order: string | null }
-export interface IncomeEntries { entries: IncomeEntry[]; total: number; page: number; pages: number }
+export type PaymentStatus = "paid" | "part-refunded" | "refunded";
+export type Settlement = "settled" | "with-rider" | "to-check" | "not-found";
+/** refunded: some or all was given back; waiting: GreenFarm doesn't have the money yet. */
+export type PaymentFilter = "paid" | "refunded" | "settled" | "waiting";
+/** One payment behind the income. An order can bring two: its goods, and its delivery fee. order: its number, for a payment from an order. refunded: what the customer got back of it. */
+export interface IncomePayment {
+  _id: string; source: IncomeSource; at: string; reference: string; order: string | null; from: string; detail: string;
+  amount: number; paidBy: string | null; status: PaymentStatus; refunded: number; settlement: Settlement;
+}
+export interface IncomePaymentQuery { days: number; source?: IncomeSource | ""; filter?: PaymentFilter | ""; q?: string; page?: number; limit?: number }
+type IncomePayments = { payments: IncomePayment[]; pagination: Pagination };
+const incomePayments = (query: IncomePaymentQuery) => apiRequest<IncomePayments>(`${base}/income/payments${toQuery({ ...query })}`);
 
 export const financeApi = {
   overview: (days: number) => apiRequest<FinanceOverview>(`${base}/overview${toQuery({ days })}`),
-  income: (days: number) => apiRequest<Income>(`${base}/income${toQuery({ days })}`),
-  incomeEntries: (source: IncomeSource, days: number, page: number) => apiRequest<IncomeEntries>(`${base}/income/${source}${toQuery({ days, page })}`),
+  income: (days: number, by?: IncomeUnit) => apiRequest<Income>(`${base}/income${toQuery({ days, by })}`),
+  incomePayments,
+  /** Every payment that matches, for the export: 500 at a time. */
+  allIncomePayments: async (query: IncomePaymentQuery) => {
+    const all: IncomePayment[] = [];
+    for (let page = 1; ; page += 1) {
+      const { payments, pagination } = await incomePayments({ ...query, page, limit: 500 });
+      all.push(...payments);
+      if (page >= pagination.totalPages) return all;
+    }
+  },
   settings: () => apiRequest<{ settings: FinanceSettings }>(`${base}/settings`),
   saveSettings: (input: FinanceRules & { version: number | null }) => apiRequest<{ message: string; settings: FinanceSettings }>(`${base}/settings`, send("PUT", input)),
   agreements: () => apiRequest<AgreementProgress>(`${base}/agreements`),

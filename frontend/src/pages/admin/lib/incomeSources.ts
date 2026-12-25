@@ -1,15 +1,16 @@
 /**
  * What each source of GreenFarm's money is, in words, with its chart colour, and the chart's column labels.
- * Module: pages/admin/lib. Used by pages/admin/components/IncomeSources.tsx and components/admin/IncomeChart.tsx.
+ * Module: pages/admin/lib. Used by the Revenue page (pages/admin/revenue).
  * The colours are the first six of the charts' categorical order, checked for colour blindness (each pair next to each
- * other in a stacked column stays apart); four are light on white, so the chart also has a legend with amounts and a
+ * other in a stacked column stays apart); four are light on white, so the chart also has a legend, a readout and a
  * table view. A source keeps its colour whatever the period, so a colour always means the same money.
  */
 import type { Income, IncomeSource } from "../../../frontApisRoute/finance";
 
 export interface SourceInfo {
-  /** Short name for the legend, cards and table. */
   name: string;
+  /** For the chart's legend and the table's badges. */
+  short: string;
   color: string;
   /** What this money is, in one sentence. */
   what: string;
@@ -17,46 +18,44 @@ export interface SourceInfo {
   how: string;
   /** What one payment is called: "order", "boost"... */
   noun: [one: string, many: string];
-  /** Where it is managed, when there is such a page. */
-  link: { to: string; label: string } | null;
 }
 
 export const SOURCE_INFO: Record<IncomeSource, SourceInfo> = {
   "own-goods": {
-    name: "GreenFarm's own goods", color: "#257de0",
+    name: "GreenFarm's own goods", short: "Own goods", color: "#257de0",
     what: "What customers paid for the products GreenFarm sells itself, from its own store.",
     how: "Counted on the day the customer paid, once the order was delivered. Delivery and tax are not included.",
-    noun: ["order", "orders"], link: { to: "/admin/products", label: "GreenFarm's products" },
+    noun: ["order", "orders"],
   },
   commission: {
-    name: "Percentage from sellers", color: "#f47230",
+    name: "Seller commissions", short: "Commission", color: "#f47230",
     what: "The part of each seller's sale GreenFarm keeps. The seller receives the rest.",
     how: "Each order keeps the percentage that counted when it was placed. Counted on the day the customer paid.",
-    noun: ["order", "orders"], link: { to: "/admin/finance/percentages", label: "Commission" },
+    noun: ["order", "orders"],
   },
   delivery: {
-    name: "Delivery fees", color: "#00b894",
+    name: "Delivery fees", short: "Delivery fees", color: "#00b894",
     what: "What customers paid for delivery, one fee for each product, less the riders' part.",
     how: "The rider's part is taken off each order. Orders collected at the store have no rider.",
-    noun: ["order", "orders"], link: { to: "/admin/delivery/rates", label: "Delivery fees" },
+    noun: ["order", "orders"],
   },
   "product-boosts": {
-    name: "Product Boosts", color: "#f2a600",
+    name: "Product boosts", short: "Product boosts", color: "#f2a600",
     what: "What sellers paid to show a product as Sponsored on the home page, in its category and in searches.",
     how: "Counted on the day the payment came through, by mobile money or from the seller's earnings. Unpaid boosts are not counted.",
-    noun: ["boost", "boosts"], link: { to: "/admin/marketplace/boosts", label: "Boosts" },
+    noun: ["boost", "boosts"],
   },
   "store-adverts": {
-    name: "Official Store adverts", color: "#ee7fac",
+    name: "Official store adverts", short: "Official store", color: "#ee7fac",
     what: "What sellers paid to show their whole store on the home page and the Vendors page.",
     how: "Counted on the day the payment came through, by mobile money or from the seller's earnings. Unpaid adverts are not counted.",
-    noun: ["advert", "adverts"], link: { to: "/admin/marketplace/boosts", label: "Boosts" },
+    noun: ["advert", "adverts"],
   },
   "brand-adverts": {
-    name: "Brand adverts", color: "#008a17",
+    name: "Brand advertising", short: "Brand adverts", color: "#008a17",
     what: "What other businesses paid to show a picture advert in the store.",
     how: "Counted on the day the money arrived, once Finance has confirmed it. Money given back to a brand isn't taken off here by itself.",
-    noun: ["advert", "adverts"], link: { to: "/admin/finance/brand-payments", label: "Brand payments" },
+    noun: ["advert", "adverts"],
   },
 };
 
