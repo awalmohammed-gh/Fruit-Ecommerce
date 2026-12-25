@@ -6,13 +6,16 @@
  * - GreenFarm's percentage on those goods goes back to the seller when the seller carries the cost.
  * Parts are taken from running totals, so refunding an order bit by bit gives back exactly what refunding it at once would.
  * Stock isn't put back: what comes back from a kitchen isn't sold again.
+ * A staff member's refund that the seller pays waits for a second person before the seller is charged (security audit
+ * GF-05): approveSellerCharge charges it then; declineSellerCharge lets GreenFarm carry it instead.
  */
-import type { ClientSession } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import Order, { type OrderDocument } from '../models/Order.js';
 import Refund, { type RefundFields } from '../models/Refund.js';
 import SellerAdjustment from '../models/SellerAdjustment.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
+import { lockSellerMoney } from './sellerEarnings.js';
 
 const pesewas = (value: number) => Math.round(value * 100);
 export interface RefundPick { line: number; quantity: number }
@@ -73,10 +76,12 @@ export interface RefundInput {
   refunded: number;
 }
 /**
- * Records one refund in the caller's transaction, and takes the seller's part from their next payment.
+ * Records one refund in the caller's transaction, and takes the seller's part from their next payment. With
+ * `needsApproval` (a staff member's refund) the seller's part waits for approveSellerCharge instead: `fromSeller` is
+ * then 0 and `waiting` says how much waits.
  * Saving the order each time makes two refunds of one order at the same moment wait for each other.
  */
-export async function refundOrder(orderId: string, input: RefundInput, by: string, session: ClientSession) {
+export async function refundOrder(orderId: string, input: RefundInput, by: string, session: ClientSession, needsApproval = false) {
   const order = await Order.findById(orderId).session(session);
   if (!order) throw new HttpError(404, 'Order not found');
   const problem = refundProblem(order);
@@ -88,19 +93,66 @@ export async function refundOrder(orderId: string, input: RefundInput, by: strin
   const sums = refundSums(order, past, input.picks, input.withDelivery, paidBy);
   const vendorId = order.vendorId ?? GREENFARM_VENDOR_ID;
   if (sums.total !== input.expected) throw new HttpError(409, 'The refund changed while you were looking. Close it and open it again.');
+  const charge = paidBy === 'seller' ? (pesewas(sums.goods) - pesewas(sums.commission)) / 100 : 0;
+  const waits = needsApproval && charge > 0;
   const [refund] = await Refund.create([{
     order: order._id, number: String(order.number), vendorId, ...sums, paidBy, method: input.method, ...(input.reference && { reference: input.reference }),
-    reason: input.reason, by,
+    reason: input.reason, by, ...(waits && { sellerCharge: { amount: charge, state: 'waiting' } }),
   }], { session });
   order.refunded = (pesewas(order.refunded ?? 0) + pesewas(sums.total)) / 100;
   if (input.withDelivery) order.refundedDelivery = true;
   await order.save({ session });
-  const fromSeller = paidBy === 'seller' ? (pesewas(sums.goods) - pesewas(sums.commission)) / 100 : 0;
-  if (fromSeller) await SellerAdjustment.create([{
-    vendorId, kind: 'refund', amount: -fromSeller, order: order._id, refund: refund!._id, by,
-    note: `Refund on order #${order.number}: ${sums.items.map((item) => `${item.quantity} x ${item.name}`).join(', ')}`.slice(0, 300),
+  if (charge && !waits) await chargeSeller(refund!, charge, by, session);
+  return { order, refund: refund!, fromSeller: waits ? 0 : charge, waiting: waits ? charge : 0 };
+}
+
+type RefundRecord = Pick<RefundFields, 'vendorId' | 'order' | 'number' | 'items'> & { _id: Types.ObjectId };
+/** Takes a refund's cost from the seller's next payment. */
+const chargeSeller = (refund: RefundRecord, amount: number, by: string, session: ClientSession) => {
+  const items = refund.items.map((item) => `${item.quantity} x ${item.name}`).join(', ');
+  return SellerAdjustment.create([{
+    vendorId: refund.vendorId, kind: 'refund', amount: -amount, order: refund.order, refund: refund._id, by,
+    note: `Refund on order #${refund.number}: ${items}`.slice(0, 300),
   }], { session });
-  return { order, refund: refund!, fromSeller };
+};
+
+const sameEmail = (one: string, two: string) => one.trim().toLowerCase() === two.trim().toLowerCase();
+/** The refund whose seller charge waits, for someone other than the one who recorded it. */
+async function waitingCharge(refundId: string, by: string, session: ClientSession) {
+  const refund = await Refund.findById(refundId).session(session);
+  if (!refund) throw new HttpError(404, 'Refund not found');
+  if (refund.sellerCharge?.state !== 'waiting') throw new HttpError(409, refund.sellerCharge ? 'This was already decided. Reload the page.' : "This refund doesn't wait for approval");
+  if (sameEmail(refund.by, by)) throw new HttpError(403, 'Another administrator has to approve a refund you recorded', {}, 'Approving own refund');
+  return refund;
+}
+
+/**
+ * A second person approves charging the seller for a staff member's refund, in the caller's transaction: it is taken
+ * from their next payment, as it would have been at once. Who approved it and when stays on the refund.
+ */
+export async function approveSellerCharge(refundId: string, by: string, session: ClientSession) {
+  const refund = await waitingCharge(refundId, by, session);
+  // Waits for a payout of this seller being started at the same moment, as every change to their money does.
+  await lockSellerMoney(refund.vendorId, session);
+  const amount = refund.sellerCharge!.amount;
+  const decided = await Refund.findOneAndUpdate({ _id: refund._id, 'sellerCharge.state': 'waiting' },
+    { $set: { 'sellerCharge.state': 'approved', 'sellerCharge.by': by, 'sellerCharge.at': new Date() } }, { session, returnDocument: 'after' });
+  if (!decided) throw new HttpError(409, 'This was already decided. Reload the page.');
+  await chargeSeller(decided, amount, by, session);
+  return decided;
+}
+
+/**
+ * A second person decides GreenFarm carries a staff member's refund instead of the seller. Nothing is taken from the
+ * seller, and GreenFarm keeps no percentage back for them: the refund then reads exactly as if GreenFarm paid from the start.
+ */
+export async function declineSellerCharge(refundId: string, by: string, session: ClientSession) {
+  const refund = await waitingCharge(refundId, by, session);
+  const decided = await Refund.findOneAndUpdate({ _id: refund._id, 'sellerCharge.state': 'waiting' }, {
+    $set: { 'sellerCharge.state': 'declined', 'sellerCharge.by': by, 'sellerCharge.at': new Date(), paidBy: 'greenfarm', commission: 0, 'items.$[].commission': 0 },
+  }, { session, returnDocument: 'after', overwriteImmutable: true });
+  if (!decided) throw new HttpError(409, 'This was already decided. Reload the page.');
+  return decided;
 }
 
 /** The unique index's refusal in plain words: one mobile money transaction pays back one refund. */

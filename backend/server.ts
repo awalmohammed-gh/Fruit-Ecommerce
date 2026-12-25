@@ -10,6 +10,7 @@ import { sweepPreorders } from "./services/preorderFulfilment.js";
 import { remindBrands } from "./services/brandPay.js";
 import { mailResults } from "./services/brandResults.js";
 import { remindBoosts } from "./services/boostReminders.js";
+import { sendFinanceSummary } from "./services/financeSummary.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 
@@ -61,6 +62,9 @@ async function start() {
     // Sellers whose boost ends within a day, or has just ended. In production only, where web push is set up.
     .then(() => process.env.NODE_ENV === "production" ? remindBoosts() : 0)
     .catch(() => console.error("Unable to remind sellers about boosts"))
+    // Each Monday, last week's payments and refunds to the Super Admin. In production only, like the emails above.
+    .then(() => process.env.NODE_ENV === "production" ? sendFinanceSummary() : 0)
+    .catch(() => console.error("Unable to send the weekly money summary"))
     // Documents stored while no malware scanner was available are scanned once one is configured.
     .then(() => scanPendingDocuments())
     .catch(() => console.error("Unable to scan pending documents"));

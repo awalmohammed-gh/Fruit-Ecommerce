@@ -7,6 +7,10 @@
  * the transaction's reference, or "cancelled", which frees them again. A seller has one "sending" payout at most, and a
  * reference is used once (unique indexes below), so neither a second tap nor two staff at once can pay twice.
  * Amounts, orders and the account it goes to are fixed when it starts; records are never deleted.
+ *
+ * Second approval (security audit GF-05): a payout a staff member starts waits (`waitsForApproval`) until the Super
+ * Admin or another finance administrator approves it (`approvedBy`, `approvedAt`). Until then nobody records it as
+ * paid, and Paystack isn't asked to send it. The Super Admin's own payouts don't wait.
  */
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 
@@ -51,6 +55,10 @@ const schema = new mongoose.Schema({
   reference: { type: String, trim: true, maxlength: 60 },
   cancelReason: { type: String, trim: true, maxlength: 300 },
   startedBy: { ...person, required: true, immutable: true },
+  // True only while it waits for a second person's approval; then who approved it, and when.
+  waitsForApproval: { type: Boolean, default: undefined },
+  approvedBy: person,
+  approvedAt: Date,
   finishedBy: person,
   finishedAt: Date,
 }, { timestamps: true, optimisticConcurrency: true });
@@ -59,6 +67,7 @@ schema.index({ vendorId: 1 }, { name: 'one_open_payout', unique: true, partialFi
 schema.index({ reference: 1 }, { unique: true, partialFilterExpression: { reference: { $type: 'string' } } });
 schema.index({ vendorId: 1, createdAt: -1, _id: -1 }); // a seller's payouts, newest first
 schema.index({ createdAt: -1, _id: -1 });
+schema.index({ waitsForApproval: 1 }, { partialFilterExpression: { waitsForApproval: true } }); // the badge's count
 
 export type SellerPayoutDocument = HydratedDocument<InferSchemaType<typeof schema>>;
 export default mongoose.model('SellerPayout', schema);

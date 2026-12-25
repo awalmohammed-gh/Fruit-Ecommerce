@@ -72,6 +72,8 @@ export interface Payout {
   /** Who sends it. needsCode: Paystack waits for the code it sent to the business's phone. */
   via: "hand" | "paystack"; needsCode: boolean;
   reference: string; cancelReason: string; startedBy: string; createdAt: string; finishedBy: string | null; finishedAt: string | null;
+  /** Started by a staff member: waits for the Super Admin or another finance administrator, then who approved it. */
+  waitsForApproval: boolean; approvedBy: string | null; approvedAt: string | null;
   seller?: { _id: string; name: string } | null;
 }
 export interface UnpaidOrder { _id: string; number: string; paidAt: string; subtotal: number; part: number; net: number; state: "waiting" | "holding" | "ready" }
@@ -96,6 +98,8 @@ export interface RefundChoice { order: string; items: { line: number; quantity: 
 export interface RefundSums { goods: number; tax: number; deliveryFee: number; total: number; commission: number }
 export interface Refund extends RefundSums {
   _id: string; number: string; items: { name: string; quantity: number }[]; paidBy: "seller" | "greenfarm"; method: "cash" | "mobile-money"; reference?: string; reason: string; by: string; createdAt: string;
+  /** A staff member's refund charged to the seller: waits for a second person, who approves it or lets GreenFarm pay. */
+  sellerCharge?: { amount: number; state: "waiting" | "approved" | "declined"; by?: string; at?: string };
 }
 
 const send = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
@@ -166,12 +170,14 @@ export const financeApi = {
   /** Asks Paystack what happened to a payment it is sending. */
   checkPayout: (payout: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/check`, send("POST", {})),
   confirmPayout: (payout: string, code: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/code`, send("POST", { code })),
+  approvePayout: (payout: string) => apiRequest<{ message: string; payout: Payout }>(`${base}/payouts/${id(payout)}/approve`, send("POST", {})),
+  decideSellerCharge: (refund: string, decision: "approve" | "decline") => apiRequest<{ message: string }>(`${base}/refunds/${id(refund)}/charge/${decision}`, send("POST", {})),
   cancelPayout: (payout: string, reason: string) => apiRequest<{ message: string }>(`${base}/payouts/${id(payout)}/cancel`, send("POST", { reason })),
   /** corrections: what they came to on screen, so the same one sent again is refused. */
   correct: (seller: string, input: { amount: number; reason: string; corrections: number }) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/corrections`, send("POST", input)),
   refuseWithdrawal: (seller: string, reason: string) => apiRequest<{ message: string }>(`${base}/sellers/${id(seller)}/withdrawal/refuse`, send("POST", { reason })),
   payouts: (page: number) => apiRequest<{ payouts: Payout[]; pagination: Pagination }>(`${base}/payouts${toQuery({ page })}`),
-  refunds: (page: number) => apiRequest<{ refunds: Refund[]; pagination: Pagination }>(`${base}/refunds${toQuery({ page })}`),
+  refunds: (page: number) => apiRequest<{ refunds: Refund[]; waiting: Refund[]; pagination: Pagination }>(`${base}/refunds${toQuery({ page })}`),
   refundable: (number: string) => apiRequest<RefundableOrder>(`${base}/refunds/order/${id(number)}`),
   refundSums: (input: RefundChoice) => apiRequest<{ sums: RefundSums }>(`${base}/refunds/sums`, send("POST", input)),
   /** refunded: what the order had given back on screen, so the same refund sent again is refused. */

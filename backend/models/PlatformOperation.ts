@@ -24,7 +24,7 @@ export const OPERATION_ACTIONS = [
   'order-created', 'order-inspected', 'order-status-changed', 'order-rider-notice', 'order-handover', 'delivery-assigned', 'delivery-inspected',
   'delivery-completed-without-code', 'rider-cash-hand-in', 'mobile-money-checked', 'rider-payment-settings-saved',
   'rider-shortage-settled', 'order-refunded', 'finance-settings-saved', 'commission-rate-saved',
-  'seller-payout-started', 'seller-payout-paid', 'seller-payout-cancelled', 'seller-withdrawal-refused', 'seller-correction-added', 'seller-agreement-reminder',
+  'seller-payout-started', 'seller-payout-approved', 'seller-payout-paid', 'seller-payout-cancelled', 'seller-charge-approved', 'seller-charge-declined', 'seller-withdrawal-refused', 'seller-correction-added', 'seller-agreement-reminder',
   'delivery-rate-saved', 'delivery-settings-saved', 'selling-unit-saved', 'subcategory-saved', 'product-type-saved', 'broadcast-sent',
   'brand-enquiry-updated', 'brand-saved', 'brand-status-changed', 'brand-campaign-saved', 'brand-campaign-status', 'brand-payment-confirmed', 'brand-payment-undone', 'brand-prices-saved', 'advert-deleted', 'advert-restored',
   'boost-settings-saved', 'boost-flyer-saved', 'boost-stopped',

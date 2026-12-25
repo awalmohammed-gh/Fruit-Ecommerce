@@ -15,6 +15,8 @@
  *   - brandAdverts (marketing): requests from brands nobody has read (`enquiries`) and, for the Super Admin, adverts
  *     waiting for approval (`toApprove`). brandPayments (finance): approved adverts whose money is still to be confirmed.
  *   - withdrawals (finance): sellers who asked for their money and haven't been paid or refused yet.
+ *   - approvals (finance): a staff member's payments to sellers (`payouts`) and refund charges to sellers (`refunds`)
+ *     that wait for a second person's approval (security audit GF-05).
  * - seller (one business, by the member's permissions):
  *   - orders (orders:read): orders to confirm or pack, the same as "To confirm or prepare" on the Orders page.
  *   - latePreorders (orders:read): options on pre-order whose last expected day is over with customers still waiting,
@@ -32,7 +34,9 @@ import type { Types } from 'mongoose';
 import SellerApplication from '../models/SellerApplication.js';
 import Order, { type OrderStatus } from '../models/Order.js';
 import Product from '../models/Product.js';
+import Refund from '../models/Refund.js';
 import RiderShortage from '../models/RiderShortage.js';
+import SellerPayout from '../models/SellerPayout.js';
 import SellerPayoutDetails from '../models/SellerPayoutDetails.js';
 import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { optionsOf } from '../models/productOptions.js';
@@ -58,6 +62,7 @@ export interface AdminBadges {
   brandAdverts?: { enquiries: number; toApprove: number };
   brandPayments?: number;
   withdrawals?: number;
+  approvals?: { payouts: number; refunds: number };
 }
 
 /**
@@ -72,7 +77,7 @@ export async function adminBadges(admin: AdminProfile): Promise<AdminBadges> {
   const finance = operatorCan(admin, 'finance:read', 'finance:write');
   const marketing = operatorCan(admin, 'marketplace:manage');
   const momo = (state: 'pending' | 'problem') => Order.countDocuments({ 'payment.method': 'mobile-money', 'payment.check.state': state });
-  const [waiting, inReview, needsRider, ordersToConfirm, toCheck, problems, missing, brandAdverts, brandPayments, withdrawals] = await Promise.all([
+  const [waiting, inReview, needsRider, ordersToConfirm, toCheck, problems, missing, brandAdverts, brandPayments, withdrawals, payoutApprovals, refundApprovals] = await Promise.all([
     vendors ? SellerApplication.countDocuments({ status: 'pending' }) : null,
     vendors ? SellerApplication.countDocuments({ status: 'under_review' }) : null,
     delivery ? Order.countDocuments(NEEDS_RIDER) : null,
@@ -83,13 +88,15 @@ export async function adminBadges(admin: AdminProfile): Promise<AdminBadges> {
     marketing ? brandWork(admin.platformRole === 'super-admin') : null,
     finance ? brandPaymentsWaiting() : null,
     finance ? SellerPayoutDetails.countDocuments({ request: { $exists: true } }) : null,
+    finance ? SellerPayout.countDocuments({ waitsForApproval: true }) : null,
+    finance ? Refund.countDocuments({ 'sellerCharge.state': 'waiting' }) : null,
   ]);
   return {
     ...(vendors && { vendorApplications: { waiting: waiting ?? 0, inReview: inReview ?? 0 } }),
     ...(delivery && { needsRider: needsRider ?? 0 }),
     ...(orders && { ordersToConfirm: ordersToConfirm ?? 0 }),
     ...(finance && { riderPayments: { toCheck: toCheck ?? 0, problems: problems ?? 0, missing: missing ?? 0 } }),
-    ...(finance && { brandPayments: brandPayments ?? 0, withdrawals: withdrawals ?? 0 }),
+    ...(finance && { brandPayments: brandPayments ?? 0, withdrawals: withdrawals ?? 0, approvals: { payouts: payoutApprovals ?? 0, refunds: refundApprovals ?? 0 } }),
     ...(brandAdverts && { brandAdverts }),
   };
 }

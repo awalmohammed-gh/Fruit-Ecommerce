@@ -14,8 +14,8 @@ export const payoutColumns = (withSeller: boolean): Column<Payout>[] => [
     {withSeller ? payout.seller ? <Link className={styles.linkCell} to={`/admin/finance/sellers/${payout.seller._id}`}>{payout.seller.name}</Link> : <span className={ui.cellPrimary}>Unknown seller</span> : <span className={ui.cellPrimary}>{plural(payout.orders.length, "order")}</span>}
     <span className={ui.cellSecondary}>{date(payout.finishedAt ?? payout.createdAt, true)}</span></div> },
   { key: "amount", header: "Amount", align: "right", render: (payout) => <strong className={ui.num}>{money(payout.amount)}</strong> },
-  { key: "status", header: "Status", render: (payout) => <Badge tone={STATUS[payout.status].tone}>{STATUS[payout.status].label}</Badge> },
+  { key: "status", header: "Status", render: (payout) => payout.waitsForApproval ? <Badge tone="warning">Waits for approval</Badge> : <Badge tone={STATUS[payout.status].tone}>{STATUS[payout.status].label}</Badge> },
   { key: "to", header: "Sent to", render: (payout) => <div className={ui.cellStack}><span>{payout.to.provider} {payout.to.number}</span><span className={ui.cellSecondary}>{payout.to.name}</span></div> },
   { key: "reference", header: "Reference", render: (payout) => payout.status === "cancelled" ? <span className={ui.cellSecondary}>{payout.cancelReason}</span> : payout.reference ? <span className={ui.mono}>{payout.reference}</span> : <span className={ui.cellSecondary}>–</span> },
-  { key: "by", header: "By", render: (payout) => <span className={ui.cellSecondary}>{payout.via === "paystack" ? `${payout.startedBy}, with Paystack` : payout.finishedBy ?? payout.startedBy}</span> },
+  { key: "by", header: "By", render: (payout) => <span className={ui.cellSecondary}>{payout.via === "paystack" ? `${payout.startedBy}, with Paystack` : payout.finishedBy ?? payout.startedBy}{payout.approvedBy && `, approved by ${payout.approvedBy}`}</span> },
 ];

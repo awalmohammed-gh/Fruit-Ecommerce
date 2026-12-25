@@ -92,7 +92,7 @@ function Choose({ data, onClose, onSaved }: DialogProps & { data: RefundableOrde
       </label>}
       {order.deliveryRefunded && <p className={ui.hint} style={{ margin: 0 }}>The delivery fee was already given back.</p>}
       {order.seller && <RadioList<"seller" | "greenfarm"> label="Who pays for the goods?" value={paidBy} onChange={setPaidBy} disabled={busy} choices={[
-        { value: "seller", label: order.seller, hint: "The goods were bad, missing or wrong. It is taken from the seller's next payment." },
+        { value: "seller", label: order.seller, hint: "The goods were bad, missing or wrong. It is taken from the seller's next payment. A staff member's refund waits for a second approval first." },
         { value: "greenfarm", label: "GreenFarm", hint: "It went wrong on the way, or GreenFarm chooses to. The seller keeps their money." }]} />}
       <RadioList<"cash" | "mobile-money"> label="How did the customer get the money?" value={method} onChange={setMethod} disabled={busy} choices={[{ value: "cash", label: "In cash" }, { value: "mobile-money", label: "By mobile money" }]} />
       {method === "mobile-money" && <TextField label="Transaction ID" value={reference} onChange={setReference} max={40} disabled={busy} hint="From the mobile money message when you sent it." />}

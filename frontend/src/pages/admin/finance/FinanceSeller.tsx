@@ -89,6 +89,26 @@ function FinishDialog({ payout, cancel, onClose, onSaved }: { payout: Payout; ca
   );
 }
 
+/**
+ * A payment a staff member started, waiting for a second person (security audit GF-05). The Super Admin or another
+ * finance administrator approves it; the one who started it can only cancel it. Nothing is sent until then.
+ */
+function ApprovalPanel({ payout, canApprove, canWrite, onCancel, onSaved }: { payout: Payout; canApprove: boolean; canWrite: boolean; onCancel: () => void; onSaved: DialogProps["onSaved"] }) {
+  const { busy, error, submit } = useSubmit("Unable to approve this payment");
+  return (
+    <div className={styles.stack16}>
+      <Notice tone="warning">{canApprove
+        ? `${payout.startedBy} started this payment. Check the amount and the account, then approve it.${payout.via === "paystack" ? " Paystack sends the money as soon as you approve." : " Then the money can be sent and recorded."}`
+        : "This payment waits for approval by the Super Admin or another finance administrator. Don't send the money yet."}</Notice>
+      {error && <Notice tone="error">{error}</Notice>}
+      {canWrite && <div className={styles.actionBarEnd}>
+        <button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy} onClick={onCancel}>Cancel this payment</button>
+        {canApprove && <button type="button" className={`${ui.button} ${ui.primary}`} disabled={busy} onClick={() => { void submit(() => fromPaystack(financeApi.approvePayout(payout._id)), onSaved); }}><CheckIcon aria-hidden="true" /> Approve {money(payout.amount)}</button>}
+      </div>}
+    </div>
+  );
+}
+
 /** A payment Paystack is sending: where it is now, the code it may ask for, and asking it again. */
 function PaystackPayment({ payout, canWrite, onSaved }: { payout: Payout; canWrite: boolean; onSaved: DialogProps["onSaved"] }) {
   const [code, setCode] = useState("");
@@ -179,10 +199,14 @@ export default function FinanceSeller() {
           </div>}
         </div>
       </Panel>}
-      {sending && <Panel title={`${money(sending.amount)} is being sent`} description={`Started ${date(sending.createdAt, true)} by ${sending.startedBy}, for ${plural(sending.orders.length, "order")}.`} actions={<Badge tone="info">Being sent</Badge>}>
+      {sending && <Panel title={`${money(sending.amount)} ${sending.waitsForApproval ? "waits for approval" : "is being sent"}`}
+        description={`Started ${date(sending.createdAt, true)} by ${sending.startedBy}, for ${plural(sending.orders.length, "order")}.${sending.approvedBy ? ` Approved by ${sending.approvedBy}.` : ""}`}
+        actions={sending.waitsForApproval ? <Badge tone="warning">Waits for approval</Badge> : <Badge tone="info">Being sent</Badge>}>
         <div className={styles.stack16}>
           <Where to={sending.to} />
-          {sending.via === "paystack" ? <PaystackPayment payout={sending} canWrite={canWrite} onSaved={saved} /> : <>
+          {sending.waitsForApproval ? <ApprovalPanel payout={sending} canWrite={canWrite} onCancel={() => setDialog("cancel")} onSaved={saved}
+            canApprove={canWrite && !!admin && admin.email.trim().toLowerCase() !== sending.startedBy.trim().toLowerCase()} />
+          : sending.via === "paystack" ? <PaystackPayment payout={sending} canWrite={canWrite} onSaved={saved} /> : <>
             <Notice tone="info">Send the money from GreenFarm's account, then record the transaction ID here. Don't send it twice: if you are not sure, check GreenFarm's statement first.</Notice>
             {canWrite && <div className={styles.actionBarEnd}>
               <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setDialog("cancel")}>It wasn't sent</button>

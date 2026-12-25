@@ -586,6 +586,37 @@ export function brandEmail({ to, name, subject, lines, button, second }: BrandEm
   return { to, subject, text, html };
 }
 
+interface FinanceSummaryEmail { to: string; period: string; payouts: string[]; refunds: string[]; waiting: { payouts: number; refunds: number } }
+
+/**
+ * The Super Admin's weekly money summary (services/financeSummary.ts, security audit GF-05): every payment to a seller
+ * and every refund of last week, with who started, approved and finished each. Lines hold staff emails and seller
+ * names, so every one is escaped. No link: the dashboard's address stays out of email.
+ */
+export function financeSummaryEmail({ to, period, payouts, refunds, waiting }: FinanceSummaryEmail): EmailMessage {
+  const subject = `GreenFarm weekly money summary: ${period}`;
+  const waits = waiting.payouts + waiting.refunds;
+  const intro = waits
+    ? `Waiting for approval now: ${waiting.payouts} ${waiting.payouts === 1 ? 'payment' : 'payments'} to sellers and ${waiting.refunds} refund ${waiting.refunds === 1 ? 'charge' : 'charges'}. Open Pay Sellers and Refunds in your dashboard to approve them.`
+    : 'Nothing waits for approval now.';
+  const sections: [string, string[], string][] = [
+    ['Payments to sellers', payouts, 'No payments to sellers last week.'], ['Refunds', refunds, 'No refunds last week.'],
+  ];
+  const text = [subject, '', intro, '', ...sections.flatMap(([title, rows, none]) => [title, ...(rows.length ? rows.map((row) => `- ${row}`) : [none]), '']),
+    'Anything you did not expect? Check it in the audit log, and ask the person named.', '', 'GreenFarm'].join('\n');
+  const html = layout({
+    subject, preview: intro,
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">Weekly money summary</h1>
+            <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:${MUTED};">${escapeHtml(period)}</p>
+            <p style="margin:0 0 20px;font-size:16px;line-height:1.6;font-weight:700;">${escapeHtml(intro)}</p>
+            ${sections.map(([title, rows, none]) => `<h2 style="margin:0 0 8px;font-size:17px;line-height:1.4;color:${GREEN};">${escapeHtml(title)}</h2>
+            ${rows.length ? `<ul style="margin:0 0 20px;padding-left:20px;font-size:14px;line-height:1.6;">${rows.map((row) => `<li style="margin:0 0 6px;">${escapeHtml(row)}</li>`).join('')}</ul>` : `<p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:${MUTED};">${escapeHtml(none)}</p>`}`).join('\n            ')}
+            <p style="margin:0;font-size:14px;line-height:1.6;color:${MUTED};">Anything you did not expect? Check it in the audit log, and ask the person named.</p>`,
+    footer: `You received this email because ${escapeHtml(to)} is GreenFarm's Super Admin.`,
+  });
+  return { to, subject, text, html };
+}
+
 interface SellerEmailCodeEmail { to: string; name: string; code: string; minutes: number }
 
 /**

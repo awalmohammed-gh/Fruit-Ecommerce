@@ -60,6 +60,15 @@ percentage.
 3. Send the money yourself.
 4. **I sent the money**: record the transaction ID. The seller is told. Or **It wasn't sent**: the orders are ready again.
 
+### A second person approves (since 2026-12-25)
+
+One person can't send a seller's money alone. A payment a staff member starts shows **Waits for approval**: nobody can
+record it as paid, and Paystack isn't asked to send it, until the **Super Admin or another finance administrator**
+approves it on the seller's page. The one who started it can't approve it, and neither can staff who work for that
+business. Who approved it, and when, stays on the payment and in the audit log. Until then it can still be cancelled.
+The Super Admin's own payments don't wait. Pay Sellers' badge counts the payments waiting, and the Super Admin gets a
+bell note for each.
+
 The seller agreement promises the money **within 7 days after it is ready**. "Pay by" on Pay Sellers is that day for the
 seller's oldest money, the soonest first, and turns into **Late** after it; the Money Overview says so too. It is only a
 reminder: nothing is sent by itself. The days run even while paying sellers is closed.
@@ -110,6 +119,18 @@ which items and how many, whether the delivery fee goes back, who pays, and how 
 
 - **The seller pays**: their part is taken from their next payment, and GreenFarm gives up its percentage on those goods.
 - **GreenFarm pays**: the seller keeps their money.
+
+When a staff member records a refund the seller pays, the seller isn't charged yet: **Seller charges to approve** at the
+top of Refunds lists it until the Super Admin or another finance administrator decides. **Approve the charge** takes it
+from the seller's next payment and tells them; **GreenFarm pays instead** leaves the seller's money alone, and the
+refund then reads as if GreenFarm paid from the start. Never decided by the one who recorded it. The customer's refund
+itself is recorded at once either way. The Super Admin's own refunds are charged at once, as before.
+
+## The weekly money summary
+
+Every Monday the Super Admin (ADMIN_EMAIL) gets an email with every payment to a seller and every refund of the week
+before: who started, approved and finished each, and what still waits for approval. A bell note says it was sent. It
+is sent once a week, by the live site only, and only when email is set up.
 
 Refunds are for whole items (2 of the 3 boxes), not an amount of your choice. Goods don't go back into stock.
 
@@ -172,6 +193,8 @@ total sold, GreenFarm's cut, their cut. Only members who may see earnings get it
 | The chart, order list and totals on a seller's Earnings page | `backend/services/sellerEarningsReport.ts` (reads only) |
 | The Tax & Money Settings page | `frontend/src/pages/admin/finance/FinanceSettings.tsx`, its parts in `finance/settings/`, the form's rules in `pages/admin/lib/moneySettings.ts` |
 | Refunds | `backend/services/refunds.ts`, `models/Refund.ts` |
+| Second approval of payments and seller charges (security audit GF-05) | `backend/services/sellerEarnings.ts` `approvePayout`, `services/refunds.ts` `approveSellerCharge` / `declineSellerCharge`, `backend/tests/payout-approval.test.ts` |
+| The weekly money summary | `backend/services/financeSummary.ts` (claims each week in `weekly_summaries`), `services/emailTemplates.ts` `financeSummaryEmail` |
 | Missing cash | `backend/services/riderPayments.ts`, `models/RiderShortage.ts` |
 | Screens | `frontend/src/pages/admin/finance/`, `pages/seller/SellerEarnings.tsx` and its parts in `pages/seller/earnings/`, `pages/seller/PayoutDetailsDialog.tsx` |
 | Tests | `backend/tests/finance.test.ts`, `backend/tests/seller-earnings-page.test.ts`, `frontend/tests/seller-earnings.test.ts`, `backend/tests/commission-bands.test.ts`, `backend/tests/seller-agreements.test.ts`, `frontend/tests/commission.test.ts`, `commission-ranges.test.ts`, `seller-commission.test.ts` |

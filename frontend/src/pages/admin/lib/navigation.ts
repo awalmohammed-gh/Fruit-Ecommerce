@@ -105,7 +105,7 @@ export const adminNavigation: NavSection[] = [
       { to: "/admin/finance/sellers", label: "Pay Sellers", icon: HandCoinsIcon, badge: "withdrawals" },
       { to: "/admin/delivery/cash", label: "Rider Payments", icon: BanknoteIcon, badge: "riderPayments" },
       { to: "/admin/finance/brand-payments", label: "Brand Payments", icon: ReceiptTextIcon, badge: "brandPayments" },
-      { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon },
+      { to: "/admin/finance/refunds", label: "Refunds", icon: Undo2Icon, badge: "refundApprovals" },
       { to: "/admin/finance/percentages", label: "Commission", icon: PercentIcon },
       { to: "/admin/finance/settings", label: "Tax & Money Settings", icon: SlidersHorizontalIcon },
     ],

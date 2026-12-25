@@ -48,6 +48,8 @@ export interface AdminBadgeCounts {
   brandPayments?: number;
   /** Sellers who asked for their money and aren't paid or refused yet. */
   withdrawals?: number;
+  /** Waiting for a second person's approval: staff payments to sellers, and refund charges to sellers. */
+  approvals?: { payouts: number; refunds: number };
 }
 /** The older admin counts kept in AdminStats (catalogue and delivery applications). */
 export interface AdminStatCounts {
@@ -58,12 +60,13 @@ export interface AdminStatCounts {
   listingsReported: number;
   pendingApplications: number;
 }
-export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments" | "brandAdverts" | "brandPayments" | "withdrawals";
+export type AdminBadgeKey = "lowStock" | "listingsToCheck" | "pendingApplications" | "vendorApplications" | "needsRider" | "ordersToConfirm" | "riderPayments" | "brandAdverts" | "brandPayments" | "withdrawals" | "refundApprovals";
 /** The address that shows GreenFarm's own orders on the admin Orders page (AdminOrders reads `store`). */
 export const GREENFARM_STORE_FILTER = "store=greenfarm";
 
 export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminStatCounts | null): Partial<Record<AdminBadgeKey, BadgeView>> {
-  const applications = counts?.vendorApplications, money = counts?.riderPayments, brands = counts?.brandAdverts;
+  const applications = counts?.vendorApplications, money = counts?.riderPayments, brands = counts?.brandAdverts, approvals = counts?.approvals;
+  const asked = counts?.withdrawals ?? 0, toApprove = approvals?.payouts ?? 0;
   const listings = stats ? stats.listingsInReview + stats.listingsReported : 0;
   const payments = money ? money.toCheck + money.problems : 0;
   const entries: [AdminBadgeKey, BadgeView | undefined][] = [
@@ -86,7 +89,10 @@ export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminSta
       brands?.toApprove ? `${plural(brands.toApprove, "brand advert")} to approve` : "", brands?.enquiries ? `${plural(brands.enquiries, "new request")} from brands` : "",
     ].filter(Boolean).join(", "), `/admin/marketplace/brands?${brands?.toApprove ? "show=submitted" : "tab=enquiries"}`)],
     ["brandPayments", view(counts?.brandPayments, false, (n) => `${plural(n, "brand payment")} not in yet`, "/admin/finance/brand-payments")],
-    ["withdrawals", view(counts?.withdrawals, false, (n) => `${plural(n, "seller")} asked for their money`, "/admin/finance/sellers")],
+    ["withdrawals", view(asked + toApprove, false, () => [
+      asked ? `${plural(asked, "seller")} asked for their money` : "", toApprove ? `${plural(toApprove, "payment")} to approve` : "",
+    ].filter(Boolean).join(", "), toApprove && !asked ? "/admin/finance/sellers?tab=payments" : "/admin/finance/sellers")],
+    ["refundApprovals", view(approvals?.refunds, false, (n) => `${plural(n, "refund charge")} to approve`, "/admin/finance/refunds")],
   ];
   return Object.fromEntries(entries.filter(([, badge]) => badge)) as Partial<Record<AdminBadgeKey, BadgeView>>;
 }
