@@ -443,7 +443,7 @@ test('deleting: running ones stay, paid ones only leave the list, unpaid ones ar
   const tidy = (id: string, agent = lakeOwner, slug = 'lake-farm') => agent.delete(`/api/vendors/${slug}/boosts/${id}`).set(header);
   const listed = async (status = '') => ((await admin.get(`/api/admin/marketplace/boosts${status}`).expect(200)).body.boosts as { _id: string; kind: string; deletion: string | null }[]).filter((entry) => entry.kind === 'product');
   const mine = async () => ((await overview()).boosts as { _id: string; kind: string }[]).filter((entry) => entry.kind === 'product').map((entry) => entry._id);
-  const income = async () => (await admin.get('/api/admin/finance/income/product-boosts?days=30').expect(200)).body;
+  const income = async () => (await admin.get('/api/admin/finance/income/payments?source=product-boosts&days=30').expect(200)).body;
   const week = await packageId('One week');
   const order = async () => (await buy({ productId: ids.Kale, packageId: week, ...momo }).expect(201)).body.boost as { _id: string; payment: { reference: string } };
 
