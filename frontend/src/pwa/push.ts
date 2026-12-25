@@ -1,8 +1,9 @@
 /**
  * Web push in the browser: whether this device can receive push notifications, turning them on and off for the
  * signed-in account, and keeping GreenFarm's server in step with the browser. Module: pwa. Loaded only by the
- * notification settings (components/notifications/PushSettings.tsx), at sign-out, and at app start when push was
- * turned on here before, so the storefront never downloads it otherwise.
+ * notification settings (components/notifications/PushSettings.tsx), the question on entering
+ * (components/pwa/PushQuestion.tsx), at sign-out, and at app start when push was turned on here before, so the
+ * storefront never downloads it otherwise.
  *
  * Turning on (enablePush), always from a button press: asks the browser for permission (never on page load), reuses
  * the app's service worker (public/sw.js, registered by pwa/serviceWorker.ts), subscribes with PushManager using the
