@@ -41,6 +41,10 @@ From the store's orders placed in the last 90 days (at most the latest 2,000):
 | Cancellation rate | Of finished orders, the share the seller cancelled or didn't confirm in time. Shown beside the others, and not part of the seller score, because Quality already counts those orders. | up to 2% Excellent, 5% Very good, 10% Good, 20% Fair, more Needs work |
 | **Seller score** | The average of the measures the store has. | 0 to 100% |
 
+Orders placed by the store's own active team (owner or staff, with their customer account) are left out of every
+measure, and the team can't review the store's products (security audit GF-08). The home page's Popular row leaves
+those orders out too.
+
 **Cost.**
 - The figures come from one aggregate on Order's existing `{vendorId, createdAt}` index, plus one Refund lookup on its
   existing `{order}` index.

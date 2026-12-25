@@ -24,6 +24,7 @@ import type { ClientSession, Types } from 'mongoose';
 import Order from '../models/Order.js';
 import Refund from '../models/Refund.js';
 import VendorStanding from '../models/VendorStanding.js';
+import VendorMembership from '../models/VendorMembership.js';
 import { afterCommit } from './afterCommit.js';
 import { inBackground } from './background.js';
 
@@ -83,10 +84,12 @@ const median = (values: number[]) => {
 /** Works out a store's performance from its orders (see the file comment). Read-only. */
 export async function measureStanding(vendorId: Types.ObjectId): Promise<Performance> {
   const since = new Date(Date.now() - STANDING_DAYS * DAY);
+  // What the store's own team bought from it doesn't count (security audit GF-08).
+  const team = await VendorMembership.distinct('userId', { vendorId, active: true });
   const orders = await Order.aggregate<{
     _id: Types.ObjectId; status: string; cancelCode?: string; cancelReason?: string; preorder: boolean; createdAt: Date; packedAt: Date | null;
   }>([
-    { $match: { vendorId, createdAt: { $gte: since }, status: { $in: ['Delivered', 'Cancelled'] } } },
+    { $match: { vendorId, createdAt: { $gte: since }, status: { $in: ['Delivered', 'Cancelled'] }, user: { $nin: team } } },
     { $sort: { createdAt: -1 } },
     { $limit: MAX_ORDERS },
     { $project: {

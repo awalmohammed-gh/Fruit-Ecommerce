@@ -6,6 +6,7 @@ import Review from "../models/Review.js";
 import Product from "../models/Product.js";
 import Vendor, { availableVendorStatus } from "../models/Vendor.js";
 import Order from "../models/Order.js";
+import VendorMembership from "../models/VendorMembership.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
 import { pageOffset } from "../middleware/pagination.js";
@@ -32,12 +33,16 @@ async function findProduct(req: Request) {
 async function reviewScope(product: Awaited<ReturnType<typeof findProduct>>) {
   const vendor = await Vendor.findOne({ slug: product.seller.slug, ...availableVendorStatus }).select('_id').lean();
   if (!vendor) throw new HttpError(404, 'Product not found');
-  return vendorData(vendor._id);
+  return { data: vendorData(vendor._id), vendorId: vendor._id };
 }
 
 // Only customers who received the product from its seller can review it.
 const hasReceived = (userId: mongoose.Types.ObjectId, productId: mongoose.Types.ObjectId, data: ReturnType<typeof vendorData>) =>
   Order.exists(data.where({ user: userId, status: "Delivered", "items.product": productId }, true));
+
+// The seller's own team can't review the seller's products, even ones they bought (security audit GF-08).
+const onTeam = (userId: mongoose.Types.ObjectId, vendorId: mongoose.Types.ObjectId) =>
+  VendorMembership.exists({ vendorId, userId, active: true });
 
 export const reviewController = {
   list: async (req: Request, res: Response) => {
@@ -58,14 +63,19 @@ export const reviewController = {
   // Whether the signed-in customer may review, and their existing review if any.
   mine: async (req: Request, res: Response) => {
     const product = await findProduct(req);
-    const data = await reviewScope(product);
-    const [review, received] = await Promise.all([Review.findOne({ product: product._id, user: req.user._id }).select("-user -__v"), hasReceived(req.user._id, product._id, data)]);
-    res.json({ canReview: !!received, review });
+    const { data, vendorId } = await reviewScope(product);
+    const [review, received, team] = await Promise.all([
+      Review.findOne({ product: product._id, user: req.user._id }).select("-user -__v"),
+      hasReceived(req.user._id, product._id, data),
+      onTeam(req.user._id, vendorId),
+    ]);
+    res.json({ canReview: !!received && !team, ownShop: !!team, review });
   },
   save: async (req: Request, res: Response) => {
     const product = await findProduct(req);
-    const data = await reviewScope(product);
+    const { data, vendorId } = await reviewScope(product);
     const fields = validate.review(req.body);
+    if (await onTeam(req.user._id, vendorId)) throw new HttpError(403, "You can't review products from a shop you work for");
     if (!(await hasReceived(req.user._id, product._id, data))) throw new HttpError(403, "You can review this product after it has been delivered to you");
     const review = await Review.findOneAndUpdate(
       { product: product._id, user: req.user._id },

@@ -17,6 +17,7 @@
  */
 import mongoose, { type PipelineStage } from 'mongoose';
 import Order from '../models/Order.js';
+import VendorMembership from '../models/VendorMembership.js';
 import { publicCardFields, publicListings, type PublicProduct } from './publicCatalogue.js';
 import { siteContent } from './content.js';
 import { HOME_DEFAULTS, HOME_LIMITS } from '../config/homeSections.js';
@@ -77,6 +78,13 @@ async function bestSellers() {
   if (popularCache && Date.now() - popularCache.at < POPULAR_TTL) return popularCache.ids;
   const rows = await Order.aggregate<{ _id: mongoose.Types.ObjectId }>([
     { $match: { status: 'Delivered', createdAt: { $gte: new Date(Date.now() - POPULAR_DAYS * DAY) } } },
+    // What a seller's own team bought from their own shop doesn't make it popular (security audit GF-08).
+    { $lookup: {
+      from: VendorMembership.collection.name, localField: 'vendorId', foreignField: 'vendorId', let: { buyer: '$user' },
+      pipeline: [{ $match: { active: true, $expr: { $eq: ['$userId', '$$buyer'] } } }, { $limit: 1 }, { $project: { _id: 1 } }],
+      as: 'team',
+    } },
+    { $match: { team: { $size: 0 } } },
     { $unwind: '$items' },
     { $group: { _id: '$items.product', units: { $sum: '$items.quantity' }, orders: { $sum: 1 } } },
     { $sort: { units: -1, orders: -1, _id: 1 } },

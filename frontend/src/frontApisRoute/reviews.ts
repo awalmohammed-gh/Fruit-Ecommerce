@@ -12,8 +12,8 @@ export interface ReviewSummary { average: number; count: number; stars: Record<"
 export const reviewsApi = {
   list: (productId: string, page = 1) =>
     apiRequest<{ reviews: Review[]; summary: ReviewSummary; pagination: Pagination }>(`/products/${encodeURIComponent(productId)}/reviews?page=${page}`),
-  // Whether the signed-in customer has received the product, and their own review.
-  mine: (productId: string) => apiRequest<{ canReview: boolean; review: Review | null }>(`/products/${encodeURIComponent(productId)}/reviews/mine`),
+  // Whether the signed-in customer has received the product (and isn't on the seller's team), and their own review.
+  mine: (productId: string) => apiRequest<{ canReview: boolean; ownShop?: boolean; review: Review | null }>(`/products/${encodeURIComponent(productId)}/reviews/mine`),
   save: (productId: string, rating: number, comment: string) =>
     apiRequest<{ review: Review; message: string }>(`/products/${encodeURIComponent(productId)}/reviews`, { method: "POST", body: JSON.stringify({ rating, comment }) }),
 };
