@@ -35,7 +35,7 @@ test("the form opens with the package and the name chosen before, and ignores an
 test("the pages for brands are outside the store: their own layout, without the store's header", () => {
   const app = read("App.tsx"), own = app.slice(app.indexOf("<Route element={<BrandRequestLayout />}>"));
   const inside = own.slice(0, own.indexOf("</Route>"));
-  for (const path of ["", "/start", "/pay"]) assert.ok(inside.includes(`path="/promote-your-brand${path}"`), path);
+  for (const path of ["", "/start", "/pay", "/results"]) assert.ok(inside.includes(`path="/promote-your-brand${path}"`), path);
   assert.doesNotMatch(read("layout/BrandRequestLayout.tsx"), /import .*(Navbar|Header|Footer|BottomNav|StoreLayout)/);
 });
 

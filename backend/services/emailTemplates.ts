@@ -557,12 +557,14 @@ export function sellerMoneyEmail({ to, name, business, heading, lines, link }: S
   return { to, subject, text, html };
 }
 
-interface BrandEmail { to: string; name: string; subject: string; lines: string[]; button?: { label: string; link: string | null } }
+type EmailLink = { label: string; link: string | null };
+/** `second`: a plain link under the button, for a less important step. */
+interface BrandEmail { to: string; name: string; subject: string; lines: string[]; button?: EmailLink; second?: EmailLink }
 
-/** To a brand about its advert: approved and to be paid, sent back, paid, or about to end (services/brandEmails.ts). */
-export function brandEmail({ to, name, subject, lines, button }: BrandEmail): EmailMessage {
+/** To a brand about its advert: approved and to be paid, sent back, paid, live, about to end, or ended (services/brandEmails.ts). */
+export function brandEmail({ to, name, subject, lines, button, second }: BrandEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,', link = button?.link;
-  const text = [greeting, '', ...lines.flatMap((line) => [line, '']), ...(link ? [`${button.label}: ${link}`, ''] : []), 'GreenFarm'].join('\n');
+  const text = [greeting, '', ...lines.flatMap((line) => [line, '']), ...(link ? [`${button.label}: ${link}`, ''] : []), ...(second?.link ? [`${second.label}: ${second.link}`, ''] : []), 'GreenFarm'].join('\n');
   const html = layout({
     subject, preview: escapeHtml(lines[0] ?? subject),
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(subject)}</h1>
@@ -576,7 +578,8 @@ export function brandEmail({ to, name, subject, lines, button }: BrandEmail): Em
               </tr>
             </table>
             <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:${MUTED};">If the button doesn't work, copy this link into your browser:</p>
-            <p style="margin:0;font-size:13px;line-height:1.5;word-break:break-all;"><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:${LEAF};">${escapeHtml(link)}</a></p>` : ''}`,
+            <p style="margin:0;font-size:13px;line-height:1.5;word-break:break-all;"><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:${LEAF};">${escapeHtml(link)}</a></p>` : ''}
+            ${second?.link ? `<p style="margin:20px 0 0;font-size:16px;line-height:1.6;"><a href="${escapeHtml(second.link)}" target="_blank" rel="noopener noreferrer" style="color:${LEAF};font-weight:700;">${escapeHtml(second.label)}</a></p>` : ''}`,
     footer: `You received this email because ${escapeHtml(to)} asked to advertise on GreenFarm.`,
   });
   return { to, subject, text, html };

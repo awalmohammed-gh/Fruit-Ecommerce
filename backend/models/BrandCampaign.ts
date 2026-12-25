@@ -21,7 +21,7 @@ import { categorySlug } from './Product.js';
 export const BRAND_PLACES = ['home-banner', 'home-row', 'category'] as const;
 export const CAMPAIGN_STATUSES = ['draft', 'submitted', 'approved', 'paused', 'cancelled'] as const;
 export const PAYMENT_METHODS = ['bank', 'mobile-money', 'cheque', 'cash'] as const;
-export const HISTORY_ACTIONS = ['created', 'edited', 'submitted', 'approved', 'sent-back', 'reopened', 'paused', 'resumed', 'cancelled', 'moved', 'link-sent', 'renewed', 'payment-confirmed', 'payment-undone', 'deleted', 'restored'] as const;
+export const HISTORY_ACTIONS = ['created', 'edited', 'submitted', 'approved', 'sent-back', 'reopened', 'paused', 'resumed', 'cancelled', 'moved', 'link-sent', 'results-sent', 'results-replaced', 'renewed', 'payment-confirmed', 'payment-undone', 'deleted', 'restored'] as const;
 /** Online payments a brand may start for one campaign. */
 export const MAX_PAY_TRIES = 20;
 export const BRAND_CAMPAIGN_LIMITS = { name: 80, alt: 160, link: 500, days: 366, price: 1_000_000, history: 100, note: 300, reference: 80 } as const;
@@ -82,6 +82,11 @@ const schema = new mongoose.Schema({
   // The advert this one carries on from, and when the brand was told that this one is about to end.
   renews: { type: mongoose.Schema.Types.ObjectId, ref: 'BrandCampaign' },
   remindedAt: Date,
+  // The brand's private results page (services/brandResults.ts). A higher number makes its old link stop working; the
+  // dates say when it was emailed that the advert is live, and that it has ended.
+  resultsNumber: { type: Number, default: 1, min: 1 },
+  liveMailAt: Date,
+  endMailAt: Date,
   // Deleted by the Super Admin but kept for its payment record (services/advertDeletion.ts).
   hiddenAt: Date,
   history: { type: [historySchema], default: [] },

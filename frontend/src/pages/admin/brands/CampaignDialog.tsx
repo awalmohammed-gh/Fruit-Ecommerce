@@ -4,6 +4,7 @@
  * Steps by status: draft (edit, send for approval, cancel); waiting (approve or send back: Super Admin only; take back);
  * approved (send the payment link again while it is not paid, move the start until it has run, pause, take back to
  * change, cancel); paused (resume, take back, cancel). The server checks each again.
+ * A paid one also has the link to the brand's own results page (ResultsLinkBox.tsx).
  * The Super Admin can also delete one that isn't paid or is over (CampaignsTab.tsx asks first). A deleted one
  * (`deleted`) can only be read or brought back.
  * Props: campaign, superAdmin, deleted, onEdit, onDelete, onRestore, onClose, onChanged.
@@ -25,13 +26,14 @@ import pages from "../pages.module.css";
 import AdvertPreview from "./AdvertPreview";
 import AdvertResults from "./AdvertResults";
 import PayLinkBox from "./PayLinkBox";
+import ResultsLinkBox from "./ResultsLinkBox";
 import StartFields from "./StartFields";
 import styles from "./brands.module.css";
 
 const HISTORY: Record<string, string> = {
   created: "Created", edited: "Changed", submitted: "Sent for approval", approved: "Approved", "sent-back": "Sent back", reopened: "Taken back to draft",
   moved: "Start moved", paused: "Paused", resumed: "Resumed", cancelled: "Cancelled", "payment-confirmed": "Payment confirmed", "payment-undone": "Payment confirmation undone",
-  "link-sent": "Payment link sent again", renewed: "Renewed by the brand", deleted: "Deleted from the list", restored: "Brought back to the list",
+  "link-sent": "Payment link sent again", "results-sent": "Results link sent", "results-replaced": "Results link cancelled, new one made", renewed: "Renewed by the brand", deleted: "Deleted from the list", restored: "Brought back to the list",
 };
 const STEP_LABEL: Record<CampaignStep, string> = { submit: "Send for approval", approve: "Approve", reopen: "Take back to change", pause: "Pause", resume: "Resume" };
 const STEPS: Record<Campaign["status"], CampaignStep[]> = { draft: ["submit"], submitted: ["reopen", "approve"], approved: ["reopen", "pause"], paused: ["reopen", "resume"], cancelled: [] };
@@ -99,6 +101,7 @@ export default function CampaignDialog({ campaign, superAdmin, deleted, onDelete
           : campaign.state === "unpaid" && <Notice tone="warning">Not paid in time, so another brand can take its place. Send the payment link again to give it 3 more days.</Notice>}
         <AdvertPreview wideImage={campaign.wideImage} phoneImage={campaign.phoneImage} alt={campaign.alt} brand={campaign.brand.name} />
         {hasRun && <AdvertResults campaignId={campaign._id} />}
+        {campaign.payment && !deleted && <ResultsLinkBox campaign={campaign} onChanged={onChanged} />}
         <dl className={pages.factList}>
           <div><dt>Where</dt><dd>{campaign.places.map((place) => place === "category" ? `${placeName(place)} (${category})` : placeName(place)).join(", ")}</dd></div>
           {campaign.packageName && <div><dt>Package</dt><dd>{campaign.packageName}</dd></div>}

@@ -33,7 +33,7 @@ const PUBLIC = new Set([
   'GET /api/home/affordable', 'GET /api/home/popular', 'GET /api/home/products', 'GET /api/home/sponsored', 'GET /api/home/sponsored-stores', 'GET /api/home/official-store', 'POST /api/home/shown',
   // Brands asking for adverts, and paying with their private link.
   'GET /api/content/brand-pictures', 'POST /api/content/brand-pictures/:id/seen', 'POST /api/content/brand-pictures/:id/opened', 'GET /api/content/brand-options',
-  'POST /api/content/brand-enquiries', 'POST /api/content/brand-pay', 'POST /api/content/brand-pay/start', 'POST /api/content/brand-pay/renew',
+  'POST /api/content/brand-enquiries', 'POST /api/content/brand-pay', 'POST /api/content/brand-pay/start', 'POST /api/content/brand-pay/renew', 'POST /api/content/brand-results',
 ]);
 /** What an administrator without any duty still reaches: their own account and bell, and a dashboard that is empty for them. */
 const OWN_ACCOUNT = /^\/api\/admin\/(account|preferences|overview|notifications)(\/|$)/;

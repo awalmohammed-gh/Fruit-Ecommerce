@@ -235,6 +235,7 @@ export function adminRoutes(config: AppConfig) {
   router.post('/marketplace/brand-campaigns/:id/submit', brandChanges, brands.submit); router.post('/marketplace/brand-campaigns/:id/reopen', brandChanges, brands.reopen);
   router.post('/marketplace/brand-campaigns/:id/pause', brandChanges, brands.pause); router.post('/marketplace/brand-campaigns/:id/resume', brandChanges, brands.resume);
   router.post('/marketplace/brand-campaigns/:id/move', brandChanges, brands.move); router.post('/marketplace/brand-campaigns/:id/pay-link', brandChanges, brands.payLink);
+  router.post('/marketplace/brand-campaigns/:id/results-link', brandChanges, brands.resultsLink); router.post('/marketplace/brand-campaigns/:id/results-link/new', brandChanges, brands.newResultsLink);
   router.post('/marketplace/brand-campaigns/:id/cancel', brandChanges, brands.cancel);
   // Deleting adverts of every kind is the Super Admin's alone.
   router.delete('/marketplace/brand-campaigns/:id', requireSuperAdmin, brandChanges, brands.deleteCampaign); router.post('/marketplace/brand-campaigns/:id/restore', requireSuperAdmin, brandChanges, brands.restoreCampaign);

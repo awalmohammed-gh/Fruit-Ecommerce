@@ -3,6 +3,7 @@
  * and state. Opening one shows it in full with its next steps (CampaignDialog.tsx). Module: pages/admin/brands.
  * Props: settings (the packages), campaigns (newest first), brands, deleted (the deleted campaigns; only loaded for the
  * Super Admin), now, onChanged (load the lists again).
+ * Saving a draft opens it, because sending it for approval comes next.
  * State: the chosen state is kept in the address (?show=submitted, which the sidebar badge and the "needs your approval"
  * notice open); the time, the search and the page stay here. Finding is in lib/campaignList.ts.
  * The Super Admin deletes from here, after a question that says what will happen (lib/advertDeletion.ts), and finds
@@ -60,7 +61,7 @@ export default function CampaignsTab({ settings, campaigns, brands, deleted, now
   // The page asked for may be gone after a filter or a deletion.
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE)), page = Math.min(asked, pages);
   const opened = listed.find((row) => row._id === open);
-  const canAdd = brands.some((brand) => brand.status === "active"), filtered = !!show || days !== "0" || !!text.trim();
+  const filtered = !!show || days !== "0" || !!text.trim();
 
   const run = async (action: () => Promise<{ message: string }>) => {
     if (busy) return;
@@ -91,9 +92,9 @@ export default function CampaignsTab({ settings, campaigns, brands, deleted, now
   return (
     <section className={styles.section} aria-labelledby="campaigns-title">
       <div className={styles.sectionHead}>
-        <div><h2 id="campaigns-title">Campaigns</h2><p>Every brand advert, with its days, results and price. Approved requests appear here by themselves.</p></div>
+        <div><h2 id="campaigns-title">Campaigns</h2><p>Every brand advert, with its days, results and price. Approved requests appear here by themselves. For a company that calls or writes to you, use New campaign.</p></div>
         <Select label="When it was added" value={days} onChange={(next) => { setDays(next); setAsked(1); }} options={ADDED} />
-        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={!canAdd} title={canAdd ? "For an advert agreed another way" : "Add a brand first"} onClick={() => setForm("new")}><PlusIcon aria-hidden="true" /> New campaign</button>
+        <button type="button" className={`${ui.button} ${ui.primary}`} title="For a company that contacts you directly" onClick={() => setForm("new")}><PlusIcon aria-hidden="true" /> New campaign</button>
       </div>
       <div className={styles.filters}>
         <Pills label="Show" value={show} options={choices} onChange={(next) => { setParams(next ? { show: next } : {}, { replace: true }); setAsked(1); }} />
@@ -102,14 +103,14 @@ export default function CampaignsTab({ settings, campaigns, brands, deleted, now
       <div className={styles.tableCard}>
         {bin && !deleted.data ? deleted.error ? <ErrorState message={deleted.error} onRetry={deleted.reload} /> : <LoadingState label="Loading deleted campaigns" />
           : <CampaignsTable actions={actions} rows={rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
-            empty={{ title: filtered ? "No campaigns here" : "No campaigns yet", text: filtered ? "Try another state, time or name." : canAdd ? "Create the first one with New campaign." : "Add a brand on the Brands tab first." }} />}
+            empty={{ title: filtered ? "No campaigns here" : "No campaigns yet", text: filtered ? "Try another state, time or name." : "Create the first one with New campaign." }} />}
         <CampaignPages page={page} pages={pages} total={rows.length} size={PAGE_SIZE} onChange={setAsked} />
       </div>
       <p className={styles.hint}>Starting, pausing or ending an advert reaches shoppers within about two minutes. A page that is already open keeps its advert until the shopper moves on.</p>
       <ConfirmDialog open={!!deleting} title={`Delete ${deleting?.name ?? ""}?`} message={deleting && deletionWords(deleting.deletion, !!deleting.payment, "brand", deleting.status === "approved" || deleting.status === "paused")} confirmLabel="Delete campaign" busy={busy}
         onClose={() => setDeleting(null)} onConfirm={() => { if (deleting) void run(() => brandsApi.deleteCampaign(deleting._id)); }} />
       {opened && !form && <CampaignDialog campaign={opened} superAdmin={superAdmin} deleted={bin} onDelete={() => { setOpen(null); setDeleting(opened); }} onRestore={() => restore(opened)} onClose={() => setOpen(null)} onChanged={onChanged} onEdit={() => setForm(opened)} />}
-      {form && <CampaignForm settings={settings} campaign={form === "new" ? null : form} brands={brands} onClose={() => { setForm(null); setOpen(null); }} onSaved={onChanged} />}
+      {form && <CampaignForm settings={settings} campaign={form === "new" ? null : form} brands={brands} onClose={() => { setForm(null); setOpen(null); }} onSaved={(id) => { setForm(null); setOpen(id); onChanged(); }} />}
     </section>
   );
 }

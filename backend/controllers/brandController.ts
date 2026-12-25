@@ -7,6 +7,7 @@
  *   POST /api/content/brand-pictures/:id/seen and /opened add one to that day's totals (services/brandCounts.ts).
  *   POST /api/content/brand-pay, /start and /renew: a brand's private payment page (services/brandPay.ts). The code from
  *   its link comes in the body; never cached.
+ *   POST /api/content/brand-results: its private results page, in the same way (services/brandResults.ts).
  * - Marketing (marketplace:manage): /api/admin/marketplace/brands, /brand-campaigns and /brand-enquiries; approving and
  *   sending back, and saving the packages (/brand-settings), are the Super Admin's alone (routes/adminRoutes.ts).
  * - Finance: /api/admin/finance/brand-payments.
@@ -20,6 +21,7 @@ import { campaignResults, countPicture, type CountKind } from '../services/brand
 import { deleteBrand, deleteCampaign, deleteEnquiry, restoreCampaign } from '../services/advertDeletion.js';
 import { brandEmailsOn, payLink } from '../services/brandEmails.js';
 import { payView, renewAdvert, resendLink, startPay } from '../services/brandPay.js';
+import { replaceResultsLink, resultsView, sendResultsLink } from '../services/brandResults.js';
 import { brandSettings, requestOptions, saveBrandSettings } from '../services/brandSettings.js';
 import { discardUpload, storeUpload } from '../services/uploadedFiles.js';
 import { checkUpload, UploadRejected } from '../services/uploadSecurity.js';
@@ -66,6 +68,7 @@ export const brandController = {
   payView: async (req: Request, res: Response) => { res.set('Cache-Control', 'no-store').json(await payView(req.body)); },
   startPay: async (req: Request, res: Response) => { res.set('Cache-Control', 'no-store').json(await startPay(req.body)); },
   renew: async (req: Request, res: Response) => { res.set('Cache-Control', 'no-store').json(await renewAdvert(req.body)); },
+  resultsView: async (req: Request, res: Response) => { res.set('Cache-Control', 'no-store').json(await resultsView(req.body)); },
   settings: async (_req: Request, res: Response) => { res.json({ settings: await brandSettings() }); },
   saveSettings: async (req: Request, res: Response) => { res.json({ message: 'Packages saved', settings: await saveBrandSettings(req.body, req.admin) }); },
   enquiries: async (_req: Request, res: Response) => { res.json({ enquiries: await service.enquiries() }); },
@@ -86,6 +89,9 @@ export const brandController = {
   approve: async (req: Request, res: Response) => { const campaign = await service.approveCampaign(id(req), req.admin); res.json({ message: 'Advert approved', campaign, ...(!campaign.payment && linkFor(campaign)) }); },
   // Emails the private payment link again and gives it to the staff member, to send another way.
   payLink: async (req: Request, res: Response) => { const campaign = await service.linkSent(id(req), req.admin, resendLink); res.json({ message: brandEmailsOn() ? 'Payment link sent' : 'Payment link ready', ...linkFor(campaign) }); },
+  // The brand's results page: email its link again, or cancel the link and make a new one.
+  resultsLink: async (req: Request, res: Response) => { const sent = await sendResultsLink(id(req), req.admin); res.json({ message: sent.emailed ? 'Results link sent' : 'Results link ready', ...sent }); },
+  newResultsLink: async (req: Request, res: Response) => { res.json({ message: 'New link made. The old one no longer works.', ...await replaceResultsLink(id(req), req.admin) }); },
   sendBack: async (req: Request, res: Response) => { res.json({ message: 'Sent back for changes', campaign: await service.sendBackCampaign(id(req), req.body, req.admin) }); },
   reopen: async (req: Request, res: Response) => { res.json({ message: 'Back to draft', campaign: await service.reopenCampaign(id(req), req.admin) }); },
   pause: async (req: Request, res: Response) => { res.json({ message: 'Campaign paused', campaign: await service.pauseCampaign(id(req), req.admin) }); },
