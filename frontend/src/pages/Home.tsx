@@ -25,7 +25,7 @@ import PartnerCallout from "../components/landing/PartnerCallout";
 import ProductShelf from "../components/landing/ProductShelf";
 import VendorDiscovery from "../components/landing/VendorDiscovery";
 import BrandInvite from "../components/landing/BrandInvite";
-import CampaignBanners from "../components/landing/CampaignBanners";
+import CampaignBanners from "../components/promotions/CampaignBanners";
 import RecentlyViewed from "../components/landing/RecentlyViewed";
 import ExploreProducts from "../components/landing/ExploreProducts";
 import ServicesAndCategories from "../components/landing/ServicesAndCategories";
@@ -81,7 +81,7 @@ export default function Home() {
           limit={size} cacheKey={`affordable:${size}:${min}:${max}`} load={() => homeApi.affordable(size)}
           links={[{ to: `/products?minPrice=${min}&maxPrice=${max}&stock=in&sort=price_asc`, label: "See all" }]} />}
         <BrandRow />
-        <CampaignBanners id="home-campaigns" title="Promotions" />
+        <CampaignBanners place="home" title="Promotions" />
         <PromoBanners placement="home-top" />
         {show("recent") && <RecentlyViewed limit={size} />}
         {show("sponsored") && <ProductShelf id="sponsored" title="Sponsored Products" detail="Products sellers pay to show here." tone="sponsored" sponsored

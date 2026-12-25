@@ -25,6 +25,8 @@
  * - Sellers hear about their own listings only: one notice per business (catalog:read members) and one activity
  *   event per listing, naming the campaign. GreenFarm's own listings get neither (they are the platform's).
  *
+ * 2026-12-25: the admin list is searched, filtered, sorted and paged here; a campaign has a note for staff, placements
+ * and totals (services/promotionCounts.ts), and says how many sellers take part.
  * Phase 16: a campaign's cards are sorted and cut to size before the seller join, and its count skips the join.
  */
 import mongoose, { type ClientSession, type Types } from 'mongoose';
@@ -33,13 +35,14 @@ import Product from '../models/Product.js';
 import Vendor from '../models/Vendor.js';
 import VendorActivity from '../models/VendorActivity.js';
 import PromotionCampaign, {
-  CAMPAIGN_LIMITS, campaignModes, campaignState, runningCampaign, type CampaignDocument,
+  CAMPAIGN_LIMITS, campaignModes, campaignPlacements, campaignState, inState, placementsOf, runningCampaign,
+  type CampaignDocument, type CampaignPlacement, type CampaignState,
 } from '../models/PromotionCampaign.js';
 import { categorySlug, slugify } from '../models/Product.js';
 import { GREENFARM_VENDOR_ID, vendorData } from '../config/vendorOwnership.js';
 import { HttpError } from '../middleware/errors.js';
 import { notifyVendor } from './notifications.js';
-import { countPublicProducts, publicCardFields, publicListings, type PublicProduct } from './publicCatalogue.js';
+import { publicCardFields, publicListings, publicListingSummary, type PublicProduct } from './publicCatalogue.js';
 
 type Admin = { email: string; _id: unknown };
 type Mode = typeof campaignModes[number];
@@ -80,11 +83,19 @@ export async function campaignProducts(rule: Rule, limit: number = CAMPAIGN_LIMI
   return publicListings<PublicProduct>(qualifying(rule), [{ $project: publicCardFields }], undefined, [{ $sort: { discount: -1, _id: 1 } }, { $limit: limit }]);
 }
 
-/** How many listings the rule shows shoppers right now (capped at CAMPAIGN_LIMITS.shown, the page's size). */
-async function shownCount(rule: Rule) {
-  if (rule.mode === 'products') return (await campaignProducts(rule)).length;
-  return Math.min(await countPublicProducts(qualifying(rule)), CAMPAIGN_LIMITS.shown);
+/**
+ * Who takes part right now: each seller with a listing on the campaign's page, and how many. The same listings as
+ * campaignProducts, cut to the same size, counted without loading their cards.
+ */
+async function participants(rule: Rule) {
+  if (rule.mode === 'products' && !rule.products.length) return [];
+  return publicListingSummary<{ _id: Types.ObjectId; products: number }>(qualifying(rule), [
+    { $sort: { discount: -1, _id: 1 } }, { $limit: CAMPAIGN_LIMITS.shown },
+    { $group: { _id: { $ifNull: ['$vendorId', GREENFARM_VENDOR_ID] }, products: { $sum: 1 } } },
+    { $sort: { products: -1, _id: 1 } },
+  ]);
 }
+const totalOf = (sellers: { products: number }[]) => sellers.reduce((sum, seller) => sum + seller.products, 0);
 
 /** The public face of a campaign: no rules, history or authors. */
 function publicFields({ name, slug, headline, banner, startsAt, endsAt }: {
@@ -93,9 +104,14 @@ function publicFields({ name, slug, headline, banner, startsAt, endsAt }: {
   return { name, slug, headline: headline ?? '', banner: banner ?? '', startsAt, endsAt };
 }
 
-/** Running campaigns, ending soonest first, for the home and deals pages. */
-export async function runningCampaigns() {
-  const rows = await PromotionCampaign.find(runningCampaign()).sort({ endsAt: 1, _id: 1 }).limit(6)
+/**
+ * Running campaigns, ending soonest first, for the home and deals pages.
+ * @param place only the ones whose banner shows there; anything else gives all of them.
+ */
+export async function runningCampaigns(place?: unknown) {
+  const known = campaignPlacements.find((entry) => entry === place);
+  // null also matches a campaign saved before placements existed: it shows everywhere.
+  const rows = await PromotionCampaign.find({ ...runningCampaign(), ...(known && { placements: { $in: [known, null] } }) }).sort({ endsAt: 1, _id: 1 }).limit(6)
     .select('name slug headline banner startsAt endsAt').lean();
   return rows.map((row) => publicFields(row));
 }
@@ -121,31 +137,73 @@ function adminSummary(campaign: CampaignDocument) {
   return {
     _id: String(campaign._id), ...publicFields(campaign), state: campaignState(campaign),
     mode: campaign.mode, category: campaign.category ?? '', minDiscount: campaign.minDiscount ?? null,
+    note: campaign.note ?? '', placements: placementsOf(campaign),
+    counts: { views: campaign.counts?.views ?? 0, clicks: campaign.counts?.clicks ?? 0, products: campaign.counts?.products ?? 0 },
     productCount: campaign.products.length, published: campaign.published, publishedAt: campaign.publishedAt,
     createdBy: campaign.createdBy, updatedBy: campaign.updatedBy, updatedAt: campaign.updatedAt,
   };
 }
 
-/** Every campaign, newest first (GET /api/admin/marketplace/promotions). */
-export async function campaignList() {
-  const campaigns = await PromotionCampaign.find().sort({ createdAt: -1, _id: -1 }).limit(200).select('-history -notifiedProducts');
-  return Promise.all(campaigns.map(async (campaign) => ({
-    ...adminSummary(campaign),
-    shown: campaignState(campaign) === 'ended' ? 0 : await shownCount(campaign as unknown as Rule),
-  })));
+const STATES: readonly CampaignState[] = ['running', 'scheduled', 'draft', 'ended'];
+const PAGE_SIZE = 10;
+const SORTS = {
+  newest: { createdAt: -1, _id: -1 }, oldest: { createdAt: 1, _id: 1 },
+  views: { 'counts.views': -1, createdAt: -1, _id: -1 }, name: { name: 1, _id: 1 },
+} as const;
+/** A date range as days before and after now. A campaign belongs to it when it runs, or ran, on any of those days. */
+const RANGES = { past30: [30, 0], past90: [90, 0], next30: [0, 30] } as const;
+const chosen = <T extends object>(options: T, value: unknown) =>
+  (typeof value === 'string' && Object.hasOwn(options, value) ? options[value as keyof T] : undefined);
+
+/**
+ * One page of campaigns (GET /api/admin/marketplace/promotions), with how many there are in each state, whatever is
+ * searched for. A filter nobody offers is ignored.
+ * @param query q (name, headline, address or note), status, placement, range (past30, past90, next30), sort (newest,
+ *   oldest, views, name) and page.
+ */
+export async function campaignList(query: Record<string, unknown> = {}, now = new Date()) {
+  const search = typeof query.q === 'string' ? query.q.trim().slice(0, 100) : '';
+  const words = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const status = STATES.find((state) => state === query.status);
+  const placement = campaignPlacements.find((place) => place === query.placement);
+  const range = chosen(RANGES, query.range);
+  const filter = { $and: [
+    status ? inState(status, now) : {},
+    search ? { $or: [{ name: words }, { headline: words }, { slug: words }, { note: words }] } : {},
+    placement ? { placements: { $in: [placement, null] } } : {},
+    range ? { startsAt: { $lte: new Date(now.getTime() + range[1] * DAY_MS) }, endsAt: { $gte: new Date(now.getTime() - range[0] * DAY_MS) } } : {},
+  ] };
+  const [total, ...inStates] = await Promise.all([
+    PromotionCampaign.countDocuments(filter), ...STATES.map((state) => PromotionCampaign.countDocuments(inState(state, now))),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(Math.max(1, Math.trunc(Number(query.page)) || 1), totalPages);
+  const campaigns = await PromotionCampaign.find(filter).sort(chosen(SORTS, query.sort) ?? SORTS.newest).collation({ locale: 'en', strength: 2 })
+    .skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).select('-history -notifiedProducts');
+  return {
+    campaigns: await Promise.all(campaigns.map(async (campaign) => {
+      const sellers = campaignState(campaign, now) === 'ended' ? [] : await participants(campaign as unknown as Rule);
+      return { ...adminSummary(campaign), shown: totalOf(sellers), sellers: sellers.length };
+    })),
+    counts: Object.fromEntries(STATES.map((state, index) => [state, inStates[index]!])) as Record<CampaignState, number>,
+    pagination: { page, limit: PAGE_SIZE, total, totalPages },
+  };
 }
 
 /**
  * One campaign for the admin page: its fields, history and, for picked products, every pick with why it might not
- * be showing (live: in the store; onSale: has its own discount; inStock). Prices are shown read-only.
+ * be showing (live: in the store; onSale: has its own discount; inStock). Prices are shown read-only. `sellers` are the
+ * ones whose listings shoppers see in it now.
  */
 export async function campaignForAdmin(id: string) {
   const campaign = await findCampaign(id);
   const rule = campaign as unknown as Rule;
-  const [preview, picks] = await Promise.all([
+  const [preview, sellers, picks] = await Promise.all([
     campaignProducts(rule, 12),
+    participants(rule),
     campaign.mode === 'products' ? pickedEntries(campaign.products) : Promise.resolve([]),
   ]);
+  const names = new Map((await Vendor.find({ _id: { $in: sellers.map(({ _id }) => _id) } }).select('name').lean()).map((vendor) => [String(vendor._id), vendor.name]));
   return {
     campaign: {
       ...adminSummary(campaign),
@@ -154,7 +212,8 @@ export async function campaignForAdmin(id: string) {
       notifiedCount: campaign.notifiedProducts.length,
     },
     preview,
-    shown: await shownCount(rule),
+    shown: totalOf(sellers),
+    sellers: sellers.map(({ _id, products }) => ({ name: names.get(String(_id)) ?? 'A seller', products })),
     limits: { products: CAMPAIGN_LIMITS.products, shown: CAMPAIGN_LIMITS.shown, days: CAMPAIGN_LIMITS.days, minDiscount: CAMPAIGN_LIMITS.minDiscount },
   };
 }
@@ -220,9 +279,17 @@ function bannerUrl(value: string) {
   return value;
 }
 
+/** Where the banner shows. A form that doesn't say keeps what the campaign had, or everywhere for a new one. */
+function placementsInput(value: unknown, current?: CampaignDocument): CampaignPlacement[] {
+  if (value === undefined) return placementsOf(current ?? {});
+  if (!Array.isArray(value) || value.some((entry) => !campaignPlacements.includes(entry))) throw new HttpError(400, "Where the banner shows isn't valid");
+  if (!value.length) throw new HttpError(400, 'Choose at least one place for the banner');
+  return campaignPlacements.filter((place) => value.includes(place));
+}
+
 /**
  * Reads a campaign from the admin's form. Every field is required on each save (the page always sends the whole
- * form); `slug` is optional and derived from the name when empty.
+ * form); `slug` is optional and derived from the name when empty, and `note` and `placements` may be left out.
  * @param current the campaign being edited, if any: its picks may stay even when no longer on sale, and a
  *   published campaign's address can't change.
  * @throws 400 with a message naming the field.
@@ -233,6 +300,8 @@ async function campaignInput(body: unknown, current?: CampaignDocument) {
   const name = text(input, 'name', 'Campaign name', CAMPAIGN_LIMITS.name, true);
   const headline = text(input, 'headline', 'Headline', CAMPAIGN_LIMITS.headline);
   const banner = bannerUrl(text(input, 'banner', 'Banner', 2048));
+  const note = input.note === undefined ? current?.note ?? '' : text(input, 'note', 'Internal note', CAMPAIGN_LIMITS.note);
+  const placements = placementsInput(input.placements, current);
   let slug = text(input, 'slug', 'Campaign address', CAMPAIGN_LIMITS.slug).toLowerCase() || slugify(name).slice(0, CAMPAIGN_LIMITS.slug).replace(/-+$/, '');
   if (!slug || !categorySlug.test(slug)) throw new HttpError(400, 'Use lowercase letters, numbers and dashes for the campaign address');
   if (current?.published && slug !== current.slug) throw new HttpError(400, "A published campaign's address can't change, because shoppers may already have the link");
@@ -256,7 +325,7 @@ async function campaignInput(body: unknown, current?: CampaignDocument) {
     if (!categorySlug.test(category) || !(await Category.exists({ slug: category, ...(!kept && { isActive: { $ne: false } }) }))) {
       throw new HttpError(400, "That category isn't in the store. Choose another.");
     }
-    return { name, slug, headline, banner, startsAt, endsAt, mode, category, minDiscount, products: [] as Types.ObjectId[] };
+    return { name, slug, headline, banner, note, placements, startsAt, endsAt, mode, category, minDiscount, products: [] as Types.ObjectId[] };
   }
 
   const ids = input.products;
@@ -283,8 +352,10 @@ async function campaignInput(body: unknown, current?: CampaignDocument) {
       throw new HttpError(400, `${product.name} has no discount. Only listings the seller has already reduced can join a campaign.`);
     }
   }
-  return { name, slug, headline, banner, startsAt, endsAt, mode, products, category: undefined, minDiscount: undefined };
+  return { name, slug, headline, banner, note, placements, startsAt, endsAt, mode, products, category: undefined, minDiscount: undefined };
 }
+
+const PLACE_NAMES: Record<CampaignPlacement, string> = { home: 'the home page', deals: 'the deals page' };
 
 /** The version check every change carries: the updatedAt the admin loaded. */
 function checkVersion(campaign: CampaignDocument, body: unknown) {
@@ -311,6 +382,8 @@ function changes(campaign: CampaignDocument, next: Awaited<ReturnType<typeof cam
   if (campaign.slug !== next.slug) notes.push('address');
   if ((campaign.headline ?? '') !== next.headline) notes.push('headline');
   if ((campaign.banner ?? '') !== next.banner) notes.push('banner');
+  if ((campaign.note ?? '') !== next.note) notes.push('internal note');
+  if (placementsOf(campaign).join() !== next.placements.join()) notes.push(`shown on ${next.placements.map((place) => PLACE_NAMES[place]).join(' and ')}`);
   if (campaign.startsAt.getTime() !== next.startsAt.getTime() || campaign.endsAt.getTime() !== next.endsAt.getTime()) notes.push('dates');
   if (campaign.mode !== next.mode) notes.push(next.mode === 'category' ? 'now a category campaign' : 'now picked products');
   else if (next.mode === 'category' && (campaign.category !== next.category || campaign.minDiscount !== next.minDiscount)) {

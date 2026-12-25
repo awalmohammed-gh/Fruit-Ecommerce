@@ -21,6 +21,8 @@ export function contentRoutes(config: AppConfig) {
   router.get('/featured/sellers', featuredController.sellers);
   router.get('/promotions', promotionController.running);
   router.get('/promotions/:slug', promotionController.page);
+  // Totals only, nothing about the shopper (services/promotionCounts.ts).
+  router.post('/promotions/:slug/count', ipLimit('campaign-count', config.requestLimits.campaignCount), promotionController.count);
   router.get('/brand-pictures', brandController.pictures);
   // Daily totals only, nothing about the shopper (services/brandCounts.ts).
   const countLimit = ipLimit('brand-count', config.requestLimits.brandCount);

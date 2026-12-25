@@ -32,13 +32,14 @@ test("the time left reads in calendar days", () => {
 test("the form shows the server's checks before saving", () => {
   const limits = { days: 92, minDiscount: { min: 1, max: 90 } };
   const now = Date.parse("2026-12-18T12:00:00Z");
-  const form = { name: "Fruit Week", slug: "", startsAt: "2026-12-18T00:00:00Z", endsAt: "2026-12-25T00:00:00Z", mode: "products" as const, products: ["a"], category: "", minDiscount: 10 };
+  const form = { name: "Fruit Week", slug: "", startsAt: "2026-12-18T00:00:00Z", endsAt: "2026-12-25T00:00:00Z", mode: "products" as const, products: ["a"], category: "", minDiscount: 10, placements: ["home"] };
   assert.deepEqual(formProblems(form, limits, now), {});
   assert.equal(formProblems({ ...form, name: " " }, limits, now).name, "Give the campaign a name");
   assert.equal(formProblems({ ...form, slug: "Fruit Week" }, limits, now).slug, "Use lowercase letters, numbers and dashes");
   assert.equal(formProblems({ ...form, endsAt: "2026-12-17T00:00:00Z" }, limits, now).dates, "The campaign must end after it starts");
   assert.equal(formProblems({ ...form, startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-10T00:00:00Z" }, limits, now).dates, "Choose an end date in the future");
   assert.equal(formProblems({ ...form, endsAt: "2027-04-01T00:00:00Z" }, limits, now).dates, "A campaign can run for at most 92 days");
+  assert.equal(formProblems({ ...form, placements: [] }, limits, now).places, "Choose at least one place for the banner");
   assert.equal(formProblems({ ...form, products: [] }, limits, now).contents, "Add at least one product");
   assert.equal(formProblems({ ...form, mode: "category" }, limits, now).contents, "Choose a category");
   assert.equal(formProblems({ ...form, mode: "category", category: "fruit", minDiscount: 95 }, limits, now).contents,

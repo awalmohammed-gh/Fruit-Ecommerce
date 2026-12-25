@@ -1,10 +1,12 @@
 /**
  * HTTP handlers for marketplace promotions (Phase 10 step 5). Module: marketplace curation.
  * Public, no sign-in (routes/contentRoutes.ts):
- * - GET /api/content/promotions: the running campaigns (name, address, headline, banner, dates).
+ * - GET /api/content/promotions: the running campaigns (name, address, headline, banner, dates); ?place=home or deals for
+ *   the ones whose banner shows there.
  * - GET /api/content/promotions/:slug: one running campaign and its product cards; 404 otherwise.
+ * - POST /api/content/promotions/:slug/count: a banner seen or opened, or a product opened from the campaign's page.
  * Admin (routes/adminRoutes.ts, behind adminAuth, marketplace:manage and a per-account rate limit on changes):
- * - GET /api/admin/marketplace/promotions and /:id; POST (create a draft); PATCH /:id (save the form);
+ * - GET /api/admin/marketplace/promotions (searched, filtered and paged) and /:id; POST (create a draft); PATCH /:id (save the form);
  *   POST /:id/publish; POST /:id/end; DELETE /:id (drafts only).
  * Depends on services/promotions.ts, which holds the eligibility rules, validation, version checks, history and
  * seller notices.
@@ -15,6 +17,7 @@
 import type { Request, Response } from 'express';
 import { sharedCache } from '../middleware/cache.js';
 import { HttpError } from '../middleware/errors.js';
+import { countCampaign } from '../services/promotionCounts.js';
 import {
   campaignForAdmin, campaignList, createCampaign, deleteCampaign, endCampaign, publicCampaign, publishCampaign,
   runningCampaigns, updateCampaign,
@@ -24,8 +27,8 @@ const id = (req: Request) => String(req.params.id);
 
 export const promotionController = {
   /** Running campaigns: the same for every visitor, so the CDN may keep a copy for a minute. */
-  running: async (_req: Request, res: Response) => {
-    const campaigns = await runningCampaigns();
+  running: async (req: Request, res: Response) => {
+    const campaigns = await runningCampaigns(req.query.place);
     sharedCache(res, 60);
     res.json({ campaigns });
   },
@@ -35,8 +38,13 @@ export const promotionController = {
     if (!result) throw new HttpError(404, "This promotion has ended or isn't available");
     res.json(result);
   },
-  list: async (_req: Request, res: Response) => {
-    res.json({ campaigns: await campaignList() });
+  /** The same empty answer whether it counted or not. */
+  count: async (req: Request, res: Response) => {
+    await countCampaign(String(req.params.slug).toLowerCase(), req.body, req.get('user-agent'));
+    res.status(204).end();
+  },
+  list: async (req: Request, res: Response) => {
+    res.json(await campaignList(req.query));
   },
   get: async (req: Request, res: Response) => {
     res.json(await campaignForAdmin(id(req)));
