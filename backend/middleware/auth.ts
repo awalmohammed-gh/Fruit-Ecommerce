@@ -45,9 +45,12 @@ export const COOKIE: Record<AccountType, string> = { customer: 'customerToken', 
 // How long a sign-in lasts. The admin can do the most damage with a stolen session, so theirs is shortest: a working
 // day on GreenFarm's own computer (24 hours), after which they sign in again.
 const LIFETIME_SECONDS: Record<AccountType, number> = { customer: 7 * 86_400, admin: 24 * 3_600, partner: 7 * 86_400 };
-// The admin is also signed out after this long without a request. As long as the sign-in itself, so a dashboard left
-// open between tasks stays signed in; on a shared computer, sign out when done.
-const ADMIN_IDLE_MS = 24 * 3_600_000;
+// The admin is also signed out after this long without being used (security audit GF-04), so a dashboard left open on
+// an unattended computer closes. Only requests the person caused count: the dashboard sends X-GreenFarm-Active when
+// someone clicked, typed, scrolled or came back to the tab in the last minute (frontend/src/frontApisRoute/activity.ts),
+// so its own refreshes every few seconds don't keep it open.
+export const ADMIN_IDLE_MS = 60 * 60_000;
+const IDLE = 'You were signed out after an hour without using the dashboard. Please sign in again.';
 // How much longer the old sign-in works after a new one in the same browser. Not zero: a request another tab sent a
 // moment earlier would come back as signed out, and that answer clears the cookie, which by then is the new one.
 const REPLACED_MS = 10_000;
@@ -283,10 +286,11 @@ async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   const idleFor = Date.now() - (session.lastSeenAt?.getTime() ?? 0);
   if (idleFor > ADMIN_IDLE_MS) {
     await session.deleteOne();
-    stale(res, config, 'admin');
+    clearCookie(res, config, 'admin');
+    throw signedOut('admin', IDLE);
   }
-  // Recorded at most once a minute, so ordinary use doesn't write on every request.
-  if (idleFor > 60_000) await Session.updateOne({ _id: session._id }, { lastSeenAt: new Date() });
+  // Recorded at most once a minute, so ordinary use doesn't write on every request. Background refreshes aren't use.
+  if (idleFor > 60_000 && req.get('X-GreenFarm-Active') === 'true') await Session.updateOne({ _id: session._id }, { lastSeenAt: new Date() });
   req.adminSession = session;
   return adminProfile(config, account, delegated ? 'platform-admin' : 'super-admin', twoStepOn(config, account.email, account.twoStep));
 }

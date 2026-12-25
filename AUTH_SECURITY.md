@@ -10,7 +10,10 @@ How GreenFarm knows who somebody is. No passwords, keys or private addresses are
   token's ID. Deleting that record signs the person out at once.
 - Signing in again in the same browser ends the sign-in it held before, 10 seconds later. Other devices, and the other
   kinds of account in that browser, stay signed in.
-- Customers and riders stay signed in for 7 days, administrators for 24 hours.
+- Customers and riders stay signed in for 7 days, administrators for 24 hours at most.
+- An administrator is also signed out after **an hour without using the dashboard**: no click, key, scroll, touch or
+  mouse movement, and no return to the tab. The dashboard's own refreshes every few seconds don't count: only requests
+  sent within a minute of real use carry `X-GreenFarm-Active` (`frontend/src/frontApisRoute/activity.ts`).
 - There are **no refresh tokens**: every request already asks the server, so a second token would only be one more thing to steal.
 - Nothing about a sign-in is kept in `localStorage`, `sessionStorage` or the app's offline cache.
 

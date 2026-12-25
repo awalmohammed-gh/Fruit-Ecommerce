@@ -6,12 +6,14 @@
  * - Shares overlapping identical reads only; settled answers are never cached, and the shared reads are cleared when an
  *   account signs in or out in any tab, so one account's answer is never handed to another.
  * - A 401 names the sign-in it is about; only that one ends (session.ts).
+ * - Says whether the person is using the page (X-GreenFarm-Active, activity.ts), for the admin's idle sign-out.
  * - When the server wants an administrator's password first (428 password-needed), the box on screen asks for it and the
  *   same request is sent again. The server refused it before doing anything, so nothing can happen twice.
  * - Error messages are the server's plain-language ones, or fallbackMessage; status numbers are never shown.
  */
 import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Account } from "./session";
 import { apiBaseUrl, reportNetworkFailure, reportNetworkSuccess, unreachableMessage } from "../pwa/connection";
+import { activityHeader } from "./activity";
 
 export class ApiError extends Error {
   status: number;
@@ -85,6 +87,8 @@ async function send<T>(
         ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         // Proves the request came from the storefront itself (CSRF protection, see the backend's app.ts).
         "X-GreenFarm-Request": "true",
+        // Whether the person is using the page; only then does the request keep an admin signed in (activity.ts).
+        ...activityHeader(),
         ...options.headers,
       },
     });
@@ -139,7 +143,7 @@ export function uploadRequest<T>(path: string, body: FormData, onProgress?: (per
     request.open(options.method ?? "POST", `${baseUrl}${path}`);
     request.withCredentials = true;
     request.setRequestHeader("X-GreenFarm-Request", "true");
-    for (const [name, value] of Object.entries(options.headers ?? {})) request.setRequestHeader(name, value);
+    for (const [name, value] of Object.entries({ ...activityHeader(), ...options.headers })) request.setRequestHeader(name, value);
     request.upload.onprogress = (event) => { if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100)); };
     request.onerror = () => { reportNetworkFailure(); reject(new ApiError(unreachableMessage(), 0)); };
     request.onload = () => {
