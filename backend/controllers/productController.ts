@@ -60,7 +60,7 @@ import { hasOptions, optionsOf } from "../models/productOptions.js";
 import { refuseWhileWaiting } from "../services/preorders.js";
 import { checkOptionsForType, chooseType, typeFilter } from "../services/productTypes.js";
 import { sellingUnitsByCode } from "../services/sellingUnits.js";
-import { anyOptionStock, applyOptions, optionChanges, originalPriceFor, someOptionLow, someOptionOut, stockChanged, stockValue, withOptions, type ListingDocument } from "../services/variants.js";
+import { anyOptionStock, applyOptions, optionChanges, optionsLow, optionsOut, originalPriceFor, someOptionLow, someOptionOut, someOptionToRestock, stockChanged, stockOptions, stockValue, withOptions, type ListingDocument } from "../services/variants.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
@@ -348,6 +348,10 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
             // Any option on sale counts, the same as the ?stock=low and ?stock=out lists.
             lowStock: { $sum: { $cond: [someOptionLow(threshold), 1, 0] } },
             outOfStock: { $sum: { $cond: [someOptionOut, 1, 0] } },
+            needsRestock: { $sum: { $cond: [someOptionToRestock(threshold), 1, 0] } },
+            optionsTotal: { $sum: stockOptions },
+            optionsLow: { $sum: optionsLow(threshold) },
+            optionsOut: { $sum: optionsOut },
             onSale: { $sum: { $cond: [{ $gt: ["$discount", 0] }, 1, 0] } },
             organic: { $sum: { $cond: ["$isOrganic", 1, 0] } },
             stockUnits: { $sum: "$stock" },
@@ -358,7 +362,7 @@ export function productsFor(scopeFor: (req: Request) => { id: Types.ObjectId; da
         },
         { $project: { _id: 0 } },
       ]);
-      const empty = { total: 0, inStock: 0, lowStock: 0, outOfStock: 0, onSale: 0, organic: 0, stockUnits: 0, inventoryValue: 0, averageDiscount: null, biggestDiscount: 0 };
+      const empty = { total: 0, inStock: 0, lowStock: 0, outOfStock: 0, needsRestock: 0, optionsTotal: 0, optionsLow: 0, optionsOut: 0, onSale: 0, organic: 0, stockUnits: 0, inventoryValue: 0, averageDiscount: null, biggestDiscount: 0 };
       res.json({ stats: { ...empty, ...totals, inventoryValue: Math.round((totals?.inventoryValue ?? 0) * 100) / 100, lowStockBelow: threshold } });
     },
     // Accepts the database ID (older links) or the readable slug (/products/cheese-200g).

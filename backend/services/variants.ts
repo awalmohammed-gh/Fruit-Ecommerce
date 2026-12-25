@@ -221,6 +221,13 @@ const anyOption = (test: object) => ({ $anyElementTrue: [{ $map: { input: option
 /** Aggregation tests that match anyOptionStock: some option on sale is out of stock, or below `threshold` but not out. */
 export const someOptionOut = anyOption({ $lte: ['$$option.stock', 0] });
 export const someOptionLow = (threshold: number) => anyOption({ $and: [{ $gt: ['$$option.stock', 0] }, { $lt: ['$$option.stock', threshold] }] });
+/** Low or out: matches ?stock=restock, and counts a product once even when one size is low and another is out. */
+export const someOptionToRestock = (threshold: number) => anyOption({ $lt: ['$$option.stock', threshold] });
+/** Aggregation: how many options are sold from stock, and how many of those are low or out (the stock pages show options). */
+export const stockOptions = { $size: optionsOnSale };
+const countOptions = (test: object) => ({ $size: { $filter: { input: optionsOnSale, as: 'option', cond: test } } });
+export const optionsOut = countOptions({ $lte: ['$$option.stock', 0] });
+export const optionsLow = (threshold: number) => countOptions({ $and: [{ $gt: ['$$option.stock', 0] }, { $lt: ['$$option.stock', threshold] }] });
 /** Aggregation: what the stock of every option on sale is worth at its own price. */
 export const stockValue = { $sum: { $map: { input: optionsOnSale, as: 'option', in: { $multiply: ['$$option.price', '$$option.stock'] } } } };
 

@@ -1,264 +1,50 @@
 /**
- * AdminCategories (/admin/categories): the storefront's categories (feature: platform administration, catalogue).
- * Module: pages/admin. A table of categories with their products, picture, status and order; CategoryModal adds or
- * edits one (name, slug, description, picture, search-engine text, active), and deleting one asks first.
- * API: categoriesApi.manage, create, update and remove (need the categories permission, which the server checks).
- * The storefront's category list is fetched afresh after a change (invalidateStoreCategories).
+ * AdminCategories (/admin/categories): the shop's categories as shoppers see them: a picture card each, in the shop's order,
+ * with how many products are GreenFarm's own and how many are vendors'. Module: pages/admin.
+ * Addresses that products use but that have no category yet stand at the top, to be set up. A category with products
+ * can't be deleted (the server refuses too). catalogue/CategoryModal.tsx adds and edits.
+ * API: categoriesApi.manage and remove; changing needs categories:manage, which the server checks. The product counts link
+ * to their lists only for staff who may open those.
  */
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  FolderTreeIcon,
-  LoaderCircleIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { ArrowUpRightIcon, EyeOffIcon, FolderTreeIcon, ImagePlusIcon, PencilIcon, PlusIcon, StoreIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
-import PageHeader from "../../components/admin/PageHeader";
-import Panel from "../../components/admin/Panel";
-import DataTable, { type Column } from "../../components/admin/DataTable";
-import Modal, { ConfirmDialog } from "../../components/admin/Modal";
-import SeoFields from "../../components/admin/SeoFields";
-import Thumb from "../../components/admin/Thumb";
-import Badge from "../../components/admin/Badge";
-import { Notice } from "../../components/admin/States";
-import {
-  categoriesApi,
-  labelFromSlug,
-  type StoreCategory,
-  type UnlistedCategory,
-} from "../../frontApisRoute/categories";
+import { ConfirmDialog } from "../../components/admin/Modal";
+import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminCan } from "../../frontApisRoute/auth";
+import { categoriesApi, labelFromSlug, type StoreCategory } from "../../frontApisRoute/categories";
 import { useResource } from "../../hooks/useResource";
-import { number, plural, relativeDate } from "./lib/format";
-import ui from "../../components/admin/ui.module.css";
-import styles from "./pages.module.css";
-import CategoryImageField from "./components/CategoryImageField";
-import { validCategoryImageUrl } from "./lib/categoryImages";
 import { invalidateStoreCategories } from "../../hooks/useStoreCategories";
+import { categoryPhoto, inHomeOrder } from "../../utils/categoryPhotos";
+import { categoryPath, sizedImage } from "../../utils/links";
+import CatalogueHeader from "./catalogue/CatalogueHeader";
+import CategoryModal, { type Editing } from "./catalogue/CategoryModal";
+import ListStates from "./catalogue/ListStates";
+import { number, plural } from "./lib/format";
+import ui from "../../components/admin/ui.module.css";
+import styles from "./catalogue/taxonomy.module.css";
 
-// Same rule as the server, so the preview matches what gets saved.
-const slugify = (name: string) =>
-  name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-
-type Editing =
-  | { mode: "create"; name: string; slug: string }
-  | { mode: "edit"; category: StoreCategory };
-
-function CategoryModal({
-  editing,
-  onClose,
-  onSaved,
-}: {
-  editing: Editing;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const existing = editing.mode === "edit" ? editing.category : null;
-  const [name, setName] = useState(
-    existing?.name ?? (editing.mode === "create" ? editing.name : ""),
-  );
-  const [slug, setSlug] = useState(
-    existing?.slug ?? (editing.mode === "create" ? editing.slug : ""),
-  );
-  const [image, setImage] = useState(existing?.image ?? "");
-  const [description, setDescription] = useState(existing?.description ?? "");
-  const [isActive, setIsActive] = useState(existing?.isActive ?? true);
-  const [seoTitle, setSeoTitle] = useState(existing?.seoTitle ?? "");
-  const [seoDescription, setSeoDescription] = useState(
-    existing?.seoDescription ?? "",
-  );
-  const [seoImage, setSeoImage] = useState(existing?.seoImage ?? "");
-  const [uploading, setUploading] = useState(false);
-  const [previewError, setPreviewError] = useState("");
-  const [slugTouched, setSlugTouched] = useState(
-    editing.mode === "create" && !!editing.slug,
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const finalSlug = existing
-    ? existing.slug
-    : slugTouched
-      ? slug
-      : slugify(name);
-  const valid =
-    name.trim() &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(finalSlug) &&
-    validCategoryImageUrl(image) &&
-    !previewError &&
-    !uploading &&
-    (!seoImage.trim() || /^https:\/\/\S+$/i.test(seoImage.trim()));
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!valid || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      const fields = {
-        name: name.trim(),
-        image: image.trim(),
-        description: description.trim(),
-        isActive,
-        seoTitle: seoTitle.trim(),
-        seoDescription: seoDescription.trim(),
-        seoImage: seoImage.trim(),
-      };
-      if (existing) await categoriesApi.update(existing._id, fields);
-      else await categoriesApi.create({ ...fields, slug: finalSlug });
-      invalidateStoreCategories();
-      toast.success(existing ? "Category updated" : `${name.trim()} added`);
-      onSaved();
-    } catch (error) {
-      setError(
-        errorMessage(error, "Unable to save the category"),
-      );
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={saving || uploading}
-      title={existing ? "Edit category" : "Add category"}
-      description="Categories group products in the store's menus and filters."
-      footer={
-        <>
-          <button
-            type="button"
-            className={`${ui.button} ${ui.secondary}`}
-            onClick={onClose}
-            disabled={saving || uploading}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="category-form"
-            className={`${ui.button} ${ui.primary}`}
-            disabled={!valid || saving}
-          >
-            {saving && (
-              <LoaderCircleIcon className={ui.spin} aria-hidden="true" />
-            )}{" "}
-            {existing ? "Save changes" : "Add category"}
-          </button>
-        </>
-      }
-    >
-      <form id="category-form" onSubmit={save} className={styles.stack16}>
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor="category-name">
-            Name
-          </label>
-          <input
-            id="category-name"
-            className={ui.input}
-            maxLength={60}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. Dairy & Eggs"
-            autoFocus
-          />
-        </div>
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor="category-slug">
-            Slug
-          </label>
-          <input
-            id="category-slug"
-            className={`${ui.input} ${ui.mono}`}
-            maxLength={60}
-            value={finalSlug}
-            readOnly={!!existing}
-            onChange={(event) => {
-              setSlugTouched(true);
-              setSlug(event.target.value.toLowerCase());
-            }}
-          />
-          <span className={ui.hint}>
-            {existing
-              ? "Products are linked by slug, so it can't change after creation."
-              : "Used in links and on products. Lowercase letters, numbers and hyphens."}
-          </span>
-        </div>
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor="category-description">
-            Description <span className={ui.optional}>(optional)</span>
-          </label>
-          <textarea
-            id="category-description"
-            className={ui.textarea}
-            maxLength={300}
-            rows={3}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
-        <CategoryImageField
-          value={image}
-          original={existing?.image ?? ""}
-          disabled={saving}
-          onChange={setImage}
-          onBusy={setUploading}
-          onPreviewError={setPreviewError}
-        />
-        {previewError && <Notice tone="error">{previewError}</Notice>}
-        <label className={ui.switchRow}>
-          <span className={ui.cellStack}>
-            <span className={ui.cellPrimary}>Active category</span>
-            <span className={ui.cellSecondary}>
-              Inactive categories stay here but are hidden from customer
-              navigation.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            className={ui.switch}
-            checked={isActive}
-            disabled={saving}
-            onChange={(event) => setIsActive(event.target.checked)}
-          />
-        </label>
-        <SeoFields
-          title={seoTitle}
-          description={seoDescription}
-          onTitle={setSeoTitle}
-          onDescription={setSeoDescription}
-          name={name}
-          disabled={saving}
-          fallbackDescription={
-            description || `Shop ${name.trim() || "this category"} online.`
-          }
-          path={`/category/${finalSlug || "…"}`}
-          image={{
-            value: seoImage,
-            onChange: setSeoImage,
-            fallbackNote:
-              "Leave empty to use the category image, or the site’s sharing image if there is none.",
-          }}
-        />
-        {error && <Notice tone="error">{error}</Notice>}
-      </form>
-    </Modal>
-  );
+/** How many products are GreenFarm's own and how many are vendors'; links when this operator may open the lists. */
+function Counts({ slug, own, all, linked }: { slug: string; own: number; all: number; linked: boolean }) {
+  const category = encodeURIComponent(slug), parts = [
+    { name: "GreenFarm", count: own, to: `/admin/products?category=${category}` },
+    { name: "Vendors", count: all - own, to: `/admin/marketplace/products?state=all&category=${category}` },
+  ];
+  return <span className={styles.counts}>{parts.map(({ name, count, to }) => {
+    const text = <>{name} <strong>{number(count)}</strong></>;
+    return linked && count > 0 ? <Link key={name} to={to} aria-label={`${name}: ${plural(count, "product")}, open the list`}>{text}</Link> : <span key={name}>{text}</span>;
+  })}</span>;
 }
 
 export default function AdminCategories() {
+  const { admin } = useAdminAuth();
+  const linked = adminCan(admin, "catalog:read", "catalog:write");
   const categories = useResource("categories", () => categoriesApi.manage());
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<StoreCategory | null>(null);
   const [busy, setBusy] = useState(false);
-  const data = categories.data;
+  const { data } = categories, rows = data && inHomeOrder(data.categories), hidden = rows?.filter((category) => !category.isActive).length ?? 0;
 
   const remove = async () => {
     if (!deleting) return;
@@ -270,238 +56,61 @@ export default function AdminCategories() {
       setDeleting(null);
       categories.reload();
     } catch (error) {
-      toast.error(
-        errorMessage(error, "Unable to delete the category"),
-      );
+      toast.error(errorMessage(error, "Unable to delete the category"));
     } finally {
       setBusy(false);
     }
   };
 
-  const columns: Column<StoreCategory>[] = [
-    {
-      key: "category",
-      header: "Category",
-      primary: true,
-      render: (category) => (
-        <div className={ui.productCell}>
-          <Thumb src={category.image} size={40} />
-          <div className={ui.cellStack}>
-            <span className={ui.cellPrimary}>{category.name}</span>
-            <span className={`${ui.cellSecondary} ${ui.mono}`}>
-              {category.slug}
-            </span>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "products",
-      header: "Products",
-      align: "right",
-      render: (category) =>
-        category.productCount ? (
-          <Link
-            to={`/admin/products?category=${encodeURIComponent(category.slug)}`}
-            className={styles.textLink}
-          >
-            {plural(category.productCount, "product")}
-          </Link>
-        ) : (
-          <span className={ui.cellSecondary}>None</span>
-        ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (category) => (
-        <Badge tone={category.isActive ? "success" : "neutral"}>
-          {category.isActive ? "Active" : "Inactive"}
-        </Badge>
-      ),
-    },
-    {
-      key: "created",
-      header: "Created",
-      render: (category) => (
-        <span className={ui.cellSecondary}>
-          {relativeDate(category.createdAt)}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      header: "",
-      align: "right",
-      render: (category) => (
-        <div className={ui.actions}>
-          <button
-            type="button"
-            className={ui.iconButton}
-            onClick={() => setEditing({ mode: "edit", category })}
-            aria-label={`Edit ${category.name}`}
-            title="Edit"
-          >
-            <PencilIcon aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={ui.iconButton}
-            onClick={() => setDeleting(category)}
-            disabled={category.productCount > 0}
-            aria-label={`Delete ${category.name}`}
-            title={
-              category.productCount > 0
-                ? "Move or delete its products first"
-                : "Delete"
-            }
-          >
-            <Trash2Icon aria-hidden="true" />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
-  const unlistedColumns: Column<UnlistedCategory>[] = [
-    {
-      key: "slug",
-      header: "Slug used by products",
-      primary: true,
-      render: (row) => (
-        <div className={ui.cellStack}>
-          <span className={ui.cellPrimary}>{labelFromSlug(row.slug)}</span>
-          <span className={`${ui.cellSecondary} ${ui.mono}`}>{row.slug}</span>
-        </div>
-      ),
-    },
-    {
-      key: "products",
-      header: "Products",
-      align: "right",
-      render: (row) => (
-        <Link
-          to={`/admin/products?category=${encodeURIComponent(row.slug)}`}
-          className={styles.textLink}
-        >
-          {plural(row.productCount, "product")}
-        </Link>
-      ),
-    },
-    {
-      key: "actions",
-      header: "",
-      align: "right",
-      render: (row) => (
-        <button
-          type="button"
-          className={`${ui.button} ${ui.secondary} ${ui.small}`}
-          onClick={() =>
-            setEditing({
-              mode: "create",
-              name: labelFromSlug(row.slug),
-              slug: row.slug,
-            })
-          }
-        >
-          <PlusIcon aria-hidden="true" /> Create
-        </button>
-      ),
-    },
-  ];
-
+  const add = <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setEditing({ mode: "create", name: "", slug: "" })}><PlusIcon aria-hidden="true" /> Add category</button>;
   return (
     <>
-      <PageHeader
-        title="Categories"
-        description="Organise products into the groups customers browse."
-        count={
-          data ? `${number(data.categories.length)} categories` : undefined
-        }
-        actions={
-          <button
-            type="button"
-            className={`${ui.button} ${ui.primary}`}
-            onClick={() => setEditing({ mode: "create", name: "", slug: "" })}
-          >
-            <PlusIcon aria-hidden="true" /> Add category
-          </button>
-        }
-      />
+      <CatalogueHeader icon={FolderTreeIcon} title="Categories" count={rows ? `${number(rows.length - hidden)} in the shop${hidden ? `, ${number(hidden)} hidden` : ""}` : undefined} text="How shoppers find their way around, in the order the shop shows them. The numbers are products.">{add}</CatalogueHeader>
 
       {!!data?.unlisted.length && (
-        <Panel
-          flush
-          title="Used by products, not set up yet"
-          description="These slugs are on products but have no category record, so they have no proper name. Create them to manage them here."
-          actions={
-            <Badge tone="warning">
-              {number(data.unlisted.length)} to set up
-            </Badge>
-          }
-        >
-          <DataTable
-            label="Category slugs without a record"
-            columns={unlistedColumns}
-            rows={data.unlisted}
-            rowKey={(row) => row.slug}
-            empty={{ title: "" }}
-          />
-        </Panel>
+        <section className={styles.setup} aria-labelledby="setup-title">
+          <h2 id="setup-title"><TriangleAlertIcon aria-hidden="true" /> {number(data.unlisted.length)} to set up</h2>
+          <p>Products are in these groups, but there is no category for them, so shoppers can't browse to them.</p>
+          <ul>{data.unlisted.map(({ slug, productCount, ownCount }) => (
+            <li key={slug}>
+              <b>{labelFromSlug(slug)}</b>
+              <Counts slug={slug} own={ownCount} all={productCount} linked={linked} />
+              <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setEditing({ mode: "create", name: labelFromSlug(slug), slug })}><PlusIcon aria-hidden="true" /> Set up<span className="sr-only"> {labelFromSlug(slug)}</span></button>
+            </li>
+          ))}</ul>
+        </section>
       )}
 
-      <Panel flush>
-        <DataTable
-          label="Categories"
-          columns={columns}
-          rows={data?.categories ?? null}
-          rowKey={(category) => category._id}
-          loading={categories.loading}
-          error={categories.error}
-          onRetry={categories.reload}
-          empty={{
-            icon: FolderTreeIcon,
-            title: "No categories yet",
-            text: "Add categories so products can be grouped and filtered.",
-            action: (
-              <button
-                type="button"
-                className={`${ui.button} ${ui.primary} ${ui.small}`}
-                onClick={() =>
-                  setEditing({ mode: "create", name: "", slug: "" })
-                }
-              >
-                <PlusIcon aria-hidden="true" /> Add category
-              </button>
-            ),
-          }}
-        />
-      </Panel>
+      <ListStates rows={rows} error={categories.error} onRetry={categories.reload} shape="card" empty={{ icon: FolderTreeIcon, title: "No categories yet", text: "Add the first one, so shoppers can browse.", action: add }}>
+        <ul className={styles.aisles} aria-label="Categories" aria-busy={categories.loading}>
+          {rows?.map((category) => {
+            const { name, slug, productCount } = category, photo = categoryPhoto(category) || category.cover;
+            return (
+              <li key={category._id} className={styles.aisle} data-hidden={!category.isActive || undefined}>
+                <div className={styles.picture}>
+                  {photo ? <img src={sizedImage(photo, 640)} alt="" loading="lazy" decoding="async" /> : <StoreIcon aria-hidden="true" />}
+                  {!category.isActive && <span className={styles.flag}><EyeOffIcon aria-hidden="true" /> Hidden from shoppers</span>}
+                  {category.isActive && !category.image && <button type="button" className={styles.flag} onClick={() => setEditing({ mode: "edit", category })} aria-label={`Give ${name} its own picture`}><ImagePlusIcon aria-hidden="true" /> No picture of its own</button>}
+                </div>
+                <div className={styles.sign}>
+                  <h2>{name}</h2>
+                  <p>{category.description || "No description yet."}</p>
+                  <Counts slug={slug} own={category.ownCount ?? productCount} all={productCount} linked={linked} />
+                </div>
+                <div className={styles.foot}>
+                  <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setEditing({ mode: "edit", category })}><PencilIcon aria-hidden="true" /> Edit<span className="sr-only"> {name}</span></button>
+                  {category.isActive && <Link to={categoryPath(slug)} className={ui.iconButton} aria-label={`See ${name} in the shop`} title="See it in the shop"><ArrowUpRightIcon aria-hidden="true" /></Link>}
+                  <button type="button" className={ui.iconButton} onClick={() => setDeleting(category)} disabled={productCount > 0} aria-label={`Delete ${name}`} title={productCount > 0 ? "Move or delete its products first" : "Delete"}><Trash2Icon aria-hidden="true" /></button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </ListStates>
 
-      {editing && (
-        <CategoryModal
-          editing={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            categories.reload();
-          }}
-        />
-      )}
-      <ConfirmDialog
-        open={!!deleting}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={remove}
-        title="Delete category?"
-        confirmLabel="Delete category"
-        message={
-          <>
-            <strong>{deleting?.name}</strong> has no products and will be
-            removed permanently.
-          </>
-        }
-      />
+      {editing && <CategoryModal editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); categories.reload(); }} />}
+      <ConfirmDialog open={!!deleting} busy={busy} onClose={() => setDeleting(null)} onConfirm={remove} title="Delete category?" confirmLabel="Delete category"
+        message={<><strong>{deleting?.name}</strong> has no products. It is removed for good, with the subcategories and product types you added to it.</>} />
     </>
   );
 }

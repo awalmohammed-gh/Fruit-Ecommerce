@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adminBadgeViews, compactCount, riderBadgeView, sellerBadgeViews, type AdminStatCounts } from '../src/utils/navBadges.ts';
 
-const noStats: AdminStatCounts = { lowStock: 0, outOfStock: 0, listingsInReview: 0, listingsReported: 0, pendingApplications: 0 };
+const noStats: AdminStatCounts = { needsRestock: 0, outOfStock: 0, listingsInReview: 0, listingsReported: 0, pendingApplications: 0 };
 
 test('large counts stay short in the sidebar', () => {
   assert.equal(compactCount(1), '1');
@@ -30,7 +30,7 @@ test('an operator sees only the badges the server sent for their duties', () => 
 test('admin badges: meaning, urgency and the filtered page each opens', () => {
   const views = adminBadgeViews(
     { vendorApplications: { waiting: 1, inReview: 2 }, ordersToConfirm: 1, riderPayments: { toCheck: 2, problems: 0, missing: 0 } },
-    { lowStock: 3, outOfStock: 0, listingsInReview: 0, listingsReported: 1, pendingApplications: 4 },
+    { needsRestock: 3, outOfStock: 0, listingsInReview: 0, listingsReported: 1, pendingApplications: 4 },
   );
   assert.deepEqual(views.vendorApplications, { count: 3, urgent: false, label: '3 vendor applications waiting for a decision, 2 being reviewed', to: '/admin/seller-applications?status=pending' });
   assert.deepEqual(views.ordersToConfirm, { count: 1, urgent: false, label: '1 GreenFarm order to confirm or pack', to: '/admin/orders?stage=pending&store=greenfarm' });
@@ -52,7 +52,7 @@ test('brand adverts: approving comes first, then requests; payments to confirm o
 });
 
 test('admin badges turn amber for problems: sold out stock, payments not found, cash missing', () => {
-  const sold = adminBadgeViews(null, { ...noStats, lowStock: 1, outOfStock: 2 });
+  const sold = adminBadgeViews(null, { ...noStats, needsRestock: 3, outOfStock: 2 });
   assert.deepEqual(sold.lowStock, { count: 3, urgent: true, label: '3 products need restocking, 2 sold out' });
   const missing = adminBadgeViews({ riderPayments: { toCheck: 0, problems: 0, missing: 1 } }, null);
   assert.deepEqual(missing.riderPayments, { count: 1, urgent: true, label: '1 rider payment task: 1 hand-in with cash missing', to: '/admin/delivery/cash?tab=missing' });

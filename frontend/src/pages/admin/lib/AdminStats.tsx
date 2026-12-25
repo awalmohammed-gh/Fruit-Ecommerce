@@ -83,7 +83,7 @@ export function AdminStatsProvider({ children }: { children: ReactNode }) {
   };
   const productStats = products.data?.stats ?? null, listingCounts = listings.data?.counts;
   const badges = adminBadgeViews(work.counts?.badges ?? null, {
-    lowStock: productStats?.lowStock ?? 0, outOfStock: productStats?.outOfStock ?? 0,
+    needsRestock: productStats?.needsRestock ?? 0, outOfStock: productStats?.outOfStock ?? 0,
     listingsInReview: listingCounts?.review ?? 0, listingsReported: listingCounts?.reported ?? 0,
     pendingApplications: applications.data?.counts.Pending ?? 0,
   });

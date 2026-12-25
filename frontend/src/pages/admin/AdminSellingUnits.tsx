@@ -1,129 +1,80 @@
 /**
- * AdminSellingUnits (/admin/selling-units): the units sellers choose from when they add a product's selling options
- * (kilogram, bag, olonka, crate...). Feature: platform administration, catalogue. Module: pages/admin.
- * A table of units with their kind, how many products use each and whether it is offered; UnitModal adds or edits one.
+ * AdminSellingUnits (/admin/selling-units): the measures sellers choose from when they add a product's sizes (kilogram,
+ * bag, olonka, crate...). Module: pages/admin. A shelf for each kind, with a tile per unit: its short form (or the
+ * picture of its kind), its name and how many products use it. catalogue/UnitModal.tsx adds and edits.
  * A unit is switched off instead of deleted: products already using it keep it, and it is no longer offered for new
  * options. Its code never changes, since products and orders store it.
- * Props: none. State: the unit being added or edited, the search. API: sellingUnitsApi.manage, create and update
- * (the server checks the categories permission, validates every field and records who changed what).
- * Loading, error and empty states come from DataTable.
+ * API: sellingUnitsApi.manage (needs categories:manage, which the server checks).
  */
-import { useState, type FormEvent } from "react";
-import { LoaderCircleIcon, PencilIcon, PlusIcon, ScaleIcon } from "lucide-react";
-import toast, { errorMessage } from "../../components/toast/toast";
-import PageHeader from "../../components/admin/PageHeader";
-import Panel from "../../components/admin/Panel";
-import DataTable, { type Column } from "../../components/admin/DataTable";
-import Modal from "../../components/admin/Modal";
-import Badge from "../../components/admin/Badge";
-import { Notice } from "../../components/admin/States";
-import { SearchInput, Toolbar } from "../../components/admin/Filters";
+import { useState } from "react";
+import { BoxesIcon, HandIcon, MilkIcon, PackageIcon, PlusIcon, ScaleIcon, ShoppingBasketIcon, type LucideIcon } from "lucide-react";
+import { SearchInput } from "../../components/admin/Filters";
 import { unitCategoryLabels } from "../../components/admin/unitCategories";
 import { sellingUnitsApi, type ManagedUnit, type UnitCategory } from "../../frontApisRoute/sellingUnits";
-import { invalidateSellingUnits } from "../../hooks/useSellingUnits";
 import { useResource } from "../../hooks/useResource";
+import { invalidateSellingUnits } from "../../hooks/useSellingUnits";
 import { measuredUnits } from "../../utils/sellingOptions";
+import CatalogueHeader from "./catalogue/CatalogueHeader";
+import ListStates from "./catalogue/ListStates";
+import UnitModal from "./catalogue/UnitModal";
 import { number, plural } from "./lib/format";
 import ui from "../../components/admin/ui.module.css";
-import styles from "./pages.module.css";
+import styles from "./catalogue/taxonomy.module.css";
+
+const KINDS: Record<UnitCategory, { icon: LucideIcon; text: string }> = {
+  weight: { icon: ScaleIcon, text: "Read from a scale" },
+  volume: { icon: MilkIcon, text: "Poured and measured" },
+  individual: { icon: HandIcon, text: "Counted one by one" },
+  packaging: { icon: PackageIcon, text: "The seller says what fits inside" },
+  market: { icon: ShoppingBasketIcon, text: "As on the market; the seller says how much it holds" },
+  grouped: { icon: BoxesIcon, text: "Several tied or packed together" },
+};
 
 export default function AdminSellingUnits() {
   const list = useResource("admin-selling-units", sellingUnitsApi.manage);
-  const [editing, setEditing] = useState<{ unit: ManagedUnit | null } | null>(null);
+  const [editing, setEditing] = useState<{ unit: ManagedUnit | null; kind?: UnitCategory } | null>(null);
   const [search, setSearch] = useState("");
-  const units = list.data?.units ?? null;
-  const term = search.trim().toLowerCase();
-  const rows = units && units.filter((unit) => !term || `${unit.name} ${unit.abbreviation} ${unitCategoryLabels[unit.category]}`.toLowerCase().includes(term));
-
-  const columns: Column<ManagedUnit>[] = [
-    { key: "name", header: "Unit", primary: true, render: (unit) => <div className={ui.cellStack}><span className={ui.cellPrimary}>{unit.name}</span>{unit.abbreviation && <span className={ui.cellSecondary}>{unit.abbreviation}</span>}</div> },
-    { key: "category", header: "Kind", render: (unit) => unitCategoryLabels[unit.category] },
-    { key: "size", header: "Size", render: (unit) => <span className={ui.cellSecondary}>{measuredUnits[unit.code] ? "Is a measurement" : "Set by the seller"}</span> },
-    { key: "products", header: "Used by", align: "right", render: (unit) => unit.productCount ? plural(unit.productCount, "product") : <span className={ui.cellSecondary}>None</span> },
-    { key: "status", header: "Status", render: (unit) => <Badge tone={unit.isActive ? "success" : "neutral"}>{unit.isActive ? "Offered" : "Switched off"}</Badge> },
-    { key: "actions", header: "", align: "right", render: (unit) => <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} onClick={() => setEditing({ unit })} aria-label={`Edit ${unit.name}`}><PencilIcon aria-hidden="true" /> Edit</button> },
-  ];
+  const units = list.data?.units ?? null, term = search.trim().toLowerCase();
+  const found = units && units.filter((unit) => !term || `${unit.name} ${unit.abbreviation} ${unitCategoryLabels[unit.category]}`.toLowerCase().includes(term));
+  const kinds = (Object.keys(unitCategoryLabels) as UnitCategory[]).map((kind) => ({ kind, units: found?.filter((unit) => unit.category === kind) ?? [] })).filter((shelf) => !term || shelf.units.length > 0);
 
   return (
     <>
-      <PageHeader title="Selling units" description="The units sellers can choose for a product's selling options, such as a bag, an olonka or a crate. The seller states the size of a bag or basket, because it varies."
-        count={units ? `${number(units.filter((unit) => unit.isActive).length)} offered` : undefined}
-        actions={<button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setEditing({ unit: null })}><PlusIcon aria-hidden="true" /> Add unit</button>} />
-      <Panel flush>
-        <Toolbar><SearchInput label="Search units" placeholder="Search units" value={search} onChange={setSearch} /></Toolbar>
-        <DataTable label="Selling units" columns={columns} rows={rows} rowKey={(unit) => unit.code} loading={list.loading} error={list.error} onRetry={list.reload}
-          empty={{ icon: ScaleIcon, title: "No units match", text: "Try another name." }} />
-      </Panel>
-      {editing && <UnitModal unit={editing.unit} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); invalidateSellingUnits(); list.reload(); }} />}
-    </>
-  );
-}
-
-/** Adds a unit, or edits one: its name, abbreviation, kind, place in the list and whether it is offered. State: the form, saving and the error. */
-function UnitModal({ unit, onClose, onSaved }: { unit: ManagedUnit | null; onClose: () => void; onSaved: () => void }) {
-  const [name, setName] = useState(unit?.name ?? "");
-  const [abbreviation, setAbbreviation] = useState(unit?.abbreviation ?? "");
-  const [category, setCategory] = useState<UnitCategory>(unit?.category ?? "packaging");
-  const [sortOrder, setSortOrder] = useState(unit ? String(unit.sortOrder) : "");
-  const [isActive, setIsActive] = useState(unit?.isActive ?? true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const order = Number(sortOrder);
-  const validOrder = sortOrder.trim() === "" ? !unit : Number.isInteger(order) && order >= 0 && order <= 100_000;
-  const valid = !!name.trim() && validOrder;
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!valid || saving) return;
-    setSaving(true);
-    setError("");
-    const fields = { name: name.trim(), abbreviation: abbreviation.trim(), category, isActive, ...(sortOrder.trim() && { sortOrder: order }) };
-    try {
-      const result = unit ? await sellingUnitsApi.update(unit.code, fields) : await sellingUnitsApi.create(fields);
-      toast.success(`${result.message}: ${fields.name}`);
-      onSaved();
-    } catch (failure) {
-      setError(errorMessage(failure, "Unable to save this unit"));
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal open onClose={onClose} busy={saving} title={unit ? "Edit selling unit" : "Add selling unit"} description="Sellers see the name when they add a selling option."
-      footer={<>
-        <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={saving}>Cancel</button>
-        <button type="submit" form="unit-form" className={`${ui.button} ${ui.primary}`} disabled={!valid || saving}>
-          {saving && <LoaderCircleIcon className={ui.spin} aria-hidden="true" />} {unit ? "Save changes" : "Add unit"}
-        </button>
-      </>}>
-      <form id="unit-form" onSubmit={save} className={styles.stack16}>
-        <div className={ui.formGrid}>
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor="unit-name">Name</label>
-            <input id="unit-name" className={ui.input} maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Crate" autoFocus />
-          </div>
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor="unit-short">Abbreviation <span className={ui.optional}>(optional)</span></label>
-            <input id="unit-short" className={ui.input} maxLength={10} value={abbreviation} onChange={(event) => setAbbreviation(event.target.value)} placeholder="e.g. ctn" />
-          </div>
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor="unit-kind">Kind</label>
-            <select id="unit-kind" className={ui.select} value={category} onChange={(event) => setCategory(event.target.value as UnitCategory)}>
-              {(Object.keys(unitCategoryLabels) as UnitCategory[]).map((key) => <option key={key} value={key}>{unitCategoryLabels[key]}</option>)}
-            </select>
-          </div>
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor="unit-order">Place in the list {!unit && <span className={ui.optional}>(optional)</span>}</label>
-            <input id="unit-order" className={`${ui.input} ${ui.num}`} type="number" min={0} max={100000} step={1} inputMode="numeric" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} aria-describedby="unit-order-hint" />
-            <span id="unit-order-hint" className={ui.hint}>Lower numbers come first.{!unit && " Left blank, it goes last."}</span>
-          </div>
+      <CatalogueHeader icon={ScaleIcon} title="Selling Units" count={units ? `${number(units.filter((unit) => unit.isActive).length)} offered` : undefined}
+        text="The measures sellers can choose, such as a kilogram, an olonka or a crate.">
+        <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => setEditing({ unit: null })}><PlusIcon aria-hidden="true" /> Add unit</button>
+      </CatalogueHeader>
+      <div className={styles.unitSearch}><SearchInput label="Search units" placeholder="Search units" value={search} onChange={setSearch} /></div>
+      <ListStates rows={found} error={list.error} onRetry={list.reload} shape="card" empty={{ icon: ScaleIcon, title: "No units match", text: "Try another word." }}>
+        <div className={styles.kinds}>
+          {kinds.map(({ kind, units: shelf }) => {
+            const { icon: Icon, text } = KINDS[kind];
+            return (
+              <section key={kind} className={styles.kind} aria-label={unitCategoryLabels[kind]}>
+                <header>
+                  <span aria-hidden="true"><Icon /></span>
+                  <h2>{unitCategoryLabels[kind]}<small>{text}</small></h2>
+                  <button type="button" className={styles.add} onClick={() => setEditing({ unit: null, kind })}><PlusIcon aria-hidden="true" /> Add<span className="sr-only"> a unit to {unitCategoryLabels[kind]}</span></button>
+                </header>
+                <ul>
+                  {shelf.map((unit) => (
+                    <li key={unit.code}>
+                      <button type="button" data-off={!unit.isActive || undefined} onClick={() => setEditing({ unit })} aria-label={`Edit ${unit.name}, ${unit.productCount ? `used by ${plural(unit.productCount, "product")}` : "not used yet"}${unit.isActive ? "" : ", switched off"}`}>
+                        <i aria-hidden="true">{unit.abbreviation || <Icon />}</i>
+                        <span><b>{unit.name}</b><small>{measuredUnits[unit.code] ? "Exact" : "Size varies"}</small></span>
+                        <em data-used={unit.productCount > 0 || undefined}>{!unit.isActive ? "Off" : unit.productCount ? number(unit.productCount) : "–"}</em>
+                      </button>
+                    </li>
+                  ))}
+                  {!shelf.length && <li className={styles.none}>No units of this kind yet.</li>}
+                </ul>
+              </section>
+            );
+          })}
         </div>
-        <label className={ui.switchRow}>
-          <span className={ui.cellStack}><span className={ui.cellPrimary}>Offer this unit to sellers</span><span className={ui.cellSecondary}>Off: it can't be chosen for new options. Products that already use it are unchanged.</span></span>
-          <input type="checkbox" role="switch" className={ui.switch} checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
-        </label>
-        {error && <Notice tone="error">{error}</Notice>}
-      </form>
-    </Modal>
+        <p className={styles.key}>The number on the right is how many products use the unit. "Size varies" means the seller says how much one holds. Press a unit to change it or switch it off.</p>
+      </ListStates>
+      {editing && <UnitModal unit={editing.unit} {...(editing.kind && { kind: editing.kind })} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); invalidateSellingUnits(); list.reload(); }} />}
+    </>
   );
 }
