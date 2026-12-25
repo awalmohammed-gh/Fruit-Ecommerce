@@ -16,7 +16,7 @@ export const STAFF_JOBS: StaffJob[] = [
   { key: "vendors", name: "Vendors", does: "Checks applications, and approves, suspends or reinstates vendors.", permissions: ["vendors:read", "vendors:manage"] },
   { key: "products", name: "Products", does: "Looks after products, stock, categories and units, and checks vendors' products.", permissions: ["catalog:read", "catalog:write", "categories:manage"] },
   { key: "orders", name: "Orders", does: "Follows every order and pre-order, changes their status and cancels them.", permissions: ["orders:read", "orders:write"] },
-  { key: "delivery", name: "Delivery", does: "Approves riders, gives them the orders that need one, follows deliveries and sets delivery fees.", permissions: ["delivery:read", "delivery:write"] },
+  { key: "delivery", name: "Delivery", does: "Approves riders, gives them the orders that need one, follows deliveries and sets the price of each route.", permissions: ["delivery:read", "delivery:write"] },
   { key: "customers", name: "Customers", does: "Helps customers: sees their accounts with their own orders, and can suspend an account.", permissions: ["customers:read", "customers:write"] },
   { key: "marketing", name: "Marketing", does: "Runs promotions, boosts, brand adverts (you approve them), featured sellers, the home page and messages to customers.", permissions: ["marketplace:manage", "notifications:broadcast"] },
   { key: "reports", name: "Reports", does: "Sees the shop's total sales and revenue, and downloads reports. Changes nothing.", permissions: ["reports:read"] },

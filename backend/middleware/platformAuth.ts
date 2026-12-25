@@ -31,6 +31,12 @@ export const requireFlyerOwner: RequestHandler = superAdminOnly("change the flye
 /** GreenFarm's mobile money number and the riders' cash limit. Customers send money to this number, so no permission can be given for it. */
 export const requirePaymentOwner: RequestHandler = superAdminOnly("change GreenFarm's mobile money number and the cash limit");
 
+/**
+ * The delivery fee every customer pays: on or off, how it is worked out, the standard fee, the distance prices and free
+ * delivery. No permission can be given for it; the price of one route stays with Delivery staff (delivery:write).
+ */
+export const requireDeliveryFeeOwner: RequestHandler = superAdminOnly('change the main delivery fee');
+
 export const requirePlatformPasswordRotation: RequestHandler = (req, _res, next) => {
   if (!req.admin || req.admin.mustChangePassword) throw new HttpError(403, 'Change your temporary password first');
   next();

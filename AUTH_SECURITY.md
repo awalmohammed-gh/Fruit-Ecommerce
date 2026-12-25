@@ -38,6 +38,7 @@ password typed **within the last 10 minutes** (signing in counts), in that same 
 
 - everything saved under Finance: percentages, tax and money settings, paying sellers, corrections, refunds, brand payments;
 - GreenFarm's mobile money number and the riders' cash limit;
+- the main delivery fee: on or off, the pricing method, the standard fee, the distance prices and free delivery;
 - creating or changing administrators, and changing who belongs to a seller's team, as both lead to money.
 
 The server refuses the request before doing anything and the website shows a password box, then sends the same request

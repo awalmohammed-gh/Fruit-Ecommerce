@@ -119,7 +119,7 @@ says what will happen; the server decides it (`backend/services/advertDeletion.t
   `/promote-your-brand/start` (`PromoteBrand.tsx`), the form, which search engines leave out. Both are outside the store in
   their own layout (`frontend/src/layout/BrandRequestLayout.tsx`). A chosen package travels in the address
   (`?package=premium`); the name and picture only in the tab's memory (`draft.ts`). Linked from the home page (the banner
-  above Affordable Finds, "What we offer" and "Advertise with us"), `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
+  below the popular products, "What we offer" and "Advertise with us"), `/sell#advertise` and the footer. At most 10 requests an hour from one address; a hidden box catches programs.
 - The example store: `frontend/src/components/brands/StoreStage.tsx` (drawn with CSS, no real advert and nothing counted),
   `PlaceButtons.tsx`, `hooks/usePlaceTour.ts`, `utils/brandTour.ts`; used by the page and by the home page's banner
   (`components/landing/BrandInvite.tsx`), which staff can hide in Settings → Homepage sections. When a real place changes

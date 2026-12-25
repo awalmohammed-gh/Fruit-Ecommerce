@@ -5,8 +5,8 @@
  * (frontend/src/utils/homeSections.ts). Changing a key here needs the same change there.
  */
 export const HOME_SECTIONS = [
-  'deals', 'brandInvite', 'affordable', 'recent', 'sponsored', 'services', 'officialStore', 'popular', 'vegetables', 'grains', 'fruits', 'meatFish',
-  'vendors', 'explore',
+  'deals', 'affordable', 'recent', 'sponsored', 'services', 'officialStore', 'popular', 'brandInvite', 'vegetables', 'grains', 'fruits',
+  'meatFish', 'vendors', 'explore',
 ] as const;
 export type HomeSection = typeof HOME_SECTIONS[number];
 

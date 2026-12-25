@@ -4,7 +4,7 @@
  * Covers: how a town typed by a customer is recognised; routes for one shop and for one town, and which one wins; the
  * three pricing methods, at the seller's checkout, the whole-basket checkout, an order placed by staff and the calculator,
  * which must all say the same; a town that isn't delivered; removing a route and adding it back; what is refused, and
- * who may change anything.
+ * who may change what: routes are Delivery's work, the main fee is the Super Admin's alone.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -17,6 +17,7 @@ import { regions } from '../config/regions.js';
 import { mainTown, roadKm, townNamed, townNames, townOf } from '../config/towns.js';
 import { GREENFARM_VENDOR_ID } from '../config/vendorOwnership.js';
 import DeliveryRate from '../models/DeliveryRate.js';
+import DeliverySettings from '../models/DeliverySettings.js';
 import Order from '../models/Order.js';
 import PlatformOperation from '../models/PlatformOperation.js';
 import Product from '../models/Product.js';
@@ -196,4 +197,25 @@ test('unknown places, shops and methods are refused, and only delivery staff who
   await reader.delete(`/api/admin/delivery/rates/${page.rates[0]._id}`).set(header).expect(403);
   await ama.get('/api/admin/delivery/estimate').query({ seller: lake, toRegion: 'Volta' }).expect(401);
   await ama.delete(`/api/admin/delivery/rates/${page.rates[0]._id}`).set(header).expect(401);
+});
+
+test('Delivery staff set the price of a route, and the main delivery fee is only for the Super Admin', async () => {
+  const staff = browser(app), first = 'Temporary-staff-123', chosen = 'Chosen-staff-password-123', email = 'delivery.staff@example.test';
+  await admin.post('/api/admin/administrators').set(header).send({ fullName: 'Delivery Staff', email, temporaryPassword: first, permissions: ['delivery:read', 'delivery:write'] }).expect(201);
+  await staff.post('/api/auth/admin/login').set(header).send({ email, password: first }).expect(200);
+  await staff.patch('/api/admin/account/password').set(header).send({ currentPassword: first, newPassword: chosen, confirmPassword: chosen }).expect(200);
+
+  const { rate } = (await staff.put('/api/admin/delivery/rates').set(header).send({ seller: lake, toRegion: 'Volta', fee: 45 }).expect(200)).body;
+  await staff.delete(`/api/admin/delivery/rates/${rate._id}`).set(header).expect(200);
+
+  // They see the main fee, and every way of changing it is refused.
+  const before = await DeliverySettings.findById('delivery').lean();
+  const { version, ...now } = (await staff.get('/api/admin/delivery/rates').expect(200)).body.settings;
+  assert.equal(now.deliveryFee, before!.deliveryFee);
+  for (const change of [{ feeEnabled: false }, { deliveryFee: 0 }, { freeDeliveryEnabled: true, freeDeliveryOver: 0 }, { method: 'fixed' }]) {
+    const refused = await staff.put('/api/admin/delivery/settings').set(header).send({ ...charges, ...change, version }).expect(403);
+    assert.equal(refused.body.message, 'Only the platform super admin can change the main delivery fee');
+  }
+  assert.deepEqual(await DeliverySettings.findById('delivery').lean(), before, 'nothing changed');
+  await settings({ deliveryFee: 24 }).expect(200);
 });

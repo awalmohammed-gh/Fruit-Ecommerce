@@ -5,13 +5,13 @@
  */
 export const HOME_SECTIONS = [
   { key: "deals", label: "Flash Deals" },
-  { key: "brandInvite", label: "Advertise your brand (invites businesses; not on phones)" },
   { key: "affordable", label: "Affordable Finds" },
   { key: "recent", label: "Recently Viewed" },
   { key: "sponsored", label: "Sponsored Products" },
   { key: "services", label: "Explore our services and main categories" },
   { key: "officialStore", label: "Official Store (paid adverts)" },
   { key: "popular", label: "Popular Products" },
+  { key: "brandInvite", label: "Advertise your brand (invites businesses; not on phones)" },
   { key: "vegetables", label: "Fresh Vegetables & Herbs" },
   { key: "grains", label: "Rice, Grains & Foodstuffs" },
   { key: "fruits", label: "Fresh Fruits" },
