@@ -138,7 +138,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
       origin: true,
       credentials: true,
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Content-Type', 'X-GreenFarm-Request', 'Idempotency-Key', 'X-Cart-Owner', 'X-Notification-Owner', 'X-Profile-Owner', 'X-Admin-Entry'],
+      allowedHeaders: ['Content-Type', 'X-GreenFarm-Request', 'X-GreenFarm-Active', 'Idempotency-Key', 'X-Cart-Owner', 'X-Notification-Owner', 'X-Profile-Owner', 'X-Admin-Entry'],
       maxAge: 600,
     });
   }));
