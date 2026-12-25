@@ -39,7 +39,7 @@ const EVENT_LABEL: Record<AdministratorEvent["action"], string> = {
 };
 
 /** The menu a person with these permissions gets, from the menu itself, so the preview is always right. */
-const pagesFor = (permissions: string[]) => visibleAdminNavigation({ platformRole: "platform-admin", mustChangePassword: false, permissions } as AdminAccount)
+const pagesFor = (permissions: string[]) => visibleAdminNavigation({ platformRole: "platform-admin", mustChangePassword: false, mustTurnOnSecondStep: false, permissions } as AdminAccount)
   .flatMap((section) => section.items).map((item) => item.label);
 
 /** One card per job, and what the person will see. Props: value (chosen permission keys), onChange. */

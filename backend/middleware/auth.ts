@@ -18,7 +18,9 @@ import Session, { type AccountType } from '../models/Session.js';
 import PushSubscription from '../models/PushSubscription.js';
 import bcrypt from 'bcryptjs';
 import AdminSettings, { type AdminSettingsData, type AdminSettingsDocument } from '../models/AdminSettings.js';
-import { isPlatformPermission, platformPermissions } from '../config/platformPermissions.js';
+import { isPlatformPermission, platformPermissions, twoStepPermissions } from '../config/platformPermissions.js';
+// twoStep.ts imports from this file too; each uses the other only inside functions, so the circle is safe.
+import { twoStepOn } from '../services/twoStep.js';
 import { HttpError, NOT_FOUND_MESSAGE } from './errors.js';
 import type { AppConfig } from '../types.js';
 
@@ -191,10 +193,10 @@ export const storedAdmin = (config: AppConfig) => AdminSettings.findOne({ email:
 export const managedAdmin = (accountId: string) => AdminSettings.findOne({
   _id: accountId, managed: { $type: 'object' },
 });
-const ensureAdminSettings = async (config: AppConfig) => (await storedAdmin(config)) ?? AdminSettings.findOneAndUpdate(
+const ensureAdminSettings = async (config: AppConfig) => (await storedAdmin(config).select('+twoStep')) ?? AdminSettings.findOneAndUpdate(
   { email: config.admin!.email }, { $setOnInsert: { bootstrapVersion: adminVersion(config) } },
   { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
-).select("+passwordHash");
+).select("+passwordHash +twoStep");
 // Rotating the configured credentials is also the recovery path for a forgotten saved password.
 const savedPassword = (config: AppConfig, account: AdminSettingsData | null) => account?.bootstrapVersion === adminVersion(config) ? account.passwordHash : '';
 const sameText = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
@@ -245,24 +247,36 @@ export async function startAdminSession(res: Response, config: AppConfig, manage
   return startSession(res, config, 'admin', ADMIN_ID, adminVersion(config, savedPassword(config, account)));
 }
 export type AdminProfile = ReturnType<typeof adminProfile>;
-export function adminProfile(config: AppConfig, account?: AdminSettingsDocument | null, platformRole: 'super-admin' | 'platform-admin' = 'super-admin') {
+/**
+ * What the dashboard and the route guards know about the signed-in administrator.
+ * @param twoStepOn whether their second sign-in step is on (services/twoStep.ts). With requireAdminTwoStep, the super admin
+ *   and holders of twoStepPermissions get mustTurnOnSecondStep until it is, and middleware/platformAuth.ts keeps them to their
+ *   own account pages meanwhile, as it does for mustChangePassword.
+ */
+export function adminProfile(config: AppConfig, account: AdminSettingsDocument | null | undefined, platformRole: 'super-admin' | 'platform-admin', twoStepOn: boolean) {
   const delegated = platformRole === 'platform-admin';
+  const permissions = delegated ? (account?.managed?.permissions ?? []).filter(isPlatformPermission) : [...platformPermissions];
   return {
     _id: delegated ? String(account!._id) : ADMIN_ID, fullName: account?.fullName ?? 'GreenFarm Admin',
     email: delegated ? account!.email : config.admin!.email,
     phone: account?.phone ?? '', avatar: account?.avatar ?? '', isActive: account?.isActive !== false,
     lastLoginAt: account?.lastLoginAt?.toISOString() ?? null,
     role: 'admin' as const, createdAt: account?.createdAt?.toISOString() ?? adminCreatedAt,
-    platformRole, permissions: delegated ? (account?.managed?.permissions ?? []).filter(isPlatformPermission) : [...platformPermissions],
+    platformRole, permissions,
     mustChangePassword: delegated && account?.managed?.mustChangePassword === true,
+    mustTurnOnSecondStep: !twoStepOn && twoStepRequired(config, platformRole, permissions),
   };
 }
+/** Whether this administrator may only work with the second sign-in step on: the super admin, and holders of twoStepPermissions. */
+export const twoStepRequired = (config: AppConfig, platformRole: 'super-admin' | 'platform-admin', permissions: readonly string[]) =>
+  config.requireAdminTwoStep && (platformRole === 'super-admin' || twoStepPermissions.some((permission) => permissions.includes(permission)));
 async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   const session = await readSession(req, res, config, 'admin');
   if (!session) return null;
   const delegated = session.accountId !== ADMIN_ID;
   if (delegated ? !mongoose.isObjectIdOrHexString(session.accountId) : !config.admin) stale(res, config, 'admin');
-  const account = delegated ? await managedAdmin(session.accountId) : await ensureAdminSettings(config);
+  // With the second step's record, so the profile can say whether it is on without another query.
+  const account = delegated ? await managedAdmin(session.accountId).select('+twoStep') : await ensureAdminSettings(config);
   if (!account?.isActive || (delegated && (!account.managed || isAdminEmail(config, account.email)))) stale(res, config, 'admin');
   const version = delegated ? String(account.managed!.tokenVersion) : adminVersion(config, savedPassword(config, account));
   if (session.version !== version) stale(res, config, 'admin');
@@ -274,7 +288,7 @@ async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   // Recorded at most once a minute, so ordinary use doesn't write on every request.
   if (idleFor > 60_000) await Session.updateOne({ _id: session._id }, { lastSeenAt: new Date() });
   req.adminSession = session;
-  return adminProfile(config, account, delegated ? 'platform-admin' : 'super-admin');
+  return adminProfile(config, account, delegated ? 'platform-admin' : 'super-admin', twoStepOn(config, account.email, account.twoStep));
 }
 // Every admin endpoint. Reads only adminToken; a customer or delivery partner sign-in (or role "admin" on a
 // user record) is never enough.

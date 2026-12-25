@@ -3,6 +3,9 @@
  * Shown under the password form in SecuritySettings. API: adminSettingsApi.twoStep, beginTwoStep, enableTwoStep, disableTwoStep.
  * Turning it on goes: password, add GreenFarm to the app, first code, backup codes. The key and the backup codes live only
  * in this component's state: nothing is stored in the browser, and leaving the page forgets them.
+ * Where the step is required (the super admin, and money, seller or customer duties, on the live site), the dashboard waits
+ * on this page until it is on (routes/AdminRoute.tsx). Turning it on or off goes through useAdminAuth, so the dashboard
+ * opens or closes at once, without signing in again, while the backup codes stay on screen.
  */
 import { useState, type FormEvent, type ReactNode } from "react";
 import { CopyIcon, ExternalLinkIcon, LoaderCircleIcon, SmartphoneIcon } from "lucide-react";
@@ -11,6 +14,7 @@ import Panel from "../../../components/admin/Panel";
 import { Notice } from "../../../components/admin/States";
 import toast, { errorMessage } from "../../../components/toast/toast";
 import { adminSettingsApi } from "../../../frontApisRoute/adminSettings";
+import { useAdminAuth } from "../../../context/AdminAuthContext";
 import { useResource } from "../../../hooks/useResource";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
@@ -20,6 +24,7 @@ type Step = { name: "resting" | "password" | "off" } | { name: "app"; key: strin
 const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success("Copied"), () => toast.error("Copying isn't allowed here. Write it down instead."));
 
 export default function TwoStepSettings() {
+  const { admin, enableTwoStep, disableTwoStep } = useAdminAuth();
   const status = useResource("admin-two-step", () => adminSettingsApi.twoStep());
   const [step, setStep] = useState<Step>({ name: "resting" });
   const [password, setPassword] = useState("");
@@ -34,8 +39,8 @@ export default function TwoStepSettings() {
     setBusy(true); setError("");
     try {
       if (step.name === "password") go({ name: "app", ...await adminSettingsApi.beginTwoStep(password) });
-      else if (step.name === "app") { go({ name: "backup", codes: (await adminSettingsApi.enableTwoStep(code)).backupCodes }); status.reload(); }
-      else { await adminSettingsApi.disableTwoStep(password, code); go({ name: "resting" }); status.reload(); toast.success("The second step is off"); }
+      else if (step.name === "app") { go({ name: "backup", codes: await enableTwoStep(code) }); status.reload(); }
+      else { await disableTwoStep(password, code); go({ name: "resting" }); status.reload(); toast.success("The second step is off"); }
     } catch (failure) {
       setCode(""); setError(errorMessage(failure, "Unable to save this"));
     } finally { setBusy(false); }
@@ -72,7 +77,10 @@ export default function TwoStepSettings() {
         <Notice tone="warning">Don't send this key or a picture of it to anyone. Whoever has it can make your codes.</Notice>
         {codeField("Type the 6 digits the app shows for GreenFarm. Your other admin sessions will be signed out.")}
       </>, "Turn on");
-      case "off": return form(<>{passwordField}{codeField("The 6 digits in your app, or a backup code.")}</>, "Turn off", true);
+      case "off": return form(<>
+        {status.data?.required && <Notice tone="warning">Your account needs the second step. Until you turn it on again, for example with a new phone, only this page opens.</Notice>}
+        {passwordField}{codeField("The 6 digits in your app, or a backup code.")}
+      </>, "Turn off", true);
       case "backup": return <div className={s.fields}>
         <Notice tone="info">The second step is on. From now on you sign in with your password and a code.</Notice>
         <p>Write these backup codes on paper and keep them somewhere safe. If you lose your phone, each one signs you in once. <strong>They are not shown again.</strong></p>
@@ -83,6 +91,7 @@ export default function TwoStepSettings() {
         </div>
       </div>;
       default: return <div className={s.fields}>
+        {admin?.mustTurnOnSecondStep && <Notice tone="info">Turn on the second step to open your dashboard. GreenFarm asks for it on every account that can move money or decide about sellers and customers.</Notice>}
         {status.data ? <>
           <p>{status.data.on ? <Badge tone="success">On</Badge> : <Badge tone="neutral">Off</Badge>} {status.data.on
             ? `${status.data.backupCodesLeft} backup ${status.data.backupCodesLeft === 1 ? "code" : "codes"} left. To get new codes or use another phone, turn it off and on again.`

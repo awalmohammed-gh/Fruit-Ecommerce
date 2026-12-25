@@ -16,19 +16,25 @@ How GreenFarm knows who somebody is. No passwords, keys or private addresses are
 
 ## The second step for administrators
 
-After the password, a 6-digit code from an app on the phone. **Optional:** each administrator turns it on under
-Settings → Security → Second sign-in step.
+After the password, a 6-digit code from an app on the phone, turned on under Settings → Security → Second sign-in step.
+
+**Required on the live site** for the super admin and for every administrator with a money, seller or customer duty
+(`finance:write`, `vendors:manage` or `customers:write`). Until it is on, they are kept on Settings → Security and the
+server refuses every other management page ("Turn on the second sign-in step first"). Staff with other duties only may
+turn it on if they want. A development computer and the tests don't require it unless they ask (`requireAdminTwoStep`
+in `backend/app.ts`); there is no setting that switches it off on the live site.
 
 | If you | Then |
 |---|---|
 | Lose your phone | Sign in with a **backup code**. Each works once. Then turn the step off and on again with the new phone. |
-| Lose the phone and the backup codes (super admin) | Change `ADMIN_PSD` in Vercel and redeploy. The step is off, and you sign in with the new password. |
-| Lose both (another administrator) | The super admin gives them a temporary password, which also turns the step off. |
+| Lose the phone and the backup codes (super admin) | Change `ADMIN_PSD` in Vercel and redeploy. You sign in with the new password and no code, and the bell and your email say the step was switched off. Then turn it on again with the new phone: until then only Settings → Security opens. |
+| Lose both (another administrator) | The super admin gives them a temporary password, which also turns the step off. After choosing a new password they turn it on again. |
 | Change `JWT_SECRET_KEY` | Administrators are signed out and their second step is off: turn it on again. Customers and riders are signed out too, unless they have their own key (`JWT_CUSTOMER_SECRET`, `JWT_PARTNER_SECRET`). |
 
 - The phone's secret is stored encrypted and the backup codes as hashes, so a copy of the database can't sign anybody in.
 - A code works once. Five wrong passwords or codes from one place pause the sign-in for up to 15 minutes.
 - Turning it on signs out that administrator's other sessions. Turning it on or off, or using a backup code, puts a notice in the bell.
+- Turning it off is still allowed where it is required, to move to a new phone; the dashboard closes until it is on again.
 - **Whoever can open the Vercel project can turn it off.** Turn on two-step sign-in for Vercel, GitHub and your email too.
 
 ## The password again before money changes
@@ -103,5 +109,5 @@ Every change must carry a header that other sites can't send, and requests from 
 | Limits on guessing | `backend/middleware/rateLimit.ts` |
 | What administrators may do | `backend/middleware/platformAuth.ts` |
 
-Tests: `backend/tests/two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `replaced-session.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`,
+Tests: `backend/tests/two-step.test.ts`, `require-two-step.test.ts`, `money-password.test.ts`, `sessions.test.ts`, `replaced-session.test.ts`, `security-hardening.test.ts`, `admin-login-path.test.ts`, `password-reset.test.ts`, `rider-password.test.ts`,
 `sign-out-everywhere.test.ts`.

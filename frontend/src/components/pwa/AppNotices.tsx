@@ -16,6 +16,7 @@ import NoticeCard, { NoticeButton } from "./NoticeCard";
 import { bottomBarRoute, quietRoute } from "../../pwa/routes";
 import { useSiteContent } from "../../hooks/useSiteContent";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { adminLocked } from "../../frontApisRoute/auth";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { usePartnerAuth } from "../../context/PartnerAuthContext";
 import toast from "../toast/toast";
@@ -88,7 +89,7 @@ function usePushAsk(pathname: string, free: boolean) {
   const { partner } = usePartnerAuth();
   const { admin } = useAdminAuth();
   const place = pushPlace(pathname);
-  const superAdmin = admin?.platformRole === "super-admin" && !admin.mustChangePassword ? admin._id : undefined;
+  const superAdmin = admin?.platformRole === "super-admin" && !adminLocked(admin) ? admin._id : undefined;
   const id = place === "admin" ? superAdmin : place === "delivery" ? partner?._id : user?._id;
   const owner = id ? `${placeAccount(place)}:${id}` : null;
   // Who may be asked (their moment has passed), who has the question open and who answered it, during this visit.

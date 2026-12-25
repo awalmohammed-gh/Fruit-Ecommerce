@@ -67,6 +67,10 @@ function matchingStep(secret: Buffer, code: string) {
 const hashBackup = (config: AppConfig, code: string) => createHmac('sha256', keyFor(config, 'backup')).update(code).digest('hex');
 const newBackupCode = () => Array.from({ length: BACKUP_LENGTH }, () => BACKUP_LETTERS[randomInt(BACKUP_LETTERS.length)]).join('');
 
+type SavedTwoStep = { boundTo: string; enabledAt?: Date | null } | null | undefined;
+/** Whether this stored step is on and still belongs to the server's current settings. For records already loaded with +twoStep. */
+export const twoStepOn = (config: AppConfig, email: string, twoStep: SavedTwoStep) => !!twoStep?.enabledAt && twoStep.boundTo === boundTo(config, email);
+
 const saved = async (config: AppConfig, email: string) => {
   const twoStep = (await AdminSettings.findOne({ email }).select('+twoStep').lean())?.twoStep;
   return twoStep?.boundTo === boundTo(config, email) ? twoStep : null;
@@ -114,6 +118,20 @@ export async function useCode(config: AppConfig, email: string, typed: string): 
   if (code.length !== BACKUP_LENGTH) return null;
   const hash = hashBackup(config, code);
   return (await AdminSettings.updateOne({ email, 'twoStep.backupCodes': hash }, { $pull: { 'twoStep.backupCodes': hash } })).modifiedCount ? 'backup' : null;
+}
+
+/**
+ * True once for a step that was on but doesn't match this server's settings (ADMIN_PSD, ADMIN_EMAIL or the server secret
+ * changed: the super admin's way back in), so the caller tells the owner once, not at every sign-in. The step itself is
+ * kept, not deleted: a server with the old settings may share this database (a development computer), and there it is
+ * still on. `noticedFor` remembers the settings already told about.
+ */
+export async function staleTwoStepNoticed(config: AppConfig, email: string) {
+  const current = boundTo(config, email);
+  const { modifiedCount } = await AdminSettings.updateOne(
+    { email, 'twoStep.enabledAt': { $ne: null }, 'twoStep.boundTo': { $ne: current }, 'twoStep.noticedFor': { $ne: current } },
+    { $set: { 'twoStep.noticedFor': current } });
+  return modifiedCount > 0;
 }
 
 export const disableTwoStep = (email: string) => AdminSettings.updateOne({ email }, { $unset: { twoStep: 1 } });

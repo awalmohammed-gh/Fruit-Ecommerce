@@ -40,6 +40,10 @@ export interface AppConfig {
   // New customers confirm their email with a code before the account exists (controllers/signUpController.ts).
   // Always on in production (where sign-up is unavailable until email works); elsewhere on whenever email is set up.
   verifySignUps: boolean;
+  // The super admin, and administrators with money, seller or customer duties (config/platformPermissions.ts
+  // twoStepPermissions), must turn on the second sign-in step before the dashboard opens. Always on in production;
+  // off on a development computer and in tests unless they ask for it. Not an environment setting, so it can't be switched off live.
+  requireAdminTwoStep: boolean;
   // MARKETPLACE_CHECKOUT=on: customers can buy independent sellers' listings, one order per seller under one
   // checkout receipt (Phase 11, config/marketplaceCheckout.ts). Off by default: GreenFarm's catalogue only.
   marketplaceCheckout: boolean;

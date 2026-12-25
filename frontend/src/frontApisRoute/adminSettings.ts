@@ -36,7 +36,8 @@ export const DEFAULT_ADMIN_PREFERENCES: AdminPreferences = {
   notifications: { newOrders: true, lowStock: true, deliveryApplications: true, failedDeliveries: true, systemAlerts: true },
 };
 
-export interface TwoStepStatus { on: boolean; backupCodesLeft: number }
+/** required: this account may only work with the step on, so turning it off closes the dashboard until it is on again. */
+export interface TwoStepStatus { on: boolean; backupCodesLeft: number; required: boolean }
 
 export const adminSettingsApi = {
   profile: (input: ProfileInput) =>
@@ -62,9 +63,9 @@ export const adminSettingsApi = {
   beginTwoStep: (password: string) =>
     apiRequest<{ key: string; link: string }>("/admin/account/two-step/begin", { method: "POST", body: JSON.stringify({ password }) }),
   enableTwoStep: (code: string) =>
-    apiRequest<{ backupCodes: string[] }>("/admin/account/two-step/enable", { method: "POST", body: JSON.stringify({ code }) }),
+    apiRequest<{ backupCodes: string[]; admin: AdminAccount }>("/admin/account/two-step/enable", { method: "POST", body: JSON.stringify({ code }) }),
   disableTwoStep: (password: string, code: string) =>
-    apiRequest<TwoStepStatus>("/admin/account/two-step/disable", { method: "POST", body: JSON.stringify({ password, code }) }),
+    apiRequest<TwoStepStatus & { admin: AdminAccount }>("/admin/account/two-step/disable", { method: "POST", body: JSON.stringify({ password, code }) }),
   preferences: () =>
     apiRequest<{ preferences: AdminPreferences }>("/admin/preferences"),
   // Only the preferences given change; the rest stay as saved.
