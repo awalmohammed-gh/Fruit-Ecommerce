@@ -64,8 +64,8 @@ export function sendSellerDecision(vendor: DecidedVendor, decision: SellerDecisi
   });
 }
 
-/** Emails a seller's owner about money (services/sellerNotices.ts). Call it in the background; a failure is thrown to it. */
-export async function sendSellerMoneyEmail(vendor: DecidedVendor, notice: { title: string; message: string; more?: string[] | undefined; page?: string | undefined }) {
+/** Emails a seller's owner about money or their team (services/sellerNotices.ts). Call it in the background; a failure is thrown to it. */
+export async function sendSellerOwnerEmail(vendor: DecidedVendor, notice: { title: string; message: string; more?: string[] | undefined; page?: string | undefined }) {
   const email = settings.email;
   if (!email) return;
   const owner = vendor.ownerId ? await User.findById(vendor.ownerId).select('email fullName isActive').lean() : null;

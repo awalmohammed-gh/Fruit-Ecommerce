@@ -18,7 +18,7 @@
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BanknoteIcon, BellIcon, CheckCheckIcon, MegaphoneIcon, PackageCheckIcon, PackageXIcon, ShoppingBagIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
+import { BanknoteIcon, BellIcon, CheckCheckIcon, MegaphoneIcon, PackageCheckIcon, PackageXIcon, ShoppingBagIcon, TriangleAlertIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
@@ -38,6 +38,7 @@ function iconFor(notice: SellerNotification): LucideIcon {
   if (notice.type === "vendor-listing") return notice.title === "Listing approved" ? PackageCheckIcon : PackageXIcon;
   if (notice.type === "vendor-promotion") return MegaphoneIcon; // Phase 10 step 5: a listing joined a GreenFarm promotion
   if (notice.type === "vendor-money") return BanknoteIcon;
+  if (notice.type === "vendor-team") return UsersIcon; // GreenFarm changed the team (security audit GF-06)
   return BellIcon;
 }
 

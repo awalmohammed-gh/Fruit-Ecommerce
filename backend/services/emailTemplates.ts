@@ -535,7 +535,7 @@ export function sellerDecisionEmail({ to, name, business, decision, reason, link
 
 interface SellerMoneyEmail { to: string; name: string; business: string; heading: string; lines: string[]; link: string | null }
 
-/** To a seller's owner about GreenFarm's percentage, a payment to them, or a refund (services/sellerNotices.ts). */
+/** To a seller's owner about GreenFarm's percentage, a payment to them, a refund, or their team (services/sellerNotices.ts). */
 export function sellerMoneyEmail({ to, name, business, heading, lines, link }: SellerMoneyEmail): EmailMessage {
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const subject = `${heading}: ${business}`;

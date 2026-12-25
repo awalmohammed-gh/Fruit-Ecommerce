@@ -26,6 +26,7 @@ import VendorMembership, {
   permissionsByRole,
   vendorPermissions,
   type VendorPermission,
+  type VendorRole,
 } from "../models/VendorMembership.js";
 import Order from "../models/Order.js";
 import User from "../models/User.js";
@@ -36,6 +37,7 @@ import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
 import { createNotification } from "../services/notifications.js";
+import { tellTeamChange, type TeamChange } from "../services/sellerNotices.js";
 import { sellerDecision, sendSellerDecision } from "../services/sellerEmails.js";
 import { documentChecks, vendorDocumentKind as documentKind, reviewDocumentLink, UNSCANNED_VIEW_REASON } from "../services/sellerApplication.js";
 import { browsePublicVendors, publicVendorPage, type VendorDirectoryFilters } from "../services/publicVendors.js";
@@ -331,7 +333,10 @@ export const vendorAdminController = {
     res.json({ vendor: registrySummary(vendor) });
   },
 
-  /** Grants or revokes a single user's access. The unique pair prevents duplicate grants. */
+  /**
+   * Grants or revokes a single user's access. The unique pair prevents duplicate grants. Staff can't give their own
+   * account access, and the business is told about every change (security audit GF-06).
+   */
   membership: async (req: Request, res: Response) => {
     const vendorId = independentVendorId(req.params.vendorId);
     const userId = new mongoose.Types.ObjectId(
@@ -349,6 +354,11 @@ export const vendorAdminController = {
         permissions.length > vendorPermissions.length)
     )
       throw new HttpError(400, "Choose a valid list of permissions");
+    const member = await User.findById(userId).select("fullName email").lean();
+    if (active && member && member.email.trim().toLowerCase() === req.admin.email.trim().toLowerCase())
+      throw new HttpError(403, "Someone else has to give your own account access to a seller's team", {}, "Own seller team grant");
+    // What changed, set inside the transaction and told to the business after it commits.
+    const saved: { change?: { kind: TeamChange; role: VendorRole } } = {};
     const membership = await mongoose.connection.transaction(
       async (session) => {
         if (!(await Vendor.exists({ _id: vendorId }).session(session)))
@@ -394,24 +404,16 @@ export const vendorAdminController = {
         grant.active = active;
         if (!grant.isNew && !grant.isModified()) return grant;
         await grant.save({ session });
+        saved.change = { kind: !active ? "member-revoked" : wasActive ? "member-updated" : "member-granted", role: nextRole };
         await VendorActivity.create(
-          [
-            {
-              vendorId,
-              actor: req.admin.email,
-              action: !active
-                ? "member-revoked"
-                : wasActive
-                  ? "member-updated"
-                  : "member-granted",
-              targetUserId: userId,
-            },
-          ],
+          [{ vendorId, actor: req.admin.email, action: saved.change.kind, targetUserId: userId }],
           { session },
         );
         return grant;
       },
     );
+    // After the commit: the business hears about it in Seller Center and by email. A mail problem never undoes it.
+    if (saved.change && member) void tellTeamChange(vendorId, member, saved.change.kind, saved.change.role);
     if (!membership) return void res.json({ membership: null });
     const { invitation: _private, ...summary } = membership.toObject();
     res.json({ membership: summary });
