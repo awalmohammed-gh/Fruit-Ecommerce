@@ -5,13 +5,13 @@
  * - Team (members:invite, owners only by default): everyone with access, their role and what it allows; invite a
  *   GreenFarm account by email, change a staff member's role, or remove their access.
  * Pending invitations are not listed: the server never says whether an email belongs to an account, so the team list
- * shows people once they accept.
+ * shows people once they accept. For the same reason an invitation is cancelled by typing its email again.
  *
  * Module: pages/seller. Parent: SellerLayout (SellerGate: settings:read or members:invite). Children: PageHeader,
  * Panel, DataTable, Badge, ActionMenu, Modal, ConfirmDialog, Notice, ErrorState; InventorySettings, TeamSettings and
  * the invite and role dialogs below. Hooks: useSellerWorkspace, useResource, useCustomerAuth (to mark "You").
  * API: GET/PATCH /api/vendors/:slug/settings, GET /api/vendors/:slug/members,
- * POST /api/vendors/:slug/members/invitations, PATCH /api/vendors/:slug/members/:memberId.
+ * POST /api/vendors/:slug/members/invitations (and /cancel), PATCH /api/vendors/:slug/members/:memberId.
  * States: loading, error with retry, an empty team, read-only threshold without settings:write, saving states on
  * every dialog, and toasts for results. Not reusable outside the seller workspace.
  *
@@ -19,7 +19,7 @@
  * owner and validates every role and email. The invite answer is the same whether or not the email has an account.
  */
 import { useState, type FormEvent } from "react";
-import { BoxesIcon, LoaderCircleIcon, MailPlusIcon, PencilIcon, UserMinusIcon, UsersIcon } from "lucide-react";
+import { BoxesIcon, LoaderCircleIcon, MailPlusIcon, MailXIcon, PencilIcon, UserMinusIcon, UsersIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
 import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
@@ -111,8 +111,11 @@ function RolePicker({ value, onChange }: { value: SellerStaffRole; onChange: (ro
   );
 }
 
-/** Invites a GreenFarm account by email. Props: slug, onClose. State: email, role, saving, error, sent. */
-function InviteDialog({ slug, onClose }: { slug: string; onClose: () => void }) {
+/**
+ * Invites a GreenFarm account by email, or cancels an invitation nobody accepted yet (`cancelling`).
+ * Props: slug, cancelling, onClose. State: email, role, saving, error, sent (the email it was done for).
+ */
+function InviteDialog({ slug, cancelling, onClose }: { slug: string; cancelling: boolean; onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<SellerStaffRole>("fulfilment");
   const [saving, setSaving] = useState(false);
@@ -124,28 +127,32 @@ function InviteDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter an email address."); return; }
     setSaving(true);
     try {
-      await sellerApi.invite(slug, email.trim(), role, STAFF_ROLES[role].permissions);
+      if (cancelling) await sellerApi.cancelInvitation(slug, email.trim());
+      else await sellerApi.invite(slug, email.trim(), role, STAFF_ROLES[role].permissions);
       setSent(email.trim());
     } catch (failure) {
-      setError(errorMessage(failure, "Unable to send the invitation"));
+      setError(errorMessage(failure, cancelling ? "Unable to cancel the invitation" : "Unable to send the invitation"));
     } finally {
       setSaving(false);
     }
   };
 
   if (sent) return (
-    <Modal open onClose={onClose} title="Invitation sent"
+    <Modal open onClose={onClose} title={cancelling ? "Invitation cancelled" : "Invitation sent"}
       footer={<button type="button" className={`${ui.button} ${ui.primary}`} onClick={onClose}>Done</button>}>
-      <p style={{ margin: 0 }}>If <strong>{sent}</strong> has a GreenFarm account, the invitation appears on their seller page for 7 days. They join your team when they accept it. Chose the wrong role? Invite them again with the right one.</p>
+      {cancelling
+        ? <p style={{ margin: 0 }}>If an invitation was waiting for <strong>{sent}</strong>, they can no longer accept it. Someone who already joined is still in your team list: remove their access there.</p>
+        : <p style={{ margin: 0 }}>If <strong>{sent}</strong> has a GreenFarm account, the invitation appears on their seller page for 7 days. They join your team when they accept it. Chose the wrong role? Invite them again with the right one. Wrong person? Use “Cancel an invitation”.</p>}
     </Modal>
   );
 
   return (
-    <Modal open busy={saving} onClose={onClose} title="Invite a team member" description="They need a GreenFarm account. They'll see the invitation when they sign in."
+    <Modal open busy={saving} onClose={onClose} title={cancelling ? "Cancel an invitation" : "Invite a team member"}
+      description={cancelling ? "For someone who hasn't accepted yet. Type the email you invited." : "They need a GreenFarm account. They'll see the invitation when they sign in."}
       footer={<>
-        <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={saving}>Cancel</button>
-        <button type="submit" form="invite-form" className={`${ui.button} ${ui.primary}`} disabled={saving}>
-          {saving && <LoaderCircleIcon aria-hidden="true" className={ui.spin} />}{saving ? "Sending…" : "Send invitation"}
+        <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={saving}>{cancelling ? "Keep it" : "Cancel"}</button>
+        <button type="submit" form="invite-form" className={`${ui.button} ${cancelling ? ui.danger : ui.primary}`} disabled={saving}>
+          {saving && <LoaderCircleIcon aria-hidden="true" className={ui.spin} />}{cancelling ? (saving ? "Cancelling…" : "Cancel invitation") : saving ? "Sending…" : "Send invitation"}
         </button>
       </>}>
       <form id="invite-form" onSubmit={submit} noValidate className={pages.stack16}>
@@ -155,7 +162,7 @@ function InviteDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
             onChange={event => { setEmail(event.target.value); setError(""); }} aria-invalid={error ? true : undefined} aria-describedby={error ? "invite-error" : undefined} />
           {error && <span id="invite-error" className={ui.hint} role="alert" style={{ color: "var(--gf-danger)" }}>{error}</span>}
         </div>
-        <RolePicker value={role} onChange={setRole} />
+        {!cancelling && <RolePicker value={role} onChange={setRole} />}
       </form>
     </Modal>
   );
@@ -197,13 +204,13 @@ function RoleDialog({ slug, member, onClose, onSaved }: { slug: string; member: 
 }
 
 /**
- * The team list and its actions. Props: slug. State: inviting, changing (the member whose role is changing),
+ * The team list and its actions. Props: slug. State: inviting (or cancelling an invitation), changing (the member whose role is changing),
  * removing (the member losing access), busy. API: the members endpoints.
  */
 function TeamSettings({ slug }: { slug: string }) {
   const { user } = useCustomerAuth();
   const members = useResource(`seller-members:${slug}`, () => sellerApi.members(slug));
-  const [inviting, setInviting] = useState(false);
+  const [inviting, setInviting] = useState<"send" | "cancel" | null>(null);
   const [changing, setChanging] = useState<SellerMember | null>(null);
   const [removing, setRemoving] = useState<SellerMember | null>(null);
   const [busy, setBusy] = useState(false);
@@ -224,7 +231,7 @@ function TeamSettings({ slug }: { slug: string }) {
   };
 
   const inviteButton = (small = false) => (
-    <button type="button" className={`${ui.button} ${ui.primary} ${small ? ui.small : ""}`} onClick={() => setInviting(true)}>
+    <button type="button" className={`${ui.button} ${ui.primary} ${small ? ui.small : ""}`} onClick={() => setInviting("send")}>
       <MailPlusIcon aria-hidden="true" /> Invite
     </button>
   );
@@ -252,7 +259,10 @@ function TeamSettings({ slug }: { slug: string }) {
   ];
 
   return (
-    <Panel flush icon={UsersIcon} title="Team" description="People who can work in this business. Invitations show here once they're accepted." actions={inviteButton()}>
+    <Panel flush icon={UsersIcon} title="Team" description="People who can work in this business. Invitations show here once they're accepted." actions={<div className={styles.teamButtons}>
+      <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setInviting("cancel")}><MailXIcon aria-hidden="true" /> Cancel an invitation</button>
+      {inviteButton()}
+    </div>}>
       <DataTable
         label="Team members"
         columns={columns}
@@ -263,7 +273,7 @@ function TeamSettings({ slug }: { slug: string }) {
         onRetry={members.reload}
         empty={{ icon: UsersIcon, title: "Just you so far", text: "Invite staff to help with products or orders.", action: inviteButton(true) }}
       />
-      {inviting && <InviteDialog slug={slug} onClose={() => setInviting(false)} />}
+      {inviting && <InviteDialog slug={slug} cancelling={inviting === "cancel"} onClose={() => setInviting(null)} />}
       {changing && <RoleDialog slug={slug} member={changing} onClose={() => setChanging(null)} onSaved={() => { setChanging(null); members.reload(); }} />}
       <ConfirmDialog open={!!removing} busy={busy} onClose={() => setRemoving(null)} onConfirm={() => void remove()}
         title="Remove access?" confirmLabel="Remove access"

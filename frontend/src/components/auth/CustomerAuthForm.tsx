@@ -170,7 +170,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
         <p className="text-app-text-light">
           Didn't get it?{" "}
           <button type="button" onClick={handleResend} disabled={loading || resendIn > 0}
-            className="font-semibold text-orange-500 hover:text-orange-600 hover:underline disabled:text-app-text-light disabled:no-underline disabled:cursor-not-allowed">
+            className="font-semibold text-app-orange-dark hover:text-orange-800 hover:underline disabled:text-app-text-light disabled:no-underline disabled:cursor-not-allowed">
             {resendIn > 0 ? `Send a new code in ${resendIn}s` : "Send a new code"}
           </button>
         </p>
@@ -194,7 +194,7 @@ export default function CustomerAuthForm({ initialMode = "login", heading: Headi
             : "Already have an account?"}{" "}
           <button
             type="button"
-            className="gf-tap text-orange-500 ml-1 font-semibold hover:text-orange-600 transition-all duration-300 hover:underline"
+            className="gf-tap text-app-orange-dark ml-1 font-semibold hover:text-orange-800 transition-all duration-300 hover:underline"
             disabled={loading}
             onClick={() => { setIsLoginState(!isLoginState); setError(""); onModeChange?.(isLoginState ? "signup" : "login"); }}
           >

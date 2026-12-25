@@ -360,7 +360,7 @@ const OrderTracking = () => {
                         })}
                       </p>
                     </div>
-                    <span className="shrink-0 whitespace-nowrap text-ui-body font-semibold text-app-orange">
+                    <span className="shrink-0 whitespace-nowrap text-ui-body font-semibold text-app-orange-dark">
                       {(item.price * item.quantity).toLocaleString("en-GH", {
                         style: "currency",
                         currency: "GHS",
@@ -406,7 +406,7 @@ const OrderTracking = () => {
                 
                 <div className="flex items-center justify-between pt-2 border-t-2 border-app-border/50">
                   <span className="font-semibold text-gray-800">Total</span>
-                  <span className="text-ui-card font-semibold text-app-orange">
+                  <span className="text-ui-card font-semibold text-app-orange-dark">
                     {order.total.toLocaleString("en-GH", {
                       style: "currency",
                       currency: "GHS",

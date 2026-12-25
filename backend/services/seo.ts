@@ -368,6 +368,10 @@ function readable(path: string) {
   try { return decodeURIComponent(path); } catch { return path; }
 }
 
+/** The picture for a shared link. Cloudinary sends a light JPEG: WhatsApp leaves out heavy pictures and can't show every format. */
+const CLOUDINARY_UPLOAD = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)/;
+const sharePicture = (url: string) => url.replace(CLOUDINARY_UPLOAD, '$1b_white,c_limit,f_jpg,h_1200,q_auto,w_1200/');
+
 /** Metadata for one storefront address as the browser sends it, e.g. ("/products/cheese-200g", {}). */
 export async function pageMeta(rawPath: string, query: Query, siteUrl: string): Promise<PageMeta> {
   const path = readable(rawPath).replace(/\/+$/, '') || '/';
@@ -377,7 +381,7 @@ export async function pageMeta(rawPath: string, query: Query, siteUrl: string): 
   const absolute = (url: string) => (/^https?:\/\//.test(url) ? url : `${siteUrl}${url.startsWith('/') ? '' : '/'}${url}`);
   const robots = page.robots ?? 'index,follow';
   const meta = (key: 'name' | 'property', name: string, value: string | undefined): HeadTag[] => (value ? [{ tag: 'meta', attributes: { [key]: name, content: value } }] : []);
-  const image = page.image ? absolute(page.image) : undefined;
+  const image = page.image ? sharePicture(absolute(page.image)) : undefined;
   const url = page.canonical ? absolute(page.canonical) : undefined;
   const tags: HeadTag[] = [
     ...meta('name', 'description', page.description),
@@ -402,7 +406,7 @@ export async function pageMeta(rawPath: string, query: Query, siteUrl: string): 
   return { status: page.status ?? 200, title: page.title, robots, tags, jsonLd: page.jsonLd ?? [] };
 }
 
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 // Admin-entered text ends up inside <script>; escaping "<" keeps it from closing the tag.
 export const jsonForScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 

@@ -5,7 +5,8 @@
     --color-app-green-light: #2d4a35;
     --color-app-green-lighter: #3d6b4a;
     --color-app-orange: #f97316;
-    --color-app-orange-dark: #ea580c;
+    /* The orange for words, and behind white words: the bright one above is too pale to read (tests/colour-contrast.test.ts). */
+    --color-app-orange-dark: #c2410c;
     --color-app-cream: #faf7f2;
     --color-app-cream-dark: #f0ebe3;
     --color-app-text: #1b3022;

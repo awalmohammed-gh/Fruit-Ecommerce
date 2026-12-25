@@ -40,7 +40,7 @@ import { NEXT_STEP, deliveryForPartner, ownApplication, pickupFor, pickupPoints,
 import { cashHeld, notifyPayment, readDoorPayment, recordPayment, rethrowUsedReference, riderPayments, shortagesLeft, type DoorPayment } from "../services/riderPayments.js";
 import { createNotification } from "../services/notifications.js";
 import { doorRequestFor, momoPending, momoPendingError, momoPendingFor } from "../services/paystack.js";
-import { paymentReference, riderTrip, tripNumber, tripSummaries, type TripPart } from "../services/trips.js";
+import { paymentReference, renewCode, riderTrip, tripNumber, tripSummaries, type TripPart } from "../services/trips.js";
 import { endAllSessions, endSession, partnerBlock, restorePartner, signOutEverywhere, startSession } from "../middleware/auth.js";
 import { failureLock, signInGuard, signInLock } from "../middleware/rateLimit.js";
 import { revokeResetTokens } from "../services/passwordReset.js";
@@ -509,7 +509,7 @@ export function deliveryController(config: AppConfig) {
       if (!FAILURE_REASONS.includes(reason)) throw new HttpError(400, "Choose what went wrong");
       const details = validate.text(req.body, "note", { required: reason === "Other", max: 300 });
       const summary = details ? `${reason}: ${details}` : reason;
-      const delivery = await changeTrip(req, (assignment, _order, { parts }) => {
+      const delivery = await changeTrip(req, async (assignment, order, { parts }, session) => {
         if (assignment.status === "Failed Delivery") return null;
         requireStatus(assignment, IN_PROGRESS, "Accept the delivery before reporting a problem");
         // A trip fails as a whole: the customer gets every part, or none, on the next attempt.
@@ -518,6 +518,8 @@ export function deliveryController(config: AppConfig) {
           part.assignment.failureReason = summary;
           record(part.assignment, "Failed Delivery", "partner", summary);
         }
+        // The rider may have heard the code at the door: the next attempt needs a new one.
+        await renewCode(order, session);
         // The customer can read this note. What the rider typed is only in the delivery's own history, for the office.
         return { note: `Delivery attempt failed (${reason}). GreenFarm will arrange another attempt.`, parts: changed };
       });

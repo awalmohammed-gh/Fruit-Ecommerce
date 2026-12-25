@@ -154,7 +154,7 @@ export const OrderTimeLine = ({ order }: { order: Order }) => {
                     {label(status)}
                   </p>
                   {isCurrent && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-ui-caption font-bold bg-app-orange text-white rounded-full animate-pulse">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-ui-caption font-bold bg-app-orange-dark text-white rounded-full animate-pulse">
                       <CircleIcon className="size-2 fill-white" />
                       Current
                     </span>

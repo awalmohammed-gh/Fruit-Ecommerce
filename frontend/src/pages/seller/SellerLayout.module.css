@@ -80,3 +80,10 @@
 .agreementPoints { margin: 0; padding-left: 20px; list-style: disc; display: flex; flex-direction: column; gap: 8px; line-height: 1.6; max-width: 75ch; overflow-wrap: anywhere; }
 .agreementSummary { cursor: pointer; padding: 6px 0; }
 .agreementSummary + .agreementPoints { margin: 6px 0 10px; }
+
+/* Settings, Team: its two buttons stay together, and take their own line on phones so the words above keep their room. */
+.teamButtons { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 767px) {
+  .teamButtons { flex: 1 1 100%; }
+  .teamButtons > button { flex: 1 1 auto; }
+}

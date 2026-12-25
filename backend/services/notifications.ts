@@ -243,7 +243,8 @@ function customerNotice(order: OrderDocument, status: string, details: OrderUpda
   };
   if (status === 'Cancelled' && order.preorder && order.cancelCode !== 'customer') return { title: 'Pre-order cancelled', message: `${order.cancelCode === 'seller' ? `The seller cancelled your pre-order ${number}: ${order.cancelReason}.` : `GreenFarm had to cancel your pre-order ${number}.`} You haven't been charged.` };
   if (status === 'Order Placed') return { title: 'Order received', message: `Your order ${number} has been received.` };
-  if (status === 'Declined' || status === 'Failed Delivery') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}.` };
+  if (status === 'Declined') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}.` };
+  if (status === 'Failed Delivery') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}. The old delivery code no longer works: a new one shows on your order page once the next rider has your order.` };
   if (status === 'Assigned') return {
     title: 'Rider assigned',
     message: `${details.rider || 'A GreenFarm rider'}${details.transport ? ` (${details.transport})` : ''} will deliver your order ${number}. You can call them from your order page.`,

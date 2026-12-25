@@ -76,6 +76,27 @@ export const vendorStaff = {
     res.status(202).json({ message: 'If the account is eligible, the invitation appears in its seller dashboard' });
   },
 
+  /**
+   * POST members/invitations/cancel { email }: ends an invitation nobody accepted yet, as if its 7 days were over. The
+   * answer is always the same, so it never says whether the email has an account or was invited. Someone who already
+   * joined is not touched: they are removed in the team list.
+   */
+  cancelInvitation: async (req: Request, res: Response) => {
+    bodyObject(req.body);
+    const address = email(req.body);
+    const { data } = authorizedVendor(req);
+    await mongoose.connection.transaction(async session => {
+      const user = await User.findOne({ email: address }).select('_id').session(session);
+      if (!user) return;
+      const now = new Date();
+      const { modifiedCount } = await VendorMembership.updateOne(
+        data.where({ userId: user._id, status: 'invited', 'invitation.expiresAt': { $gt: now } }),
+        { $set: { 'invitation.expiresAt': now } }, { session });
+      if (modifiedCount) await VendorActivity.create([data.insert({ actor: String(req.user._id), action: 'member-invitation-cancelled', targetUserId: user._id })], { session });
+    });
+    res.json({ message: 'If an invitation was waiting for this email, it is cancelled' });
+  },
+
   /** The intended signed-in identity sees only its unexpired invitations from approved vendors. */
   invitations: async (req: Request, res: Response) => {
     const invitations = await VendorMembership.find({

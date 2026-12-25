@@ -132,6 +132,7 @@ export function vendorRoutes(config: AppConfig) {
   workspace.post('/agreements', can('payouts:write', 'history'), teamChanges, sellerAgreements.accept);
   workspace.get('/members', can('members:invite'), vendorStaff.members);
   workspace.post('/members/invitations', can('members:invite'), perAccount('vendor-invitations', { max: 20, windowMs: 60 * 60_000 }), vendorStaff.invite);
+  workspace.post('/members/invitations/cancel', can('members:invite'), teamChanges, vendorStaff.cancelInvitation);
   workspace.patch('/members/:memberId', can('members:invite'), teamChanges, vendorStaff.change);
   workspace.get('/settings', can('settings:read'), vendorController.settings);
   workspace.patch('/settings', can('settings:write'), teamChanges, vendorController.updateSettings);

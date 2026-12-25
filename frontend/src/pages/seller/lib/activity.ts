@@ -11,6 +11,7 @@ const ACTIVITY: Record<string, string> = {
   "status-changed": "Business status changed",
   "profile-updated": "Business profile updated",
   "member-invited": "Team member invited",
+  "member-invitation-cancelled": "Team invitation cancelled",
   "member-granted": "Team member added",
   "member-revoked": "Team member removed",
   "member-updated": "Team member's access changed",

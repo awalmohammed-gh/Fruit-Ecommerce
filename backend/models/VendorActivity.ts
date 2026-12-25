@@ -35,7 +35,7 @@ const schema = new mongoose.Schema({
   platformActorId: { type: String, maxlength: 40 },
   action: {
     type: String, required: true,
-    enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-granted', 'member-revoked', 'member-updated',
+    enum: ['created', 'status-changed', 'profile-updated', 'member-invited', 'member-invitation-cancelled', 'member-granted', 'member-revoked', 'member-updated',
       'product-created', 'product-updated', 'product-archived', 'product-moderated', 'settings-updated', 'order-updated',
       'platform-vendor-inspected', 'platform-vendor-orders-viewed', 'platform-vendor-performance-viewed', 'trust-changed', 'resubmitted', 'platform-document-viewed', 'promotion-included', 'promotion-removed',
       'preorder-arrival', 'preorder-date-changed', 'preorders-suspended', 'preorders-allowed', 'payout-details-changed', 'withdrawal-requested', 'withdrawal-stopped', 'agreements-accepted',

@@ -237,7 +237,8 @@ test('suspension signs the partner out at once and removes them from assignment'
   const orderId = await placeConfirmedOrder();
   await admin.patch(`/api/admin/orders/${orderId}/partner`).set(header).send({ partnerId: esiId }).expect(200);
   const suspended = (await admin.patch(`/api/admin/delivery/applications/${esiId}/status`).set(header).send({ status: 'Suspended', reason: 'Late deliveries' }).expect(200)).body;
-  assert.equal(suspended.openDeliveries, 1);
+  // Their order waits for another rider (audit-leftovers.test.ts has the details).
+  assert.deepEqual([suspended.openDeliveries, suspended.returned], [0, { waiting: 1, carried: 0 }]);
   assert.equal(suspended.application.isActive, false);
   await esi.get('/api/delivery/deliveries').expect(401);
   const blocked = await esi.post('/api/delivery/login').set(header).send({ email: 'esi@example.com', password: partnerPassword }).expect(403);

@@ -27,7 +27,7 @@ function copyFor(action: ApplicationStatus, from: ApplicationStatus, name: strin
   if (action === "Rejected") {
     return { title: "Reject application?", confirm: "Reject", tone: "danger", reason: "Reason (shown to the applicant)", text: `${name} will see that their application wasn't approved. They can correct their details and apply again.` } as const;
   }
-  return { title: "Suspend partner?", confirm: "Suspend", tone: "danger", reason: "Reason (shown to the partner)", text: `${name} loses access to the Delivery Partner Dashboard immediately and won't be offered new deliveries. Deliveries they're carrying stay with them until you reassign them.` } as const;
+  return { title: "Suspend partner?", confirm: "Suspend", tone: "danger", reason: "Reason (shown to the partner)", text: `${name} loses access to the Delivery Partner Dashboard immediately and won't be offered new deliveries. Their open orders come back to Delivery Assignments, so another rider can take them.` } as const;
 }
 
 // Confirms an application status change. Reject and suspend take an optional reason the partner can see.
@@ -43,6 +43,10 @@ export default function ReviewDialog({ partner, action, onClose, onDone }: Props
       const result = await deliveryAdminApi.review(partner._id, action, reason.trim());
       toast.success(result.message);
       if (result.openDeliveries) toast.warning(`${result.openDeliveries} open ${result.openDeliveries === 1 ? "delivery is" : "deliveries are"} still with ${partner.fullName}`, { description: `Reassign ${result.openDeliveries === 1 ? "it" : "them"} from Delivery Assignments.`, duration: 7000 });
+      const { waiting = 0, carried = 0 } = result.returned ?? {};
+      if (waiting + carried) toast.warning(`${waiting + carried} ${waiting + carried === 1 ? "order needs" : "orders need"} another rider`, {
+        description: carried ? `Get the goods of ${carried} ${carried === 1 ? "order" : "orders"} back from ${partner.fullName} first. See Failed / Issues in Delivery Assignments.` : "See Needs a Rider in Delivery Assignments.", duration: 9000,
+      });
       onDone();
     } catch (error) {
       toast.error(errorMessage(error, "Unable to update the application"));

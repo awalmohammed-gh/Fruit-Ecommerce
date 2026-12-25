@@ -55,6 +55,16 @@
     { "source": "/sitemap.xml", "destination": { "service": "backend" } },
     { "source": "/robots.txt", "destination": { "service": "backend" } },
     { "source": "/manifest.webmanifest", "destination": { "service": "backend" } },
+    {
+      "source": "/((?:products|categories|deals|vendors|sell|promote-your-brand)?/?)",
+      "has": [{ "type": "header", "key": "user-agent", "value": "^(?:WhatsApp/.*|.*(?:facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterestbot).*)$" }],
+      "destination": { "service": "backend" }
+    },
+    {
+      "source": "/((?:products|category|vendors|promotions)/[^/]+/?)",
+      "has": [{ "type": "header", "key": "user-agent", "value": "^(?:WhatsApp/.*|.*(?:facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterestbot).*)$" }],
+      "destination": { "service": "backend" }
+    },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }

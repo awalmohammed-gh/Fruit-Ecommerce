@@ -406,6 +406,9 @@ export const sellerApi = {
   /** Always answers the same way, whether or not the email belongs to an account. */
   invite: (slug: string, email: string, role: SellerStaffRole, permissions?: string[]) =>
     apiRequest<{ message: string }>(`${workspace(slug)}/members/invitations`, json("POST", { email, role, permissions })),
+  /** Ends an invitation nobody accepted yet. Always answers the same way too. */
+  cancelInvitation: (slug: string, email: string) =>
+    apiRequest<{ message: string }>(`${workspace(slug)}/members/invitations/cancel`, json("POST", { email })),
   changeMember: (slug: string, memberId: string, change: { role: SellerStaffRole; permissions?: string[] } | { status: "revoked" }) =>
     apiRequest<{ message: string }>(`${workspace(slug)}/members/${encodeURIComponent(memberId)}`, json("PATCH", change)),
   /** This member's notices for the business, newest first, 20 at a time (before = the cursor). */
