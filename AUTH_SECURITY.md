@@ -27,6 +27,10 @@ server refuses every other management page ("Turn on the second sign-in step fir
 turn it on if they want. A development computer and the tests don't require it unless they ask (`requireAdminTwoStep`
 in `backend/app.ts`); there is no setting that switches it off on the live site.
 
+**For now, the Super Admin may wait (2026-12-25, the owner's choice).** With `SUPER_ADMIN_TWO_STEP=later` on Vercel, only
+the Super Admin opens the dashboard without the step; staff with the duties above still need it. The Vercel logs say so
+at every start. Turn the step on under Settings → Security, then delete the setting (LAUNCH_CHECKLIST.md).
+
 | If you | Then |
 |---|---|
 | Lose your phone | Sign in with a **backup code**. Each works once. Then turn the step off and on again with the new phone. |

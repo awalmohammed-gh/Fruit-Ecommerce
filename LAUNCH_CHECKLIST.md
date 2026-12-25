@@ -31,4 +31,5 @@ written here, and none may be added.
    - Starting the local server says nothing about the live site's database.
    - In Atlas, the production user is only used from Vercel.
 8. **Turn on the second sign-in step again.** The new `ADMIN_PSD` and `JWT_SECRET_KEY` switch it off (AUTH_SECURITY.md).
-   Until it is on, only Settings → Security opens.
+   Until it is on, only Settings → Security opens. Then delete `SUPER_ADMIN_TWO_STEP` from Vercel if it is still there:
+   it lets the Super Admin in without the step.

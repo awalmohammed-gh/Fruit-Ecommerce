@@ -83,6 +83,21 @@ test('production requires the step by itself; a development computer and tests o
   await AdminSettings.deleteMany({});
 });
 
+test('SUPER_ADMIN_TWO_STEP=later lets only the super admin in without it; money staff still need it', async () => {
+  const later = createApp({ jwtSecret: randomBytes(48).toString('hex'), email: null, authLimit: 1000, admin: owner, requireAdminTwoStep: true, superAdminTwoStepLater: true });
+  const boss = browser(later);
+  assert.equal((await signIn(boss, owner)).body.admin.mustTurnOnSecondStep, false);
+  await boss.get('/api/admin/orders').expect(200);
+  const temporaryPassword = 'Temporary-pass-123', login = { email: 'later@greenfarm.test', password: 'Later-Pass-12345' };
+  await boss.post('/api/admin/administrators').set(header).send({ fullName: 'Later Staff', email: login.email, temporaryPassword, permissions: ['finance:write'] }).expect(201);
+  const staff = browser(later);
+  await signIn(staff, { email: login.email, password: temporaryPassword });
+  const changed = await staff.patch('/api/admin/account/password').set(header).send({ currentPassword: temporaryPassword, newPassword: login.password, confirmPassword: login.password }).expect(200);
+  assert.equal(changed.body.admin?.mustTurnOnSecondStep ?? (await staff.get('/api/auth/admin/me').expect(200)).body.admin.mustTurnOnSecondStep, true);
+  assert.equal((await staff.get('/api/admin/finance/overview').expect(403)).body.code, 'two-step-needed');
+  await AdminSettings.deleteMany({});
+});
+
 test('until the step is on, the super admin reaches only their own account, with the reason', async () => {
   const { body } = await signIn(ownerAgent, owner);
   assert.equal(body.admin.mustTurnOnSecondStep, true);
