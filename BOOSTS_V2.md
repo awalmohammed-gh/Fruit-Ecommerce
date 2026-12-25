@@ -292,8 +292,10 @@ the Super Admin changes a promotion without a developer: **Admin > Boosts > Sell
 The flyer only announces a discount. The price itself is changed in the boost packages.
 
 **Who gets it.** The server decides, in `GET /api/vendors/:slug/boosts/summary` (`flyer`, or null): it is on, the person is the
-business's owner (only the owner can pay), the business is selling, and something it offers can really be bought now. When a
-boost of one kind is already running, its button becomes "View My Product Boosts" or "View My Store Boost".
+business's owner (only the owner can pay), and the business is selling. Since 2026-12-25 (the owner's choice) every such owner
+sees it as soon as it is on, also before boosts can be bought: its buttons open the Boosts page, which says why a boost can't be
+bought yet (not on sale, no way to pay, nothing in stock). When a boost of one kind is already running, its button becomes
+"View My Product Boosts" or "View My Store Boost".
 
 **Closing.** × hides that version, for that business on that device. The version grows when the words, picture or buttons
 change, so a new promotion shows again; switching off and on doesn't bring it back. The browser keeps only the closed version

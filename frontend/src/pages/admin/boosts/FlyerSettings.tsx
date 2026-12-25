@@ -83,7 +83,7 @@ export default function FlyerSettings({ flyer, sellable, onSaved, onStale }: Fly
         <input type="checkbox" role="switch" className={ui.switch} checked={flyer.enabled} disabled={busy}
           onChange={(event) => { const enabled = event.target.checked; void send(flyer, enabled, enabled ? "The flyer is on" : "The flyer is off"); }} />
       </label>
-      {flyer.enabled && nothingToSell && <Notice tone="warning">No seller sees the flyer yet, because nothing it offers can be bought. Switch boosts on and put a package on sale.</Notice>}
+      {flyer.enabled && nothingToSell && <Notice tone="warning">Sellers see the flyer, but they can't finish boosting yet. To let them, switch boosts on and add at least one plan with a price below.</Notice>}
       <FlyerPreview flyer={previewOf(draft)} off={!flyer.enabled} />
 
       <form className={styles.flyerForm} onSubmit={(event) => { event.preventDefault(); void publish(); }} noValidate>
