@@ -84,7 +84,7 @@ export default function Home() {
         <CampaignBanners place="home" title="Promotions" />
         <PromoBanners placement="home-top" />
         {show("recent") && <RecentlyViewed limit={size} />}
-        {show("sponsored") && <ProductShelf id="sponsored" title="Sponsored Products" detail="Products sellers pay to show here." tone="sponsored" sponsored
+        {show("sponsored") && <ProductShelf id="sponsored" title="Sponsored Products" tone="sponsored" sponsored
           limit={size} cacheKey={`sponsored:${size}`} load={() => boostsApi.sponsored(size)} />}
         {show("services") && <ServicesAndCategories />}
         {show("officialStore") && <OfficialStore limit={size} />}
