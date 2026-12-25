@@ -1,26 +1,29 @@
 /**
  * CampaignForm: the dialog that makes or changes a brand's advert by hand, for one agreed on the phone or to change one.
  * Module: pages/admin/brands. Used by CampaignsTab. A brand's own request needs no form: it is only approved.
+ * A company that isn't on the Brands tab yet is typed in here ("New company") and added together with the campaign.
  * It saves a draft: pictures, words and link may still be missing, and are asked for when it is sent for approval.
  * Both pictures are uploaded here (checked and rebuilt by the server); the preview shows them as the store will.
  * Once Finance has confirmed the money, the brand and the price are fixed.
  * Choosing a package fills in its places, days and price; each can still be changed.
- * Props: settings (the packages), campaign (the draft to change, or null for a new one), brands, onClose, onSaved.
+ * Props: settings (the packages), campaign (the draft to change, or null for a new one), brands, onClose, onSaved (gets the draft's id).
  */
 import { useId, useState } from "react";
-import FormDialog, { NumberField, TextField } from "../../../components/admin/FormDialog";
+import FormDialog, { NumberField, RadioList, TextField } from "../../../components/admin/FormDialog";
 import ui from "../../../components/admin/ui.module.css";
 import { BRAND_PLACES, brandsApi, PHONE_PICTURE, WIDE_PICTURE, type Brand, type BrandPlace, type BrandSettings, type Campaign } from "../../../frontApisRoute/brands";
 import { useSubmit } from "../../../hooks/useSubmit";
 import { daysBetween, startOf } from "../../../utils/brandTimes";
+import { missingDetails, NEW_BRAND } from "../lib/brandDetails";
 import { useCategories } from "../lib/useCategories";
 import ImageField from "../settings/ImageField";
 import pages from "../pages.module.css";
 import AdvertPreview from "./AdvertPreview";
+import BrandFields from "./BrandFields";
 import StartFields from "./StartFields";
 import styles from "./brands.module.css";
 
-interface CampaignFormProps { settings: BrandSettings; campaign: Campaign | null; brands: Brand[]; onClose: () => void; onSaved: () => void }
+interface CampaignFormProps { settings: BrandSettings; campaign: Campaign | null; brands: Brand[]; onClose: () => void; onSaved: (id: string) => void }
 
 export default function CampaignForm({ settings, campaign, brands, onClose, onSaved }: CampaignFormProps) {
   const id = useId();
@@ -31,31 +34,47 @@ export default function CampaignForm({ settings, campaign, brands, onClose, onSa
     days: campaign ? String(daysBetween(campaign.startsAt, campaign.endsAt)) : "7", wideImage: campaign?.wideImage ?? "", phoneImage: campaign?.phoneImage ?? "",
     alt: campaign?.alt ?? "", link: campaign?.link ?? "", price: campaign ? String(campaign.price) : "",
   }));
+  // A first campaign has no brand to choose from, so it starts with the company's details.
+  const [company, setCompany] = useState<"new" | "known">(campaign || active.length ? "known" : "new");
+  const [newBrand, setNewBrand] = useState(NEW_BRAND);
   const set = (patch: Partial<typeof form>) => setForm((previous) => ({ ...previous, ...patch }));
   const [uploads, setUploads] = useState({ wide: false, phone: false });
   const { options } = useCategories();
   const { busy, error, submit } = useSubmit("Unable to save the campaign");
   const paid = !!campaign?.payment, uploading = uploads.wide || uploads.phone;
-  const brandName = brands.find((brand) => brand._id === form.brand)?.name ?? "";
+  const isNew = company === "new", brandName = isNew ? newBrand.name.trim() : brands.find((brand) => brand._id === form.brand)?.name ?? "";
   const startsAt = startOf(form.day, form.time), days = Number(form.days);
   const fillFrom = (key: string) => {
     const pack = settings.packages.find((row) => row.key === key);
     if (pack) set({ places: pack.places, days: String(pack.days), ...(!paid && { price: pack.price ? String(pack.price) : "" }) });
   };
-  const ready = !!form.brand && !!form.name.trim() && form.places.length > 0 && !!startsAt && Number.isInteger(days) && days >= 1 && Number(form.price) >= 1 && !uploading;
+  // What a draft can't be saved without, in the order of the form.
+  const missing = [
+    ...(isNew ? missingDetails(newBrand) : form.brand ? [] : ["the brand"]),
+    ...([[form.name.trim(), "the campaign name"], [form.places.length, "where it goes"], [Number.isInteger(days) && days >= 1, "the number of days"], [startsAt, "the start"], [Number(form.price) >= 1, "the price"]] as const)
+      .filter(([there]) => !there).map(([, words]) => words),
+  ];
+  const save = () => {
+    const { brand, ...rest } = form, fields = { ...rest, start: startsAt, days, price: Number(form.price) };
+    void submit(() => brandsApi.saveCampaign(campaign?._id ?? null, isNew ? { ...fields, newBrand } : { ...fields, brand }), (result) => onSaved(result.campaign._id));
+  };
   const toggle = (place: BrandPlace) => set({ places: form.places.includes(place) ? form.places.filter((entry) => entry !== place) : [...form.places, place] });
   return (
-    <FormDialog wide title={campaign ? `Edit ${campaign.name}` : "New campaign"} submitLabel={uploading ? "Uploading…" : "Save draft"} busy={busy} error={error} disabled={!ready} onClose={onClose}
+    <FormDialog wide title={campaign ? `Edit ${campaign.name}` : "New campaign"} submitLabel={uploading ? "Uploading…" : "Save draft"} busy={busy} error={error} disabled={missing.length > 0 || uploading} onClose={onClose}
       description="Saved as a draft. Nothing runs until it is approved and paid."
-      onSubmit={() => { void submit(() => brandsApi.saveCampaign(campaign?._id ?? null, { ...form, start: startsAt, days, price: Number(form.price) }), () => { onSaved(); onClose(); }); }}>
+      onSubmit={save}>
+      {!campaign && active.length > 0 && <RadioList label="Who is it for?" value={company} onChange={setCompany} disabled={busy} choices={[
+        { value: "known", label: "A brand on the Brands tab", hint: "It has advertised here before, or you added it." }, { value: "new", label: "A new company", hint: "It called or wrote to you. Its details are saved with the campaign." },
+      ]} />}
+      {isNew && <BrandFields value={newBrand} disabled={busy} onChange={(patch) => setNewBrand((previous) => ({ ...previous, ...patch }))} />}
       <div className={ui.formGrid}>
-        <div className={ui.field}>
+        {!isNew && <div className={ui.field}>
           <label className={ui.label} htmlFor={`${id}-brand`}>Brand</label>
           <select id={`${id}-brand`} className={ui.select} value={form.brand} disabled={busy || paid} onChange={(event) => set({ brand: event.target.value })}>
             <option value="">Choose the brand</option>
             {brands.filter((brand) => brand.status === "active" || brand._id === form.brand).map((brand) => <option key={brand._id} value={brand._id}>{brand.name}</option>)}
           </select>
-        </div>
+        </div>}
         <TextField label="Campaign name" value={form.name} onChange={(name) => set({ name })} max={80} disabled={busy} placeholder="New year cooking oil" hint="Only staff see this." />
       </div>
       <div className={ui.field}>
@@ -94,6 +113,7 @@ export default function CampaignForm({ settings, campaign, brands, onClose, onSa
         note="Use fewer and bigger words than on the wide one." onBusy={(phone) => setUploads((previous) => ({ ...previous, phone }))} />
       <TextField label="What the picture says" value={form.alt} onChange={(alt) => set({ alt })} max={160} disabled={busy} placeholder="Golden Oil: two litres for GH₵60" hint="Read aloud to people who can't see the picture." />
       <TextField label="Where it leads" value={form.link} onChange={(link) => set({ link })} max={500} disabled={busy} placeholder="https://" hint="The brand's own web page (https://…), or a page on this store such as /products." />
+      {missing.length > 0 && <p className={ui.hint} role="status">Before you can save, add {new Intl.ListFormat("en-GB").format(missing)}. The pictures, words and link can come later.</p>}
       <AdvertPreview wideImage={form.wideImage} phoneImage={form.phoneImage} alt={form.alt} brand={brandName} />
     </FormDialog>
   );

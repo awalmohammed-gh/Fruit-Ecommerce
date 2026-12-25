@@ -4,6 +4,7 @@
  *   for /promote-your-brand and its form (/promote-your-brand/start).
  * - A brand with its private link: payView, startPay and renew (/promote-your-brand/pay). The code from the link is the
  *   only key; it is sent in the body, never in an address.
+ *   resultsView: how its advert is doing (/promote-your-brand/results), with a code of its own.
  * - Marketing: requests, brands and campaigns (/api/admin/marketplace/brand-…); approving and sending back are the
  *   Super Admin's alone, like saving the packages, and the server refuses everyone else.
  * - Finance: /api/admin/finance/brand-payments, to confirm money that has arrived.
@@ -84,15 +85,25 @@ export interface CampaignEvent { action: string; actor: string; at: string; note
 /** How often an advert was seen and clicked. */
 export interface AdvertTotals { views: number; clicks: number }
 export interface AdvertResults { total: AdvertTotals; days: ({ day: string } & AdvertTotals)[]; places: ({ place: BrandPlace } & AdvertTotals)[] }
+/** A brand's private results page. `asOf`: the server's time when these numbers were read. */
+export interface ResultsView {
+  brand: string; packageName: string; places: BrandPlace[]; wideImage: string; phoneImage: string; alt: string; startsAt: string; endsAt: string;
+  state: "waiting" | "running" | "paused" | "ended" | "cancelled"; asOf: string; results: AdvertResults;
+}
+/** For staff: the results link (null when the site's address isn't set up), the brand's address and whether it was emailed. */
+export interface ResultsLinkAnswer { message: string; link: string | null; to: string; emailed: boolean }
 export interface Campaign extends PayableCampaign, AdvertTotals {
+  /** When the brand was emailed its results link by itself: at the start, and after the end. */
+  liveMailAt?: string; endMailAt?: string;
   /** What deleting it does; null: it can't be deleted yet (paid and not over). */
   deletion: "erased" | "hidden" | null;
   package?: string; packageName?: string; payBy?: string; contact?: { name: string; email: string };
   places: BrandPlace[]; category: string; wideImage: string; phoneImage: string; alt: string; link: string;
   status: "draft" | "submitted" | "approved" | "paused" | "cancelled"; history: CampaignEvent[]; approvedBy: string; createdBy: string; createdAt: string;
 }
+/** `newBrand` instead of `brand`: a company that isn't on the Brands tab yet; the server adds both together. */
 export interface CampaignInput {
-  brand: string; name: string; places: BrandPlace[]; category: string; start: string; days: number;
+  brand?: string; newBrand?: BrandInput; name: string; places: BrandPlace[]; category: string; start: string; days: number;
   wideImage: string; phoneImage: string; alt: string; link: string; price: number;
 }
 export type CampaignStep = "submit" | "approve" | "reopen" | "pause" | "resume";
@@ -120,6 +131,7 @@ export const brandsApi = {
   payView: (code: string) => apiRequest<PayView>("/content/brand-pay", send("POST", { code })),
   startPay: (code: string) => apiRequest<{ url: string }>("/content/brand-pay/start", send("POST", { code })),
   renew: (code: string) => apiRequest<{ code: string }>("/content/brand-pay/renew", send("POST", { code })),
+  resultsView: (code: string) => apiRequest<ResultsView>("/content/brand-results", send("POST", { code })),
   settings: () => apiRequest<{ settings: BrandSettings }>(`${market}/brand-settings`),
   saveSettings: (input: Pick<BrandSettings, "packages" | "designFee" | "room">) => apiRequest<Saved>(`${market}/brand-settings`, send("PUT", input)),
 
@@ -138,9 +150,11 @@ export const brandsApi = {
   deleteEnquiry: (id: string) => apiRequest<Saved>(`${market}/brand-enquiries/${id}`, send("DELETE")),
   deleteBrand: (id: string) => apiRequest<Saved>(`${market}/brands/${id}`, send("DELETE")),
   results: (id: string) => apiRequest<AdvertResults>(`${campaigns}/${id}/results`),
-  saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
+  saveCampaign: (id: string | null, input: CampaignInput) => apiRequest<Saved & { campaign: { _id: string } }>(id ? `${campaigns}/${id}` : campaigns, send(id ? "PUT" : "POST", input)),
   step: (id: string, step: CampaignStep) => apiRequest<Saved>(`${campaigns}/${id}/${step}`, send("POST")),
   payLink: (id: string) => apiRequest<PayLinkAnswer>(`${campaigns}/${id}/pay-link`, send("POST")),
+  sendResultsLink: (id: string) => apiRequest<ResultsLinkAnswer>(`${campaigns}/${id}/results-link`, send("POST")),
+  newResultsLink: (id: string) => apiRequest<ResultsLinkAnswer>(`${campaigns}/${id}/results-link/new`, send("POST")),
   sendBack: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/send-back`, send("POST", { reason })),
   move: (id: string, start: string) => apiRequest<Saved>(`${campaigns}/${id}/move`, send("POST", { start })),
   cancel: (id: string, reason: string) => apiRequest<Saved>(`${campaigns}/${id}/cancel`, send("POST", { reason })),

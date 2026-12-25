@@ -1,0 +1,101 @@
+/* A brand's private results dashboard (BrandResults.tsx and its parts), inside layout/BrandRequestLayout.tsx, whose --sc-
+   colours it uses. --best is the one colour that marks the best day and place; a star or a word always says it too. */
+.page { --best: #c9540a; display: grid; gap: 16px; width: min(72rem, 92%); margin-inline: auto; padding-block: 28px 56px; }
+.page p { margin: 0; }
+.page h2 { font-size: 1.125rem; font-weight: 700; line-height: 1.3; color: var(--sc-ink); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); gap: 24px 36px; align-items: center; padding: 32px; border-radius: 24px; background: var(--sc-deep); color: #dcebe1; }
+.heroText { display: grid; gap: 14px; justify-items: start; min-width: 0; font-size: var(--gf-type-body); line-height: 1.55; }
+.heroText h1 { font-family: var(--font-serif); font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.3rem); font-weight: var(--gf-weight-page); line-height: 1.15; color: #fff; }
+.heroText a { font-weight: 650; color: #fff; text-decoration: underline; }
+.state { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px; background: rgb(255 255 255 / .1); font-size: var(--gf-type-label); font-weight: 650; color: #fff; }
+.state i { width: 8px; height: 8px; border-radius: 50%; background: #b9c6bc; }
+.state[data-state="running"] i { background: #6fdc8c; }
+.state[data-state="paused"] i, .state[data-state="waiting"] i { background: #ffc46b; }
+.state[data-state="cancelled"] i { background: #ff9b8f; }
+.verdict { max-width: 34rem; font-size: clamp(1rem, .95rem + .35vw, 1.2rem); line-height: 1.5; color: #fff; }
+.progress { display: grid; gap: 8px; width: 100%; max-width: 30rem; font-size: var(--gf-type-label); }
+.progressBar { height: 8px; overflow: hidden; border-radius: 99px; background: rgb(255 255 255 / .16); }
+.progressBar span { display: block; height: 100%; border-radius: inherit; background: #6fdc8c; }
+.picture { margin: 0; min-width: 0; }
+.picture figcaption { margin-top: 8px; font-size: var(--gf-type-label); }
+
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; overflow: hidden; border: 1px solid var(--sc-line); border-radius: 20px; background: #fff; }
+.figures > div { padding: 20px 22px; }
+.figures > div + div { border-left: 1px solid var(--sc-line); }
+.figures dt { display: flex; align-items: center; gap: 8px; font-size: var(--gf-type-label); font-weight: 650; color: var(--sc-ink); }
+.figures dt svg { flex: none; width: 18px; height: 18px; color: var(--sc-leaf); }
+.figures dd { display: grid; gap: 4px; margin: 8px 0 0; font-size: var(--gf-type-label); line-height: 1.45; color: var(--sc-muted); }
+.figures strong { font-size: clamp(1.7rem, 1.4rem + 1.2vw, 2.4rem); font-weight: 750; line-height: 1.1; letter-spacing: -.02em; color: var(--sc-ink); }
+.extra { font-weight: 650; color: var(--sc-leaf); }
+
+.card { min-width: 0; padding: 22px; border: 1px solid var(--sc-line); border-radius: 20px; background: #fff; }
+.cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.cardHead p, .small { font-size: var(--gf-type-label); line-height: 1.5; color: var(--sc-muted); }
+.readout { display: flex; align-items: center; min-height: 40px; padding: 8px 14px; border-radius: 12px; background: var(--sc-paper); font-size: var(--gf-type-body); line-height: 1.5; color: var(--sc-ink); }
+.readout svg { width: 16px; height: 16px; flex: none; margin-right: 8px; fill: var(--best); color: var(--best); }
+
+/* One slot for each day: never narrower than its number, so a long advert scrolls sideways. */
+.chartScroll { overflow-x: auto; margin-top: 12px; padding-bottom: 6px; }
+.bars { display: flex; min-width: min-content; }
+.slot { flex: 1 0 46px; display: grid; gap: 8px; justify-items: center; border-radius: 10px; }
+.slot:hover { background: var(--sc-paper); }
+.track { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 100%; height: 230px; padding-top: 44px; border-bottom: 1px solid #ccd5ce; }
+.barNumber { margin-bottom: 5px; font-size: var(--gf-type-caption); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--sc-ink); }
+/* Never squeezed: its height is its share of the best day, and the number and star stand in the padding above. */
+.bar { flex: none; width: min(30px, 62%); border-radius: 5px 5px 0 0; background: var(--sc-leaf); }
+.best .bar { background: var(--best); }
+.best .barNumber { font-size: var(--gf-type-label); font-weight: 800; }
+.star { flex: none; width: 14px; height: 14px; margin-bottom: 2px; fill: var(--best); color: var(--best); }
+.today:not(.best) .bar { background: #a9cdb5; }
+.barDay { display: grid; padding-bottom: 6px; font-size: var(--gf-type-caption); line-height: 1.35; text-align: center; white-space: nowrap; color: var(--sc-ink); }
+.barDay span { color: var(--sc-muted); }
+
+.columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+.placeList { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
+.placeList li { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 14px; align-items: center; }
+.placeName { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--gf-type-body); font-weight: 650; color: var(--sc-ink); }
+.meter { display: block; height: 8px; margin: 7px 0 5px; border-radius: 99px; background: var(--sc-paper); }
+.meter span { display: block; min-width: 2px; height: 100%; border-radius: inherit; background: var(--sc-leaf); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--sc-mint); font-size: var(--gf-type-caption); font-weight: 650; white-space: nowrap; color: var(--sc-green); }
+.bestTag { background: #fdeee2; color: #8f3a05; }
+
+.orders { display: flex; padding: 3px; border-radius: 11px; background: var(--sc-paper); }
+.orders button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: var(--gf-type-label); font-weight: 600; color: var(--sc-muted); cursor: pointer; }
+.orders button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px rgb(20 35 26 / .16); color: var(--sc-ink); }
+.dayScroll { max-height: 340px; overflow-y: auto; }
+.days { width: 100%; border-collapse: collapse; font-size: var(--gf-type-body); }
+.days th, .days td { padding: 10px 8px; border-bottom: 1px solid var(--sc-line); font-weight: 400; text-align: left; color: var(--sc-ink); }
+.days thead th { position: sticky; top: 0; background: #fff; font-size: var(--gf-type-label); font-weight: 650; color: var(--sc-muted); }
+.days .tag { margin-left: 8px; }
+.days td, .days thead th:not(:first-child) { width: 5rem; font-variant-numeric: tabular-nums; text-align: right; }
+.days tbody tr:last-child > * { border-bottom: 0; }
+
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 40px; align-items: center; padding: 22px; border-radius: 20px; background: var(--sc-mint); font-size: var(--gf-type-label); line-height: 1.6; color: #3f4d44; }
+.foot > div:first-child { display: grid; gap: 6px; max-width: 44rem; }
+.footButtons { display: grid; gap: 10px; justify-items: stretch; text-align: center; }
+.refresh { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border: 1px solid #b7cdbd; border-radius: 12px; background: #fff; font: inherit; font-size: var(--gf-type-body); font-weight: 650; color: var(--sc-green); cursor: pointer; }
+.refresh:hover { border-color: var(--sc-leaf); }
+.refresh:disabled { opacity: .7; cursor: wait; }
+.refresh svg { width: 18px; height: 18px; }
+
+@media (max-width: 1023px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figures > div:nth-child(3) { border-left: 0; }
+  .figures > div:nth-child(n + 3) { border-top: 1px solid var(--sc-line); }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .page { gap: 12px; padding-block: 14px 32px; }
+  .hero { gap: 18px; padding: 22px 18px; border-radius: 20px; }
+  .figures > div { padding: 16px 14px; }
+  .card, .foot { padding: 18px 14px; }
+  .track { height: 200px; }
+  .orders button { min-height: 44px; }
+  .days { font-size: var(--gf-type-label); }
+  .days th, .days td { padding-inline: 4px; }
+  .days td, .days thead th:not(:first-child) { width: 4.2rem; }
+  .days .tag { display: block; width: fit-content; margin: 3px 0 0; }
+  .foot { grid-template-columns: minmax(0, 1fr); }
+}

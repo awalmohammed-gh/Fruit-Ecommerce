@@ -35,5 +35,7 @@ export function contentRoutes(config: AppConfig) {
   router.post('/brand-pay', payLimit, brandController.payView);
   router.post('/brand-pay/start', payLimit, brandController.startPay);
   router.post('/brand-pay/renew', payLimit, brandController.renew);
+  // Its private results page, with a link of its own.
+  router.post('/brand-results', ipLimit('brand-results', config.requestLimits.brandResults), brandController.resultsView);
   return router;
 }

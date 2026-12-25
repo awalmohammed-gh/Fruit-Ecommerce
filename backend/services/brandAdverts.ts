@@ -46,7 +46,7 @@ import { discardUpload } from './uploadedFiles.js';
 import { sameText } from '../config/filledIndex.js';
 
 type Body = Record<string, unknown>;
-type Admin = { _id: string; email: string };
+export type Admin = { _id: string; email: string };
 type Action = typeof HISTORY_ACTIONS[number];
 /** The newest of each list that staff see. */
 const LISTED = 300;
@@ -304,11 +304,13 @@ const nameTaken = (error: unknown): never => {
 
 export const brands = () => Brand.find().sort({ createdAt: -1 }).limit(LISTED).select('-key -__v').lean();
 
-export async function createBrand(body: unknown, admin: Admin) {
-  const brand = await Brand.create({ ...brandFields(body), createdBy: admin.email }).catch(nameTaken) as BrandDocument;
-  await recordOperation(admin, 'brand-saved', { kind: 'brand', id: String(brand._id), label: brand.name }, 'added');
-  return plainBrand(brand);
+async function addBrand(fields: ReturnType<typeof brandFields>, admin: Admin, session?: ClientSession) {
+  const brand: BrandDocument = new Brand({ ...fields, createdBy: admin.email });
+  await brand.save({ session: session ?? null }).catch(nameTaken);
+  await recordOperation(admin, 'brand-saved', { kind: 'brand', id: String(brand._id), label: brand.name }, 'added', session);
+  return brand;
 }
+export const createBrand = async (body: unknown, admin: Admin) => plainBrand(await addBrand(brandFields(body), admin));
 export async function updateBrand(id: string, body: unknown, admin: Admin) {
   const fields = brandFields(body);
   const brand = await Brand.findById(byId(id, 'Brand not found'));
@@ -371,7 +373,8 @@ async function campaignFields(body: unknown) {
     alt: text(body, 'alt', { max: LIMITS.alt }), link: destination(body), price: amount(body.price, 'The price'),
   };
 }
-function remember(campaign: BrandCampaignDocument, action: Action, admin: Admin, note = '') {
+/** Adds a line to the campaign's own history. */
+export function remember(campaign: BrandCampaignDocument, action: Action, admin: Admin, note = '') {
   campaign.history.push({ action, actor: admin.email, at: new Date(), ...(note && { note }) });
   if (campaign.history.length > LIMITS.history) campaign.set('history', campaign.history.slice(-LIMITS.history));
 }
@@ -382,21 +385,28 @@ async function activeBrand(id: unknown, session?: ClientSession) {
   return brand;
 }
 
+/**
+ * A draft made by staff. `brand` is the id of a brand that is there already; `newBrand` holds the details of a company
+ * that isn't yet, for one that called or wrote. Both are saved together or not at all, so nothing is left half done.
+ */
 export async function createCampaign(body: unknown, admin: Admin) {
-  const fields = await campaignFields(body);
-  const brand = await activeBrand((body as Body).brand);
-  const campaign = new BrandCampaign({ ...fields, brand: brand._id, createdBy: admin.email });
-  remember(campaign, 'created', admin);
-  await campaign.save();
-  await recordOperation(admin, 'brand-campaign-saved', { kind: 'brand-campaign', id: String(campaign._id), label: `${brand.name}: ${campaign.name}` }, 'added');
-  return oneCampaign(campaign._id);
+  const fields = await campaignFields(body), { brand: known, newBrand } = body as Body;
+  const details = newBrand === undefined ? null : brandFields(newBrand);
+  return oneCampaign(await transaction(async (session) => {
+    const brand = details ? await addBrand(details, admin, session) : await activeBrand(known, session);
+    const campaign = new BrandCampaign({ ...fields, brand: brand._id, createdBy: admin.email });
+    remember(campaign, 'created', admin);
+    await campaign.save({ session });
+    await recordOperation(admin, 'brand-campaign-saved', { kind: 'brand-campaign', id: String(campaign._id), label: `${brand.name}: ${campaign.name}` }, 'added', session);
+    return campaign._id;
+  }));
 }
 
 /**
  * Changes one campaign inside a transaction, with its audit record. `work` checks the status and makes the change; it
  * returns the audit log's word for the new state. Two people at once: the second is told to refresh (VersionError).
  */
-async function change(id: string, admin: Admin, operation: 'brand-campaign-saved' | 'brand-campaign-status' | 'brand-payment-confirmed' | 'brand-payment-undone',
+export async function changeCampaign(id: string, admin: Admin, operation: 'brand-campaign-saved' | 'brand-campaign-status' | 'brand-payment-confirmed' | 'brand-payment-undone',
   work: (campaign: BrandCampaignDocument, session: ClientSession) => Promise<string | undefined> | string | undefined, reason?: string) {
   const key = byId(id, 'Campaign not found');
   await transaction(async (session) => {
@@ -416,7 +426,7 @@ const mustBe = (campaign: BrandCampaignDocument, statuses: string[], message: st
 
 export async function updateCampaign(id: string, body: unknown, admin: Admin) {
   const fields = await campaignFields(body);
-  return change(id, admin, 'brand-campaign-saved', async (campaign, session) => {
+  return changeCampaign(id, admin, 'brand-campaign-saved', async (campaign, session) => {
     mustBe(campaign, ['draft'], 'Only a draft can be edited. Take it back to draft first.');
     if (campaign.payment && fields.price !== campaign.price) throw new HttpError(409, "The price can't change: it is already paid");
     const brand = await activeBrand((body as Body).brand, session);
@@ -428,7 +438,7 @@ export async function updateCampaign(id: string, body: unknown, admin: Admin) {
 }
 
 /** Sends a finished draft to the Super Admin. */
-export const submitCampaign = (id: string, admin: Admin, now = new Date()) => change(id, admin, 'brand-campaign-status', async (campaign, session) => {
+export const submitCampaign = (id: string, admin: Admin, now = new Date()) => changeCampaign(id, admin, 'brand-campaign-status', async (campaign, session) => {
   mustBe(campaign, ['draft'], 'Only a draft can be sent for approval');
   await activeBrand(campaign.brand, session);
   const missing = [[campaign.wideImage, 'the wide picture'], [campaign.phoneImage, 'the phone picture'], [campaign.alt, 'the words for the picture'], [campaign.link, 'the link']]
@@ -443,7 +453,7 @@ export const submitCampaign = (id: string, admin: Admin, now = new Date()) => ch
 });
 
 /** The Super Admin's yes (the route lets nobody else in). */
-export const approveCampaign = (id: string, admin: Admin, now = new Date()) => change(id, admin, 'brand-campaign-status', async (campaign, session) => {
+export const approveCampaign = (id: string, admin: Admin, now = new Date()) => changeCampaign(id, admin, 'brand-campaign-status', async (campaign, session) => {
   mustBe(campaign, ['submitted'], "This campaign isn't waiting for approval");
   await activeBrand(campaign.brand, session);
   if (campaign.endsAt <= now) throw new HttpError(409, 'Its time is over. Send it back so the start can be changed.');
@@ -457,7 +467,7 @@ export const approveCampaign = (id: string, admin: Admin, now = new Date()) => c
   return 'approved';
 });
 /** Sends the brand its payment link again (services/brandPay.ts resendLink, passed in: that file uses this one). */
-export const linkSent = (id: string, admin: Admin, send: (campaign: BrandCampaignDocument, session: ClientSession) => Promise<void>) => change(id, admin, 'brand-campaign-status', async (campaign, session) => {
+export const linkSent = (id: string, admin: Admin, send: (campaign: BrandCampaignDocument, session: ClientSession) => Promise<void>) => changeCampaign(id, admin, 'brand-campaign-status', async (campaign, session) => {
   await activeBrand(campaign.brand, session);
   await send(campaign, session);
   remember(campaign, 'link-sent', admin);
@@ -466,7 +476,7 @@ export const linkSent = (id: string, admin: Admin, send: (campaign: BrandCampaig
 
 export async function sendBackCampaign(id: string, body: unknown, admin: Admin) {
   const reason = reasonOf(body, 'it is sent back');
-  return change(id, admin, 'brand-campaign-status', (campaign) => {
+  return changeCampaign(id, admin, 'brand-campaign-status', (campaign) => {
     mustBe(campaign, ['submitted'], "This campaign isn't waiting for approval");
     campaign.status = 'draft';
     remember(campaign, 'sent-back', admin, reason);
@@ -475,19 +485,19 @@ export async function sendBackCampaign(id: string, body: unknown, admin: Admin) 
 }
 
 /** Back to draft, to change something. It stops at once and needs approval again; a payment stays recorded. */
-export const reopenCampaign = (id: string, admin: Admin) => change(id, admin, 'brand-campaign-status', (campaign) => {
+export const reopenCampaign = (id: string, admin: Admin) => changeCampaign(id, admin, 'brand-campaign-status', (campaign) => {
   mustBe(campaign, ['submitted', 'approved', 'paused'], "This campaign can't be taken back to draft");
   campaign.set({ status: 'draft', approvedBy: '', payBy: undefined });
   remember(campaign, 'reopened', admin);
   return 'draft';
 });
-export const pauseCampaign = (id: string, admin: Admin) => change(id, admin, 'brand-campaign-status', (campaign) => {
+export const pauseCampaign = (id: string, admin: Admin) => changeCampaign(id, admin, 'brand-campaign-status', (campaign) => {
   mustBe(campaign, ['approved'], 'Only an approved campaign can be paused');
   campaign.status = 'paused';
   remember(campaign, 'paused', admin);
   return 'paused';
 });
-export const resumeCampaign = (id: string, admin: Admin) => change(id, admin, 'brand-campaign-status', (campaign) => {
+export const resumeCampaign = (id: string, admin: Admin) => changeCampaign(id, admin, 'brand-campaign-status', (campaign) => {
   mustBe(campaign, ['paused'], "This campaign isn't paused");
   campaign.status = 'approved';
   remember(campaign, 'resumed', admin);
@@ -501,7 +511,7 @@ export async function moveCampaign(id: string, body: unknown, admin: Admin, now 
   bodyObject(body);
   const { startsAt } = times({ start: body.start, days: 1 });
   if (startsAt <= now) throw new HttpError(400, 'Choose a start in the future');
-  return change(id, admin, 'brand-campaign-status', async (campaign, session) => {
+  return changeCampaign(id, admin, 'brand-campaign-status', async (campaign, session) => {
     mustBe(campaign, ['approved', 'paused'], 'Only an approved campaign can be moved. Edit a draft instead.');
     if (campaign.payment && campaign.startsAt <= now) throw new HttpError(409, "It has already started, so it can't be moved");
     campaign.set({ startsAt, endsAt: new Date(startsAt.getTime() + campaign.endsAt.getTime() - campaign.startsAt.getTime()) });
@@ -514,7 +524,7 @@ export async function moveCampaign(id: string, body: unknown, admin: Admin, now 
 /** For good. Money already received stays recorded: giving any back is decided and done by people. */
 export async function cancelCampaign(id: string, body: unknown, admin: Admin) {
   const reason = reasonOf(body, 'it is cancelled');
-  return change(id, admin, 'brand-campaign-status', (campaign) => {
+  return changeCampaign(id, admin, 'brand-campaign-status', (campaign) => {
     if (campaign.status === 'cancelled') throw new HttpError(409, 'This campaign is already cancelled');
     campaign.status = 'cancelled';
     remember(campaign, 'cancelled', admin, reason);
@@ -567,7 +577,7 @@ export async function confirmPayment(id: string, body: unknown, admin: Admin, no
   if (receivedOn > now) throw new HttpError(400, "The day the money arrived can't be in the future");
   if (await BrandCampaign.exists({ _id: { $ne: byId(id, 'Campaign not found') }, 'payment.method': method, 'payment.reference': sameText(reference) }))
     throw new HttpError(409, 'This payment number is already used for another campaign');
-  return change(id, admin, 'brand-payment-confirmed', async (campaign, session) => {
+  return changeCampaign(id, admin, 'brand-payment-confirmed', async (campaign, session) => {
     if (campaign.payment) throw new HttpError(409, 'This campaign is already paid');
     mustBe(campaign, ['approved', 'paused'], 'Only an approved campaign can be paid');
     if (paid !== campaign.price) throw new HttpError(400, `The agreed price is GH₵${campaign.price.toFixed(2)}. Record the payment only when exactly that amount has arrived.`);
@@ -579,7 +589,7 @@ export async function confirmPayment(id: string, body: unknown, admin: Admin, no
 /** A confirmation made by mistake: the advert stops until it is paid again. Not a refund. */
 export async function undoPayment(id: string, body: unknown, admin: Admin) {
   const reason = reasonOf(body, 'the confirmation is undone');
-  return change(id, admin, 'brand-payment-undone', (campaign) => {
+  return changeCampaign(id, admin, 'brand-payment-undone', (campaign) => {
     if (!campaign.payment) throw new HttpError(409, "This campaign isn't paid");
     if (campaign.payment.method === 'paystack') throw new HttpError(409, 'Paystack has this money, so it is no mistake. Cancel the campaign instead, and refund it in the Paystack dashboard.');
     remember(campaign, 'payment-undone', admin, `${campaign.payment.method} ${campaign.payment.reference}: ${reason}`.slice(0, LIMITS.note));

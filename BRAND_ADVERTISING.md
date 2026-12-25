@@ -12,14 +12,34 @@ Outside businesses (not sellers) pay GreenFarm to show a picture advert.
 3. The business gets an email with the price and its private payment link. It has 3 days; then its place is free again.
 4. It pays on Paystack's page (mobile money or card), or another way that Finance confirms.
 5. The advert shows by itself on its start and ends by itself. Paid late, it starts then and keeps all its days.
+   Within about 15 minutes of the start it gets an email with a private link to its results page, and another one with
+   the final numbers when the advert has ended.
 6. Three days before the end the business gets one reminder. Renewing is one tap and a new payment; nothing is ever
    charged by itself.
+
+A company that calls or writes instead: staff press **New campaign** (Brand Advertising → Campaigns), choose "A new company"
+and type its details in the same form. The company and the draft are saved together, or neither. After that it goes the
+same way: send for approval, approve, private payment link.
+
+## The brand's results page
+
+`/promote-your-brand/results#<id>.<key>`: a private dashboard for one advert, without an account.
+
+- It shows whether the advert is live, paused or ended, the days left, how often it was seen and opened, a bar with its
+  number for every day (the best day marked), each place, and a list of the days (newest or most seen first).
+- It only shows. Nothing can be changed or paid there, and it never gets the price, contact details, staff, the history
+  or another brand's numbers (`resultsView` in `backend/services/brandResults.ts` lists every field it sends).
+- The key is made from JWT_SECRET with a word of its own, so the payment link and the results link never open each other.
+- In a paid campaign staff can send the link again, or cancel it when it reached the wrong person. Cancelling makes a new
+  link and the old one stops working at once; the new one is only emailed when someone presses Send.
+- The page closes when the Super Admin deletes the campaign, and opens again when it is brought back.
+- The two emails are sent once each, in production only. An advert that ended more than 7 days ago gets none.
 
 ## Who does what
 
 | Step | Who |
 | --- | --- |
-| Read and close requests, send a payment link again, prepare an advert by hand, pause, cancel | Marketing (`marketplace:manage`) |
+| Read and close requests, send a payment or results link again, prepare an advert by hand, pause, cancel | Marketing (`marketplace:manage`) |
 | Approve a request or advert, send it back, set the packages | Super Admin only |
 | Confirm money paid online | Paystack, read back by the server |
 | Confirm money that came another way, undo a mistaken confirmation | Finance (`finance:write`) |
@@ -111,10 +131,13 @@ says what will happen; the server decides it (`backend/services/advertDeletion.t
 - Results: `frontend/src/pages/admin/brands/AdvertResults.tsx`, `pages/admin/lib/advertResults.ts`.
 - Admin: `/admin/marketplace/brands` (`frontend/src/pages/admin/brands/`; its figures in `pages/admin/lib/brandStats.ts` and its
   filters in `campaignList.ts`, tested in `frontend/tests/brand-stats.test.ts`) and `/admin/finance/brand-payments`.
+- The brand's results: `/promote-your-brand/results` (`BrandResults.tsx`, `DayChart.tsx`, `DayList.tsx`, `PlaceResults.tsx`,
+  `frontend/src/utils/brandResults.ts`); POST `/api/content/brand-results`; `backend/services/brandResults.ts`; staff:
+  `ResultsLinkBox.tsx` and POST `/api/admin/marketplace/brand-campaigns/:id/results-link` and `/new`.
 - Paying: `/promote-your-brand/pay` (`BrandPay.tsx`); POST `/api/content/brand-pay`, `/start` and `/renew`;
   `backend/services/brandPay.ts` and `brandEmails.ts`; Paystack's notices in `controllers/momoController.ts`; reminders
   in the servers' 15-minute sweep, in production only.
 - Server: `models/Brand.ts`, `BrandCampaign.ts`, `BrandEnquiry.ts`, `BrandSettings.ts`; `services/brandAdverts.ts`, `brandSettings.ts`; `controllers/brandController.ts`.
 - Deleting: `backend/services/advertDeletion.ts`, `frontend/src/pages/admin/lib/advertDeletion.ts`; also used by
   `/admin/marketplace/boosts` and the seller's Boosts page.
-- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `product-boosts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`, `brand-landing.test.ts`; the income in `backend/tests/finance.test.ts`.
+- Tests: `backend/tests/brand-adverts.test.ts`, `brand-packages.test.ts`, `brand-results.test.ts` (one on each side), `product-boosts.test.ts`, `frontend/tests/brand-times.test.ts`, `brand-pictures.test.ts`, `brand-counts.test.ts`, `brand-landing.test.ts`; the income in `backend/tests/finance.test.ts`.

@@ -47,6 +47,7 @@ const Wishlist = lazyPage(() => import("./pages/Wishlist"));
 const BrandLanding = lazyPage(() => import("./pages/promoteBrand/BrandLanding"));
 const PromoteBrand = lazyPage(() => import("./pages/promoteBrand/PromoteBrand"));
 const BrandPay = lazyPage(() => import("./pages/promoteBrand/BrandPay"));
+const BrandResults = lazyPage(() => import("./pages/promoteBrand/BrandResults"));
 const Notifications = lazyPage(() => import("./pages/Notifications"));
 const Promotion = lazyPage(() => import("./pages/Promotion"));
 const OrderTracking = lazyPage(() => import("./pages/OrderTracking"));
@@ -341,6 +342,7 @@ const App = () => {
           <Route path="/promote-your-brand" element={<BrandLanding />} />
           <Route path="/promote-your-brand/start" element={<PromoteBrand />} />
           <Route path="/promote-your-brand/pay" element={<BrandPay />} />
+          <Route path="/promote-your-brand/results" element={<BrandResults />} />
         </Route>
 
         {/* Delivery partners: their own accounts and sign-in, separate from customers. The layout checks the partner session. */}
