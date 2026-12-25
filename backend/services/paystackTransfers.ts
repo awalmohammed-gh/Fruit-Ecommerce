@@ -4,7 +4,9 @@
  * (Paystack's notices). The rules of a payment itself stay in services/sellerEarnings.ts.
  *
  * How it goes:
- *   1. startPayout locks the orders and saves the payment as "sending". Only after that is saved is Paystack called.
+ *   1. startPayout locks the orders and saves the payment as "sending". Only after that is saved is Paystack called. A
+ *      payment a staff member started first waits for a second person's approval (approvePayout); until then it is
+ *      never sent, and checking it changes nothing.
  *   2. sendTransfer gives Paystack the account, then asks it to send the money.
  *   3. checkTransfer asks Paystack what happened, and only its answer finishes the payment: sent means paid; failed or
  *      returned means the orders are ready to be paid again. Anything else means wait.
@@ -87,12 +89,15 @@ interface Transfer { status: string; amount: number; currency: string; transfer_
  * @param refusal what Paystack said when it refused to send, if it did.
  */
 export async function checkTransfer(payout: SellerPayoutDocument, refusal?: string): Promise<SellerPayoutDocument> {
+  // Not approved yet, so never sent: Paystack can't know it, and that must not cancel it.
+  if (payout.waitsForApproval) return payout;
   const found = await paystackCall<Transfer>(`/transfer/verify/${referenceOf(payout)}`);
   if (!found) {
     // Once Paystack gave it a code it has the payment, whatever it answers now.
     if (payout.status !== 'sending' || payout.transferCode) return payout;
     if (refusal) return notSent(payout, refusal);
-    const started = (payout as unknown as { createdAt: Date }).createdAt.getTime();
+    // Sent once approved, so a payment that waited for approval counts from then.
+    const started = (payout.approvedAt ?? (payout as unknown as { createdAt: Date }).createdAt).getTime();
     return started < Date.now() - UNKNOWN_AFTER_MS ? notSent(payout, 'it never received this payment') : payout;
   }
   if (found.currency !== 'GHS' || found.amount !== Math.round(payout.amount * 100)) {
@@ -118,6 +123,7 @@ const checkIfPossible = (payout: SellerPayoutDocument, refusal?: string) =>
 
 /** Sends a payment that startPayout has just saved. Called once for each payment, never again. */
 export async function sendTransfer(payout: SellerPayoutDocument) {
+  if (payout.waitsForApproval) throw new HttpError(409, 'This payment waits for approval before Paystack can send it');
   const { provider, number, name } = payout.to;
   let recipient: string | undefined;
   try {

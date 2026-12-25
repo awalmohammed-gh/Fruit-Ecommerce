@@ -174,9 +174,12 @@ export function adminRoutes(config: AppConfig) {
   router.post('/finance/sellers/:vendorId/withdrawal/refuse', writeFinance, finance.refuseWithdrawal);
   router.get('/finance/payouts', readFinance, finance.payouts);
   router.post('/finance/payouts/:id/check', writeFinance, finance.checkPayout); router.post('/finance/payouts/:id/code', writeFinance, finance.confirmPayout);
+  // Before /:result: a second person approves a staff member's payment (security audit GF-05).
+  router.post('/finance/payouts/:id/approve', writeFinance, finance.approve);
   router.post('/finance/payouts/:id/:result', writeFinance, finance.finish);
   router.get('/finance/refunds', readFinance, finance.refunds); router.get('/finance/refunds/order/:number', readFinance, finance.refundable);
   router.post('/finance/refunds/sums', readFinance, finance.refundSums); router.post('/finance/refunds', writeFinance, finance.refund);
+  router.post('/finance/refunds/:id/charge/:decision', writeFinance, finance.decideSellerCharge);
   // Brands' payments for adverts: Finance confirms the money it has seen (never the people who prepare the advert).
   router.get('/finance/brand-payments', readFinance, brands.payments);
   router.post('/finance/brand-payments/:id/confirm', writeFinance, brands.confirmPayment); router.post('/finance/brand-payments/:id/undo', writeFinance, brands.undoPayment);

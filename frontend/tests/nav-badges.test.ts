@@ -51,6 +51,14 @@ test('brand adverts: approving comes first, then requests; payments to confirm o
   assert.deepEqual(adminBadgeViews({ brandAdverts: { enquiries: 0, toApprove: 0 }, brandPayments: 0 }, null), {});
 });
 
+test('second approvals: payments join the withdrawals on Pay Sellers, refund charges get their own badge', () => {
+  const both = adminBadgeViews({ withdrawals: 1, approvals: { payouts: 2, refunds: 1 } }, null);
+  assert.deepEqual(both.withdrawals, { count: 3, urgent: false, label: '1 seller asked for their money, 2 payments to approve', to: '/admin/finance/sellers' });
+  assert.deepEqual(both.refundApprovals, { count: 1, urgent: false, label: '1 refund charge to approve', to: '/admin/finance/refunds' });
+  assert.equal(adminBadgeViews({ withdrawals: 0, approvals: { payouts: 1, refunds: 0 } }, null).withdrawals?.to, '/admin/finance/sellers?tab=payments');
+  assert.deepEqual(adminBadgeViews({ withdrawals: 0, approvals: { payouts: 0, refunds: 0 } }, null), {});
+});
+
 test('admin badges turn amber for problems: sold out stock, payments not found, cash missing', () => {
   const sold = adminBadgeViews(null, { ...noStats, needsRestock: 3, outOfStock: 2 });
   assert.deepEqual(sold.lowStock, { count: 3, urgent: true, label: '3 products need restocking, 2 sold out' });

@@ -8,6 +8,7 @@ import { sweepPreorders } from "./services/preorderFulfilment.js";
 import { remindBrands } from "./services/brandPay.js";
 import { mailResults } from "./services/brandResults.js";
 import { remindBoosts } from "./services/boostReminders.js";
+import { sendFinanceSummary } from "./services/financeSummary.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
 import { extraDatabaseRights, isLiveDeployment, markLiveDatabase } from "./config/liveDatabase.js";
@@ -89,6 +90,9 @@ server.use(async (req, res, next) => {
       // Sellers whose boost ends within a day, or has just ended, are told once.
       .then(() => remindBoosts())
       .catch(() => console.error("Unable to remind sellers about boosts"))
+      // Each Monday, last week's payments and refunds to the Super Admin.
+      .then(() => sendFinanceSummary())
+      .catch(() => console.error("Unable to send the weekly money summary"))
       // Documents stored while no malware scanner was available are scanned once one is configured.
       .then(() => scanPendingDocuments())
       .catch(() => console.error("Unable to scan pending documents")));

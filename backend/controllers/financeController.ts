@@ -42,15 +42,15 @@ import { isEmpty, rangesText, rateTarget, readRule, sameRule, shortRule } from '
 import { agreementProgress } from '../services/vendorAgreements.js';
 import { commissionOn, financeSettings } from '../services/finance.js';
 import { boostIncome, brandIncome, INCOME_DAYS, INCOME_SOURCES, INCOME_UNITS, incomeOver, incomePayments, MOST_DAY_COLUMNS, PAYMENT_FILTERS } from '../services/income.js';
-import { createNotification } from '../services/notifications.js';
+import { createNotification, notifyAdmin } from '../services/notifications.js';
 import { queueOrderEmail } from '../services/orderEmails.js';
 import { transaction } from '../services/orders.js';
 import { operatorCan } from '../services/platformOverview.js';
-import { isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrowRefundReference, type RefundBearer, type RefundPick } from '../services/refunds.js';
+import { approveSellerCharge, declineSellerCharge, isOwnOrder, refundOrder, refundProblem, refundSums, refundable, rethrowRefundReference, type RefundBearer, type RefundPick } from '../services/refunds.js';
 import { paystackOn, paystackTestKey, PaystackUnavailable } from '../services/paystack.js';
 import { checkTransfer, confirmTransfer, sendTransfer, whyNotPaystack } from '../services/paystackTransfers.js';
 import { cashHeld, shortagesLeft } from '../services/riderPayments.js';
-import { addCorrection, cancelPayout, emptyBalance, markPaid, nextPayout, owedToSellers, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
+import { addCorrection, approvePayout, cancelPayout, emptyBalance, markPaid, nextPayout, owedToSellers, rethrowPayoutClash, sellerBalance, sellerBalances, startPayout, unpaidOrders } from '../services/sellerEarnings.js';
 import { tellPaid, tellSellers } from '../services/sellerNotices.js';
 import { endRequest } from '../services/withdrawals.js';
 
@@ -130,7 +130,10 @@ const shownPayout = (payout: Pick<SellerPayoutDocument, '_id' | 'amount' | 'stat
   _id: payout._id, amount: payout.amount, status: payout.status, to: { ...payout.to, number: full ? payout.to.number : maskedNumber(payout.to.number) },
   orders: payout.orders, corrections: payout.corrections, reference: payout.reference ?? '', cancelReason: payout.cancelReason ?? '',
   via: payout.via ?? 'hand', needsCode: !!payout.needsCode, startedBy: payout.startedBy, createdAt: payout.createdAt, finishedBy: payout.finishedBy ?? null, finishedAt: payout.finishedAt ?? null,
+  waitsForApproval: !!payout.waitsForApproval, approvedBy: payout.approvedBy ?? null, approvedAt: payout.approvedAt ?? null,
 });
+/** Only the Super Admin starts a payout or charges a seller alone; staff need a second person (security audit GF-05). */
+const needsSecondPerson = (req: Request) => req.admin.platformRole !== 'super-admin';
 
 /** A payment Paystack is sending, for staff who may handle it. */
 async function paystackPayout(req: Request) {
@@ -545,6 +548,7 @@ export const financeController = {
   /**
    * POST: starts a payment for exactly what was on screen. Body: { expected, detailsAt, via }. "hand" (also when left out):
    * staff send the money next. "paystack": Paystack is asked to send it, only once the payment is safely saved.
+   * Started by a staff member, it first waits for the Super Admin or another finance administrator to approve it.
    */
   pay: async (req: Request, res: Response) => {
     validate.bodyObject(req.body);
@@ -555,15 +559,40 @@ export const financeController = {
     const payout = await transaction(async (session) => {
       const whyNot = via === 'paystack' ? await whyNotPaystack(seller._id, session) : null;
       if (whyNot) throw new HttpError(409, whyNot);
-      const payout = await startPayout(seller._id, expected, detailsAt, req.admin.email, session, via);
-      await recordOperation(req.admin, 'seller-payout-started', { kind: 'seller', id: String(seller._id), label: seller.name }, `${cedis(payout.amount)} for ${payout.orders.length} orders${via === 'paystack' ? ', Paystack' : ''}`, session);
+      const payout = await startPayout(seller._id, expected, detailsAt, req.admin.email, session, via, needsSecondPerson(req));
+      await recordOperation(req.admin, 'seller-payout-started', { kind: 'seller', id: String(seller._id), label: seller.name }, `${cedis(payout.amount)} for ${payout.orders.length} orders${via === 'paystack' ? ', Paystack' : ''}`, session, payout.waitsForApproval ? 'Waits for approval by the Super Admin or another finance administrator' : undefined);
+      if (payout.waitsForApproval) await notifyAdmin('systemAlerts', { title: 'A payment to a seller waits for approval', message: `${req.admin.email} started paying ${seller.name} ${cedis(payout.amount)}. The Super Admin or another finance administrator has to approve it before the money is sent.`, link: `/admin/finance/sellers/${seller._id}` }, session);
       return payout;
     }).catch(rethrowPayoutClash);
+    if (payout.waitsForApproval) {
+      return void res.status(201).json({ message: `${cedis(payout.amount)} for ${seller.name} now waits for approval by the Super Admin or another finance administrator. Don't send the money yet.`, payout: shownPayout(payout.toObject() as never, true) });
+    }
     if (via === 'paystack') {
       const sent = await sendTransfer(payout);
       return void res.status(201).json({ message: paystackSays(sent), payout: shownPayout(sent.toObject() as never, true) });
     }
     res.status(201).json({ message: `Send ${cedis(payout.amount)} to ${seller.name} now, then record it`, payout: shownPayout(payout.toObject() as never, true) });
+  },
+  /**
+   * POST /payouts/:id/approve: a second person approves a payment a staff member started. Never the one who started it,
+   * and never staff who work for that business. Their email and the time are kept on the payment and in the log.
+   * A Paystack payment is sent right after.
+   */
+  approve: async (req: Request, res: Response) => {
+    const id = validate.id(req.params.id, 'Payment');
+    const found = await SellerPayout.findById(id).select('vendorId').lean();
+    if (!found) throw new HttpError(404, 'Payment not found');
+    await refuseOwnBusiness(req.admin.email, found.vendorId);
+    const { payout, changed } = await transaction(async (session) => {
+      const result = await approvePayout(id, req.admin.email, session);
+      if (result.changed) await recordOperation(req.admin, 'seller-payout-approved', { kind: 'seller', id: String(result.payout.vendorId), label: cedis(result.payout.amount) }, undefined, session, `Started by ${result.payout.startedBy}`);
+      return result;
+    });
+    if (changed && payout.via === 'paystack') {
+      const sent = await sendTransfer(payout);
+      return void res.json({ message: `Approved. ${paystackSays(sent)}`, payout: shownPayout(sent.toObject() as never, true) });
+    }
+    res.json({ message: payout.via === 'paystack' ? paystackSays(payout) : `Approved. Send ${cedis(payout.amount)} now, then record it.`, payout: shownPayout(payout.toObject() as never, true) });
   },
   /** POST /payouts/:id/check: asks Paystack what happened to a payment it is sending. */
   checkPayout: async (req: Request, res: Response) => {
@@ -638,13 +667,14 @@ export const financeController = {
     res.json({ payouts: rows.map((row) => ({ ...shownPayout(row as never, full), seller: row.vendorId && { _id: row.vendorId._id, name: row.vendorId.name } })), pagination: pagination(page, total) });
   },
 
-  /** GET ?page: refunds, newest first. */
+  /** GET ?page: refunds, newest first, and every seller charge still waiting for approval (oldest first). */
   refunds: async (req: Request, res: Response) => {
     const page = pageOf(req);
-    const [refunds, total] = await Promise.all([
+    const [refunds, total, waiting] = await Promise.all([
       Refund.find().sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), Refund.estimatedDocumentCount(),
+      Refund.find({ 'sellerCharge.state': 'waiting' }).sort({ createdAt: 1, _id: 1 }).limit(PAGE).lean(),
     ]);
-    res.json({ refunds, pagination: pagination(page, total) });
+    res.json({ refunds, waiting, pagination: pagination(page, total) });
   },
   /** GET /refunds/order/:number: the order by its short number, with what can still be given back. */
   refundable: async (req: Request, res: Response) => {
@@ -683,16 +713,39 @@ export const financeController = {
     const reason = validate.text(body, 'reason', { required: true, max: 300 });
     const input = { ...readPicks(body), method, reference, reason, expected: body.expected, refunded: body.refunded };
     const id = validate.id(body.order, 'Order ID');
-    const { refund, order, fromSeller } = await transaction(async (session) => {
-      const done = await refundOrder(id, input, req.admin.email, session);
+    const { refund, order, fromSeller, waiting } = await transaction(async (session) => {
+      const done = await refundOrder(id, input, req.admin.email, session, needsSecondPerson(req));
       const amount = cedis(done.refund.total), way = method === 'cash' ? 'in cash' : 'by mobile money';
       await auditPlatformOrder(done.order, req.admin, 'platform-order-refunded', session, amount, reason);
       await createNotification({ audience: 'individual', recipient: String(done.order.user), recipientAccount: 'customer', type: 'payment', title: 'You got a refund',
         message: `GreenFarm gave you ${amount} back ${way} for order #${done.order.number}. Reason: ${reason}`, link: `/my-orders/${done.order._id}` }, session);
       queueOrderEmail(done.order, 'Refunded', session, { refund: `${amount} ${way}`, note: reason });
+      if (done.waiting) await notifyAdmin('systemAlerts', { title: 'A refund charge waits for approval', message: `${req.admin.email} refunded order #${done.order.number} and asked to take ${cedis(done.waiting)} from the seller. The Super Admin or another finance administrator has to approve it.`, link: '/admin/finance/refunds' }, session);
       return done;
     }).catch(rethrowRefundReference);
     if (fromSeller) void tellSellers({ title: 'A customer got a refund', message: `${cedis(fromSeller)} will be taken from your next payment, because goods in order #${order.number} were refunded: ${reason}` }, [order.vendorId!]);
-    res.status(201).json({ message: `Refund of ${cedis(refund.total)} recorded for #${order.number}`, refund });
+    const more = waiting ? ` Taking ${cedis(waiting)} from the seller waits for approval by the Super Admin or another finance administrator.` : '';
+    res.status(201).json({ message: `Refund of ${cedis(refund.total)} recorded for #${order.number}.${more}`, refund });
+  },
+  /**
+   * POST /refunds/:id/charge/approve or /decline: a second person decides about charging the seller for a staff member's
+   * refund. approve: taken from their next payment, and they are told. decline: GreenFarm pays it instead. Never the
+   * one who recorded the refund, and never staff who work for that business; their email and the time are kept.
+   */
+  decideSellerCharge: async (req: Request, res: Response) => {
+    const approve = req.params.decision === 'approve';
+    if (!approve && req.params.decision !== 'decline') throw new HttpError(404, 'Choose approve or decline');
+    const id = validate.id(req.params.id, 'Refund');
+    const found = await Refund.findById(id).select('vendorId').lean();
+    if (!found) throw new HttpError(404, 'Refund not found');
+    await refuseOwnBusiness(req.admin.email, found.vendorId);
+    const refund = await transaction(async (session) => {
+      const decided = approve ? await approveSellerCharge(id, req.admin.email, session) : await declineSellerCharge(id, req.admin.email, session);
+      await recordOperation(req.admin, approve ? 'seller-charge-approved' : 'seller-charge-declined', { kind: 'seller', id: String(decided.vendorId), label: `#${decided.number}, ${cedis(decided.sellerCharge!.amount)}` }, undefined, session, `Refund recorded by ${decided.by}`);
+      return decided;
+    });
+    const amount = cedis(refund.sellerCharge!.amount);
+    if (approve) void tellSellers({ title: 'A customer got a refund', message: `${amount} will be taken from your next payment, because goods in order #${refund.number} were refunded: ${refund.reason}` }, [refund.vendorId]);
+    res.json({ message: approve ? `Approved. ${amount} will be taken from the seller's next payment.` : `GreenFarm pays this refund. Nothing is taken from the seller.`, refund });
   },
 };
