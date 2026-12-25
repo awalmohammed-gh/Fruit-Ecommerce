@@ -3,7 +3,7 @@
  * pages/admin/delivery/pricing.
  * Fixed Fee: the standard fee everywhere. Zone-Based: each route's own price (RouteForm adds one). Distance-Based: a
  * starting fee and an amount for each kilometre between the shop's town and the customer's.
- * Props: prices, canWrite, onSaved. State: the method being looked at and the distance prices as typed. Looking at a method
+ * Props: prices, canWrite (the method and its prices), canRoute (adding a route), onSaved. State: the method being looked at and the distance prices as typed. Looking at a method
  * changes nothing; "Use …" makes it the one customers are charged by.
  */
 import { useState } from "react";
@@ -32,7 +32,7 @@ const SETTINGS: Record<DeliveryMethod, { title: string; text: string }> = {
 /** The distance used in the example under the distance prices. */
 const EXAMPLE_KM = 20;
 
-export default function PricingMethod({ prices, canWrite, onSaved }: { prices: DeliveryPrices; canWrite: boolean; onSaved: () => void }) {
+export default function PricingMethod({ prices, canWrite, canRoute, onSaved }: { prices: DeliveryPrices; canWrite: boolean; canRoute: boolean; onSaved: () => void }) {
   const { settings } = prices;
   const [method, setMethod] = useState(settings.method);
   const [base, setBase] = useState(String(settings.distanceBase));
@@ -68,7 +68,7 @@ export default function PricingMethod({ prices, canWrite, onSaved }: { prices: D
       <section className={styles.panel} aria-labelledby="pricing-settings">
         <h2 id="pricing-settings">{SETTINGS[method].title}</h2>
         <p>{SETTINGS[method].text}</p>
-        {method === "zone" && canWrite && <RouteForm prices={prices} onSaved={onSaved} footer={({ saving: adding, ready, existing }) => (
+        {method === "zone" && canRoute && <RouteForm prices={prices} onSaved={onSaved} footer={({ saving: adding, ready, existing }) => (
           <button type="submit" className={`${ui.button} ${styles.add}`} disabled={!ready}>{adding ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <PlusIcon aria-hidden="true" />} {existing ? "Update this route" : "Add to route list"}</button>)} />}
         {method !== "distance" && <p className={styles.standard}><CoinsIcon aria-hidden="true" /> <span>{method === "zone" ? "Everywhere else" : "Everywhere"}: <b>{money(settings.deliveryFee)}</b> for each product {changeFee}</span></p>}
         {method === "distance" && <>

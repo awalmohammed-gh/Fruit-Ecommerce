@@ -19,6 +19,8 @@
 .card:is([data-tone="green"], [data-tone="gold"]):not([data-quiet]) strong { color: var(--gf-accent); }
 /* A thumb needs more room than the switch itself. */
 .card input[role="switch"]::before { content: ""; position: absolute; inset: -11px -6px; }
+/* Only the Super Admin can turn these; for staff they are faded, so they look locked. */
+.page input[role="switch"]:disabled { opacity: .45; cursor: not-allowed; }
 .cardWords small { display: block; color: var(--gf-text-2); font-size: var(--gf-type-caption); line-height: 1.4; }
 /* The "i": its words open on hover, on focus and on a tap. */
 .about { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -5px -4px -5px -2px; vertical-align: middle; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--gf-text-2); cursor: help; }

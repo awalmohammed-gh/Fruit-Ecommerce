@@ -20,7 +20,8 @@ with the same job share that work, so nobody pays the same seller or counts the 
 | Reports | Total sales and revenue | Revenue, Reports (product and sales files) |
 
 **Only the Super Admin** can add staff, read the audit and moderation logs (they show what every staff member does), change
-GreenFarm's mobile money number and the riders' cash limit, set GreenFarm's percentages, change tax, choose the first day of
+GreenFarm's mobile money number and the riders' cash limit, change the main delivery fee (Delivery staff set the price of each
+route), set GreenFarm's percentages, change tax, choose the first day of
 the percentages, open payments to sellers and ask sellers to accept the agreement. No job includes these.
 
 ## Who does what with one order

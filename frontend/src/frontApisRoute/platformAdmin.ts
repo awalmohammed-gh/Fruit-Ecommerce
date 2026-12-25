@@ -112,7 +112,7 @@ export const PLATFORM_PERMISSIONS: { key: string; label: string; description: st
   { key: "orders:read", label: "View orders", description: "Every order and its details." },
   { key: "orders:write", label: "Manage orders", description: "Change order status and cancel orders. Riders are Manage delivery." },
   { key: "delivery:read", label: "View delivery", description: "Riders, applications, orders that need a rider, deliveries and fees." },
-  { key: "delivery:write", label: "Manage delivery", description: "Approve riders, give them orders and set delivery fees." },
+  { key: "delivery:write", label: "Manage delivery", description: "Approve riders, give them orders and set the price of a route." },
   { key: "finance:read", label: "View finance", description: "What GreenFarm earns, percentages, sellers' money, riders' cash and refunds." },
   { key: "finance:write", label: "Pay sellers and refund", description: "Record payments to sellers, refunds and corrections, count riders' cash and check mobile money." },
   { key: "reports:read", label: "View reports", description: "The shop's total sales and revenue, and their reports." },

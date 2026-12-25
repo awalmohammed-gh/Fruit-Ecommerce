@@ -53,7 +53,7 @@ Security headers: every response sends `X-Content-Type-Options`, `X-Frame-Option
 | GET | `/api/selling-units` | Public: the units products can be sold in (kilogram, bag, olonka...) |
 | GET/POST | `/api/admin/selling-units` | Admin: list units with how many products use them, or add one |
 | PATCH | `/api/admin/selling-units/:code` | Admin: rename a unit or switch it off (its code is fixed) |
-| PUT | `/api/admin/delivery/settings` | Admin: switch the delivery fee on or off, choose the pricing method (fixed, zone or distance), and set the standard fee, distance prices and free-delivery amount |
+| PUT | `/api/admin/delivery/settings` | Super Admin only, with the password again: switch the delivery fee on or off, choose the pricing method (fixed, zone or distance), and set the standard fee, distance prices and free-delivery amount |
 | GET | `/api/categories` | Public: categories with product counts, plus slugs used by products without a record |
 | POST | `/api/categories` | Admin: add category (`name`, optional `slug`, `image`) |
 | PATCH | `/api/categories/:id` | Admin: rename or change image (slug is fixed) |

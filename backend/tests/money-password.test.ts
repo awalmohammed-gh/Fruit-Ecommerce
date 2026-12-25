@@ -42,7 +42,7 @@ const LOCKED: [method: 'post' | 'put' | 'patch', path: string][] = [
   ['put', 'finance/settings'], ['put', 'finance/rates/standard'], ['put', `finance/rates/seller/${some}`], ['post', 'finance/agreements/remind'],
   ['post', `finance/sellers/${some}/payouts`], ['post', `finance/sellers/${some}/corrections`], ['post', `finance/payouts/${some}/sent`],
   ['post', 'finance/refunds'], ['post', `finance/brand-payments/${some}/confirm`], ['post', `finance/brand-payments/${some}/undo`],
-  ['put', 'delivery/payment-settings'], ['put', `vendors/${some}/members/${some}`], ['post', 'administrators'], ['patch', `administrators/${some}`],
+  ['put', 'delivery/payment-settings'], ['put', 'delivery/settings'], ['put', `vendors/${some}/members/${some}`], ['post', 'administrators'], ['patch', `administrators/${some}`],
 ];
 
 test('every money change refuses a password typed long ago, and looking is never locked', async () => {
@@ -52,7 +52,7 @@ test('every money change refuses a password typed long ago, and looking is never
     const { status, body } = await owner[method](`/api/admin/${path}`).set(header).send({});
     assert.deepEqual([path, status, body.code], [path, 428, 'password-needed']);
   }
-  for (const path of ['finance/overview', 'finance/settings', 'finance/rates', 'finance/sellers', 'finance/payouts', 'finance/refunds', 'administrators'])
+  for (const path of ['finance/overview', 'finance/settings', 'finance/rates', 'finance/sellers', 'finance/payouts', 'finance/refunds', 'administrators', 'delivery/rates'])
     await owner.get(`/api/admin/${path}`).expect(200);
   // A sign-in from before this existed has no time at all: also asked.
   await Session.updateMany({}, { $unset: { passwordAt: 1 } });

@@ -82,4 +82,5 @@ don't grow again with each seller.
 - A customer who sends their own rider for GreenFarm's part takes that part out of the trip: it gets a code of its own,
   and the GreenFarm rider brings the rest without waiting for it. If they change their mind, it is delivered on its own.
 - A refund that includes delivery gives back the whole delivery fee of that seller's order, not one product's.
-- Changing the delivery fee settings needs the `delivery:write` permission, the same as the other delivery fees.
+- Only the Super Admin can change the delivery fee settings, with the password again. Staff with `delivery:write` set the
+  price of each route.

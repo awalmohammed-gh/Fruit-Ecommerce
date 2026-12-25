@@ -4,7 +4,8 @@
  * choose the pricing method, change the standard fee, the distance prices and the free-delivery level (/settings,
  * models/DeliverySettings.ts).
  *
- * Module: delivery administration. Routes: routes/adminRoutes.ts (delivery:read to list, delivery:write to change).
+ * Module: delivery administration. Routes: routes/adminRoutes.ts (delivery:read to list, delivery:write for the routes; the
+ * charges in /settings are the Super Admin's alone, with the password again).
  * Model: models/DeliveryRate.ts. Used at checkout by services/deliveryFees.ts. Frontend:
  * frontend/src/pages/admin/AdminDeliveryRates.tsx.
  *

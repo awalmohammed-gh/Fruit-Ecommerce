@@ -55,7 +55,7 @@ Nothing existing had to be rewritten: products saved before this feature keep se
 | GET | `/api/selling-units` | Public | The units in use |
 | GET, POST | `/api/admin/selling-units` | `categories:manage` | List with use counts; add a unit |
 | PATCH | `/api/admin/selling-units/:code` | `categories:manage` | Rename or switch off (the code is permanent) |
-| PUT | `/api/admin/delivery/settings` | `delivery:write` | `feeEnabled`, `deliveryFee`, `freeDeliveryEnabled`, `freeDeliveryOver`, and optionally `method`, `distanceBase`, `distancePerKm` |
+| PUT | `/api/admin/delivery/settings` | Super Admin, with the password again | `feeEnabled`, `deliveryFee`, `freeDeliveryEnabled`, `freeDeliveryOver`, and optionally `method`, `distanceBase`, `distancePerKm` |
 | POST, PATCH | product routes (GreenFarm and seller) | As before | Also take `variants[]`; the older `price`, `unit` and `stock` still work for a product with one option |
 | PATCH, DELETE | `/api/cart/:productId/:variantId` | Customer | One basket line. The routes without an option mean the first one |
 

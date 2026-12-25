@@ -6,8 +6,8 @@
  * PricingCards (the four numbers and switches), PricingMethod (fixed, by zone or by distance), FeeCalculator,
  * FreeDeliveryRule and RoutesTable. Words and small rules: lib/deliveryPricing.ts.
  *
- * Hooks: useResource (the prices; loaded again after every save), useAdminAuth (staff without delivery:write only look; the
- * server checks it again). API: frontApisRoute/deliveryRates.ts.
+ * Hooks: useResource (the prices; loaded again after every save), useAdminAuth (who may change what; the server checks
+ * it again): routes need delivery:write, everything else on the page is the Super Admin's alone. API: frontApisRoute/deliveryRates.ts.
  * Every fee is worked out by the server, for each different product in an order. The parts start again from the saved values
  * whenever the charges change (their key is the version).
  */
@@ -29,24 +29,23 @@ import styles from "./delivery/pricing/pricing.module.css";
 
 export default function AdminDeliveryRates() {
   const { admin } = useAdminAuth();
-  const canWrite = adminCan(admin, "delivery:write");
+  const canRoute = adminCan(admin, "delivery:write"), isOwner = admin?.platformRole === "super-admin";
   const { data: prices, error, reload } = useResource("admin-delivery-rates", deliveryRatesApi.list);
   const settings = prices?.settings;
-  const part = { canWrite, onSaved: reload };
 
   return (
     <div className={styles.page}>
       <DeliveryHero icon={TruckIcon} title="Delivery Pricing Management" text="Set how delivery fees are worked out, manage routes and coverage, and control free delivery." />
       {error && <ErrorState message={error} onRetry={reload} />}
       {!prices || !settings ? !error && <div className={styles.waiting} role="status" aria-label="Loading delivery prices">{Array.from({ length: 4 }, (_, index) => <span key={index} />)}<span /><span /></div> : <>
-        {!canWrite && <Notice tone="info">You can view delivery prices. Changing them needs the delivery management permission.</Notice>}
-        <PricingCards settings={settings} routes={prices.rates.length} {...part} />
+        {!isOwner && <Notice tone="info">{canRoute ? "You can add and change the price of a route. Only the Super Admin can change the standard fee, the pricing method and free delivery." : "You can look at the delivery prices, but not change them."}</Notice>}
+        <PricingCards settings={settings} routes={prices.rates.length} canWrite={isOwner} onSaved={reload} />
         <div className={styles.columns}>
-          <div><PricingMethod key={settings.version} prices={prices} {...part} /></div>
+          <div><PricingMethod key={settings.version} prices={prices} canWrite={isOwner} canRoute={canRoute} onSaved={reload} /></div>
           <FeeCalculator key={settings.method} prices={prices} />
         </div>
-        <FreeDeliveryRule key={`free-${settings.version}`} settings={settings} {...part} />
-        <RoutesTable prices={prices} {...part} />
+        <FreeDeliveryRule key={`free-${settings.version}`} settings={settings} canWrite={isOwner} onSaved={reload} />
+        <RoutesTable prices={prices} canWrite={canRoute} onSaved={reload} />
         <div className={styles.important}>
           <p><InfoIcon aria-hidden="true" /> <span><b>Important:</b> changes to delivery fees only apply to new orders. Orders already placed keep their delivery fee.</span></p>
           {settings.history.length > 0 && <details className={styles.changes}><summary>Last changed {date(settings.updatedAt!, true)}</summary>

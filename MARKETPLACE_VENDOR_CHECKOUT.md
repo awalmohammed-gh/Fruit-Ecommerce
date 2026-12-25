@@ -51,6 +51,7 @@ Before switching it on:
 - **Admin → Delivery Rates** (new): a table of routes with fee, status (Delivered / Not delivered) and the last change.
   - Staff with `delivery:write` can add a route or edit its fee and status. The regions of a saved route can't be changed.
   - Each route keeps its last 20 changes (fee, status, who, when), shown in the edit dialog.
+  - The fee for everyone (on or off, the pricing method, the standard fee, distance prices, free delivery) is the Super Admin's alone.
   - Staff with only `delivery:read` see the table without edit buttons.
 
 ## How a checkout works
@@ -111,6 +112,7 @@ A route goes from one shop, or every shop in a region, to one town or a whole re
 | `GET /api/admin/delivery/rates` | staff with `delivery:read` | Every rate with its recent changes, the regions and the defaults |
 | `PUT /api/admin/delivery/rates` | staff with `delivery:write`, 120 per min | Adds or updates the rate for `{seller or fromRegion, toRegion, town?, fee, active}` |
 | `DELETE /api/admin/delivery/rates/:id` | staff with `delivery:write` | Takes a route off the list. Its record and history are kept |
+| `PUT /api/admin/delivery/settings` | Super Admin, with the password again | The fee for everyone: on or off, the method, the standard fee, distance prices and free delivery |
 | `GET /api/admin/delivery/estimate` | staff with `delivery:read` | The calculator: the fee between two places, with any of the three methods |
 | `POST /api/orders` | customer | Kept for older pages. Places one seller's order; several sellers in one request → 409 "Each seller is checked out separately" |
 | `POST /api/orders/quote` | anyone | Unchanged public cart quote, grouped by seller |
@@ -158,7 +160,7 @@ Deploy the previous commit. Orders placed through the new checkout are ordinary 
 - **Items come from the customer's own server-side cart, and their seller from the product record.** Prices, totals and stock are recalculated in the transaction. The `expectedTotal` is only compared, never charged.
 - **Addresses** are looked up by ID *and* the signed-in customer, so another customer's address looks like one that doesn't exist.
 - **Ownership is checked twice.** The lines are filtered and priced within the seller's own data. When the order is saved, the order model re-checks that every line is an available listing owned by that seller and that the seller is open.
-- **Delivery rates** can be changed only by staff whose role grants `delivery:write`, enforced by the server. Only the four known fields are read. Every change records who made it and when.
+- **Delivery rates** (the price of one route) can be changed only by staff whose role grants `delivery:write`, and the main delivery fee only by the Super Admin, who types the password again; both enforced by the server. Only the four known fields are read. Every change records who made it and when.
 - **Sellers** still never see other sellers' orders or customer contact details.
 
 ## Performance

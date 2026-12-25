@@ -35,7 +35,7 @@ import { promotionController as promotions } from '../controllers/promotionContr
 import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
-import { requirePlatformPermission as can, requireFlyerOwner, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner, requireAdvertApproval } from '../middleware/platformAuth.js';
+import { requirePlatformPermission as can, requireFlyerOwner, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner, requireDeliveryFeeOwner, requireAdvertApproval } from '../middleware/platformAuth.js';
 import { adminBoostController as adminBoosts } from '../controllers/boostController.js';
 import { brandController as brands } from '../controllers/brandController.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -143,7 +143,8 @@ export function adminRoutes(config: AppConfig) {
   router.delete('/delivery/rates/:id', writeDelivery, perAccount('admin-delivery-rate', { max: 120, windowMs: 60_000 }), deliveryRates.remove);
   router.get('/delivery/estimate', readDelivery, deliveryRates.estimate);
   // The delivery fee for every route: on or off, the pricing method, the standard fee and the free-delivery level.
-  router.put('/delivery/settings', writeDelivery, perAccount('admin-delivery-settings', { max: 30, windowMs: 60_000 }), deliveryRates.saveSettings);
+  // What every customer pays, so it is the Super Admin's alone and asks for the password again, like the other money rules.
+  router.put('/delivery/settings', requireDeliveryFeeOwner, requireRecentPassword, perAccount('admin-delivery-settings', { max: 30, windowMs: 60_000 }), deliveryRates.saveSettings);
   // Payment at the door: rider cash, hand-ins, mobile money checks, and completing a delivery without the code.
   // Each duty has its own part: cash and mobile money are Finance's, completing a delivery is Delivery's, and GreenFarm's
   // number and the cash limit are the Super Admin's alone.
