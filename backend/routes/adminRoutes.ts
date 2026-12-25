@@ -181,6 +181,10 @@ export function adminRoutes(config: AppConfig) {
   router.patch('/delivery/applications/:id/status', writeDelivery, delivery.review);
   router.post('/delivery/applications/:id/activation-code', writeDelivery, delivery.activationCode);
   router.get('/delivery/partners', readDelivery, delivery.partners);
+  router.get('/delivery/overview', readDelivery, delivery.overview); router.get('/delivery/activity', readDelivery, delivery.activity);
+  router.get('/delivery/map', readDelivery, delivery.map);
+  // Several orders to their riders at once; one order is PATCH /orders/:id/partner above.
+  router.post('/delivery/assign', writeDelivery, perAccount('admin-delivery-assign', { max: 60, windowMs: 60_000 }), delivery.assignMany);
   // Orders that need a rider, for delivery staff, who don't have the Orders page.
   router.get('/delivery/orders', readDelivery, delivery.waiting); router.get('/delivery/orders/:id', readDelivery, delivery.order);
   router.get('/delivery/assignments', readDelivery, delivery.assignments); router.get('/delivery/assignments/:id', readDelivery, delivery.assignment);

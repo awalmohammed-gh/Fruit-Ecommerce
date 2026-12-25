@@ -224,7 +224,7 @@ function deliveryWork(sources: Sources) {
         .populate<{ order: { _id: Types.ObjectId; number?: string } | null; deliveryPartner: { fullName?: string } | null }>([{ path: 'order', select: 'number' }, { path: 'deliveryPartner', select: 'fullName' }]).lean();
       return rows.map((row) => ({ id: `assignment:${row._id}`, kind: 'assignment', status: 'in-progress' as const, urgent: false, title: 'Waiting for the rider to accept',
         description: `Given to ${row.deliveryPartner?.fullName ?? 'a rider'}, who hasn't accepted it yet.`, reference: row.order ? orderRef(row.order) : 'Delivery',
-        at: row.assignedAt ?? new Date(), handledBy: row.assignedBy, action: { label: 'Open deliveries', to: '/admin/delivery/assignments' } }));
+        at: row.assignedAt ?? new Date(), handledBy: row.assignedBy, action: { label: 'Open deliveries', to: '/admin/delivery/assignments?status=open' } }));
     },
   });
   const decided = () => ({ applicationStatus: { $in: ['Approved', 'Rejected'] as ('Approved' | 'Rejected')[] }, statusHistory: { $elemMatch: { status: { $in: ['Approved', 'Rejected'] }, at: { $gte: recent() } } } });

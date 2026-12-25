@@ -260,11 +260,14 @@ export function deliveryForPartner(assignment: AssignmentDocument, order: OrderF
   };
 }
 
-/** Active and completed delivery counts per partner, keyed by partner ID. */
+/** What a rider who never had a delivery has done. */
+export const NO_WORK = { activeDeliveries: 0, completedDeliveries: 0, failedDeliveries: 0, lastDeliveredAt: null as Date | null };
+/** Per partner, keyed by partner ID: deliveries they have now, delivered and failed ones, and when they last delivered. */
 export async function workloadFor(partnerIds: unknown[]) {
-  const rows = await DeliveryAssignment.aggregate<{ _id: unknown; active: number; completed: number }>([
+  const rows = await DeliveryAssignment.aggregate<{ _id: unknown; active: number; completed: number; failed: number; last: Date | null }>([
     { $match: { deliveryPartner: { $in: partnerIds } } },
-    { $group: { _id: "$deliveryPartner", active: { $sum: { $cond: ["$active", 1, 0] } }, completed: { $sum: { $cond: [{ $eq: ["$status", "Delivered"] }, 1, 0] } } } },
+    { $group: { _id: "$deliveryPartner", active: { $sum: { $cond: ["$active", 1, 0] } }, completed: { $sum: { $cond: [{ $eq: ["$status", "Delivered"] }, 1, 0] } },
+      failed: { $sum: { $cond: [{ $eq: ["$status", "Failed Delivery"] }, 1, 0] } }, last: { $max: { $cond: [{ $eq: ["$status", "Delivered"] }, "$completedAt", null] } } } },
   ]);
-  return new Map(rows.map((row) => [String(row._id), { activeDeliveries: row.active, completedDeliveries: row.completed }]));
+  return new Map(rows.map((row) => [String(row._id), { activeDeliveries: row.active, completedDeliveries: row.completed, failedDeliveries: row.failed, lastDeliveredAt: row.last }]));
 }

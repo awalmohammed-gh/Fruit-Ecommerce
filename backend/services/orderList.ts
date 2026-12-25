@@ -34,7 +34,7 @@ const DELIVERY: Record<string, object> = {
   'own-rider': { fulfilment: 'pickup' },
 };
 /** "Placed in the last … days". */
-const DAYS = ['7', '30', '90', '365'];
+export const DAYS = ['7', '30', '90', '365'];
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

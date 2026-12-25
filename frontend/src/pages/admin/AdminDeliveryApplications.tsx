@@ -1,111 +1,118 @@
 /**
- * AdminDeliveryApplications (/admin/delivery/applications): delivery partner applications to review (feature: platform
- * administration, delivery). Module: pages/admin. Tabs by status with Pending first (the work queue), search, and
- * ApplicationModal to read one and approve, reject or issue a new activation code.
- * API: deliveryAdminApi.applications (needs a delivery permission; the server checks it).
+ * AdminDeliveryApplications (/admin/delivery/applications): people who want to deliver for GreenFarm, as a desk: the
+ * applicants on the left, the open file on the right (feature: platform administration, delivery). Module: pages/admin;
+ * its parts are in pages/admin/delivery. Pending comes first, because it is the work queue. On smaller screens the file
+ * opens in a window. The filters are in the address.
+ * API: deliveryAdminApi applications, overview (which regions need riders), and in ApplicationFile the file and the
+ * decisions (needs delivery:write; the server checks it).
  */
-import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ClipboardCheckIcon, EyeIcon } from "lucide-react";
-import PageHeader from "../../components/admin/PageHeader";
-import Panel from "../../components/admin/Panel";
-import DataTable, { type Column } from "../../components/admin/DataTable";
-import Pagination from "../../components/admin/Pagination";
+import { BanIcon, CircleCheckBigIcon, CircleXIcon, ClipboardCheckIcon, ClockIcon, HourglassIcon, MapPinIcon, RotateCcwIcon, TruckIcon, UsersRoundIcon } from "lucide-react";
 import { ApplicationStatusBadge } from "../../components/admin/Badge";
-import { SearchInput, Tabs, Toolbar } from "../../components/admin/Filters";
-import ApplicationModal from "./components/ApplicationModal";
-import { deliveryAdminApi, type ApplicationRow, type ApplicationStatus } from "../../frontApisRoute/delivery";
-import { useResource } from "../../hooks/useResource";
+import { SearchInput } from "../../components/admin/Filters";
+import { EmptyState, ErrorState, LoadingState } from "../../components/admin/States";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { useAdminPreferences } from "../../context/AdminPreferencesContext";
+import { ghanaRegions } from "../../frontApisRoute/addresses";
 import { adminCan } from "../../frontApisRoute/auth";
+import { deliveryAdminApi, type ApplicationRow, type ApplicationStatus } from "../../frontApisRoute/delivery";
 import { adminLive, DELIVERY_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
-import { useAdminStats } from "./lib/AdminStats";
+import { useMedia } from "../../hooks/useMedia";
+import { useResource } from "../../hooks/useResource";
+import { timeAgo } from "../../utils/actionCenter";
 import { TRANSPORT_LABEL } from "../../utils/delivery";
-import { date, number } from "./lib/format";
-import ui from "../../components/admin/ui.module.css";
-import styles from "./pages.module.css";
+import ApplicationFile from "./delivery/ApplicationFile";
+import { AREAS, TRANSPORTS } from "./delivery/areas";
+import DeliveryHero from "./delivery/DeliveryHero";
+import FigureCards, { type FigureCard } from "./delivery/FigureCards";
+import { TRANSPORT_ICON } from "./delivery/transport";
+import { useAdminStats } from "./lib/AdminStats";
+import { initials, isLate } from "./lib/deliveryPage";
+import { date } from "./lib/format";
+import { Pick } from "./orders/OrderFilters";
+import OrderPager from "./orders/OrderPager";
+import list from "./orders/orders.module.css";
+import styles from "./delivery/people.module.css";
 
-const EMPTY: Record<ApplicationStatus | "all", string> = {
-  Pending: "No applications waiting for review", Approved: "No approved applications", Rejected: "No rejected applications",
-  Suspended: "No suspended partners", all: "No applications yet",
-};
+type Tab = ApplicationStatus | "all";
+const TABS: ({ value: Tab } & Omit<FigureCard, "value" | "to" | "open">)[] = [
+  { value: "Pending", tone: "amber", icon: HourglassIcon, label: "To review", note: "Waiting for an answer" },
+  { value: "Approved", tone: "green", icon: CircleCheckBigIcon, label: "Approved", note: "Deliver for GreenFarm" },
+  { value: "Rejected", tone: "red", icon: CircleXIcon, label: "Rejected", note: "May apply again" },
+  { value: "Suspended", tone: "plain", icon: BanIcon, label: "Suspended", note: "Stopped for now" },
+  { value: "all", tone: "blue", icon: UsersRoundIcon, label: "Everyone", note: "Every application" },
+];
+const EMPTY: Record<Tab, string> = { Pending: "No application is waiting", Approved: "Nobody is approved yet", Rejected: "Nobody was rejected", Suspended: "Nobody is suspended", all: "No applications yet" };
+
+/** One person in the list: name, place, transport, and since when they wait or where they stand. */
+function Applicant({ row, open, onOpen }: { row: ApplicationRow; open: boolean; onOpen: () => void }) {
+  const Transport = TRANSPORT_ICON[row.transportType], late = isLate(row);
+  return (
+    <li><button type="button" aria-current={open || undefined} onClick={onOpen}>
+      <span className={styles.bigFace} aria-hidden="true">{initials(row.fullName)}</span>
+      <span><b>{row.fullName}</b><small>{row.city}, {row.region}</small><small><Transport aria-hidden="true" />{row.vehicleType || TRANSPORT_LABEL[row.transportType]}</small></span>
+      <span>{row.applicationStatus === "Pending" ? <em data-late={late || undefined}><ClockIcon aria-hidden="true" />{timeAgo(row.createdAt)}</em> : <ApplicationStatusBadge status={row.applicationStatus} activated={row.accountActivated} />}
+        <small title={date(row.createdAt, true)}>{row.applicationStatus === "Pending" ? (late ? "Waiting long" : "New") : date(row.createdAt)}</small></span>
+    </button></li>
+  );
+}
 
 export default function AdminDeliveryApplications() {
   const { preferences } = useAdminPreferences();
-  const pageSize = preferences.pageSize;
-  const [params, setParams] = useSearchParams();
+  const { admin } = useAdminAuth();
   const stats = useAdminStats();
-  const [viewing, setViewing] = useState<string | null>(null);
-  // Pending is the work queue, so it's the default tab.
-  const tab = (params.get("status") ?? "Pending") as ApplicationStatus | "all";
-  const q = params.get("q") ?? "";
-  const page = Math.max(1, Number(params.get("page")) || 1);
-  const query = { status: tab === "all" ? "" as const : tab, q, page, limit: pageSize };
-  const applications = useResource(`applications:${JSON.stringify(query)}`, () => deliveryAdminApi.applications(query));
-  // New rider applications, and decisions made by other staff, show within seconds.
-  const { admin: operator } = useAdminAuth();
-  useLiveChanges(adminCan(operator, ...DELIVERY_DUTIES) ? adminLive(operator?._id) : null, "deliveries", applications.reload);
-  const counts = applications.data?.counts;
+  const [params, setParams] = useSearchParams();
+  // The file someone chose, and in which tab: another tab starts with its own first file.
+  const [opened, setOpened] = useState<{ id: string; tab: string } | null>(null);
+  const beside = useMedia("(min-width: 1200px)");
 
-  const setFilter = (key: string, value: string) => setParams((current) => {
-    const next = new URLSearchParams(current);
+  const one = (key: string, choices: readonly string[]) => { const value = params.get(key) ?? ""; return choices.includes(value) ? value : ""; };
+  const { value: tab } = TABS.find(({ value }) => value === params.get("status")) ?? TABS[0]!;
+  const q = params.get("q") ?? "", region = one("area", ghanaRegions), transport = one("transport", Object.keys(TRANSPORT_LABEL));
+  const rows = Number(params.get("rows")), query = {
+    status: tab === "all" ? ("" as const) : tab, q, region, transport, page: Math.max(1, Math.floor(Number(params.get("page"))) || 1), limit: rows >= 1 && rows <= 100 ? Math.floor(rows) : preferences.pageSize,
+  };
+  const applications = useResource(`applications:${JSON.stringify(query)}`, () => deliveryAdminApi.applications(query));
+  const overview = useResource("delivery-overview", deliveryAdminApi.overview);
+  // New applications, and decisions made by other staff, show within seconds.
+  useLiveChanges(adminCan(admin, ...DELIVERY_DUTIES) ? adminLive(admin?._id) : null, "deliveries", applications.reload);
+  const { applications: people, counts, pagination } = applications.data ?? {};
+  // Beside the list the first file is open by itself; one that was decided stays open until another is chosen.
+  const file = (opened?.tab === tab ? opened.id : null) ?? (beside ? people?.[0]?._id : null) ?? null;
+
+  const address = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
     if (key !== "page") next.delete("page");
     return next;
-  }, { replace: key !== "page" });
+  };
+  const setFilter = (key: string, value: string) => { setOpened(null); setParams(address(key, value), { replace: key !== "page" }); };
+  const cards = counts ? TABS.map(({ value, ...card }): FigureCard => ({ ...card, value: counts[value], to: `/admin/delivery/applications?${address("status", value)}`, open: tab === value })) : null;
+  const narrowed = !!(q || region || transport);
+  const opening = file && <ApplicationFile key={file} id={file} need={overview.data?.overview.areas} onChanged={() => { setOpened({ id: file, tab }); applications.reload(); overview.reload(); stats.refresh("applications"); }}
+    {...(beside ? {} : { onClose: () => setOpened(null) })} />;
 
-  const columns: Column<ApplicationRow>[] = [
-    {
-      key: "applicant", header: "Applicant", primary: true, render: (row) => (
-        <div className={ui.productCell} style={{ minWidth: 200 }}>
-          <span className={styles.avatar} aria-hidden="true">{row.fullName.charAt(0)}</span>
-          <div className={ui.cellStack}>
-            <button type="button" className={styles.linkCell} onClick={() => setViewing(row._id)}>{row.fullName}</button>
-            <span className={ui.cellSecondary}>{row.email}</span>
-          </div>
-        </div>
-      ),
-    },
-    { key: "phone", header: "Phone", render: (row) => <span className={ui.num}>{row.phone}</span> },
-    { key: "region", header: "Region", render: (row) => <div className={ui.cellStack}><span>{row.region}</span><span className={ui.cellSecondary}>{row.city}</span></div> },
-    { key: "transport", header: "Transport", render: (row) => <div className={ui.cellStack}><span>{TRANSPORT_LABEL[row.transportType]}</span>{row.vehicleType && <span className={ui.cellSecondary}>{row.vehicleType}</span>}</div> },
-    { key: "date", header: "Applied", render: (row) => <span className={ui.num}>{date(row.createdAt)}</span> },
-    { key: "status", header: "Status", render: (row) => <ApplicationStatusBadge status={row.applicationStatus} activated={row.accountActivated} /> },
-    {
-      key: "actions", header: "", align: "right", render: (row) => (
-        <button type="button" className={`${ui.button} ${row.applicationStatus === "Pending" ? ui.primary : ui.ghost} ${ui.small}`} onClick={() => setViewing(row._id)}>
-          <EyeIcon aria-hidden="true" /> {row.applicationStatus === "Pending" ? "Review" : "View"}
-        </button>
-      ),
-    },
-  ];
-
-  const pagination = applications.data?.pagination;
   return (
     <>
-      <PageHeader title="Delivery applications" description="Review people who want to deliver for GreenFarm. Only approved applicants can open the Delivery Partner Dashboard."
-        count={counts ? `${number(counts.Pending)} waiting for review` : undefined} />
-
-      <Panel flush>
-        <Tabs label="Application status" value={tab} onChange={(value) => setFilter("status", value === "Pending" ? "" : value)} tabs={[
-          { value: "Pending", label: "Pending", count: counts?.Pending },
-          { value: "Approved", label: "Approved", count: counts?.Approved },
-          { value: "Rejected", label: "Rejected", count: counts?.Rejected },
-          { value: "Suspended", label: "Suspended", count: counts?.Suspended },
-          { value: "all", label: "All", count: counts?.all },
-        ]} />
-        <Toolbar end={q ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setFilter("q", "")}>Clear search</button> : undefined}>
-          <SearchInput label="Search applications" placeholder="Name, email or phone" value={q} onChange={(value) => setFilter("q", value)} />
-        </Toolbar>
-        <DataTable label="Delivery partner applications" columns={columns} rows={applications.data?.applications ?? null} rowKey={(row) => row._id}
-          loading={applications.loading} error={applications.error} onRetry={applications.reload}
-          empty={q ? { icon: ClipboardCheckIcon, title: "No applications match", text: "Try a different name, email or phone number." }
-            : { icon: ClipboardCheckIcon, title: EMPTY[tab], text: tab === "Pending" ? "New applications from /delivery-partner/apply appear here." : undefined }} />
-        {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={pageSize} noun="applications" onChange={(next) => setFilter("page", String(next))} />}
-      </Panel>
-
-      {viewing && <ApplicationModal id={viewing} onClose={() => setViewing(null)} onChanged={() => { applications.reload(); stats.refresh("applications"); }} />}
+      <DeliveryHero icon={ClipboardCheckIcon} title="Delivery Applications" text="Meet the people who want to deliver for GreenFarm. Only the ones you approve can sign in and take orders." />
+      {(counts || applications.loading) && <FigureCards label="Applications by answer" cards={cards} slots={5} />}
+      <div className={styles.review}>
+        <section className={styles.queue} aria-label="Applicants">
+          <div className={`${list.filters} ${styles.queueFilters}`}>
+            <SearchInput label="Search applications" placeholder="Search by name, email or phone" value={q} onChange={(value) => setFilter("q", value)} />
+            <Pick plain icon={MapPinIcon} name="Area" value={region} options={AREAS} onChange={(value) => setFilter("area", value)} />
+            <Pick plain icon={TruckIcon} name="Transport" value={transport} options={TRANSPORTS} onChange={(value) => setFilter("transport", value)} />
+            {narrowed && <button type="button" className={list.clear} onClick={() => { setOpened(null); setParams(tab === "Pending" ? {} : { status: tab }); }}><RotateCcwIcon aria-hidden="true" /> Clear filters</button>}
+          </div>
+          {applications.error && !people ? <ErrorState message={applications.error} onRetry={applications.reload} /> : !people ? <LoadingState label="Loading applications" />
+            : !people.length ? <EmptyState icon={ClipboardCheckIcon} title={narrowed ? "Nobody matches" : EMPTY[tab]} text={narrowed ? "Try another search, or clear the filters." : tab === "Pending" ? "New applications from /delivery-partner/apply appear here by themselves." : undefined} />
+            : <ul className={styles.applicants}>{people.map((row) => <Applicant key={row._id} row={row} open={file === row._id} onOpen={() => setOpened({ id: row._id, tab })} />)}</ul>}
+          {pagination && <OrderPager pagination={pagination} noun="application" onPage={(next) => setFilter("page", String(next))} onRows={(size) => setFilter("rows", size)} />}
+        </section>
+        {beside && (opening || <div className={styles.noFile}><ClipboardCheckIcon aria-hidden="true" /><p>Open an application to read it here.</p></div>)}
+      </div>
+      {!beside && opening}
     </>
   );
 }

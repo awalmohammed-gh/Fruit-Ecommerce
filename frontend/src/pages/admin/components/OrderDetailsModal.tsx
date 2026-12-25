@@ -314,7 +314,7 @@ export default function OrderDetailsModal({ order: initial, onClose, onChange }:
                 </li>
               ))}
             </ol>
-            {canFollow && <Link to={`/admin/delivery/assignments?q=${order.number}`} className={styles.textLink} style={{ marginTop: 10 }}>Track in Delivery Assignments</Link>}
+            {canFollow && <Link to={`/admin/delivery/assignments?status=all&q=${order.number}`} className={styles.textLink} style={{ marginTop: 10 }}>Track in Delivery Assignments</Link>}
           </div>
         )}
 
