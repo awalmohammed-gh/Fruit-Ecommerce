@@ -269,8 +269,9 @@ export const deliveryAdminApi = {
   activity: (limit: number) => apiRequest<{ events: DeliveryEvent[] }>(`/admin/delivery/activity${toQuery({ limit })}`),
   map: () => apiRequest<{ riders: RiderOut[] }>("/admin/delivery/map"),
   // Several orders to their riders at once (at most 20 a request); each keeps its own rules, so some can be refused.
-  assignMany: (orders: { orderId: string; partnerId: string }[], notes = "") =>
-    apiRequest<{ given: string[]; refused: { id: string; reason: string }[] }>("/admin/delivery/assign", json("POST", { orders, notes })),
+  /** cashLimitReason: why riders at the cash limit get these orders anyway (the server refuses them without one). */
+  assignMany: (orders: { orderId: string; partnerId: string }[], notes = "", cashLimitReason = "") =>
+    apiRequest<{ given: string[]; refused: { id: string; reason: string }[] }>("/admin/delivery/assign", json("POST", { orders, notes, cashLimitReason })),
   assignments: (query: DeliveryFilters & { status?: TrackingGroup | ""; page?: number; limit?: number } = {}) =>
     apiRequest<{ assignments: Assignment[]; counts: DeliveryCounts; pagination: Pagination }>(`/admin/delivery/assignments${toQuery(query)}`),
   // Confirmed orders nobody carries yet, the oldest first; and one order that is or was delivery's work.

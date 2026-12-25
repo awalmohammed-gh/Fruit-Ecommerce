@@ -1,8 +1,8 @@
 /**
  * AssignPartnerModal: choose the delivery partner for an order. Module: pages/admin/components; used by the order and
  * delivery windows. Only approved partners who have activated their account are offered, with their transport,
- * current load and whether they must hand in cash first; such a rider can be chosen, with a warning. How much cash it is
- * shows only to people who look after the money. Props: order, currentPartnerId, onClose, onAssigned.
+ * current load and whether they must hand in cash first; such a rider gets it only with a written reason, which the
+ * audit log keeps (security audit GF-07). How much cash it is shows only to people who look after the money. Props: order, currentPartnerId, onClose, onAssigned.
  * API: deliveryAdminApi.partners and adminOrdersApi.assign (needs delivery:write; the server checks the partner can take it).
  */
 import { useState } from "react";
@@ -33,17 +33,19 @@ export default function AssignPartnerModal({ order, currentPartnerId, onClose, o
   const partners = useResource("available-partners", () => deliveryAdminApi.partners(true));
   const [selected, setSelected] = useState("");
   const [notes, setNotes] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const list = partners.data?.partners ?? [];
   const destination = order.shippingAddress;
   const limit = partners.data?.cashLimit;
   const chosen = list.find((partner) => partner._id === selected);
+  const needsReason = !!chosen?.atCashLimit && !reason.trim();
 
   const assign = async () => {
     if (!selected) return;
     setBusy(true);
     try {
-      const result = await adminOrdersApi.assign(order._id, selected, notes.trim());
+      const result = await adminOrdersApi.assign(order._id, selected, notes.trim(), chosen?.atCashLimit ? reason.trim() : "");
       toast.success(result.message);
       onAssigned(result.order);
     } catch (error) {
@@ -59,7 +61,7 @@ export default function AssignPartnerModal({ order, currentPartnerId, onClose, o
       footer={
         <>
           <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="button" className={`${ui.button} ${ui.primary}`} onClick={assign} disabled={busy || !selected}>
+          <button type="button" className={`${ui.button} ${ui.primary}`} onClick={assign} disabled={busy || !selected || needsReason}>
             {busy ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <TruckIcon aria-hidden="true" />} Assign Delivery
           </button>
         </>
@@ -101,6 +103,12 @@ export default function AssignPartnerModal({ order, currentPartnerId, onClose, o
             </fieldset>
             {chosen?.atCashLimit && <Notice tone="warning">{chosen.fullName} {typeof chosen.cashHeld === "number" && typeof limit === "number"
               ? `already holds ${money(chosen.cashHeld)} in cash (your limit is ${money(limit)}).` : "is holding as much cash as a rider may."} Ask them to hand it in before this delivery.</Notice>}
+            {chosen?.atCashLimit && <div className={ui.field}>
+              <label className={ui.label} htmlFor="assign-cash-reason">Why give it to them anyway?</label>
+              <textarea id="assign-cash-reason" className={ui.textarea} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} style={{ minHeight: 60 }}
+                placeholder="e.g. The only rider in Tema today. They hand in after this trip." />
+              <span className={ui.hint}>Kept in the audit log with your name.</span>
+            </div>}
             <div className={ui.field}>
               <label className={ui.label} htmlFor="assign-notes">Delivery notes for the partner <span className={ui.optional}>optional</span></label>
               <textarea id="assign-notes" className={ui.textarea} maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} style={{ minHeight: 72 }}

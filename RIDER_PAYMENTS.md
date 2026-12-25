@@ -77,7 +77,9 @@ rider must hand in cash, not how much. Completing a delivery without the code is
 
 - Mobile money goes to GreenFarm's number, never the rider's. One transaction ID pays for one order.
 - What a rider holds is added up from the orders each time, never kept as a separate total.
-- At the cash limit, staff are warned before giving the rider another order. It doesn't stop them.
+- At the cash limit, a rider gets another order only when staff write why (since 2026-12-25, security audit GF-07). The
+  server refuses it otherwise, also in Give out orders, and the reason goes in the audit log with the staff member's name.
+  Automatic suggestions never pick such a rider.
 - Customers never see who holds the cash, the office's check or the reason for a missing code.
 
 ## Limits

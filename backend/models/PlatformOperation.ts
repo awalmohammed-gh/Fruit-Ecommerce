@@ -21,7 +21,7 @@ export const OPERATION_ACTIONS = [
   'category-created', 'category-updated', 'category-deleted',
   'content-saved', 'banner-created', 'banner-updated', 'banner-status-changed', 'banner-deleted',
   'partner-application-reviewed', 'partner-activation-code-issued',
-  'order-created', 'order-inspected', 'order-status-changed', 'order-rider-notice', 'order-handover', 'delivery-assigned', 'delivery-inspected',
+  'order-created', 'order-inspected', 'order-status-changed', 'order-rider-notice', 'order-handover', 'delivery-assigned', 'delivery-over-cash-limit', 'delivery-inspected',
   'delivery-completed-without-code', 'rider-cash-hand-in', 'mobile-money-checked', 'rider-payment-settings-saved',
   'rider-shortage-settled', 'order-refunded', 'finance-settings-saved', 'commission-rate-saved',
   'seller-payout-started', 'seller-payout-approved', 'seller-payout-paid', 'seller-payout-cancelled', 'seller-charge-approved', 'seller-charge-declined', 'seller-withdrawal-refused', 'seller-correction-added', 'seller-agreement-reminder',
