@@ -29,11 +29,14 @@ export function notificationRoutes(config: AppConfig, account: AccountType) {
   router.post('/push/test', perAccount(`push-test:${account}`, config.requestLimits.pushTest), push.test);
   router.get('/', notifications.list);
   router.get('/unread-count', notifications.count);
+  // The Notification Center's inbox (kinds, counts, search) is management's page; the other accounts use the bell.
+  if (account === 'admin') router.get('/inbox', notifications.inbox);
   // Phase 17: read and dismiss changes have a budget per account; reading the bell doesn't count.
   const changes = perAccount(`notification-change:${account}`, config.requestLimits.notificationChange);
   router.patch('/read-all', changes, notifications.readAll);
   router.patch('/dismiss', changes, notifications.dismissMany);
   router.patch('/:id/read', changes, notifications.read);
+  router.patch('/:id/unread', changes, notifications.unread);
   router.delete('/:id', changes, notifications.dismiss);
   // Only admins may broadcast (the controller refuses everyone else), and each one reaches every customer.
   if (account === 'admin') router.post('/broadcast', can('notifications:broadcast'), perAccount('broadcast', config.requestLimits.broadcast), notifications.broadcast);

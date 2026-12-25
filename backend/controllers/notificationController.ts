@@ -9,6 +9,7 @@ import { bodyObject, id, text } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errors.js';
 import { fieldName } from '../middleware/fieldName.js';
 import { recordOperation } from '../models/PlatformOperation.js';
+import { ADMIN_KINDS, inboxPage, inboxQuery } from '../services/notificationInbox.js';
 
 export function notificationIdentity(req: Request, accountType: AccountType): NotificationIdentity {
   return { accountType, accountId: String(accountType === 'customer' ? req.user._id : accountType === 'admin' ? req.admin._id : req.deliveryPartner._id) };
@@ -100,6 +101,26 @@ export function notificationController(accountType: AccountType) {
       });
     },
     count: reply,
+    /**
+     * Management's Notification Center inbox: GET /api/admin/notifications/inbox?before=&kind=&unread=1&q=.
+     * The same notices as the bell (switched-off kinds stay hidden), with kinds, counts and search.
+     * @returns { notifications: [{ _id, title, message, type, link, createdAt, sequence, kind, isRead }], unreadCount,
+     *   counts: { all, unread, kinds }, nextBefore }. Errors: 400 for a bad cursor, kind or search.
+     */
+    inbox: async (req: Request, res: Response) => {
+      const owner = await identity(req);
+      const page = await inboxPage(visibleNotifications(owner) as Record<string, unknown>, owner, ADMIN_KINDS, inboxQuery(req, ADMIN_KINDS));
+      res.json({ notifications: page.notices, unreadCount: page.counts.unread, counts: page.counts, nextBefore: page.nextBefore });
+    },
+    // "Mark as unread" in a notice's menu: only this account's own mark changes.
+    unread: async (req: Request, res: Response) => {
+      const notification = await allowed(req);
+      const owner = await identity(req);
+      await NotificationReceipt.updateOne({ notification: notification._id, accountType: owner.accountType, accountId: owner.accountId }, {
+        $set: { readAt: null }, $setOnInsert: { expiresAt: notification.expiresAt },
+      }, { upsert: true });
+      await reply(req, res);
+    },
     read: async (req: Request, res: Response) => {
       const notification = await allowed(req);
       const owner = await identity(req);
@@ -108,8 +129,21 @@ export function notificationController(accountType: AccountType) {
       }, { upsert: true });
       await reply(req, res);
     },
+    // { ids }: the notices in this browser (the bell). { all: true }: everything unread (the Notification Center), at most
+    // the 500 newest, which covers the 90-day feed.
     readAll: async (req: Request, res: Response) => {
-      await forSelected(req, (now) => ({ readAt: now }));
+      if (req.body && typeof req.body === 'object' && (req.body as { all?: unknown }).all === true) {
+        const owner = await identity(req);
+        const rows = await Notification.aggregate<{ _id: mongoose.Types.ObjectId; expiresAt: Date }>([
+          { $match: visibleNotifications(owner) }, { $sort: { sequence: -1 } }, ...receiptLookup(owner),
+          { $match: { readAt: null, dismissedAt: null } }, { $limit: 500 }, { $project: { _id: 1, expiresAt: 1 } },
+        ]);
+        const now = new Date();
+        if (rows.length) await NotificationReceipt.bulkWrite(rows.map((row) => ({ updateOne: {
+          filter: { notification: row._id, accountType: owner.accountType, accountId: owner.accountId },
+          update: { $set: { readAt: now }, $setOnInsert: { expiresAt: row.expiresAt } }, upsert: true,
+        } })));
+      } else await forSelected(req, (now) => ({ readAt: now }));
       await reply(req, res);
     },
     // Deletes the selected notices for this account only: a broadcast stays for everyone else, and the notice

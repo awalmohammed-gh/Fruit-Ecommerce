@@ -15,7 +15,7 @@
  * Every operator has a dashboard, with the parts their permissions cover. Rider Payments, where riders' cash is counted, is
  * Finance's, so it sits there though its address starts with /admin/delivery. Each page belongs to one duty
  * (lib/staffJobs.ts); adminMayOpen keeps the others from opening it by its address.
- * Every earlier address still works. New pages: /admin/notifications (notifications:broadcast), /admin/audit-log
+ * Every earlier address still works. New pages: /admin/notifications (everyone's own Notification Center; sending needs notifications:broadcast), /admin/audit-log
  * (activity:read), /admin/administrators (the super admin only) and a seller's page /admin/vendors/:id.
  */
 import {
@@ -174,13 +174,14 @@ const pagePermissions: Record<string, string[]> = {
   "/admin/marketplace/moderation-log": ["activity:read"],
   "/admin/revenue": ["reports:read"],
   "/admin/reports": ["reports:read"],
-  "/admin/notifications": ["notifications:broadcast"],
   "/admin/audit-log": ["activity:read"],
 };
 
 export function visibleAdminNavigation(admin: AdminAccount | null) {
   return adminNavigation.map(section => ({
     ...section, items: section.items.filter(item => item.to === "/admin/settings" ||
+      // Everyone's own Notification Center; sending to customers inside it needs notifications:broadcast.
+      (item.to === "/admin/notifications" && !!admin && !adminLocked(admin)) ||
       (item.to === "/admin/dashboard" && !!admin && !adminLocked(admin) && admin.permissions.length > 0) ||
       (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" && !adminLocked(admin) : adminCan(admin, ...(pagePermissions[item.to] ?? [])))),
   })).filter(section => section.items.length);

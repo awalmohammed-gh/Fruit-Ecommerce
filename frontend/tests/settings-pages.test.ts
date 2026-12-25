@@ -46,7 +46,7 @@ test('old settings addresses open the page their section moved to', () => {
   assert.equal(settingsMovedTo(storefront, 'seo'), '/admin/settings?section=seo');
   assert.equal(settingsMovedTo(settings, 'general'), '/admin/settings?section=preferences');
   assert.equal(settingsMovedTo(settings, 'account'), '/admin/settings?section=profile');
-  assert.equal(settingsMovedTo(settings, 'notifications'), '/admin/notifications');
+  assert.equal(settingsMovedTo(settings, 'notifications'), '/admin/notifications?tab=send');
   for (const stays of [null, 'hero', 'security', 'alerts', 'preferences', 'https://example.com']) assert.equal(settingsMovedTo(settings, stays), null);
 });
 

@@ -7,7 +7,7 @@
  */
 import { useCallback, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BellIcon, CheckCheckIcon, CreditCardIcon, ListChecksIcon, MegaphoneIcon, PackageIcon, PackageOpenIcon, ShieldAlertIcon, Trash2Icon, TruckIcon, UserPlusIcon, XIcon, type LucideIcon } from 'lucide-react';
 import type { AppNotification } from '../../frontApisRoute/notifications';
 import type { useNotifications } from '../../hooks/useNotifications';
@@ -19,8 +19,8 @@ const ICONS = new Map<string, LucideIcon>([
   ['low-stock', PackageOpenIcon], ['delivery-failed', TruckIcon], ['delivery-application', UserPlusIcon], ['system-alert', ShieldAlertIcon],
 ]);
 
-export default function NotificationList({ notifications, id, onClose, onOpened }: {
-  notifications: ReturnType<typeof useNotifications>; id?: string; onClose?: () => void; onOpened?: () => void;
+export default function NotificationList({ notifications, id, onClose, onOpened, allLink }: {
+  notifications: ReturnType<typeof useNotifications>; id?: string; onClose?: () => void; onOpened?: () => void; allLink?: string;
 }) {
   const navigate = useNavigate();
   // Select mode: tick notices, then mark them read or delete them (after a confirm step).
@@ -115,6 +115,7 @@ export default function NotificationList({ notifications, id, onClose, onOpened 
       <footer className={s.footer}>
         <button type="button" disabled={!notifications.history || notifications.saving} onClick={notifications.newest}>Newest</button>
         <button type="button" disabled={!notifications.hasOlder || notifications.saving} onClick={() => { void notifications.older(); }}>Older notifications</button>
+        {allLink && <Link to={allLink} className={s.all} onClick={onOpened}>See all</Link>}
       </footer>
     </section>;
 }

@@ -16,6 +16,8 @@ export const NEW_NOTICES_EVENT = "greenfarm:new-notices";
  * service worker): the bell and the live screens (utils/liveChanges.ts) check the server at once.
  */
 export const PUSH_EVENT = "greenfarm:push";
+/** Sent on window when notices were read or deleted outside the bell (the Notification Center): the bell counts again. */
+export const NOTICES_CHANGED_EVENT = "greenfarm:notices-changed";
 
 export interface BadgeView {
   count: number;
