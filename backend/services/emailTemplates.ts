@@ -14,7 +14,8 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&'
 /**
  * The frame every GreenFarm email shares: the wordmark, a white card holding `content`, and a footer line. Tables
  * and inline styles, because that is what email programs render reliably. The wordmark is text, not an image, so it
- * shows even when images are blocked. `preview` is the line inboxes show next to the subject.
+ * shows even when images are blocked. `preview` is the line inboxes show next to the subject: plain text, escaped
+ * here (it can hold a seller's or rider's own words), so callers pass it as it is and never escape it themselves.
  */
 function layout({ subject, preview, content, footer }: { subject: string; preview: string; content: string; footer: string }) {
   return `<!doctype html>
@@ -27,7 +28,7 @@ function layout({ subject, preview, content, footer }: { subject: string; previe
 <title>${escapeHtml(subject)}</title>
 </head>
 <body style="margin:0;padding:0;background:${CREAM};-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preview}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preview)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CREAM};">
   <tr>
     <td align="center" style="padding:32px 16px;">
@@ -519,7 +520,7 @@ export function sellerDecisionEmail({ to, name, business, decision, reason, link
             </table>` : '';
   const html = layout({
     subject: wording.subject,
-    preview: escapeHtml(wording.lines[0]!),
+    preview: wording.lines[0]!,
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(wording.heading)}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(wording.lines[0]!)}</p>
@@ -547,7 +548,7 @@ export function sellerMoneyEmail({ to, name, business, heading, lines, link }: S
               </tr>
             </table>` : '';
   const html = layout({
-    subject, preview: escapeHtml(lines[0] ?? heading),
+    subject, preview: lines[0] ?? heading,
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(heading)}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             ${lines.map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
@@ -566,7 +567,7 @@ export function brandEmail({ to, name, subject, lines, button, second }: BrandEm
   const greeting = name ? `Hi ${name},` : 'Hello,', link = button?.link;
   const text = [greeting, '', ...lines.flatMap((line) => [line, '']), ...(link ? [`${button.label}: ${link}`, ''] : []), ...(second?.link ? [`${second.label}: ${second.link}`, ''] : []), 'GreenFarm'].join('\n');
   const html = layout({
-    subject, preview: escapeHtml(lines[0] ?? subject),
+    subject, preview: lines[0] ?? subject,
     content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(subject)}</h1>
             <p style="margin:0 0 12px;font-size:16px;line-height:1.6;">${escapeHtml(greeting)}</p>
             ${lines.map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
