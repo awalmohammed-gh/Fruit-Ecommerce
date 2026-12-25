@@ -12,7 +12,7 @@
  * What the lists, cards, activity and map read is in services/deliveryList.ts. Giving several orders at once
  * (assignMany) runs the same assignOrder as one order, each in its own transaction.
  */
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
 import type { Request, Response } from "express";
 import DeliveryPartner, {
   APPLICATION_STATUSES,
@@ -47,7 +47,7 @@ import { hashReference, newReference } from "./deliveryController.js";
 import { regions } from "../config/regions.js";
 import { endAllAccess } from "../middleware/auth.js";
 import type { AppConfig } from "../types.js";
-import { cashHeld, riderPayments } from "../services/riderPayments.js";
+import { atCashLimit, cashHeld, riderPayments } from "../services/riderPayments.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 
 const PAGE_SIZE = 15;
@@ -107,6 +107,10 @@ async function filtersOf(req: Request): Promise<DeliveryFilters> {
 }
 
 // Management of delivery partner applications, partners and assignments.
+/** Writes in the audit log who gave an order to a rider at the cash limit, and why (security audit GF-07). */
+const overLimitLogged = (req: Request, { order, partner }: { order: { number?: unknown }; partner: { _id: unknown; fullName: string } }, reason: string, session: ClientSession) =>
+  recordOperation(req.admin, "delivery-over-cash-limit", { kind: "partner", id: String(partner._id), label: partner.fullName }, `#${String(order.number)}`, session, reason);
+
 export function deliveryAdminController(_config: AppConfig) {
   // The operator who made the decision (Phase 17: a delegated admin was recorded as the super admin before).
   const manager = (req: Request) => req.admin.email;
@@ -296,7 +300,7 @@ export function deliveryAdminController(_config: AppConfig) {
       const rows = partners.map((partner) => ({
         ...applicationRow(partner),
         cashHeld: finance ? cash(partner) : null,
-        atCashLimit: cash(partner) > 0 && cash(partner) >= cashLimit,
+        atCashLimit: atCashLimit(cash(partner), cashLimit),
         ...(workload.get(String(partner._id)) ?? NO_WORK),
       }));
       if (available)
@@ -342,6 +346,8 @@ export function deliveryAdminController(_config: AppConfig) {
       validate.bodyObject(req.body);
       const partnerId = validate.id(req.body.partnerId, "Delivery partner");
       const notes = validate.text(req.body, "notes", { max: 500 });
+      // Only for a rider at the cash limit (security audit GF-07): why they get the order anyway.
+      const cashLimitReason = validate.text(req.body, "cashLimitReason", { max: 300 });
       const { order, partner } = await transaction(async session => {
         const result = await assignOrder(
           validate.id(req.params.id, "Order ID"),
@@ -349,8 +355,10 @@ export function deliveryAdminController(_config: AppConfig) {
           notes,
           req.admin.email,
           session,
+          cashLimitReason,
         );
         await auditPlatformOrder(result.order, req.admin, 'platform-delivery-assigned', session);
+        if (result.overCashLimit) await overLimitLogged(req, result, cashLimitReason, session);
         return result;
       });
       res.json({
@@ -368,6 +376,8 @@ export function deliveryAdminController(_config: AppConfig) {
     assignMany: async (req: Request, res: Response) => {
       validate.bodyObject(req.body);
       const notes = validate.text(req.body, "notes", { max: 500 }), { orders: asked } = req.body;
+      // One reason for every rider at the cash limit among them (security audit GF-07).
+      const cashLimitReason = validate.text(req.body, "cashLimitReason", { max: 300 });
       if (!Array.isArray(asked) || !asked.length || asked.length > MOST_AT_ONCE) throw new HttpError(400, `Choose 1 to ${MOST_AT_ONCE} orders`);
       const wanted = new Map(asked.map((row: { orderId?: unknown; partnerId?: unknown } | null) => [validate.id(row?.orderId, "Order ID"), validate.id(row?.partnerId, "Delivery partner")]));
       const given: string[] = [], refused: { id: string; reason: string }[] = [];
@@ -378,8 +388,9 @@ export function deliveryAdminController(_config: AppConfig) {
             // The other parts of one customer's checkout go to the rider together, so this one may already be theirs.
             if (now?.deliveryPartner?.equals(partnerId)) return;
             if (now?.deliveryPartner) throw new HttpError(409, "Another rider was given this order meanwhile");
-            const { order } = await assignOrder(id, partnerId, notes, req.admin.email, session);
-            await auditPlatformOrder(order, req.admin, 'platform-delivery-assigned', session);
+            const result = await assignOrder(id, partnerId, notes, req.admin.email, session, cashLimitReason);
+            await auditPlatformOrder(result.order, req.admin, 'platform-delivery-assigned', session);
+            if (result.overCashLimit) await overLimitLogged(req, result, cashLimitReason, session);
           });
           given.push(id);
         } catch (error) {

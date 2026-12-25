@@ -77,6 +77,7 @@ const TITLES: Record<string, string> = {
   "order-refunded": "Gave a refund",
   "finance-settings-saved": "Changed the tax and money settings",
   "commission-rate-saved": "Changed a percentage",
+  "delivery-over-cash-limit": "Gave an order to a rider at the cash limit",
   "seller-payout-started": "Started paying a seller",
   "seller-payout-approved": "Approved a payment to a seller",
   "seller-charge-approved": "Approved charging a seller for a refund",

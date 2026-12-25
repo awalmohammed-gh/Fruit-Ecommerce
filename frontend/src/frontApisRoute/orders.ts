@@ -131,9 +131,10 @@ export const adminOrdersApi = {
   get: (id: string) => apiRequest<{ order: Order }>(`/admin/orders/${encodeURIComponent(id)}`),
   setStatus: (id: string, status: OrderStatus) =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
-  // Assigns or reassigns the delivery; earlier attempts are kept on the order.
-  assign: (id: string, partnerId: string, notes = "") =>
-    apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/partner`, { method: "PATCH", body: JSON.stringify({ partnerId, notes }) }),
+  // Assigns or reassigns the delivery; earlier attempts are kept on the order. cashLimitReason: why a rider at the cash
+  // limit gets it anyway (the server refuses them without one).
+  assign: (id: string, partnerId: string, notes = "", cashLimitReason = "") =>
+    apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/partner`, { method: "PATCH", body: JSON.stringify({ partnerId, notes, cashLimitReason }) }),
   // Tells the customer no rider is free yet; they can then wait or send their own rider.
   noRider: (id: string, note = "") =>
     apiRequest<{ order: Order; message: string }>(`/admin/orders/${encodeURIComponent(id)}/no-rider`, { method: "POST", body: JSON.stringify({ note }) }),

@@ -117,6 +117,15 @@ export async function notifyPayment(order: OrderDocument, session: ClientSession
 const HELD = { 'payment.method': 'cash', 'payment.handIn': null } as const;
 export interface HeldCash { amount: number; orders: number; since: Date }
 
+/** At the Super Admin's cash limit: holding some cash, and at least as much as the limit. */
+export const atCashLimit = (held: number, limit: number) => held > 0 && held >= limit;
+
+/** Whether this rider holds as much cash as a rider may (security audit GF-07): a new order then needs a written reason. */
+export async function riderAtCashLimit(partnerId: Types.ObjectId) {
+  const [held, { cashLimit }] = await Promise.all([cashHeld([partnerId]), riderPayments()]);
+  return atCashLimit(held.get(String(partnerId))?.amount ?? 0, cashLimit);
+}
+
 /** The cash each rider still holds, by rider ID. No IDs: every rider holding some. */
 export async function cashHeld(partnerIds?: unknown[]) {
   const rows = await Order.aggregate<{ _id: Types.ObjectId; amount: number; orders: number; since: Date }>([

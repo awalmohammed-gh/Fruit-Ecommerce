@@ -320,6 +320,29 @@ test('staff can complete a delivery without the code, with a reason, and only wh
   assert.deepEqual([log.length, log[0]!.reason], [1, 'Phone is dead']);
 });
 
+test('a rider at the cash limit gets another order only with a written reason, kept in the audit log', async () => {
+  const delivered = await onTheWay(yaw, yawId);
+  await deliver(yaw, delivered.delivery, { ...paidCash, otp: delivered.otp }).expect(200);
+  await saveSettings({ ...momo, cashLimit: 1 }).expect(200);
+  const { order } = (await ama.post('/api/orders').set(header).send({ addressId, paymentMethod: 'cash', items: [{ productId: product, quantity: 1 }] }).expect(201)).body;
+  await admin.patch(`/api/admin/orders/${order._id}/status`).set(header).send({ status: 'Confirmed' }).expect(200);
+  const rides = await operator('cash-limit@greenfarm.test', ['delivery:read', 'delivery:write']);
+
+  const refused = await rides.patch(`/api/admin/orders/${order._id}/partner`).set(header).send({ partnerId: yawId }).expect(409);
+  assert.equal(refused.body.code, 'cash-limit');
+  assert.match(refused.body.message, /must hand in the cash they hold/);
+  assert.doesNotMatch(refused.body.message, /GH₵/, 'delivery staff are not told how much');
+  const many = (await rides.post('/api/admin/delivery/assign').set(header).send({ orders: [{ orderId: order._id, partnerId: yawId }] }).expect(200)).body;
+  assert.deepEqual([many.given, many.refused.length], [[], 1]);
+  assert.match(many.refused[0].reason, /must hand in the cash/);
+
+  await rides.post('/api/admin/delivery/assign').set(header).send({ orders: [{ orderId: order._id, partnerId: yawId }], cashLimitReason: 'Only rider in Tema today' }).expect(200);
+  assert.equal((await Order.findById(order._id).lean())!.deliveryPartner?.toString(), yawId);
+  const logged = await PlatformOperation.find({ action: 'delivery-over-cash-limit' }).lean();
+  assert.deepEqual(logged.map((row) => [row.reason, row.status, row.actorEmail, row.subject?.id]), [['Only rider in Tema today', `#${order.number}`, 'cash-limit@greenfarm.test', yawId]]);
+  await saveSettings(momo).expect(200);
+});
+
 test('orders delivered before payments were recorded stay paid and count as nobody\'s cash', async () => {
   const order = await onTheWay(yaw, yawId);
   const before = await held(yaw);

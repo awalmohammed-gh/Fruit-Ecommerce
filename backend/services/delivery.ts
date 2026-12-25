@@ -20,7 +20,7 @@ import { HttpError } from "../middleware/errors.js";
 import { paystackOn, type doorRequestFor } from "./paystack.js";
 import { setStatus } from "./orders.js";
 import { createNotification, notifyOrder } from "./notifications.js";
-import type { MobileMoney } from "./riderPayments.js";
+import { riderAtCashLimit, type MobileMoney } from "./riderPayments.js";
 import { openParts, renewCode, type TripSummary } from "./trips.js";
 
 type Actor = "management" | "partner";
@@ -127,14 +127,22 @@ export async function takeBackDeliveries(partner: Pick<DeliveryPartnerDocument, 
   return returned;
 }
 
+/** Why staff may give a rider at the cash limit another order: they must write it (security audit GF-07). */
+export const CASH_LIMIT_CODE = "cash-limit";
+
 /**
  * Assigns or reassigns an order. Runs inside the caller's transaction. An order in a trip takes the whole trip with it:
  * every part still on its way goes to the same rider at once, and only once every seller has confirmed their part
- * (a rider can't leave a part behind). Returns the asked-for order's result.
+ * (a rider can't leave a part behind). Returns the asked-for order's result, and whether the rider was at the cash limit.
+ * A rider at the cash limit gets it only with `cashLimitReason`, which the caller writes in the audit log (GF-07).
  */
-export async function assignOrder(orderId: string, partnerId: string, notes: string, assignedBy: string, session: ClientSession) {
+export async function assignOrder(orderId: string, partnerId: string, notes: string, assignedBy: string, session: ClientSession, cashLimitReason = "") {
   const partner = await DeliveryPartner.findOne({ _id: partnerId, applicationStatus: "Approved", accountActivated: true, isActive: true }).session(session);
   if (!partner) throw new HttpError(400, "Choose an approved partner who has activated their account");
+  // How much they hold is Finance's: delivery staff are only told that they must hand it in.
+  const overCashLimit = await riderAtCashLimit(partner._id);
+  if (overCashLimit && !cashLimitReason)
+    throw new HttpError(409, `${partner.fullName} must hand in the cash they hold before taking another order. To give it to them anyway, write why.`, { code: CASH_LIMIT_CODE });
   const order = await Order.findById(orderId).session(session);
   if (!order) throw new HttpError(404, "Order not found");
   if (FINAL_STATUSES.includes(order.status as OrderStatus)) throw new HttpError(409, `This order is already ${order.status.toLowerCase()}`);
@@ -145,7 +153,7 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
     const leaving = await outWithRider([order], session);
     const done = await assignPart(order, partner, notes, assignedBy, session);
     if (leaving) await renewCode(order, session);
-    return done;
+    return { ...done, overCashLimit };
   }
 
   const parts = (await openParts(order.trip, session)).map((part) => part._id.equals(order._id) ? order : part);
@@ -162,7 +170,7 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
     if (part._id.equals(order._id)) result = done;
   }
   if (leaving) await renewCode(order, session);
-  return result ?? { order, assignment: (await DeliveryAssignment.findOne({ order: order._id, active: true }).session(session))!, partner };
+  return { ...(result ?? { order, assignment: (await DeliveryAssignment.findOne({ order: order._id, active: true }).session(session))!, partner }), overCashLimit };
 }
 
 /** Whether a rider already has the goods of one of these orders. */

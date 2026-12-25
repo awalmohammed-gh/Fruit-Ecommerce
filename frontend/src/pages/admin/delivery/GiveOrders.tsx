@@ -46,10 +46,14 @@ export default function GiveOrders({ mode, ids, filters, onClose, onDone }: Prop
   const [changed, setChanged] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<number | null>(null);
   const [result, setResult] = useState<{ given: number; refused: { id: string; reason: string }[] } | null>(null);
+  // Why riders at the cash limit get orders anyway: the server refuses them without it (security audit GF-07).
+  const [cashReason, setCashReason] = useState("");
 
   const riderOf = (load: Load) => changed[load.key] ?? suggested[load.key] ?? "";
   const ready = loads.filter(riderOf), orders = ready.flatMap((load) => load.orders.map((order) => ({ orderId: order._id, partnerId: riderOf(load) })));
   const added = (id: string) => orders.filter((order) => order.partnerId === id).length;
+  const overLimit = [...new Set(orders.map((order) => order.partnerId))].map((id) => riders?.find((rider) => rider._id === id)).filter((rider) => rider?.atCashLimit);
+  const needsReason = overLimit.length > 0 && !cashReason.trim();
   const areas = [...new Set(loads.map((load) => load.area))].sort();
   const busy = sent !== null && !result, error = waiting.error ?? partners.error;
   const { title, text } = TITLE[mode];
@@ -60,7 +64,7 @@ export default function GiveOrders({ mode, ids, filters, onClose, onDone }: Prop
     setSent(0);
     try {
       for (const piece of inPieces(orders, PIECE)) {
-        const answer = await deliveryAdminApi.assignMany(piece);
+        const answer = await deliveryAdminApi.assignMany(piece, "", overLimit.length ? cashReason.trim() : "");
         given += answer.given.length;
         refused.push(...answer.refused);
         setSent((count) => (count ?? 0) + piece.length);
@@ -97,7 +101,7 @@ export default function GiveOrders({ mode, ids, filters, onClose, onDone }: Prop
     <Modal open wide onClose={onClose} busy={busy} title={title} description={text} footer={<>
       {!!loads.length && !!riders?.length && <p className={styles.giveCount} role="status">{plural(orders.length, "order")} ready to send{missing > 0 && `, ${number(missing)} without a rider`}</p>}
       <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onClose} disabled={busy}>Cancel</button>
-      <button type="button" className={`${ui.button} ${ui.primary}`} onClick={send} disabled={busy || !orders.length}>
+      <button type="button" className={`${ui.button} ${ui.primary}`} onClick={send} disabled={busy || !orders.length || needsReason}>
         {busy ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <TruckIcon aria-hidden="true" />}
         {busy ? `${number(sent)} of ${number(orders.length)}` : orders.length ? `Give out ${plural(orders.length, "order")}` : "Give out orders"}
       </button>
@@ -109,6 +113,12 @@ export default function GiveOrders({ mode, ids, filters, onClose, onDone }: Prop
         : <div className={styles.give}>
           {mode !== "bulk" && missing > 0 && Object.keys(changed).length === 0 && <Notice tone="info">{missing === 1 ? "One delivery has" : `${number(missing)} deliveries have`} no rider in the same area who is free to take {missing === 1 ? "it" : "them"}. Choose one yourself, or leave {missing === 1 ? "it" : "them"} for later.</Notice>}
           {waiting.data.pagination.total > MOST && <Notice tone="info">These are the {number(MOST)} orders waiting longest. Open this again for the rest.</Notice>}
+          {overLimit.length > 0 && <div className={ui.field}>
+            <label className={ui.label} htmlFor="give-cash-reason">{overLimit.map((rider) => rider!.fullName).join(", ")} must hand in cash first. Why give them orders anyway?</label>
+            <textarea id="give-cash-reason" className={ui.textarea} maxLength={300} value={cashReason} onChange={(event) => setCashReason(event.target.value)} style={{ minHeight: 60 }}
+              placeholder="e.g. The only riders working today. They hand in after this trip." />
+            <span className={ui.hint}>Kept in the audit log with your name. Or choose other riders.</span>
+          </div>}
           <label className={styles.giveAll}><span>One rider for all</span>
             <select className={ui.select} value="" onChange={(event) => setChanged(Object.fromEntries(loads.map((load) => [load.key, event.target.value])))}>
               <option value="" disabled>Choose a rider</option>{choices(null)}
