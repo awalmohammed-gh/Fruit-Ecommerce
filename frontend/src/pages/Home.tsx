@@ -2,10 +2,11 @@
  * The storefront home page (redesigned 2026-12-22, order changed the same day at the owner's request).
  * Feature: storefront landing page.
  * Order: the hero (with one paid brand advert as its second slide, when one runs) → What we offer (colour tiles that
- * slide) → Flash Deals → the invitation to brands (components/landing/BrandInvite) → Affordable Finds → a paid brand advert (components/brands/BrandAdvert) → running promotion campaigns and the
+ * slide) → Flash Deals → Affordable Finds → a paid brand advert (components/brands/BrandAdvert) → running promotion campaigns and the
  * top promo banner → Recently Viewed → Sponsored Products (paid boosts only, its own colour) → Explore our services
- * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products → Fresh
- * Vegetables & Herbs → Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
+ * with the main categories as photo tiles → the paid "<Store> Official Store" row → Popular Products (staff can
+ * name it, e.g. "Popular picks") → the invitation to brands (components/landing/BrandInvite) → Fresh Vegetables & Herbs →
+ * Rice, Grains & Foodstuffs → Fresh Fruits → (middle banner) → Meat, Fish & Seafood → Shop by
  * Vendor → the delivery-partner advert (kept for now; the owner decides after seeing the page) → (bottom banner) →
  * More Products to Explore.
  * Settings (Admin → Settings → Homepage sections, SiteContent.home): which sections are hidden, how many cards a row
@@ -76,7 +77,6 @@ export default function Home() {
         {show("deals") && <ProductShelf id="deals" title="Flash Deals" detail="Sellers' own discounts, biggest first." tone="deals" variant="home-deal"
           limit={size} cacheKey={`deals:${size}`} load={() => productsApi.list({ onSale: true, stock: "in", sort: "discount", limit: size, view: "card" })}
           links={[{ to: "/deals", label: "See all deals" }]} />}
-        {show("brandInvite") && <BrandInvite />}
         {show("affordable") && <ProductShelf id="affordable" title="Affordable Finds" detail={`Everyday items from ${cedis(min)} to ${cedis(max)}.`}
           limit={size} cacheKey={`affordable:${size}:${min}:${max}`} load={() => homeApi.affordable(size)}
           links={[{ to: `/products?minPrice=${min}&maxPrice=${max}&stock=in&sort=price_asc`, label: "See all" }]} />}
@@ -90,6 +90,7 @@ export default function Home() {
         {show("officialStore") && <OfficialStore limit={size} />}
         {show("popular") && <ProductShelf id="popular" title={popular?.heading || "Popular Products"} detail={popular?.description || "What customers buy most."}
           limit={size} cacheKey={`popular:${size}`} load={() => homeApi.popular(size)} links={[{ to: "/products?sort=rating", label: "See all" }]} />}
+        {show("brandInvite") && <BrandInvite />}
         {categoryRow("vegetables")}
         {categoryRow("grains")}
         {categoryRow("fruits")}

@@ -39,13 +39,13 @@ test("the pages for brands are outside the store: their own layout, without the 
   assert.doesNotMatch(read("layout/BrandRequestLayout.tsx"), /import .*(Navbar|Header|Footer|BottomNav|StoreLayout)/);
 });
 
-test("the invitation stands right above Affordable Finds, can be hidden, and leads to the page before the form", () => {
+test("the invitation stands right below the popular products, can be hidden, and leads to the page before the form", () => {
   const home = read("pages/Home.tsx");
-  const invite = home.indexOf('show("brandInvite")'), affordable = home.indexOf('show("affordable")');
-  assert.ok(invite > 0 && invite < affordable);
-  assert.equal((home.slice(invite, affordable).match(/<[A-Z]\w+/g) ?? []).join(), "<BrandInvite", "nothing between the two");
+  const popular = home.indexOf('show("popular")'), invite = home.indexOf('show("brandInvite")');
+  assert.ok(popular > 0 && popular < invite);
+  assert.equal((home.slice(popular, invite).match(/<[A-Z]\w+/g) ?? []).join(), "<ProductShelf", "nothing between the two");
   const keys = HOME_SECTIONS.map(({ key }) => key as string);
-  assert.equal(keys.indexOf("brandInvite") + 1, keys.indexOf("affordable"));
+  assert.equal(keys.indexOf("popular") + 1, keys.indexOf("brandInvite"));
   for (const file of ["components/landing/BrandInvite.tsx", "components/landing/StoreOffers.tsx", "components/landing/ServicesAndCategories.tsx"]) {
     assert.match(read(file), /"\/promote-your-brand"/, file);
     assert.doesNotMatch(read(file), /promote-your-brand\/start/, file);

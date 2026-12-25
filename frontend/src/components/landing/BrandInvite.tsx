@@ -1,6 +1,6 @@
 /**
- * BrandInvite: the home page's banner that invites businesses to advertise, right above Affordable Finds (the owner's
- * choice). Module: components/landing. An example brand moves through the three places it can stand in
+ * BrandInvite: the home page's banner that invites businesses to advertise, right below the popular products (the
+ * owner's choice). Module: components/landing. An example brand moves through the three places it can stand in
  * (components/brands/StoreStage.tsx); the button opens /promote-your-brand, which explains it before the request form.
  * The example store and its pictures load only when the banner comes near the screen; its space is kept, so nothing jumps.
  * Phones don't show it (BrandInvite.module.css); there "Advertise Your Brand" in the What we offer row leads to the page.
