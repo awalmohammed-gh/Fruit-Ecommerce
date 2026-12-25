@@ -1,20 +1,25 @@
 /**
  * A promotion campaign's storefront page (/promotions/:slug, Phase 10 step 5). Feature: storefront promotions.
- * Shows the campaign's banner, name, headline and time left, then its listings as the shop shows them (each with
+ * Shows the campaign's banner (components/promotions/CampaignBanner.tsx, with the name, headline and time left), then its listings as the shop shows them (each with
  * the price and discount its seller set), with a link back to all deals.
  * State: none of its own; the slug comes from the URL (useParams). Data: promotionsApi.page through useResource.
  * Loading: placeholder cards under a plain heading. Error: a retry panel. Not found (a draft, scheduled or ended
  * campaign, or a wrong address): the shared "not found" view pointing to the deals. Empty: a message that the
  * offers have sold out or ended, with a link to the deals.
+ * Opening one of its products is counted once each (hooks/useCampaignCount.ts); only the product's own page counts, not its
+ * seller's.
  * Children: CatalogProductCard (the shop's own product card). Not reusable elsewhere.
  * Security: shows only what GET /api/content/promotions/:slug returns: a running campaign and public listings.
  */
 import { Link, useParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Clock, Tag } from "lucide-react";
+import type { MouseEvent } from "react";
+import { AlertCircle, ArrowLeft, Tag } from "lucide-react";
 import CatalogProductCard from "../components/card/CatalogProductCard";
+import CampaignBanner from "../components/promotions/CampaignBanner";
 import { promotionsApi } from "../frontApisRoute/promotions";
+import { useCampaignCount } from "../hooks/useCampaignCount";
 import { useResource } from "../hooks/useResource";
-import { responsiveImage } from "../utils/links";
+import { productPath } from "../utils/links";
 import { endsText } from "../utils/promotions";
 import { NotFoundView } from "./NotFound";
 import "./market.css";
@@ -23,27 +28,26 @@ import "./promotions.css";
 export default function Promotion() {
   const { slug = "" } = useParams();
   const page = useResource(`promotion:${slug}`, () => promotionsApi.page(slug));
+  const count = useCampaignCount(slug);
 
   if (page.errorStatus === 404) {
     return <NotFoundView title="This promotion isn't running" text="It may have ended, or the link may be out of date. There are more offers on the deals page." />;
   }
   const campaign = page.data?.campaign;
   const products = page.data?.products;
+  const opened = (event: MouseEvent) => {
+    const address = event.target instanceof Element ? event.target.closest("a")?.getAttribute("href") : null;
+    const product = address ? products?.find((entry) => productPath(entry) === address) : undefined;
+    if (product) count("product", product._id);
+  };
   return (
     <div className="market-page promo-page">
       <div className="catalog-container">
         <nav aria-label="Breadcrumb" className="promo-breadcrumb">
           <Link to="/deals"><ArrowLeft size={16} aria-hidden="true" /> All deals</Link>
         </nav>
-        <header className="promo-hero" data-banner={campaign?.banner ? "yes" : "no"}>
-          {campaign?.banner && <img {...responsiveImage(campaign.banner, 1600, "(max-width: 1023px) 100vw, 80rem")} className="promo-hero-photo" alt="" fetchPriority="high" />}
-          <div className="promo-hero-shade" aria-hidden="true" />
-          <div className="promo-hero-copy">
-            <p className="promo-eyebrow"><Tag size={14} aria-hidden="true" /> GreenFarm promotion</p>
-            <h1>{campaign?.name ?? "Promotion"}</h1>
-            {campaign?.headline && <p className="promo-headline">{campaign.headline}</p>}
-            {campaign && <p className="promo-ends"><Clock size={15} aria-hidden="true" /> {endsText(campaign.endsAt)}</p>}
-          </div>
+        <header className="promo-hero">
+          <CampaignBanner page name={campaign?.name ?? "Promotion"} headline={campaign?.headline ?? ""} banner={campaign?.banner ?? ""} {...(campaign && { ends: endsText(campaign.endsAt) })} />
         </header>
 
         {page.error && !page.data ? (
@@ -57,7 +61,9 @@ export default function Promotion() {
         ) : (
           <>
             <p className="promo-count">{products.length} offer{products.length === 1 ? "" : "s"}, at the prices their sellers set.</p>
-            <div className="promo-grid">{products.map((product) => <CatalogProductCard key={product._id} product={product} />)}</div>
+            <div className="promo-grid" onClick={opened} onAuxClick={(event) => { if (event.button === 1) opened(event); }}>
+              {products.map((product) => <CatalogProductCard key={product._id} product={product} />)}
+            </div>
           </>
         )}
       </div>

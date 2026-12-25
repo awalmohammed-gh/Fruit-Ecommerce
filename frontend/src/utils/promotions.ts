@@ -12,6 +12,7 @@ export interface CampaignForm {
   slug: string;
   startsAt: string;
   endsAt: string;
+  placements: string[];
   mode: "products" | "category";
   products: string[];
   category: string;
@@ -54,10 +55,11 @@ export function endsText(endsAt: string, now = new Date()) {
 
 /** The problems the server would refuse, keyed by field, so the form can show them in place. */
 export function formProblems(form: CampaignForm, limits: { days: number; minDiscount: { min: number; max: number } }, now = Date.now()) {
-  const problems: Partial<Record<"name" | "slug" | "dates" | "contents", string>> = {};
+  const problems: Partial<Record<"name" | "slug" | "places" | "dates" | "contents", string>> = {};
   if (!form.name.trim()) problems.name = "Give the campaign a name";
   const slug = form.slug.trim() || campaignSlug(form.name);
   if (form.name.trim() && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) problems.slug = "Use lowercase letters, numbers and dashes";
+  if (!form.placements.length) problems.places = "Choose at least one place for the banner";
   const start = Date.parse(form.startsAt);
   const end = Date.parse(form.endsAt);
   if (Number.isNaN(start) || Number.isNaN(end)) problems.dates = "Choose when the campaign starts and ends";

@@ -22,14 +22,16 @@ function contrast(first: string, second: string) {
 }
 
 test("the orange labels and buttons can be read", () => {
-  const labels = { "pages/market.css": [".catalog-discount", ".catalog-delivery-cta"], "pages/deals.css": [".deal-card-discount"], "pages/promotions.css": [".promo-campaign-ends", ".promo-ends"], "pages/sellerCenter/seller-center.css": [".sc-button-primary"] };
+  const labels = { "pages/market.css": [".catalog-discount", ".catalog-delivery-cta"], "pages/deals.css": [".deal-card-discount"], "pages/promotions.css": [".promo-banner-button", ".promo-banner-label"], "pages/sellerCenter/seller-center.css": [".sc-button-primary"] };
   for (const [file, names] of Object.entries(labels)) for (const name of names) {
-    // The last rule that names its colours: ".promo-ends" is also written in a list without them.
+    // The rule that names its colours: a name can also be written in a list without them.
     const rule = [...css(file).matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.trim() === name).map(([, , body]) => body!).find((body) => /background:/.test(body));
     const value = (key: string) => rule?.match(new RegExp(`(?:^|[;\\s])${key}:\\s*([^;]+)`))?.[1]?.trim() ?? "";
     const found = contrast(value("color"), value("background"));
     assert.ok(found >= 4.5, `${name}: ${found.toFixed(1)}`);
   }
+  // A campaign banner's words stand on its light shade.
+  for (const words of ["#14331f", "#2c4734", "#9a3b06"]) assert.ok(contrast(words, "#ebf5dd") >= 4.5, `${words} on a campaign banner`);
 });
 
 test("the shop's text colours can be read on its backgrounds", () => {

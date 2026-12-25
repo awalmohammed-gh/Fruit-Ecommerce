@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import DealsBanner from "../components/deals/DealsBanner";
 import DealProductCard from "../components/card/DealProductCard";
-import CampaignBanners from "../components/landing/CampaignBanners";
+import CampaignBanners from "../components/promotions/CampaignBanners";
 import { productsApi } from "../frontApisRoute/products";
 import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
@@ -121,7 +121,7 @@ export default function FlashDeals() {
       <section className="offers-value-strip" aria-label="Why shop our deals">
         {promises.map(({Icon,title,text}) => <div key={title}><Icon aria-hidden="true" /><p><strong>{title}</strong><span>{text}</span></p></div>)}
       </section>
-      <CampaignBanners id="deals-campaigns" title="Running promotions" />
+      <CampaignBanners place="deals" title="Running promotions" />
       <section ref={featuredRef} data-near={featuredNear || undefined} className="offers-featured" aria-labelledby="featured-savings-heading">
         <div className="offers-section-heading"><h2 id="featured-savings-heading">Featured Savings</h2><button type="button" onClick={showAll} className="offers-view-all">View all offers <ArrowRight size={16} aria-hidden="true" /></button></div>
         <div className="offers-featured-grid">

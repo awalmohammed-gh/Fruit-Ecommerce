@@ -1,6 +1,6 @@
 /*
- * Storefront promotion styles (Phase 10 step 5): the campaign banner cards (components/landing/CampaignBanners.tsx,
- * on the home and deals pages) and the campaign page (pages/Promotion.tsx). Uses GreenFarm's existing green,
+ * Storefront promotion styles (Phase 10 step 5): the campaign banners (components/promotions, on the home
+ * and deals pages and in the admin's preview) and the campaign page (pages/Promotion.tsx). Uses GreenFarm's existing green,
  * orange and cream; the product cards keep the shop's own styles (market.css).
  */
 .promo-campaigns { display: grid; gap: .75rem; }
@@ -10,32 +10,35 @@
 .promo-campaign-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .promo-campaign-list[data-count="1"] { grid-template-columns: 1fr; }
 .promo-campaign-list[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.promo-campaign-card { position: relative; display: flex; align-items: flex-end; min-height: 11rem; height: 100%; overflow: hidden; border-radius: 1rem; background: linear-gradient(120deg, #1b3022, #2d4a35 60%, #3d6b4a); color: #fffdf8; text-decoration: none; box-shadow: 0 10px 24px rgba(18, 40, 24, .12); }
-.promo-campaign-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
-.promo-campaign-card:hover img { transform: scale(1.03); }
+.promo-campaign-card { display: block; height: 100%; border-radius: 1rem; color: inherit; text-decoration: none; }
+.promo-campaign-card:hover .promo-banner > img { transform: scale(1.03); }
+.promo-campaign-card:hover .promo-banner-button { background: #1d5c33; }
 .promo-campaign-card:focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
-.promo-campaign-shade { position: absolute; inset: 0; background: linear-gradient(100deg, rgba(9, 27, 16, .9) 0%, rgba(9, 27, 16, .7) 50%, rgba(9, 27, 16, .25) 100%); }
-.promo-campaign-copy { position: relative; display: grid; gap: .3rem; padding: 1.1rem 1.25rem; max-width: 34rem; }
-.promo-campaign-ends { justify-self: start; padding: .15rem .55rem; border-radius: 999px; background: var(--color-app-orange-dark); color: #fff; font-size: var(--gf-type-caption, .8rem); font-weight: 700; }
-.promo-campaign-name { font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.2rem, 2vw, 1.55rem); line-height: 1.15; }
-.promo-campaign-headline { color: rgba(255, 253, 248, .82); font-size: var(--gf-type-body, .95rem); line-height: 1.4; }
-.promo-campaign-cta { display: inline-flex; align-items: center; gap: .35rem; margin-top: .25rem; color: #fed7aa; font-weight: 600; }
-.promo-campaign-cta svg { width: 1em; height: 1em; }
+
+/* The banner itself (components/promotions/CampaignBanner.tsx). The light shade keeps the words readable over any
+   picture; sizes in cqi follow the banner's own width, so a third of a row, a phone and a full page all fit. */
+.promo-banner { container-type: inline-size; position: relative; display: flex; align-items: center; min-height: 11.5rem; height: 100%; overflow: hidden; border-radius: 1rem; background: #e3f0d3; color: #14331f; box-shadow: 0 10px 24px rgba(18, 40, 24, .1); }
+.promo-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; transition: transform .4s ease; }
+.promo-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #ebf5dd 0%, rgba(235, 245, 221, .96) 48%, rgba(235, 245, 221, .74) 66%, rgba(235, 245, 221, 0) 88%); }
+.promo-banner-plain { position: absolute; inset: 0; background: radial-gradient(circle at 92% 18%, #bfdca0 0 22%, transparent 22.5%), radial-gradient(circle at 78% 104%, #cfe5b4 0 30%, transparent 30.5%); }
+.promo-banner-copy { position: relative; z-index: 1; display: grid; justify-items: start; gap: .45rem; width: min(68%, 34rem); padding: 1.1rem 0 1.1rem 1.25rem; }
+.promo-banner-label { padding: .2rem .65rem; border: 1px solid #2f7a43; border-radius: 999px; background: #fbfdf7; color: #1c5930; font-size: .6875rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.promo-banner-name { margin: 0; font-size: clamp(1.25rem, 3.6cqi, 2.5rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.promo-banner-headline { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: #2c4734; font-size: clamp(.8125rem, 1.5cqi, 1.0625rem); line-height: 1.45; }
+.promo-banner-end { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; margin-top: .3rem; }
+.promo-banner-button, .promo-banner-time { display: inline-flex; align-items: center; gap: .4rem; font-size: .8125rem; font-weight: 600; }
+.promo-banner-button { padding: .5rem .9rem; border-radius: .5rem; background: #123d22; color: #fff; transition: background .2s; }
+.promo-banner-time { color: #9a3b06; }
+.promo-banner-end svg { width: 1em; height: 1em; }
+.promo-banner[data-page] { min-height: clamp(13rem, 22vw, 18rem); border-radius: 1.25rem; }
+.promo-banner[data-page] .promo-banner-copy { gap: .7rem; padding: clamp(1.25rem, 3vw, 2.5rem) 0 clamp(1.25rem, 3vw, 2.5rem) clamp(1.25rem, 3vw, 2.5rem); }
+@media (prefers-reduced-motion: reduce) { .promo-banner > img { transition: none; } .promo-campaign-card:hover .promo-banner > img { transform: none; } }
 
 .promo-page { min-height: 60vh; }
 .promo-breadcrumb { padding-top: .875rem; }
 .promo-breadcrumb a { display: inline-flex; align-items: center; gap: .35rem; color: #143e2a; font-weight: 600; text-decoration: none; }
 .promo-breadcrumb a:hover { text-decoration: underline; }
-.promo-hero { position: relative; display: flex; align-items: flex-end; min-height: clamp(13rem, 22vw, 18rem); margin: .75rem 0 1.25rem; overflow: hidden; border-radius: 1.25rem; background: linear-gradient(120deg, #102a1a, #1b3022 55%, #2d4a35); color: #fffdf8; box-shadow: 0 12px 30px rgba(18, 40, 24, .13); }
-.promo-hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.promo-hero-shade { position: absolute; inset: 0; background: linear-gradient(96deg, rgba(9, 27, 16, .92) 0%, rgba(12, 35, 21, .78) 48%, rgba(12, 35, 21, .3) 100%); }
-.promo-hero[data-banner="no"] .promo-hero-shade { display: none; }
-.promo-hero-copy { position: relative; display: grid; gap: .5rem; max-width: 40rem; padding: clamp(1.25rem, 3vw, 2.5rem); }
-.promo-hero h1 { margin: 0; font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.75rem, 3.4vw, 2.6rem); line-height: 1.1; }
-.promo-eyebrow, .promo-ends { display: inline-flex; align-items: center; gap: .4rem; margin: 0; font-size: var(--gf-type-caption, .8rem); font-weight: 700; letter-spacing: .04em; }
-.promo-eyebrow { color: #fed7aa; text-transform: uppercase; }
-.promo-ends { justify-self: start; padding: .25rem .65rem; border-radius: 999px; background: var(--color-app-orange-dark); color: #fff; letter-spacing: 0; }
-.promo-headline { margin: 0; color: rgba(255, 253, 248, .85); font-size: var(--gf-type-body, 1rem); line-height: 1.5; }
+.promo-hero { margin: .75rem 0 1.25rem; }
 .promo-count { margin: 0 0 .75rem; color: #5b6360; font-size: var(--gf-type-caption, .875rem); }
 .promo-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 
@@ -46,5 +49,4 @@
 }
 @media (max-width: 639px) {
   .promo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .promo-campaign-card { min-height: 9.5rem; }
 }

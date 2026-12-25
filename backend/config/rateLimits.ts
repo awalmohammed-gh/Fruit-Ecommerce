@@ -21,6 +21,8 @@ export const requestLimits = {
   brandCount: { max: 600, windowMs: 15 * MINUTE },
   // Paid boosts seen or opened: a few for each page opened, several boosts in one.
   boostCount: { max: 600, windowMs: 15 * MINUTE },
+  // Promotion campaigns seen or opened: one or two for each page.
+  campaignCount: { max: 600, windowMs: 15 * MINUTE },
   // Per signed-in customer.
   placeOrder: { max: 20, windowMs: 60 * MINUTE },
   cancelOrder: { max: 20, windowMs: 60 * MINUTE },

@@ -44,13 +44,16 @@ Admins renaming a business or editing its details was left out of scope.
 | Vendors Products | `/admin/marketplace/products` | `catalog:read` (decisions need `catalog:write`) | Every independent seller's listings. Tabs: in review, reported, live, rejected, removed, and so on. Each listing shows its history and open reports. Admins approve, reject, take down or reinstate with a reason, or dismiss reports. The sidebar badge counts listings that need a look. |
 | Seller Applications | `/admin/vendors` | `vendors:manage` | Adds the **trusted seller** switch, which needs a reason. |
 | Featured | `/admin/marketplace/featured` | `marketplace:manage` | Ordered lists of up to 8 products and 6 sellers, chosen from what the store shows. |
-| Promotions | `/admin/marketplace/promotions` | `marketplace:manage` | The campaign list and editor: name, address, headline, banner, dates, and contents (picked products or a category with a minimum discount). Shows a preview, the campaign's history, and publish, end and delete-draft actions. |
+| Promotions | `/admin/marketplace/promotions` | `marketplace:manage` | Redesigned 2026-12-25. The list has a figure per state, search, filters (status, placement, dates, order), pages and a preview. A campaign is made in four steps: details (name, address, internal note, placement), discounted products (picked, or a category with a minimum discount), banner and schedule, and publish and track (results, participating sellers, history). |
 | Moderation Log | `/admin/marketplace/moderation-log` | `activity:read` | Every decision about sellers, listings, shopper reports and promotions, newest first. Filters by kind and by seller, with "Show older decisions" paging. |
 
 ## Design decisions and trade-offs
 
 - **Admins never edit a seller's listing.** Moderation changes only a listing's review state and its stated reason. Featuring and promotions store IDs and rules, never prices. This follows the rule that admins must not silently change seller prices or business details.
 - **Promotions use existing discounts only.** A listing qualifies only while it has its own discount (`originalPrice` above `price`) and is live and in stock. When it no longer qualifies, it drops out of the campaign by itself. Discounts paid for by GreenFarm would need fees and payouts first.
+- **Placement.** A campaign's banner shows on the home page, the deals page or both (`placements`). A campaign saved before this existed has none stored and shows on both. Its own page works for anyone with the link while it runs.
+- **The internal note** is for staff only. The public routes never return it.
+- **What is counted.** The campaign itself keeps three totals (`counts`): banners seen (half on the screen for a second), banners opened, and products opened from its page. A page counts each thing once per visit. Only running campaigns count, known robots are ignored, and nothing about the shopper is stored. Counting doesn't change `updatedAt`, so it never disturbs an admin's save. The figures are a guide, not a bill: they come from shoppers' browsers.
 - **Hidden items keep their place.** A featured or campaign item whose listing is hidden (taken down, paused seller, sold out) stays on the admin's list, marked as hidden, and returns when it becomes public again. A newly added item must be public at the moment it is added.
 - **Published campaigns stay on record.** A draft can be deleted. A published campaign can be edited until it ends and can be ended early, but it can't be deleted or turned back into a draft. A published campaign's address can't change, because shoppers may already have the link.
 - **The moderation log is assembled, not stored.** Every decision already writes its own record:
@@ -78,7 +81,8 @@ Admins renaming a business or editing its details was left out of scope.
 | `GET`/`PUT /api/admin/marketplace/featured` | `marketplace:manage` | Read and save the featured lists. |
 | `GET /api/content/featured/sellers` (`/products` removed 2026-12-22) | Public | The featured items shoppers may see. |
 | `GET`/`POST /api/admin/marketplace/promotions`, `GET`/`PATCH`/`DELETE …/:id`, `POST …/:id/publish`, `POST …/:id/end` | `marketplace:manage` | Manage campaigns. Changes are rate limited and version checked. |
-| `GET /api/content/promotions`, `/promotions/:slug` | Public | Running campaigns, and one campaign's listings. |
+| `GET /api/content/promotions` (`?place=home` or `deals`), `/promotions/:slug` | Public | Running campaigns, and one campaign's listings. |
+| `POST /api/content/promotions/:slug/count` | Public | Adds to a running campaign's totals. Rate limited, and always answers 204 to a well-formed request. |
 | `GET /api/admin/marketplace/moderation-log?kind=&seller=&before=` | `activity:read` | The moderation log, one page at a time. |
 
 ## Data changes
