@@ -196,8 +196,10 @@ export default function ReviewsSection({ productId, onChanged, startWriting = fa
           )}
         </>
       )}
-      {/* Signed in but hasn't received it: say why there's no button rather than hiding it silently. */}
-      {ownReview && !canReview && !!summary?.count && <p className="pd-reviews-note">You can review this product once it has been delivered to you.</p>}
+      {/* Signed in but can't review: say why there's no button rather than hiding it silently. */}
+      {ownReview?.ownShop
+        ? <p className="pd-reviews-note">You can't review products from a shop you work for.</p>
+        : ownReview && !canReview && !!summary?.count && <p className="pd-reviews-note">You can review this product once it has been delivered to you.</p>}
     </section>
   );
 }
