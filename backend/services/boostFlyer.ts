@@ -2,8 +2,9 @@
  * The promotional flyer for boosts on sellers' Home pages. Module: promotions. Kept in the boost settings
  * (models/BoostSettings.ts, "flyer"); used by services/boosts.ts (the seller's summary) and controllers/boostController.ts.
  * - The Super Admin changes it (PUT /api/admin/marketplace/boosts/flyer): on or off, words, picture, both buttons.
- * - Sellers get only what is needed to draw it, and only when it is on, the member is the owner (only the owner can
- *   pay), the business is selling, and at least one thing it offers can really be bought now.
+ * - Sellers get only what is needed to draw it: every owner of a business that is selling (only the owner can pay), as
+ *   soon as it is on, also before boosts can be bought (the owner's choice, 2026-12-25). Its buttons open the Boosts
+ *   page, which says why a boost can't be bought yet.
  * Security: the words are plain text without < or >, and are drawn as text. The picture is GreenFarm's own one, none, or
  * one uploaded to the flyer's own folder, which passed the upload checks; never an address from the request alone.
  * The buttons have no address here: they always open the seller's own Boosts page.
@@ -98,16 +99,15 @@ export async function saveFlyer(body: unknown, by: string): Promise<Flyer> {
 }
 
 /**
- * The flyer for the owner of a business, or null. can: what could be bought now. running: the kinds with a boost running;
- * their button opens the running boosts instead.
+ * The flyer for the owner of a business that is selling, or null while it is off. running: the kinds with a boost
+ * running; their button opens the running boosts instead.
  */
-export async function sellerFlyer(flyer: Flyer, vendorId: Types.ObjectId, can: Record<Kind, boolean>, running: ReadonlySet<Kind>) {
-  const offered = KINDS.filter((kind) => flyer[kind].enabled);
-  if (!flyer.enabled || !offered.some((kind) => can[kind] && !running.has(kind))) return null;
+export async function sellerFlyer(flyer: Flyer, vendorId: Types.ObjectId, running: ReadonlySet<Kind>) {
+  if (!flyer.enabled) return null;
   if (!await Vendor.exists({ _id: vendorId, ...availableVendorStatus })) return null;
   return {
     headline: flyer.headline, description: flyer.description, image: flyer.image, wide: flyer.wide, version: flyer.version,
-    buttons: offered.filter((kind) => can[kind] || running.has(kind))
+    buttons: KINDS.filter((kind) => flyer[kind].enabled)
       .map((kind) => (running.has(kind) ? { kind, label: VIEW_LABELS[kind], to: 'view' as const } : { kind, label: flyer[kind].label, to: 'boost' as const })),
   };
 }

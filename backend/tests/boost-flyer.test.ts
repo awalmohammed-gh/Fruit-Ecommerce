@@ -58,8 +58,10 @@ before(async () => {
 beforeEach(async () => { await Promise.all([BoostSettings.deleteMany({}), ProductBoost.deleteMany({}), StoreBoost.deleteMany({})]); });
 after(async () => { await mongoose.disconnect(); await database?.stop(); });
 
-test('sellers get the starting flyer only while something it offers can be bought, and only the owner', async () => {
-  assert.equal(await flyerFor(), null, 'boosts are off');
+test('every owner gets the flyer as soon as it is on, also before boosts can be bought; never a team member', async () => {
+  const before = await flyerFor();
+  assert.equal(before.headline, 'Get More Visibility for Your Products and Store', 'boosts are off, and the owner still sees it');
+  assert.deepEqual(before.buttons.map((button: { to: string }) => button.to), ['boost', 'boost'], 'the buttons open the Boosts page, which says why');
   await boostsOn();
   const flyer = await flyerFor();
   assert.equal(flyer.headline, 'Get More Visibility for Your Products and Store');
@@ -179,7 +181,7 @@ test('two windows: an old page is refused, and packages and the flyer never undo
   await admin.put('/api/admin/marketplace/boosts/settings').set(header).send({ enabled: true, maxPerSeller: 3, packages, seenUpdatedAt: null }).expect(200);
 });
 
-test('with a boost running its button opens the running boosts; nothing left to buy, no flyer; boosts are untouched', async () => {
+test('with a boost running its button opens the running boosts; it stays when nothing is left to buy; boosts are untouched', async () => {
   await boostsOn();
   const base = { vendorId: lake, package: { name: 'Week', days: 7, price: 40 }, status: 'active' as const, open: true, startsAt: new Date(), endsAt: new Date(Date.now() + 9e7), payment: { method: 'momo' as const, paidAt: new Date() }, by: 'esi@example.com' };
   const boost = await ProductBoost.create({ ...base, product: kale, productName: 'Kale' });
@@ -190,5 +192,5 @@ test('with a boost running its button opens the running boosts; nothing left to 
   assert.equal((await ProductBoost.findById(boost._id).lean())!.status, 'active');
   await save();
   await StoreBoost.create({ ...base, storeName: 'Lake Farm' });
-  assert.equal(await flyerFor(), null);
+  assert.deepEqual((await flyerFor()).buttons.map((button: { to: string }) => button.to), ['view', 'view'], 'both kinds running: still shown, opening them');
 });

@@ -225,7 +225,7 @@ const SUMMARY_SHOWN = 2;
 
 /**
  * For the seller's Home page: its running boosts, the one ending first on top, which kinds it could buy now (a plan on
- * sale, a way to pay, and a product or store that qualifies), and the promotional flyer for the owner. Only reads, and never asks Paystack: the
+ * sale, a way to pay, and a product or store that qualifies), and the promotional flyer for the owner, whenever it is on. Only reads, and never asks Paystack: the
  * Boosts page brings payments up to date, and buying checks everything again.
  */
 export async function boostSummary(vendorId: Types.ObjectId, owner: boolean, now = new Date()) {
@@ -253,7 +253,7 @@ export async function boostSummary(vendorId: Types.ObjectId, owner: boolean, now
   const canBoost = { product: !!product, store: !!store };
   return {
     canBoost,
-    flyer: owner ? await sellerFlyer(flyerOf(settings.flyer), vendorId, canBoost, new Set(running.map((boost) => boost.kind))) : null,
+    flyer: owner ? await sellerFlyer(flyerOf(settings.flyer), vendorId, new Set(running.map((boost) => boost.kind))) : null,
     runningCount: running.length,
     running: shown.map(({ _id, kind, package: pack, startsAt, endsAt, counted, ...boost }) => ({
       _id, kind, ...('storeName' in boost ? { storeName: boost.storeName } : { productName: boost.productName }),
