@@ -7,6 +7,7 @@
 //   npx tsx scripts/moveImagesToCloudinary.ts                          lists what would move (changes nothing)
 //   npx tsx scripts/moveImagesToCloudinary.ts --apply --backup <file>  uploads and updates the records
 //   npx tsx scripts/moveImagesToCloudinary.ts --restore <file>         puts the old addresses back
+//   On the live site's database, --apply and --restore also need --live-database (config/liveDatabase.ts).
 //
 // --apply saves every changed field's old and new address to the backup file before changing that record, so
 // --restore can undo the move. Restoring only resets a field that still holds the address this script set; the
@@ -16,6 +17,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import mongoose from 'mongoose';
+import { checkScriptDatabase } from '../config/liveDatabase.js';
 import cloudinary, { connectCloudinary } from '../config/cloudinary.js';
 import { greenFarmOwnership } from '../config/vendorOwnership.js';
 import { uploadImage } from '../services/images.js';
@@ -54,6 +56,13 @@ const dbName = process.env.MONGODB_DB_NAME?.trim() || undefined;
 if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
 await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, autoIndex: false, autoCreate: false, ...(dbName && { dbName }) });
 const database = mongoose.connection.name;
+// The live site's database is only changed when the command says so (config/liveDatabase.ts). Dry runs only read.
+try {
+  if (await checkScriptDatabase(args, apply || !!restoreFile)) console.log(`Database ${database} is the live site's.`);
+} catch (error) {
+  await mongoose.disconnect();
+  throw error;
+}
 
 async function restore(file: string) {
   const backup = JSON.parse(fs.readFileSync(file, 'utf8')) as Backup;

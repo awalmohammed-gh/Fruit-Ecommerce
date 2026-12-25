@@ -4,12 +4,14 @@
 //   npx tsx scripts/migrateSellingOptions.ts                          shows what would change (changes nothing)
 //   npx tsx scripts/migrateSellingOptions.ts --apply --backup <file>  makes the change and saves a record of it
 //   npx tsx scripts/migrateSellingOptions.ts --restore <file>         undoes the change recorded in <file>
+//   On the live site's database, --apply and --restore also need --live-database (config/liveDatabase.ts).
 //
 // Uses MONGODB_URI and MONGODB_DB_NAME from backend/.env: check which database they name first. Release the version of
 // the site that knows selling options before applying it, so no older server sells from the wrong stock figure.
 import 'dotenv/config';
 import fs from 'node:fs';
 import mongoose from 'mongoose';
+import { checkScriptDatabase } from '../config/liveDatabase.js';
 import { withSavedRecord } from '../services/changeRecord.js';
 import { applyOptionPlan, planOptions, restoreOptions, type OptionRecord } from '../services/optionMigration.js';
 
@@ -27,6 +29,13 @@ const dbName = process.env.MONGODB_DB_NAME?.trim() || undefined;
 if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
 await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, autoIndex: false, autoCreate: false, ...(dbName && { dbName }) });
 const database = mongoose.connection.name;
+// The live site's database is only changed when the command says so (config/liveDatabase.ts). Dry runs only read.
+try {
+  if (await checkScriptDatabase(args, apply || !!restoreFile)) console.log(`Database ${database} is the live site's.`);
+} catch (error) {
+  await mongoose.disconnect();
+  throw error;
+}
 
 try {
   if (restoreFile) {

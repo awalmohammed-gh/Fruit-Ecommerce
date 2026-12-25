@@ -10,6 +10,7 @@ import { mailResults } from "./services/brandResults.js";
 import { remindBoosts } from "./services/boostReminders.js";
 import { scanPendingDocuments } from "./services/uploadedFiles.js";
 import { safeMessage } from "./services/securityLog.js";
+import { extraDatabaseRights, isLiveDeployment, markLiveDatabase } from "./config/liveDatabase.js";
 
 // Vercel entry point (the backend service's entrypoint in vercel.json). There is no long-running process, so the
 // database connection is opened once per instance and reused, and the unconfirmed-order sweep that server.ts runs
@@ -22,6 +23,15 @@ let ready: Promise<void> | undefined;
 let prepared = false;
 let prepareAgainAt = 0;
 let lastSweep = 0;
+let checkedLive = false;
+
+// Only on the live site, once per instance: marks its database as live, so a developer's computer and helper scripts
+// don't use it by accident, and warns when the database user may do more than it needs (config/liveDatabase.ts, GF-03).
+async function liveDatabaseChecks() {
+  await markLiveDatabase().catch((error: unknown) => console.error("Unable to mark the live database:", safeMessage(error)));
+  const extra = await extraDatabaseRights().catch(() => null);
+  if (extra?.length) console.warn(`The database user can do more than GreenFarm needs (${extra.join(", ")}). Give the live site a user with readWrite on this database only (LAUNCH_CHECKLIST.md).`);
+}
 
 function connect() {
   ready ??= openDatabase(process.env.MONGODB_URI, process.env.MONGODB_DB_NAME?.trim() || undefined, { autoIndex: false })
@@ -57,6 +67,10 @@ server.use(async (req, res, next) => {
       prepareAgainAt = Date.now() + 15 * 60_000;
       console.error("Unable to prepare the database:", safeMessage(error));
     }));
+  }
+  if (!checkedLive && isLiveDeployment()) {
+    checkedLive = true;
+    afterResponse(res, liveDatabaseChecks);
   }
   if (Date.now() - lastSweep > 15 * 60_000) {
     lastSweep = Date.now();
