@@ -16,9 +16,9 @@ const QUIET = [
 export const quietRoute = (pathname: string) => QUIET.some((pattern) => pattern.test(path(pathname)));
 
 /**
- * Driver workspace pages, which have tabs fixed to the bottom of small screens. Notices sit above them there.
+ * Driver and seller workspace pages, which have tabs at the bottom of small screens. Notices sit above them there.
  * (In the store, notices follow the bottom tabs and a product's buy bar through CSS variables instead.)
  */
 export function bottomBarRoute(pathname: string) {
-  return /^\/delivery-partner\/(dashboard|deliveries|history|profile)(\/|$)/.test(path(pathname));
+  return /^\/delivery-partner\/(dashboard|deliveries|history|earnings|profile)(\/|$)|^\/seller\/[^/]+\/./.test(path(pathname));
 }

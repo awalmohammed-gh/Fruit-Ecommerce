@@ -272,14 +272,15 @@ html[data-motion="unavailable"] [style*="opacity: 0"] {
 @keyframes gfToastOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-8px); } }
 @keyframes gfToastInSide { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 @keyframes gfToastOutSide { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
-.gf-toast { animation: gfToastIn 180ms ease-out; }
+/* gf-notice: the app's own cards (components/pwa/NoticeCard.tsx) come in the same way, without the toasts' theme colours. */
+.gf-toast, .gf-notice { animation: gfToastIn 180ms ease-out; }
 .gf-toast-leave { animation: gfToastOut 180ms ease-in forwards; }
 @media (min-width: 640px) {
-    .gf-toast { animation-name: gfToastInSide; }
+    .gf-toast, .gf-notice { animation-name: gfToastInSide; }
     .gf-toast-leave { animation-name: gfToastOutSide; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .gf-toast, .gf-toast-leave { animation-duration: 1ms; }
+    .gf-toast, .gf-notice, .gf-toast-leave { animation-duration: 1ms; }
 }
 
 /* gf-tap: on touch screens, a small text link or button gets a bigger invisible tap area around it (about 44px high);

@@ -18,6 +18,7 @@ import { ApiError } from '../../frontApisRoute/client';
 import { pushApi, type PushChoice, type PushStatus } from '../../frontApisRoute/push';
 import type { Account } from '../../frontApisRoute/session';
 import { browserEnvironment, currentSubscription, disablePush, enablePush, permission, pushSupport, PushError, type PushSupport } from '../../pwa/push';
+import { askLater, TURNED_OFF_DAYS } from '../../pwa/pushQuestion';
 
 type Group = PushChoice['group'];
 type Message = { tone: 'ok' | 'error'; text: string };
@@ -93,6 +94,7 @@ export default function PushSettings({ account, group }: { account: Account; gro
   });
   const turnOff = () => act('off', async () => {
     await disablePush(account);
+    askLater(account, TURNED_OFF_DAYS); // turned off on purpose: AppNotices doesn't ask again
     setStatus((previous) => previous && { ...previous, subscribed: false, device: null });
     setMessage({ tone: 'ok', text: 'Notifications are off for this device. Your bell still shows every notice.' });
   });

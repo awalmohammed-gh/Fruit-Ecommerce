@@ -31,6 +31,21 @@ A device is subscribed for one account type: the shopping account (`customer`), 
 
 Each device can switch categories on and off in its settings, and the bell's own mutes still apply (a customer who muted order notices gets no order push either). Promotions are **off until the person turns them on**.
 
+### The question on entering
+
+About two seconds after a signed-in person enters, a small card asks **Turn on notifications?**, with **Turn on** and **Not now**. Customers are asked in the store, sellers on their Home page (or in the store), riders in their workspace and the super admin in management. Guests are not asked, because every notice belongs to an account: they are asked once they sign in.
+
+It is not shown:
+
+- when push is off on the server (the VAPID settings above), or the browser can't do it or has blocked it;
+- when this device already has notifications on for that account;
+- at checkout, sign-in, account settings, forms, or a delivery that is being finished;
+- for 7 days after **Not now** or a refusal, and for a year after notifications were turned off in the settings.
+
+An iPhone or iPad in Safari is told how to add GreenFarm to the Home Screen, because Apple only allows push there. The code: `frontend/src/pwa/pushQuestion.ts` (when to ask), `frontend/src/components/pwa/PushQuestion.tsx` (the card), placed by `AppNotices.tsx`, which shows one notice at a time.
+
+### What each device can choose
+
 | Page | Group | Categories |
 | --- | --- | --- |
 | My Account → Notifications | Shopping | Orders and deliveries · Account and seller application · GreenFarm news · Offers and promotions (opt-in) |
@@ -60,6 +75,7 @@ There is no queue: a message that still fails after the retry is not sent again,
 - Push needs the production site over HTTPS. The development preview and plain `http://` addresses say so instead of offering the switch.
 - If notifications were blocked, the page explains how to allow them again in the browser's site settings.
 - The browser asks for permission only when the person presses **Turn on**, never on page load.
+- GreenFarm's own question (next section) never leads to a permission prompt without that press.
 
 ## The service worker
 
@@ -99,6 +115,7 @@ No existing collection or document is changed.
 
 - `backend/tests/push-config.test.ts`: the settings checks.
 - `backend/tests/push.test.ts`: sign-in and push-off answers, validation, ownership and takeover, customer mutes, rollback, seller roles, riders, admin switches, broadcasts and the promotions opt-in, gone and failing devices, the test button and lock-screen text. Uses a stand-in sender; nothing leaves the machine.
+- `frontend/tests/push-question.test.ts`: whose page it is, where the question keeps quiet, and that "Not now" and turning off are respected.
 - `frontend/tests/push.test.ts`: which devices can turn push on, key handling, what the page remembers, live screens checking on a push, and the service worker's push, click and renewal handlers in a sandbox.
 
 ## Limits

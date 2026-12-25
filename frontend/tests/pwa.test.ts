@@ -92,6 +92,9 @@ test('install and update notices never interrupt paying, signing in or filling i
   assert.equal(bottomBarRoute('/products/cheese-200g'), false);
   assert.equal(bottomBarRoute('/delivery-partner/deliveries'), true);
   assert.equal(bottomBarRoute('/delivery-partner/dashboard'), true);
+  assert.equal(bottomBarRoute('/delivery-partner/earnings'), true);
+  assert.equal(bottomBarRoute('/seller/hill-farm/overview'), true, "and the seller's bar");
+  assert.equal(bottomBarRoute('/seller'), false);
   assert.equal(bottomBarRoute('/products'), false);
   assert.equal(bottomBarRoute('/delivery-partner/login'), false);
 });
