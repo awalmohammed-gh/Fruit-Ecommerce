@@ -29,7 +29,7 @@ Older orders are unchanged. One seller's own checkout (`/checkout/:vendorSlug`) 
 | Stock problem, seller not open | Nothing is placed and the basket is kept (409 with the problems). |
 | Double click or retry | The same key and the same request return the first receipt. The same key with a different request is refused (422). |
 | Deliveries | Parts are grouped by **pickup region**: one rider per region. A seller with no known region travels alone. |
-| Delivery fee | Since 2026-12-24 **every different product carries the route's fee once** (its `DeliveryRate`, or the standard fee), however many of it are bought: 5 bags of tomatoes are one fee, tomatoes and yam are two. The charge for each extra seller went away. |
+| Delivery fee | Since 2026-12-24 **every different product carries the route's fee once** (its `DeliveryRate`, or the standard fee; since 2026-12-25 the owner can also choose one fixed fee or a fee by distance), however many of it are bought: 5 bags of tomatoes are one fee, tomatoes and yam are two. The charge for each extra seller went away. |
 | Cancelled part | Its products' delivery fees go with it: the customer pays only for what is delivered. |
 | Free delivery | Worked out on everything in stock in the checkout (subtotal above "free delivery over"). |
 | Tax | On each part's subtotal, as before. |

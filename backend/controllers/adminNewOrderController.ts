@@ -58,14 +58,14 @@ export const adminNewOrderController = {
   },
 
   /**
-   * POST /api/admin/orders/new/quote { seller, items, region? } : one seller's goods priced by the server, with the
-   * delivery fee to that region (the usual fee without one). Nothing is reserved. @returns { quote }, like a checkout's.
+   * POST /api/admin/orders/new/quote { seller, items, region?, city? } : one seller's goods priced by the server, with the
+   * delivery fee to that place (the usual fee without a region). Nothing is reserved. @returns { quote }, like a checkout's.
    */
   quote: async (req: Request, res: Response) => {
     const lines = validate.cartItems(req.body);
     const region = validate.text(req.body, 'region');
     if (region && !regions.includes(region)) throw new HttpError(400, 'Select a valid Ghana region');
-    res.json({ quote: publicSellerQuote(await quoteSeller(await checkoutSeller(req.body.seller), lines, region || null)) });
+    res.json({ quote: publicSellerQuote(await quoteSeller(await checkoutSeller(req.body.seller), lines, region ? { region, city: validate.text(req.body, 'city', { max: 100 }) } : null)) });
   },
 
   /**
@@ -91,10 +91,10 @@ export const adminNewOrderController = {
     const earlier = await replayedOrder(user._id, checkoutKey, fingerprint);
     const order = earlier ?? await transaction(async (session) => {
       await checkWaitingLimit(user._id, session, (waiting) => `This customer already has ${waiting} orders waiting to be confirmed. Confirm one of them first.`);
-      const { region, shippingAddress } = place.addressId ? await customerAddress(user._id, place.addressId, session)
-        : { region: place.address!.region!, shippingAddress: place.address! };
+      const { place: to, shippingAddress } = place.addressId ? await customerAddress(user._id, place.addressId, session)
+        : { place: { region: place.address!.region!, city: place.address!.city }, shippingAddress: place.address! };
       const placed = await placeSellerOrder({
-        user, seller, lines, toRegion: region, shippingAddress, deliveryInstructions, checkoutKey, fingerprint, expectedTotal, byStaff: true,
+        user, seller, lines, place: to, shippingAddress, deliveryInstructions, checkoutKey, fingerprint, expectedTotal, byStaff: true,
       }, session);
       await auditPlatformOrder(placed, req.admin, 'platform-order-created', session);
       return placed;

@@ -459,7 +459,7 @@ test('administrators switch the delivery fee off and on and change it; orders fo
   const save = (body: object) => saveSettingsPage(admin, 'delivery/settings', body);
   const start = { feeEnabled: true, deliveryFee: 23, freeDeliveryEnabled: true, freeDeliveryOver: 250 };
   const settings = async () => (await admin.get('/api/admin/delivery/rates').expect(200)).body.settings;
-  assert.deepEqual(await settings(), { ...start, version: null, updatedBy: null, updatedAt: null, history: [] });
+  assert.deepEqual(await settings(), { ...start, method: 'zone', distanceBase: 10, distancePerKm: 1.5, version: null, updatedBy: null, updatedAt: null, history: [] });
   await alice.put('/api/admin/delivery/settings').set(header).send(start).expect(401);
   for (const bad of [{ ...start, deliveryFee: -1 }, { ...start, deliveryFee: 5.555 }, { ...start, deliveryFee: 5000 }, { ...start, freeDeliveryOver: '250' }, { ...start, feeEnabled: 'yes' }, { ...start, taxRate: 0 }, { ...start, extraPickupFee: 5 }, { feeEnabled: false }])
     await save(bad).expect(400);

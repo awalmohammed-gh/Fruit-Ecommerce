@@ -20,7 +20,7 @@ import Notification, { NotificationCounter } from '../models/Notification.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import Vendor from '../models/Vendor.js';
-import { deliveryCharges, deliveryFeeFor, deliveryFeesFrom } from '../services/deliveryFees.js';
+import { deliveryCharges, deliveryFeeFor, deliveryFeesFrom, pickupOf } from '../services/deliveryFees.js';
 import { createNotification, noticesTogether } from '../services/notifications.js';
 import { quoteAll } from '../services/oneCheckout.js';
 import { reserveStock } from '../services/orders.js';
@@ -99,13 +99,13 @@ test('deliveryFeesFrom gives the same fee as deliveryFeeFor on every route, with
     { name: 'Rate Ashanti', slug: 'rate-ashanti', status: 'approved', administration: administration('Kumasi', 'Ashanti') },
     { name: 'Rate Central', slug: 'rate-central', status: 'approved', administration: administration('Cape Coast', 'Central') },
   ]);
-  const one = await Promise.all(sellers.map((seller) => deliveryFeeFor(seller._id, 'Volta', charges)));
+  const one = await Promise.all(sellers.map((seller) => deliveryFeeFor(seller._id, { region: 'Volta' }, charges)));
   const reads: string[] = [];
   mongoose.set('debug', (collection: string) => { reads.push(collection); });
-  const together = await deliveryFeesFrom(['Eastern', 'Ashanti', 'Central', null, 'Eastern'], 'Volta', charges);
+  const together = await deliveryFeesFrom([...sellers, null, sellers[0]!].map((seller) => pickupOf(seller?._id ?? new mongoose.Types.ObjectId(), seller)), { region: 'Volta' }, charges);
   mongoose.set('debug', false);
   assert.deepEqual(together.slice(0, 3), one);
-  assert.deepEqual(together[3], { fee: charges.deliveryFee, available: true, toRegion: 'Volta', fromRegion: null });
+  assert.deepEqual(together[3], { fee: charges.deliveryFee, available: true, to: 'Volta', fromRegion: null, route: null, km: null });
   assert.deepEqual(together[4], one[0]);
   assert.deepEqual([together[0]!.fee, together[1]!.available, together[2]!.fee], [41, false, charges.deliveryFee]);
   assert.deepEqual(reads, ['deliveryrates']);
@@ -146,7 +146,7 @@ test("the quote's reads no longer grow with each seller: one listing read for ea
     await Cart.updateOne({ user: user._id }, { $set: { items: products.slice(0, count).map((product) => ({ product: product._id, quantity: 1 })) } }, { upsert: true });
     const calls: string[] = [];
     mongoose.set('debug', (collection: string, method: string) => { calls.push(`${collection}.${method}`); });
-    const quote = await quoteAll(user._id, 'Greater Accra');
+    const quote = await quoteAll(user._id, { region: 'Greater Accra' });
     mongoose.set('debug', false);
     assert.equal(quote.parts.length, count);
     assert.deepEqual(quote.problems, []);

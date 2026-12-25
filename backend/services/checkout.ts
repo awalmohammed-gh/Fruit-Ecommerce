@@ -48,7 +48,7 @@ import Product from '../models/Product.js';
 import Vendor, { availableVendorStatus, vendorSlug } from '../models/Vendor.js';
 import { afterCommit } from './afterCommit.js';
 import { catchUp } from './preorderFulfilment.js';
-import { deliveryCharges, deliveryFeeFor, type DeliveryFee } from './deliveryFees.js';
+import { deliveryCharges, deliveryFeeFor, type DeliveryFee, type Place } from './deliveryFees.js';
 import { notifyOrder } from './notifications.js';
 import { newDeliveryOtp, present, quoteCart, receiptStatus, reserveStock, withPartner, type CartLine, type LineProblem } from './orders.js';
 import { checkOpenPreorders, expectedSentence, latestExpected, linesFor, preorderTerms, quotePreorder, takePlaces, termsKey, type PreorderItem, type SaleMode } from './preorders.js';
@@ -205,7 +205,7 @@ export async function customerAddress(userId: Types.ObjectId, addressId: string,
   const address = await Address.findOne({ _id: addressId, user: userId }).session(session);
   if (!address) throw new HttpError(404, 'Choose one of your saved delivery addresses');
   const { user: _owner, _id: _addressId, createdAt: _c, updatedAt: _u, __v: _v, ...shippingAddress } = address.toObject();
-  return { region: address.region, shippingAddress };
+  return { place: { region: address.region, city: address.city }, shippingAddress };
 }
 
 /** One seller's checkout quote, as the server keeps it. */
@@ -219,13 +219,13 @@ export interface SellerCheckoutQuote extends SellerPriced {
 }
 
 /**
- * Prices one seller's lines from the database, with the delivery rate to `toRegion` (or the default fee without one).
+ * Prices one seller's lines from the database, with the delivery fee to `place` (or the standard fee without one).
  * @param preorderFor the customer, for a pre-order checkout (their own limit counts); null to buy from stock.
  * Reads: Product, Vendor, DeliveryRate.
  */
-export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], toRegion: string | null, session: ClientSession | null = null, preorderFor: Types.ObjectId | null = null): Promise<SellerCheckoutQuote> {
+export async function quoteSeller(seller: CheckoutSeller, lines: CartLine[], place: Place | null, session: ClientSession | null = null, preorderFor: Types.ObjectId | null = null): Promise<SellerCheckoutQuote> {
   const charges = await deliveryCharges(session);
-  const delivery = toRegion ? await deliveryFeeFor(seller._id, toRegion, charges, session) : null;
+  const delivery = place ? await deliveryFeeFor(seller._id, place, charges, session) : null;
   if (lines.length && preorderFor) {
     const priced = await quotePreorder(seller._id, preorderFor, lines, session, { charges, fee: delivery?.fee });
     return { ...priced, preorderItems: priced.items, seller, lines, delivery };
@@ -248,7 +248,7 @@ export function publicSellerQuote(quote: SellerCheckoutQuote) {
     subtotal, deliveryFee, tax, total,
     currency: pricing.currency,
     paymentMethod: 'cash' as const,
-    delivery: delivery && { available: delivery.available, region: delivery.toRegion },
+    delivery: delivery && { available: delivery.available, region: delivery.to },
     // When the whole pre-order is expected, and the key that stands for the dates and notes shown.
     ...(preorderItems?.length && { preorder: { ...latestExpected(preorderItems.map((item) => item.preorder)), terms: termsKey(preorderItems) } }),
   };
@@ -299,7 +299,7 @@ export interface SellerOrderInput {
   seller: CheckoutSeller;
   /** The seller's lines: from the server cart (vendor checkout) or, for the older endpoint, from the request. */
   lines: CartLine[];
-  toRegion: string;
+  place: Place;
   shippingAddress: Record<string, unknown>;
   deliveryInstructions: string;
   /** The Idempotency-Key, stored on the order; null when the older endpoint was sent without one. */
@@ -326,14 +326,14 @@ export async function placeSellerOrder(input: SellerOrderInput, session: ClientS
   const { seller } = input;
   if (!input.lines.length) throw new HttpError(409, `There's nothing from ${seller.name} in your basket`, { code: 'empty' });
   const asPreorder = input.expectedTerms !== undefined;
-  const quote = await quoteSeller(seller, input.lines, input.toRegion, session, asPreorder ? input.user._id : null);
+  const quote = await quoteSeller(seller, input.lines, input.place, session, asPreorder ? input.user._id : null);
   const { preorderItems } = quote;
   if (quote.problems.length || !quote.items.length) {
     const problems = shownProblems(quote.problems);
     throw new HttpError(409, problems[0] ? problemMessage(problems[0]) : 'Your cart is empty', { problems });
   }
   if (quote.delivery && !quote.delivery.available)
-    throw new HttpError(409, `GreenFarm can't deliver ${seller.name}'s orders to ${quote.delivery.toRegion} yet. Choose another delivery address.`, { code: 'delivery_unavailable' });
+    throw new HttpError(409, `GreenFarm can't deliver ${seller.name}'s orders to ${quote.delivery.to} yet. Choose another delivery address.`, { code: 'delivery_unavailable' });
   if (input.expectedTotal !== undefined && cents(input.expectedTotal) !== cents(quote.total))
     throw new HttpError(409, `The total for this order is now ${cedis(quote.total)}. Please check it and place your order again.`,
       { code: 'total_changed', quote: publicSellerQuote(quote) });

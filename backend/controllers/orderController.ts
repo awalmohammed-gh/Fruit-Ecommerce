@@ -128,7 +128,7 @@ export const orderController = {
     if (earlier) return void res.json(placedAnswer(earlier));
     const placed = await transaction(async (session) => {
       await checkWaitingLimit(user._id, session);
-      const { region, shippingAddress } = await customerAddress(user._id, input.addressId, session);
+      const { place, shippingAddress } = await customerAddress(user._id, input.addressId, session);
       const { groups, missing } = await bySeller(input.items, session);
       if (missing.length) throw new HttpError(409, "A product in your cart is no longer available. Remove it and try again.");
       if (groups.length !== 1) throw new HttpError(409, "Each seller is checked out separately. Go back to your basket and check out one seller at a time.");
@@ -136,7 +136,7 @@ export const orderController = {
       if (!vendor) throw new HttpError(409, "A seller in your cart is no longer available");
       const order = await placeSellerOrder({
         user, seller: { _id: vendor._id, name: vendor.name, slug: vendor.slug, logo: vendor.logo ?? "" }, lines: groups[0]!.lines,
-        toRegion: region, shippingAddress, deliveryInstructions: input.deliveryInstructions, checkoutKey,
+        place, shippingAddress, deliveryInstructions: input.deliveryInstructions, checkoutKey,
       }, session);
       return { parent: null, orders: [order] };
     }).catch(async (error: unknown) => {

@@ -41,7 +41,7 @@ import {
   type CheckoutSeller,
 } from './checkout.js';
 import { chargeCommission } from './commission.js';
-import { deliveryCharges, deliveryFeesFrom, regionOf, type DeliveryFee } from './deliveryFees.js';
+import { deliveryCharges, deliveryFeesFrom, pickupOf, type DeliveryFee, type Place } from './deliveryFees.js';
 import { commissionOn, financeSettings, taxPercent } from './finance.js';
 import { createNotification, noticesTogether, notifyOrder } from './notifications.js';
 import { queueCheckoutEmail } from './orderEmails.js';
@@ -80,6 +80,7 @@ export interface OneQuote {
   preorder: Totals | null;
   /** Everything the customer agrees to pay: the goods in stock now, the pre-orders when they come. */
   total: number;
+  /** Where the address is, for the customer to read: the region, or its town too when only the town isn't delivered. */
   region: string | null;
   /** Sellers whose route to the chosen address GreenFarm doesn't deliver: the checkout can't be placed. */
   unavailable: string[];
@@ -101,25 +102,25 @@ const unavailableLines = (lines: CartLine[]): LineProblem[] =>
 
 /**
  * Everything in the customer's basket, priced from the database, split into parts and deliveries, with the fees to
- * `region` (the chosen address's region; null before one is chosen: the default fee is shown and nothing is checked
+ * `place` (the chosen address's region and town; null before one is chosen: the default fee is shown and nothing is checked
  * against routes). Informational on its own; placeAll runs it again inside its transaction.
  * Reads: Cart, Product (owners; which lines are pre-orders; then each seller's listings), Vendor, DeliverySettings,
  * FinanceSettings, DeliveryRate (one read for every seller's route).
  */
-export async function quoteAll(userId: Types.ObjectId, region: string | null, session: ClientSession | null = null): Promise<OneQuote> {
+export async function quoteAll(userId: Types.ObjectId, place: Place | null, session: ClientSession | null = null): Promise<OneQuote> {
   const cart = await Cart.findOne({ user: userId }).select('items __v').session(session).lean();
   const all = cart?.items.map((line) => ({ productId: String(line.product), variantId: String(line.variant ?? line.product), quantity: line.quantity })) ?? [];
   const { groups, missing } = await bySeller(all, session);
   const problems = unavailableLines(missing);
   // Only approved, open sellers: a closed seller's lines are reported as unavailable.
-  const open = await Vendor.find({ _id: { $in: groups.map((group) => group.vendorId) }, ...availableVendorStatus }).select('name slug logo administration.region').session(session).lean();
+  const open = await Vendor.find({ _id: { $in: groups.map((group) => group.vendorId) }, ...availableVendorStatus }).select('name slug logo administration.region administration.city').session(session).lean();
   const sellerOf = new Map(open.map((seller): [string, CheckoutSeller] => [String(seller._id), { _id: seller._id, name: seller.name, slug: seller.slug, logo: seller.logo ?? '' }]));
-  const pickupOf = new Map(open.map((seller) => [String(seller._id), regionOf(seller._id, seller)]));
+  const pickups = new Map(open.map((seller) => [String(seller._id), pickupOf(seller._id, seller)]));
   const charges = await deliveryCharges(session);
   // Read once for the whole basket, not seller by seller: every seller's route, and which lines are pre-orders
   // (a line that isn't one is bought from stock now, as linesFor decides).
   const selling = groups.filter((group) => sellerOf.has(String(group.vendorId)));
-  const routes = region ? await deliveryFeesFrom(selling.map((group) => pickupOf.get(String(group.vendorId)) ?? null), region, charges, session) : [];
+  const routes = place ? await deliveryFeesFrom(selling.map((group) => pickups.get(String(group.vendorId))!), place, charges, session) : [];
   const routeOf = new Map(selling.map((group, index) => [String(group.vendorId), routes[index] ?? null]));
   const preordered = new Set(await linesFor('preorder', selling.flatMap((group) => group.lines), session));
   const parts: Part[] = [];
@@ -128,7 +129,7 @@ export async function quoteAll(userId: Types.ObjectId, region: string | null, se
     const seller = sellerOf.get(String(group.vendorId));
     if (!seller) { problems.push(...unavailableLines(group.lines)); continue; }
     const route = routeOf.get(String(seller._id)) ?? null;
-    const fromRegion = route ? route.fromRegion ?? null : pickupOf.get(String(seller._id)) ?? null;
+    const fromRegion = pickups.get(String(seller._id))!.region;
     const now = group.lines.filter((line) => !preordered.has(line));
     if (now.length) {
       // The seller was just read as approved and open, above.
@@ -170,11 +171,12 @@ export async function quoteAll(userId: Types.ObjectId, region: string | null, se
 
   const later = parts.filter((part) => part.kind === 'preorder');
   const [now, preorder] = [totalsOf(inStock), totalsOf(later)];
+  const missed = parts.filter((part) => part.route && !part.route.available);
   return {
     parts, deliveries, problems, now, preorder,
     total: sum([now?.total ?? 0, preorder?.total ?? 0]),
-    region,
-    unavailable: [...new Set(parts.filter((part) => part.route && !part.route.available).map((part) => part.seller.name))],
+    region: missed[0]?.route?.to ?? place?.region ?? null,
+    unavailable: [...new Set(missed.map((part) => part.seller.name))],
     terms: later.length ? createHash('sha256').update(later.map((part) => `${String(part.seller._id)}:${termsKey(part.preorderItems!)}`).join('|')).digest('base64url').slice(0, 32) : null,
     cart: cart ? { _id: cart._id, version: cart.__v ?? 0 } : null,
   };
@@ -264,15 +266,15 @@ export interface OneCheckoutInput {
  */
 export async function placeAll(input: OneCheckoutInput, session: ClientSession) {
   const { user } = input;
-  const { region, shippingAddress } = await customerAddress(user._id, input.addressId, session);
-  const quote = await quoteAll(user._id, region, session);
+  const { place, shippingAddress } = await customerAddress(user._id, input.addressId, session);
+  const quote = await quoteAll(user._id, place, session);
   if (quote.problems.length) {
     const problems = shownProblems(quote.problems);
     throw new HttpError(409, problemMessage(problems[0]!), { problems });
   }
   if (!quote.parts.length || !quote.cart) throw new HttpError(409, 'Your basket is empty', { code: 'empty' });
   if (quote.unavailable.length)
-    throw new HttpError(409, `GreenFarm can't deliver ${quote.unavailable.join(' and ')}'s items to ${region} yet. Remove them from your basket, or choose another address.`, { code: 'delivery_unavailable' });
+    throw new HttpError(409, `GreenFarm can't deliver ${quote.unavailable.join(' and ')}'s items to ${quote.region} yet. Remove them from your basket, or choose another address.`, { code: 'delivery_unavailable' });
   if (cents(input.expectedTotal) !== cents(quote.total))
     throw new HttpError(409, `Your order now comes to ${cedis(quote.total)}. Please check it and place your order again.`, { code: 'total_changed', quote: publicOneQuote(quote) });
   if (quote.terms !== input.expectedTerms)

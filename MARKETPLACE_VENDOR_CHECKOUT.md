@@ -76,7 +76,17 @@ Before switching it on:
 
 ## Delivery fee rules
 
-`backend/services/deliveryFees.ts`, `deliveryFeeFor(vendorId, toRegion)`:
+`backend/services/deliveryFees.ts`, `deliveryFeeFor(vendorId, { region, city })`. The fee is for each different product.
+
+The owner chooses one **pricing method** on Delivery Fee & Rates:
+
+| Method | Fee |
+| --- | --- |
+| `fixed` | The standard fee, everywhere |
+| `zone` (the default) | The route's own fee, otherwise the standard fee |
+| `distance` | `distanceBase` + kilometres × `distancePerKm` |
+
+A route goes from one shop, or every shop in a region, to one town or a whole region. The most exact route wins: shop to town, shop to region, region to town, region to region. With the `zone` method:
 
 | Situation | Fee | Can order? |
 | --- | --- | --- |
@@ -86,7 +96,9 @@ Before switching it on:
 | Order's items over GH₵250 | Free | Yes (if the route is delivered) |
 
 - **Pickup region:** GreenFarm uses the store region from config (`pricing.storeRegion`, "Greater Accra"); an independent seller uses its registered `administration.region`.
-- **Delivery region:** the region of the customer's chosen saved address.
+- **Delivery place:** the region of the customer's chosen address, and the town when `config/towns.ts` knows the city they typed. An unknown town uses the region's routes.
+- **Not delivered** stops checkout with every method.
+- **Kilometres** are an estimate: the straight line between the two town centres × 1.3. No map service is used.
 - **Free delivery** applies on any delivered route. It never makes an undelivered route orderable.
 - **Fees** must be between GH₵0 and GH₵1,000, with at most 2 decimals.
 
@@ -97,7 +109,9 @@ Before switching it on:
 | `GET /api/checkout/:vendorSlug/quote?addressId=` | customer, 300 per 15 min | That seller's lines from the customer's cart, priced, with the delivery fee to the address. `delivery` is `null` until an address is given |
 | `POST /api/checkout/:vendorSlug/orders` | customer, 20 per hour (shared with `POST /api/orders`) | Places one order for that seller. Needs the `Idempotency-Key` header. `201 {order}`, or `200 {order}` for a replay |
 | `GET /api/admin/delivery/rates` | staff with `delivery:read` | Every rate with its recent changes, the regions and the defaults |
-| `PUT /api/admin/delivery/rates` | staff with `delivery:write`, 120 per min | Adds or updates the rate for `{fromRegion, toRegion, fee, active}` |
+| `PUT /api/admin/delivery/rates` | staff with `delivery:write`, 120 per min | Adds or updates the rate for `{seller or fromRegion, toRegion, town?, fee, active}` |
+| `DELETE /api/admin/delivery/rates/:id` | staff with `delivery:write` | Takes a route off the list. Its record and history are kept |
+| `GET /api/admin/delivery/estimate` | staff with `delivery:read` | The calculator: the fee between two places, with any of the three methods |
 | `POST /api/orders` | customer | Kept for older pages. Places one seller's order; several sellers in one request → 409 "Each seller is checked out separately" |
 | `POST /api/orders/quote` | anyone | Unchanged public cart quote, grouped by seller |
 | `GET /api/orders/checkouts/:id`, `POST …/cancel` | the customer who placed it | Kept so receipts from the combined checkout stay readable and cancellable |
