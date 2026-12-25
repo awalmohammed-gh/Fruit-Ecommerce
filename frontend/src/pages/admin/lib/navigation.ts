@@ -56,7 +56,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
-import { adminCan, type AdminAccount } from "../../../frontApisRoute/auth";
+import { adminCan, adminLocked, type AdminAccount } from "../../../frontApisRoute/auth";
 import type { AdminBadgeKey } from "../../../utils/navBadges";
 
 /** badge: the waiting-work count shown beside the link (utils/navBadges.ts), when the operator's duty has one. */
@@ -181,8 +181,8 @@ const pagePermissions: Record<string, string[]> = {
 export function visibleAdminNavigation(admin: AdminAccount | null) {
   return adminNavigation.map(section => ({
     ...section, items: section.items.filter(item => item.to === "/admin/settings" ||
-      (item.to === "/admin/dashboard" && !!admin && !admin.mustChangePassword && admin.permissions.length > 0) ||
-      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" : adminCan(admin, ...(pagePermissions[item.to] ?? [])))),
+      (item.to === "/admin/dashboard" && !!admin && !adminLocked(admin) && admin.permissions.length > 0) ||
+      (SUPER_ADMIN_PAGES.has(item.to) ? admin?.platformRole === "super-admin" && !adminLocked(admin) : adminCan(admin, ...(pagePermissions[item.to] ?? [])))),
   })).filter(section => section.items.length);
 }
 
@@ -195,7 +195,7 @@ export function adminMayOpen(admin: AdminAccount | null, pathname: string) {
 }
 
 export function adminLanding(admin: AdminAccount) {
-  if (admin.mustChangePassword) return "/admin/settings?section=security";
+  if (adminLocked(admin)) return "/admin/settings?section=security";
   return visibleAdminNavigation(admin)[0]?.items[0]?.to ?? "/admin/settings?section=security";
 }
 

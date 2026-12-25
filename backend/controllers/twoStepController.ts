@@ -6,7 +6,7 @@
  * unlocked computer can do neither.
  */
 import type { Request, Response } from 'express';
-import { endAllSessions, managedAdmin, startAdminSession } from '../middleware/auth.js';
+import { endAllSessions, managedAdmin, startAdminSession, twoStepRequired } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { signInLock } from '../middleware/rateLimit.js';
 import { passwordProof } from '../middleware/recentPassword.js';
@@ -22,8 +22,10 @@ const tell = (title: string, message: string) => notifyAdmin('systemAlerts', { t
 export function twoStepController(config: AppConfig) {
   // The password shares its count with the change-password form; codes have their own, so neither can reset the other.
   const provePassword = passwordProof(config), codes = signInLock('admin-code', config.loginLockout);
+  const required = (req: Request) => twoStepRequired(config, req.admin.platformRole, req.admin.permissions);
   return {
-    status: async (req: Request, res: Response) => { res.json(await twoStepStatus(config, req.admin.email)); },
+    // `required`: this account may only work with the step on (middleware/auth.ts twoStepRequired), so turning it off locks the dashboard.
+    status: async (req: Request, res: Response) => { res.json({ ...await twoStepStatus(config, req.admin.email), required: required(req) }); },
     begin: async (req: Request, res: Response) => {
       if (req.admin.mustChangePassword) throw new HttpError(403, 'Change your temporary password first');
       if ((await twoStepStatus(config, req.admin.email)).on) throw new HttpError(409, 'The second step is already on. Turn it off first to use another phone.');
@@ -39,7 +41,8 @@ export function twoStepController(config: AppConfig) {
       await endAllSessions('admin', _id);
       await startAdminSession(res, config, platformRole === 'platform-admin' ? await managedAdmin(_id) ?? undefined : undefined);
       await tell('Second sign-in step turned on', `${fullName} now needs a code from their phone to sign in.`);
-      res.json({ backupCodes });
+      // The profile too, so a dashboard that was waiting for the step opens without signing in again.
+      res.json({ backupCodes, admin: { ...req.admin, mustTurnOnSecondStep: false } });
     },
     disable: async (req: Request, res: Response) => {
       const { email, fullName } = req.admin;
@@ -52,7 +55,8 @@ export function twoStepController(config: AppConfig) {
       await codes.clear(email);
       await disableTwoStep(email);
       await tell('Second sign-in step turned off', `${fullName} can now sign in with a password only. If this wasn't them, change the password now.`);
-      res.json({ on: false, backupCodesLeft: 0 });
+      // Allowed even where the step is required, to move to another phone: the dashboard then waits until it is on again.
+      res.json({ on: false, backupCodesLeft: 0, required: required(req), admin: { ...req.admin, mustTurnOnSecondStep: required(req) } });
     },
   };
 }

@@ -1,12 +1,13 @@
 /** Updates the authenticated operator's preferences and rotates credentials for that identity only. */
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
-import AdminSettings, { ADMIN_ALERT_KEYS, MAX_LOW_STOCK } from '../models/AdminSettings.js';
-import { adminProfile, adminVersion, authenticateAdmin, endAllSessions, managedAdmin, startAdminSession, storedAdmin } from '../middleware/auth.js';
+import AdminSettings, { ADMIN_ALERT_KEYS, MAX_LOW_STOCK, type AdminSettingsDocument } from '../models/AdminSettings.js';
+import { type AdminProfile, adminProfile, adminVersion, authenticateAdmin, endAllSessions, managedAdmin, startAdminSession, storedAdmin } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import * as validate from '../middleware/validate.js';
 import { signInLock } from '../middleware/rateLimit.js';
 import { notifyAdmin } from '../services/notifications.js';
+import { twoStepStatus } from '../services/twoStep.js';
 import type { AppConfig } from '../types.js';
 import { fieldName } from '../middleware/fieldName.js';
 
@@ -23,6 +24,9 @@ function onlyFields(body: unknown, allowed: readonly string[]) {
 
 export function adminSettingsController(config: AppConfig) {
   const attempts = signInLock('admin-password', config.loginLockout);
+  // Neither form changes the second step; its state is read again so the profile stays exact.
+  const profileOf = async (account: AdminSettingsDocument, role: AdminProfile['platformRole']) =>
+    adminProfile(config, account, role, (await twoStepStatus(config, account.email)).on);
   return {
     profile: async (req: Request, res: Response) => {
       onlyFields(req.body, ['fullName', 'phone', 'avatar']);
@@ -30,7 +34,7 @@ export function adminSettingsController(config: AppConfig) {
       if (!Object.keys(fields).length) throw new HttpError(400, 'There are no changes to save');
       const account = await AdminSettings.findOneAndUpdate({ email: req.admin.email }, { $set: fields }, { returnDocument: "after", runValidators: true });
       if (!account) throw new HttpError(404, 'Admin account not found');
-      res.json({ message: 'Account updated successfully', admin: adminProfile(config, account, req.admin.platformRole) });
+      res.json({ message: 'Account updated successfully', admin: await profileOf(account, req.admin.platformRole) });
     },
     password: async (req: Request, res: Response) => {
       onlyFields(req.body, ['currentPassword', 'newPassword', 'confirmPassword']);
@@ -60,7 +64,7 @@ export function adminSettingsController(config: AppConfig) {
       // A record in the bell, so a change nobody expected is noticed. The password change itself has succeeded.
       await notifyAdmin('systemAlerts', { title: 'Admin password changed', message: 'A platform administrator changed their password and signed out their other sessions.' })
         .catch(() => console.error('Unable to record the admin password alert'));
-      res.json({ message: 'Password changed. Other admin sessions have been signed out.', admin: adminProfile(config, account, req.admin.platformRole) });
+      res.json({ message: 'Password changed. Other admin sessions have been signed out.', admin: await profileOf(account, req.admin.platformRole) });
     },
     preferences: async (req: Request, res: Response) => {
       const account = await AdminSettings.findOne({ email: req.admin.email });

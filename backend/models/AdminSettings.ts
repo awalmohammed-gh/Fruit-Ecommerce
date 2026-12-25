@@ -47,6 +47,7 @@ const schema = new mongoose.Schema({
     enabledAt: { type: Date, default: null },
     lastStep: { type: Number, default: 0 },
     backupCodes: { type: [String], default: [] },
+    noticedFor: { type: String, default: null },
   }, { _id: false }), select: false },
   preferences: { type: preferences, default: () => ({}) },
 }, { timestamps: true, optimisticConcurrency: true });

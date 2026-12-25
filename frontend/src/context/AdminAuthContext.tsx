@@ -25,6 +25,10 @@ interface AdminAuth {
   logout: (everywhere?: boolean) => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
   changePassword: (current: string, next: string, confirmation: string) => Promise<string>;
+  /** The second sign-in step's first code: turns it on, opens a dashboard that was waiting for it, and gives the backup codes. */
+  enableTwoStep: (code: string) => Promise<string[]>;
+  /** Turns the second step off; where it is required the dashboard then waits on Settings, Security until it is on again. */
+  disableTwoStep: (password: string, code: string) => Promise<void>;
 }
 const AdminAuthContext = createContext<AdminAuth | undefined>(undefined);
 
@@ -110,9 +114,19 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     announceSessionChange("admin");
     return result.message;
   };
+  const enableTwoStep = async (code: string) => {
+    const result = await adminSettingsApi.enableTwoStep(code);
+    setAdmin(result.admin);
+    announceSessionChange("admin");
+    return result.backupCodes;
+  };
+  const disableTwoStep = async (password: string, code: string) => {
+    setAdmin((await adminSettingsApi.disableTwoStep(password, code)).admin);
+    announceSessionChange("admin");
+  };
 
   return (
-    <AdminAuthContext.Provider value={{ admin, isAuthenticated: !!admin, loading: checkedAttempt !== attempt, login, logout, updateProfile, changePassword, enterSignIn: setSignInPath, onSignInPage }}>
+    <AdminAuthContext.Provider value={{ admin, isAuthenticated: !!admin, loading: checkedAttempt !== attempt, login, logout, updateProfile, changePassword, enableTwoStep, disableTwoStep, enterSignIn: setSignInPath, onSignInPage }}>
       {children}
     </AdminAuthContext.Provider>
   );

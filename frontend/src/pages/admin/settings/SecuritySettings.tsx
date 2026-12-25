@@ -1,7 +1,7 @@
 /**
  * SecuritySettings: Settings → Security: the operator's own password, second sign-in step and Sign out everywhere. Module: pages/admin/settings.
  * Someone with a temporary password is brought here first (routes/AdminRoute.tsx) and doesn't see the second step yet; the
- * server refuses everything else until it is changed.
+ * server refuses everything else until it is changed. Where the second step is required, they are kept here until it is on too.
  */
 import { useState, type FormEvent } from "react";
 import { EyeIcon, EyeOffIcon, LoaderCircleIcon, LockKeyholeIcon } from "lucide-react";

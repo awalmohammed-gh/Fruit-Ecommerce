@@ -25,11 +25,16 @@ export interface RegisterInput {
 // Platform operators have their own session. The super admin is configured on the backend.
 export interface AdminAccount { _id: string; fullName: string; email: string; phone: string; avatar: string; isActive: boolean; lastLoginAt: string | null; role: "admin"; createdAt: string;
   platformRole: "super-admin" | "platform-admin"; permissions: string[]; mustChangePassword: boolean;
+  /** The second sign-in step must be turned on before any work opens (the super admin, and money, seller or customer duties). */
+  mustTurnOnSecondStep: boolean;
 }
+
+/** Something to do in Settings, Security before the dashboard opens: a temporary password, or the second sign-in step. */
+export const adminLocked = (admin: AdminAccount) => admin.mustChangePassword || admin.mustTurnOnSecondStep;
 
 /** Presentation only. The backend checks current permissions separately for every request. */
 export function adminCan(admin: AdminAccount | null, ...permissions: string[]) {
-  return !!admin && !admin.mustChangePassword &&
+  return !!admin && !adminLocked(admin) &&
     (admin.platformRole === "super-admin" || permissions.some(permission => admin.permissions.includes(permission)));
 }
 export type ProfileInput = Partial<Pick<AuthUser, "fullName" | "phone" | "avatar">>;

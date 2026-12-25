@@ -23,7 +23,9 @@ import {
 import { revokeResetTokens } from "../services/passwordReset.js";
 import { deviceLabel } from "../services/deviceLabel.js";
 import { notifyAdmin, notifyAdminSignIn } from "../services/notifications.js";
-import { twoStepStatus, useCode } from "../services/twoStep.js";
+import { staleTwoStepNoticed, twoStepStatus, useCode } from "../services/twoStep.js";
+import { sendEmail, storefrontLink } from "../services/email.js";
+import { twoStepResetEmail } from "../services/emailTemplates.js";
 import { WRONG_CODE } from "./twoStepController.js";
 import type { AppConfig } from "../types.js";
 
@@ -43,6 +45,21 @@ export function authController(config: AppConfig) {
         : "Too many wrong passwords or codes were entered for the admin account from one place. Sign-in from there is paused for up to 15 minutes.",
     }).catch(() => console.error("Unable to record the admin sign-in alert"));
     throw new HttpError(401, message);
+  }
+  /**
+   * Tells the owner that an administrator's second step was switched off by new sign-in settings: in the bell, and by email
+   * when email is set up. Neither stops the sign-in when it fails; the failure is logged without details.
+   */
+  async function tellStepReset(email: string) {
+    const security = "/admin/settings?section=security";
+    await notifyAdmin("systemAlerts", {
+      title: "Second sign-in step switched off",
+      message: `The second step of ${email} was switched off because the server's sign-in settings changed. Turn it on again; if you didn't change them, change the admin password now.`,
+      link: security,
+    }).catch(() => console.error("Unable to record the two-step reset alert"));
+    if (config.email && config.admin) await sendEmail(config.email, twoStepResetEmail({
+      to: config.admin.email, account: email, link: storefrontLink(config.siteUrl, config.secureCookies, security),
+    })).catch(() => console.error("Unable to send the two-step reset email"));
   }
   /** The alert for a finished admin sign-in. When it can't be saved that is logged, and the sign-in still goes ahead. */
   const tellSignIn = (req: Request, account: AdminSettingsDocument) =>
@@ -91,9 +108,13 @@ export function authController(config: AppConfig) {
       await signIns.check(req, res, key);
       const identity = await authenticateAdmin(config, email, password);
       if (!identity) return refuseAdmin(req, email, "Admin email or password is incorrect");
+      // A step switched off by new sign-in settings on the server (the way back in after losing the phone): the owner is
+      // told once, by bell and email, so a change they didn't make doesn't go unnoticed.
+      if (await staleTwoStepNoticed(config, email)) await tellStepReset(email);
       // The second step, when this administrator turned it on. The form sends the password again with the code, so nothing
       // is signed in, stored or handed out between the two. Failures are only cleared once both are right.
-      if ((await twoStepStatus(config, email)).on) {
+      const twoStepOn = (await twoStepStatus(config, email)).on;
+      if (twoStepOn) {
         const code = validate.text(req.body, "code", { max: 20 });
         if (!code) return void res.json({ needsCode: true });
         const used = await useCode(config, email, code);
@@ -109,14 +130,14 @@ export function authController(config: AppConfig) {
         if (!account) throw new HttpError(401, 'Admin email or password is incorrect');
         await startSession(res, config, 'admin', account._id, identity.version);
         await tellSignIn(req, account);
-        return void res.json({ message: 'Signed in', admin: adminProfile(config, account, 'platform-admin') });
+        return void res.json({ message: 'Signed in', admin: adminProfile(config, account, 'platform-admin', twoStepOn) });
       }
       const account = await AdminSettings.findOneAndUpdate({ email: config.admin!.email }, {
         $set: { lastLoginAt: new Date() }, $setOnInsert: { bootstrapVersion: adminVersion(config) },
       }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true });
       await startSession(res, config, 'admin', 'admin', identity.version);
       await tellSignIn(req, account);
-      res.json({ message: "Signed in", admin: adminProfile(config, account) });
+      res.json({ message: "Signed in", admin: adminProfile(config, account, 'super-admin', twoStepOn) });
     },
     // Restores the admin after a refresh; null when this browser has no admin sign-in.
     adminCurrent: async (req: Request, res: Response) => {

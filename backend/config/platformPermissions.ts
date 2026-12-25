@@ -10,5 +10,11 @@ export const platformPermissions = [
 ] as const;
 
 export type PlatformPermission = typeof platformPermissions[number];
+
+/**
+ * Duties that move money or decide over sellers and customers. An administrator holding any of them, and the super admin,
+ * must have the second sign-in step on before the dashboard opens (security audit GF-02; middleware/platformAuth.ts).
+ */
+export const twoStepPermissions: readonly PlatformPermission[] = ['finance:write', 'vendors:manage', 'customers:write'];
 export const isPlatformPermission = (value: unknown): value is PlatformPermission =>
   platformPermissions.some(permission => permission === value);

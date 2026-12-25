@@ -55,7 +55,7 @@ test('turning it on needs the password and a first code, ends other sign-ins, an
   const owner = browser(app), elsewhere = browser(app);
   await signIn(owner); await signIn(elsewhere);
   await browser(app).get(url).expect(401);
-  assert.deepEqual((await owner.get(url).expect(200)).body, { on: false, backupCodesLeft: 0 });
+  assert.deepEqual((await owner.get(url).expect(200)).body, { on: false, backupCodesLeft: 0, required: false });
   await owner.post(`${url}/begin`).set(header).send({ password: 'not-the-password' }).expect(400);
   await owner.post(`${url}/enable`).set(header).send({ code: '123456' }).expect(400);
   // Started but not finished: a password is still enough, so nobody is locked out half way.
@@ -65,7 +65,7 @@ test('turning it on needs the password and a first code, ends other sign-ins, an
   const { key, link, backupCodes } = await turnOn(owner);
   assert.match(link, new RegExp(`^otpauth://totp/GreenFarm%3Aowner%40greenfarm\\.test\\?secret=${key}&issuer=GreenFarm$`));
   assert.equal(new Set(backupCodes).size, 10);
-  assert.deepEqual((await owner.get(url).expect(200)).body, { on: true, backupCodesLeft: 10 });
+  assert.deepEqual((await owner.get(url).expect(200)).body, { on: true, backupCodesLeft: 10, required: false });
   assert.equal(await signedIn(elsewhere), false, 'signed in with a password alone: ended');
   await owner.post(`${url}/begin`).set(header).send({ password: credentials.password }).expect(409);
 
@@ -116,7 +116,9 @@ test('turning it off needs the password and a code', async () => {
   await off({ password: credentials.password, code: '000' }, 400);
   await off({ password: 'not-the-password', code: backupCodes[0] }, 400);
   assert.equal((await owner.get(url)).body.on, true);
-  assert.deepEqual((await off({ password: credentials.password, code: backupCodes[0] }, 200)).body, { on: false, backupCodesLeft: 0 });
+  const { admin, ...turnedOff } = (await off({ password: credentials.password, code: backupCodes[0] }, 200)).body;
+  assert.deepEqual(turnedOff, { on: false, backupCodesLeft: 0, required: false });
+  assert.equal(admin.mustTurnOnSecondStep, false, 'not required in this test app, so nothing is locked');
   assert.ok((await signIn()).body.admin);
 });
 

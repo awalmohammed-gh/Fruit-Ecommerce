@@ -34,6 +34,7 @@ import DeliveryAssignment from '../models/DeliveryAssignment.js';
 import { GREENFARM_VENDOR_ID, greenFarmOwnership } from '../config/vendorOwnership.js';
 import type { PlatformPermission } from '../config/platformPermissions.js';
 import type { AdminProfile } from '../middleware/auth.js';
+import { adminLock } from '../middleware/platformAuth.js';
 import { auditLog } from './auditLog.js';
 import { ruleAt } from './commission.js';
 import { commissionOn, financeSettings } from './finance.js';
@@ -46,10 +47,13 @@ const independent = { $nin: [GREENFARM_VENDOR_ID, null] };
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
-/** True when the operator holds any of the permissions (the super admin holds all). */
+/**
+ * True when the operator holds any of the permissions (the super admin holds all). False for everyone while a temporary
+ * password or the second sign-in step is still to be done (middleware/platformAuth.ts adminLock).
+ */
 export function operatorCan(admin: AdminProfile, ...permissions: PlatformPermission[]) {
-  return admin.platformRole === 'super-admin' ||
-    (!admin.mustChangePassword && permissions.some((permission) => admin.permissions.includes(permission)));
+  if (adminLock(admin)) return false;
+  return admin.platformRole === 'super-admin' || permissions.some((permission) => admin.permissions.includes(permission));
 }
 
 async function sellers(now: Date, days: number) {

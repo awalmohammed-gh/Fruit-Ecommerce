@@ -616,3 +616,27 @@ export function sellerEmailCodeEmail({ to, name, code, minutes }: SellerEmailCod
   });
   return { to, subject, text, html };
 }
+
+interface TwoStepResetEmail { to: string; account: string; link: string | null }
+
+/**
+ * To the owner when an administrator's second sign-in step was switched off by a change to the server's sign-in settings
+ * (services/twoStep.ts staleTwoStepNoticed): the way back in after losing the phone, so a change they didn't make is noticed.
+ */
+export function twoStepResetEmail({ to, account, link }: TwoStepResetEmail): EmailMessage {
+  const subject = 'The second sign-in step was switched off';
+  const lines = [
+    `The second sign-in step of ${account} was switched off when it signed in, because GreenFarm's sign-in settings on the server were changed.`,
+    'That is the way back in after losing the phone. Turn the step on again in Settings, Security, before working in the dashboard.',
+    "If you didn't change the settings, change the admin password on the server now and sign out every device.",
+  ];
+  const text = ['Hello,', '', ...lines.flatMap((line) => [line, '']), ...(link ? [`Security settings: ${link}`, ''] : []), 'GreenFarm'].join('\n');
+  const html = layout({
+    subject, preview: lines[0]!,
+    content: `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${GREEN};">${escapeHtml(subject)}</h1>
+            ${lines.map((line) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(line)}</p>`).join('\n            ')}
+            ${link ? `<p style="margin:0;font-size:16px;line-height:1.6;"><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:${LEAF};font-weight:700;">Open Security settings</a></p>` : ''}`,
+    footer: `You received this email because ${escapeHtml(to)} is GreenFarm's owner account.`,
+  });
+  return { to, subject, text, html };
+}
