@@ -9,7 +9,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { notificationsApi } from '../frontApisRoute/notifications';
 import type { Account } from '../frontApisRoute/session';
 import { NotificationStore } from '../utils/notificationStore';
-import { NEW_NOTICES_EVENT, PUSH_EVENT } from '../utils/navBadges';
+import { NEW_NOTICES_EVENT, NOTICES_CHANGED_EVENT, PUSH_EVENT } from '../utils/navBadges';
 
 /** A customer's or an administrator's notification switches: turning one on or off changes which notices the server lists. */
 export const noticeVersion = (preferences?: { notifications?: object }) => JSON.stringify(preferences?.notifications);
@@ -34,9 +34,14 @@ function sharedStore(account: Account, ownerId: string, version: string) {
 export function useNotifications(account: Account, ownerId: string, version = '') {
   const store = useMemo(() => sharedStore(account, ownerId, version), [account, ownerId, version]);
   // A push notification arrived while the app is open: the bell asks for it now, not at its next poll.
+  // So does a change made on the Notification Center page.
   useEffect(() => {
     window.addEventListener(PUSH_EVENT, store.refresh);
-    return () => window.removeEventListener(PUSH_EVENT, store.refresh);
+    window.addEventListener(NOTICES_CHANGED_EVENT, store.refresh);
+    return () => {
+      window.removeEventListener(PUSH_EVENT, store.refresh);
+      window.removeEventListener(NOTICES_CHANGED_EVENT, store.refresh);
+    };
   }, [store]);
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   return { ...state, refresh: store.refresh, newest: store.newest, older: store.older, read: store.read, readVisible: store.readVisible, dismiss: store.dismiss, readSelected: store.readSelected, dismissSelected: store.dismissSelected };

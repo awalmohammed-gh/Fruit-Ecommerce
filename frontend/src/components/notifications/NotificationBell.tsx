@@ -3,7 +3,8 @@
  *
  * The panel's list and its actions are NotificationList. Escape closes the panel once the list has nothing to step back from.
  * Props: account ("customer", "admin" or "partner"), ownerId (the signed-in account), indicator, version (see
- * useNotifications). Each header shows the bell only while someone is signed in, so a change of account always starts a new one.
+ * useNotifications), allLink (a page with every notice, shown as "See all" in the panel: management's Notification Center).
+ * Each header shows the bell only while someone is signed in, so a change of account always starts a new one.
  * Hooks: useNotifications (one in-memory NotificationStore per account, which drops any answer for another owner).
  */
 import { useCallback, useId, useRef, useState, type KeyboardEvent } from 'react';
@@ -14,7 +15,7 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import NotificationList from './NotificationList';
 import s from './notifications.module.css';
 
-export default function NotificationBell({ account, ownerId, indicator = "count", version }: { account: Account; ownerId: string; indicator?: "count" | "dot"; version?: string }) {
+export default function NotificationBell({ account, ownerId, indicator = "count", version, allLink }: { account: Account; ownerId: string; indicator?: "count" | "dot"; version?: string; allLink?: string }) {
   const notifications = useNotifications(account, ownerId, version);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -38,6 +39,6 @@ export default function NotificationBell({ account, ownerId, indicator = "count"
         : <span className={s.badge} aria-hidden="true">{notifications.unreadCount > 99 ? '99+' : notifications.unreadCount}</span>)}
     </button>
     <span className="sr-only" role="status" aria-live="polite">{notifications.unreadCount} unread notifications</span>
-    {open && <NotificationList id={panelId} notifications={notifications} onClose={closeAndReturn} onOpened={close} />}
+    {open && <NotificationList id={panelId} notifications={notifications} onClose={closeAndReturn} onOpened={close} allLink={allLink} />}
   </div>;
 }

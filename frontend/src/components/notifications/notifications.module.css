@@ -10,6 +10,7 @@
 .header p { margin: 4px 0 0; font-size: var(--gf-type-caption); color: var(--gf-muted, #657366); }
 .toolbar, .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 11px 18px; font-size: var(--gf-type-caption); border-top: 1px solid var(--gf-border, #dde5d8); }
 .toolbar > span { color: var(--gf-muted, #657366); }
+.footer .all { padding: 5px 0; color: var(--gf-accent, #22643b); font-size: var(--gf-type-button); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .panel button { font: inherit; }
 .toolbar button, .footer button, .error button { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 5px 0; color: var(--gf-accent, #22643b); font-size: var(--gf-type-button); font-weight: 600; cursor: pointer; }
 .panel button:disabled { opacity: .45; cursor: default; }

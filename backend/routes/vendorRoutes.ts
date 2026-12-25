@@ -141,7 +141,9 @@ export function vendorRoutes(config: AppConfig) {
   workspace.get('/notifications', can(null, 'history'), vendorNotifications.list);
   workspace.get('/notifications/unread-count', can(null, 'history'), vendorNotifications.count);
   workspace.patch('/notifications/read-all', can(null, 'history'), teamChanges, vendorNotifications.readAll);
+  workspace.patch('/notifications/dismiss', can(null, 'history'), teamChanges, vendorNotifications.dismiss);
   workspace.patch('/notifications/:id/read', can(null, 'history'), teamChanges, vendorNotifications.read);
+  workspace.patch('/notifications/:id/unread', can(null, 'history'), teamChanges, vendorNotifications.unread);
   router.use('/:vendorSlug', workspace);
   return router;
 }

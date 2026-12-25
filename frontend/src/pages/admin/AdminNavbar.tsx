@@ -82,7 +82,7 @@ export default function AdminNavbar({ menuOpen, onOpenMenu }: AdminNavbarProps) 
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products…" aria-label="Search products" />
       </form>}
 
-      {admin && <NotificationBell account="admin" ownerId={admin._id} version={noticeVersion(preferences)} />}
+      {admin && <NotificationBell account="admin" ownerId={admin._id} version={noticeVersion(preferences)} allLink="/admin/notifications" />}
       <details ref={account} className={styles.account} onKeyDown={(event) => {
         if (event.key === "Escape" && account.current?.open) {
           closeAccount();

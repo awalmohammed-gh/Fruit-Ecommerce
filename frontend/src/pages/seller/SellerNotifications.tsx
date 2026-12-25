@@ -1,154 +1,133 @@
 /**
- * Seller notifications page (Phase 9), at /seller/:slug/notifications: this member's notices for the business, newest
- * first. New, cancelled and delivered orders; stock running low or out; GreenFarm's listing review decisions. Opening
- * a notice marks it read and goes to the order or listing it is about; "Mark all as read" clears the badge.
- * Notices are kept for 90 days.
+ * Seller Notification Center, at /seller/:slug/notifications (Phase 9; redesigned 2026-12-25 after the owner's picture).
+ * This member's notices for the business: orders, stock and listing reviews, earnings and payouts, promotions and
+ * boosts, team changes and GreenFarm's requests (such as accepting a new seller agreement).
  *
- * Module: pages/seller. Parent: SellerLayout (every member; open while the business is suspended). Children:
- * PageHeader, Panel, EmptyState, ErrorState. State: older (pages after the first, with the next cursor), readIds and
- * allReadBefore (notices marked read here), loadingOlder, olderError, busy (mark-all running). Hooks: useSellerWorkspace
- * (slug and the sidebar badge), useResource (the first page), useNavigate, useEffect (badge sync).
- * API: GET /api/vendors/:slug/notifications?before=, PATCH /api/vendors/:slug/notifications/:id/read,
- * PATCH /api/vendors/:slug/notifications/read-all.
- * States: skeleton rows while loading, error with retry, "No notifications yet", "Load older" while more exist.
- * Not reusable outside the seller workspace.
+ * Inbox: chips by kind with counts, search, Today / Yesterday / Earlier, a button on each notice that says where it
+ * goes ("Review & Accept" when the owner still has to accept the agreement), Mark as read or unread, Delete (only from
+ * this member's inbox), Mark all as read, and push on this device beside the list. Notification Settings: the full
+ * push settings for this device, and who in the team gets which notices. Notices are kept for 90 days.
+ *
+ * Module: pages/seller. Parent: SellerLayout (every member; open while the business is suspended).
+ * Children: NotificationCenter, PushCard, PushSettings (lazy). Hooks: useSellerWorkspace (slug and the sidebar badge).
+ * API: GET /api/vendors/:slug/notifications (?kind, unread, q, before), PATCH …/:id/read, …/:id/unread, …/read-all,
+ * …/dismiss.
  *
  * Security: the server picks the notices from the member's own membership and permissions (a catalogue-only member
- * never receives order notices) and keeps read state per person. Links only ever point inside this workspace.
+ * never receives order notices) and keeps read and deleted marks per person. Buttons only open pages of this workspace.
  */
-import { lazy, Suspense, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { BanknoteIcon, BellIcon, CheckCheckIcon, MegaphoneIcon, PackageCheckIcon, PackageXIcon, ShoppingBagIcon, TriangleAlertIcon, UsersIcon, type LucideIcon } from "lucide-react";
-import toast, { errorMessage } from "../../components/toast/toast";
-import PageHeader from "../../components/admin/PageHeader";
-import Panel from "../../components/admin/Panel";
-import { EmptyState, ErrorState } from "../../components/admin/States";
-import ui from "../../components/admin/ui.module.css";
-import { useResource } from "../../hooks/useResource";
+import { lazy, Suspense, useMemo } from "react";
+import {
+  BanknoteIcon, BellIcon, BoxesIcon, ClipboardListIcon, FileTextIcon, InfoIcon, MegaphoneIcon,
+  PackageCheckIcon, PackageXIcon, SettingsIcon, ShieldCheckIcon, ShoppingBagIcon, StarIcon, StoreIcon, TriangleAlertIcon,
+  UsersIcon, WalletIcon, type LucideIcon,
+} from "lucide-react";
+import NotificationCenter, { type CenterKind, type CenterSource } from "../../components/notifications/center/NotificationCenter";
+import PushCard from "../../components/notifications/center/PushCard";
+import { sellerAction } from "../../components/notifications/center/inboxDisplay";
+import s from "../../components/notifications/center/center.module.css";
 import { sellerApi, type SellerNotification } from "../../frontApisRoute/vendors";
-import { relativeDate } from "../admin/lib/format";
-import pages from "../admin/pages.module.css";
 import { useSellerWorkspace } from "./lib/SellerWorkspace";
-import styles from "./SellerLayout.module.css";
 
-/** The icon for a notice, from its type and title. */
+// Only downloaded with the Notification Settings tab.
+const PushSettings = lazy(() => import("../../components/notifications/PushSettings"));
+
+const KINDS: readonly CenterKind[] = [
+  { key: "orders", label: "Orders", icon: ShoppingBagIcon },
+  { key: "store", label: "Store", icon: StoreIcon },
+  { key: "earnings", label: "Earnings", icon: WalletIcon },
+  { key: "promotions", label: "Promotions", icon: MegaphoneIcon },
+  { key: "system", label: "System", icon: InfoIcon },
+];
+
+/** The icon for a notice, from its type, title and page. */
 function iconFor(notice: SellerNotification): LucideIcon {
+  if (notice.link.endsWith("/agreements")) return FileTextIcon;
   if (notice.type === "vendor-order") return ShoppingBagIcon;
   if (notice.type === "vendor-stock") return TriangleAlertIcon;
   if (notice.type === "vendor-listing") return notice.title === "Listing approved" ? PackageCheckIcon : PackageXIcon;
-  if (notice.type === "vendor-promotion") return MegaphoneIcon; // Phase 10 step 5: a listing joined a GreenFarm promotion
-  if (notice.type === "vendor-money") return BanknoteIcon;
+  if (notice.type === "vendor-promotion") return MegaphoneIcon;
+  if (notice.type === "vendor-money") return WalletIcon;
   if (notice.type === "vendor-team") return UsersIcon; // GreenFarm changed the team (security audit GF-06)
   return BellIcon;
 }
 
-// The team member's own devices (a seller works from a customer account): the business choices only.
-const PushSettings = lazy(() => import("../../components/notifications/PushSettings"));
+// The push kinds for a seller team (backend config/pushCategories.ts, group "business").
+const PUSH_ICONS: Record<string, LucideIcon> = {
+  "seller-orders": ClipboardListIcon, "seller-stock": BoxesIcon, "seller-listings": StarIcon, "seller-money": WalletIcon, "seller-promotions": MegaphoneIcon,
+};
+
+// Who in the team receives each kind (the permission each notice needs, in services/notifications.ts and its callers).
+const WHO: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: ShoppingBagIcon, title: "Orders", text: "New orders and pre-orders, cancellations and deliveries. Everyone who can see orders." },
+  { icon: StoreIcon, title: "Stock and listing reviews", text: "Products running low or sold out, and GreenFarm's review of your listings. Everyone who can see products." },
+  { icon: MegaphoneIcon, title: "Promotions and boosts", text: "Promotions starting, ending or reviewed, and boosts starting, ending or stopped. Everyone who can see products." },
+  { icon: BanknoteIcon, title: "Earnings and payouts", text: "Money GreenFarm sent you and payout updates. The owner and those allowed to see earnings." },
+  { icon: UsersIcon, title: "Team changes", text: "When GreenFarm adds, changes or removes someone in your team. The owner and those who manage the team." },
+  { icon: FileTextIcon, title: "Seller agreement", text: "When GreenFarm changes the seller agreement. Only the owner can accept it." },
+];
 
 export default function SellerNotifications() {
-  const { seller, unread, setUnread } = useSellerWorkspace();
-  const navigate = useNavigate();
-  const first = useResource(`seller-notifications:${seller.slug}`, () => sellerApi.notifications(seller.slug));
-  const [older, setOlder] = useState<{ notices: SellerNotification[]; nextBefore: number | null } | null>(null);
-  const [readIds, setReadIds] = useState<ReadonlySet<string>>(new Set());
-  const [allReadBefore, setAllReadBefore] = useState(0);
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const [olderError, setOlderError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { seller, setUnread } = useSellerWorkspace();
+  const slug = seller.slug;
 
-  // The first page carries the member's unread count: keep the sidebar badge in step with it.
-  const firstPage = first.data;
-  useEffect(() => { if (firstPage) setUnread(firstPage.unreadCount); }, [firstPage, setUnread]);
+  const source = useMemo<CenterSource<SellerNotification>>(() => ({
+    list: (filter) => sellerApi.notifications(slug, filter),
+    read: (id) => sellerApi.readNotification(slug, id),
+    unread: (id) => sellerApi.unreadNotification(slug, id),
+    readAll: () => sellerApi.readAllNotifications(slug),
+    dismiss: (ids) => sellerApi.dismissNotifications(slug, ids),
+  }), [slug]);
 
-  const notices = firstPage
-    ? [...firstPage.notifications, ...(older?.notices ?? [])].map(notice => (
-      notice.isRead || readIds.has(notice._id) || notice.sequence <= allReadBefore ? { ...notice, isRead: true } : notice))
-    : null;
-  const nextBefore = older ? older.nextBefore : firstPage?.nextBefore ?? null;
-
-  const loadOlder = async () => {
-    if (nextBefore === null) return;
-    setLoadingOlder(true);
-    setOlderError("");
-    try {
-      const page = await sellerApi.notifications(seller.slug, nextBefore);
-      setOlder(current => ({ notices: [...(current?.notices ?? []), ...page.notifications], nextBefore: page.nextBefore }));
-      setUnread(page.unreadCount);
-    } catch (failure) {
-      setOlderError(errorMessage(failure, "Unable to load older notifications"));
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
-
-  const open = async (notice: SellerNotification) => {
-    if (!notice.isRead) {
-      setReadIds(current => new Set(current).add(notice._id));
-      // Reading is a convenience; the link still opens if it fails.
-      sellerApi.readNotification(seller.slug, notice._id).then(result => setUnread(result.unreadCount), () => undefined);
-    }
-    // Only pages inside this workspace; anything else stays on this page.
-    if (notice.link.startsWith(`/seller/${seller.slug}/`)) navigate(notice.link);
-  };
-
-  const readAll = async () => {
-    setBusy(true);
-    try {
-      const result = await sellerApi.readAllNotifications(seller.slug);
-      setUnread(result.unreadCount);
-      setAllReadBefore(Math.max(0, ...(notices ?? []).map(notice => notice.sequence)));
-    } catch (failure) {
-      toast.error(errorMessage(failure, "Unable to mark notifications as read"));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const settings = (
+    <div className={s.settings}>
+      <section className={`${s.card} ${s.settingsCard}`}>
+        <Suspense fallback={<p role="status">Loading push settings…</p>}><PushSettings account="customer" group="business" /></Suspense>
+      </section>
+      <div className={s.aside}>
+        <section className={`${s.card} ${s.settingsCard}`} aria-labelledby="nc-who">
+          <h2 id="nc-who">Who gets which notices</h2>
+          <p>Each person in your team only gets the notices their role allows.</p>
+          <ul className={s.who}>
+            {WHO.map(({ icon: Icon, title, text }) => (
+              <li key={title}><span className={s.typeIcon}><Icon aria-hidden="true" /></span><div><strong>{title}</strong><span>{text}</span></div></li>
+            ))}
+          </ul>
+        </section>
+        <section className={`${s.card} ${s.settingsCard}`} aria-labelledby="nc-facts">
+          <h2 id="nc-facts">Good to know</h2>
+          <ul className={s.facts}>
+            <li>Notices are kept for 90 days.</li>
+            <li>Reading or deleting a notice only changes your own inbox, never your team's.</li>
+            <li>Turning push off for a kind only stops it on this device. Your inbox keeps every notice.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
 
   return (
-    <div className={styles.page}>
-      <PageHeader title="Notifications" description="Orders, stock and listing reviews for this business. Kept for 90 days."
-        actions={<button type="button" className={`${ui.button} ${ui.secondary}`} disabled={busy || !unread} onClick={() => void readAll()}>
-          <CheckCheckIcon aria-hidden="true" /> Mark all as read
-        </button>} />
-
-      <Panel flush>
-        {first.error && !notices ? <ErrorState message={first.error} onRetry={first.reload} />
-          : !notices ? (
-            <div style={{ padding: 20 }} className={pages.stack16} aria-label="Loading notifications">
-              {[0, 1, 2].map(row => <span key={row} className={ui.skeletonCell} style={{ height: 44 }} />)}
+    <NotificationCenter<SellerNotification>
+      subtitle="Stay updated on your orders, store, earnings and important announcements."
+      kinds={KINDS}
+      source={source}
+      actionFor={(notice) => sellerAction(notice, slug)}
+      iconFor={iconFor}
+      onUnreadChange={setUnread}
+      emptyText="New orders, stock alerts, listing reviews and payouts will show up here."
+      tabs={[{ key: "settings", label: "Notification Settings", icon: SettingsIcon, content: settings }]}
+      aside={(openSettings) => (
+        <>
+          <PushCard account="customer" group="business" icons={PUSH_ICONS} onOpenSettings={openSettings} />
+          <div className={s.safe}>
+            <ShieldCheckIcon aria-hidden="true" />
+            <div>
+              <strong>Your information is safe</strong>
+              <p>On your lock screen, notifications never show payment amounts, references, codes or passwords. The full notice is here after you sign in.</p>
             </div>
-          )
-          : notices.length === 0 ? <EmptyState icon={BellIcon} title="No notifications yet" text="New orders, low stock and listing reviews will show up here." />
-          : (
-            <ul className={pages.list} aria-label="Notifications">
-              {notices.map(notice => {
-                const Icon = iconFor(notice);
-                return (
-                  <li key={notice._id} className={styles.noticeRow}>
-                    <button type="button" onClick={() => void open(notice)} className={styles.notice} data-unread={!notice.isRead || undefined}>
-                      <span className={styles.noticeIcon} data-type={notice.type}><Icon aria-hidden="true" /></span>
-                      <span className={pages.listMain}>
-                        <span className={pages.name}>{notice.title}{!notice.isRead && <span className="sr-only"> (unread)</span>}</span>
-                        <span className={pages.meta}>{notice.message}</span>
-                      </span>
-                      <span className={styles.noticeTime}>{relativeDate(notice.createdAt)}</span>
-                      {!notice.isRead && <span className={styles.unreadDot} aria-hidden="true" />}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        {olderError && <p role="alert" className={ui.hint} style={{ padding: "0 20px", color: "var(--gf-danger)" }}>{olderError}</p>}
-        {notices && nextBefore !== null && (
-          <div style={{ padding: 16, textAlign: "center" }}>
-            <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={loadingOlder} onClick={() => void loadOlder()}>
-              {loadingOlder ? "Loading…" : "Load older"}
-            </button>
           </div>
-        )}
-      </Panel>
-      <Panel><Suspense fallback={null}><PushSettings account="customer" group="business" /></Suspense></Panel>
-    </div>
+        </>
+      )}
+    />
   );
 }
