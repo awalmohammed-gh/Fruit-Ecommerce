@@ -44,6 +44,10 @@ export interface AppConfig {
   // twoStepPermissions), must turn on the second sign-in step before the dashboard opens. Always on in production;
   // off on a development computer and in tests unless they ask for it. Not an environment setting, so it can't be switched off live.
   requireAdminTwoStep: boolean;
+  // SUPER_ADMIN_TWO_STEP=later: only the super admin may open the dashboard without the second step, until the owner
+  // turns it on (2026-12-25, the owner's choice). Staff with money, seller or customer duties still need it. Remove it
+  // once the step is on; LAUNCH_CHECKLIST.md.
+  superAdminTwoStepLater: boolean;
   // MARKETPLACE_CHECKOUT=on: customers can buy independent sellers' listings, one order per seller under one
   // checkout receipt (Phase 11, config/marketplaceCheckout.ts). Off by default: GreenFarm's catalogue only.
   marketplaceCheckout: boolean;

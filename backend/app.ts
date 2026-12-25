@@ -92,6 +92,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     // SMTP_* and EMAIL_FROM (services/email.ts); read only when the caller doesn't supply its own transport.
     email: 'email' in overrides ? null : emailFromEnv(),
     verifySignUps: false, requireAdminTwoStep: false,
+    superAdminTwoStepLater: /^later$/i.test(process.env.SUPER_ADMIN_TWO_STEP?.trim() ?? ''),
     marketplaceCheckout: /^(on|true|1)$/i.test(process.env.MARKETPLACE_CHECKOUT?.trim() ?? ''),
     paystack: 'paystack' in overrides ? null : paystackFromEnv(),
     // VAPID_* (services/pushConfig.ts). Read only when the caller doesn't supply its own (tests do, or have none).
@@ -99,6 +100,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
     ...overrides };
   if (!('verifySignUps' in overrides)) config.verifySignUps = config.secureCookies || config.email !== null;
   if (!('requireAdminTwoStep' in overrides)) config.requireAdminTwoStep = config.secureCookies;
+  if (config.requireAdminTwoStep && config.superAdminTwoStepLater) console.warn('SUPER_ADMIN_TWO_STEP=later: the Super Admin can open the dashboard without the second sign-in step. Turn it on under Settings, Security, then remove this setting.');
   if (config.verifySignUps && !config.email) console.warn("New customers can't sign up: each sign-up needs an emailed code, and email isn't set up (SMTP_HOST, SMTP_USER, SMTP_PASS, EMAIL_FROM).");
   // Only for an admin from the environment (tests supply their own): without the path nobody can open the form.
   if (config.admin && !config.adminLoginPath && !overrides.admin) console.warn('ADMIN_LOGIN_PATH is not set, so no address opens the admin sign-in form.');

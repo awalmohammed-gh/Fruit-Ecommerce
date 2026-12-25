@@ -270,9 +270,12 @@ export function adminProfile(config: AppConfig, account: AdminSettingsDocument |
     mustTurnOnSecondStep: !twoStepOn && twoStepRequired(config, platformRole, permissions),
   };
 }
-/** Whether this administrator may only work with the second sign-in step on: the super admin, and holders of twoStepPermissions. */
+/**
+ * Whether this administrator may only work with the second sign-in step on: the super admin (unless
+ * SUPER_ADMIN_TWO_STEP=later), and holders of twoStepPermissions.
+ */
 export const twoStepRequired = (config: AppConfig, platformRole: 'super-admin' | 'platform-admin', permissions: readonly string[]) =>
-  config.requireAdminTwoStep && (platformRole === 'super-admin' || twoStepPermissions.some((permission) => permissions.includes(permission)));
+  config.requireAdminTwoStep && (platformRole === 'super-admin' ? !config.superAdminTwoStepLater : twoStepPermissions.some((permission) => permissions.includes(permission)));
 async function currentAdmin(req: Request, res: Response, config: AppConfig) {
   const session = await readSession(req, res, config, 'admin');
   if (!session) return null;
