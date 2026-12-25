@@ -9,24 +9,27 @@
  * Suspending a partner ends their sessions at once (endAllAccess). Assigning or inspecting an independent
  * seller's order is written to that vendor's activity log, and pages of cross-vendor assignments are recorded in
  * the security log. The assignment itself is made by services/delivery.ts inside a transaction.
- * Phase 16: the assignments list always names the statuses it wants, so the page, its total and its tab counts come
- * from the { status, updatedAt, _id } index (backend/DATABASE_INDEXES.md).
+ * What the lists, cards, activity and map read is in services/deliveryList.ts. Giving several orders at once
+ * (assignMany) runs the same assignOrder as one order, each in its own transaction.
  */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import DeliveryPartner, {
   APPLICATION_STATUSES,
+  TRANSPORT_TYPES,
   type ApplicationStatus,
 } from "../models/DeliveryPartner.js";
-import DeliveryAssignment, {
-  DELIVERY_STATUSES,
-  type DeliveryStatus,
-} from "../models/DeliveryAssignment.js";
+import DeliveryAssignment from "../models/DeliveryAssignment.js";
 import Order from "../models/Order.js";
 import * as validate from "../middleware/validate.js";
 import { HttpError } from "../middleware/errors.js";
-import { present, transaction, withPartner } from "../services/orders.js";
-import { auditPlatformOrder } from '../models/VendorActivity.js';
+import { present, transaction } from "../services/orders.js";
+import VendorActivity, { auditPlatformOrder } from '../models/VendorActivity.js';
+import Vendor from "../models/Vendor.js";
+import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
+import {
+  CAN_DELIVER, TRACKING_GROUPS, deliveryIds, deliveryOverview, lastAttempts, recentActivity, ridersOut, tabCounts, waitingPage, type DeliveryFilters,
+} from "../services/deliveryList.js";
 import { securityLog } from '../services/securityLog.js';
 import {
   applicationRow,
@@ -34,17 +37,23 @@ import {
   pickupFor,
   pickupPoints,
   workloadFor,
+  NO_WORK,
 } from "../services/delivery.js";
 import { adminOrderView } from "./adminOrderController.js";
-import { NEEDS_RIDER, forStaff, isDeliveryWork } from "../services/staffOrders.js";
+import { forStaff, isDeliveryWork } from "../services/staffOrders.js";
 import { operatorCan } from "../services/platformOverview.js";
 import { hashReference, newReference } from "./deliveryController.js";
+import { regions } from "../config/regions.js";
 import { endAllAccess } from "../middleware/auth.js";
 import type { AppConfig } from "../types.js";
 import { cashHeld, riderPayments } from "../services/riderPayments.js";
 import { recordOperation } from "../models/PlatformOperation.js";
 
 const PAGE_SIZE = 15;
+/** The most orders one request may give to riders; the page sends more in several. */
+const MOST_AT_ONCE = 20;
+/** The most events one request may ask for. */
+const MOST_EVENTS = 50;
 const param = (req: Request, key: string) =>
   typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "";
 const escapeRegex = (value: string) =>
@@ -80,19 +89,21 @@ const REVIEW_MESSAGE: Record<ApplicationStatus, string> = {
   Pending: "moved back to pending",
 };
 
-// Tracking filters; each groups one or more delivery statuses.
-export const TRACKING_GROUPS: Record<string, DeliveryStatus[]> = {
-  assigned: ["Assigned", "Accepted"],
-  "picked-up": ["Picked Up"],
-  "on-the-way": ["On The Way"],
-  delivered: ["Delivered"],
-  failed: ["Failed Delivery", "Declined"],
-  closed: ["Reassigned", "Cancelled"],
-};
-
 const PARTNER_FIELDS = "fullName phone email region transportType vehicleType";
 const ORDER_FIELDS =
-  "number customer.name shippingAddress deliveryInstructions status total isPaid paymentMethod payment.method payment.reference";
+  "number customer.name shippingAddress deliveryInstructions status total isPaid paymentMethod payment.method payment.reference createdAt vendorId trip";
+
+/** The filters of the two lists, from the address. A seller is checked to exist; services/deliveryList.ts checks the rest. */
+async function filtersOf(req: Request): Promise<DeliveryFilters> {
+  const vendor = param(req, "vendor");
+  const vendorId = vendor ? new mongoose.Types.ObjectId(validate.id(vendor, "Vendor ID")) : null;
+  if (vendorId && !vendorId.equals(GREENFARM_VENDOR_ID)) {
+    if (!await Vendor.exists({ _id: vendorId })) throw new HttpError(404, "Vendor not found");
+    // As on the Orders page, looking through one seller's orders is written in that seller's activity.
+    await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-orders-viewed' });
+  }
+  return { q: param(req, "q").slice(0, 100), vendorId, area: param(req, "area"), payment: param(req, "payment"), days: param(req, "days") };
+}
 
 // Management of delivery partner applications, partners and assignments.
 export function deliveryAdminController(_config: AppConfig) {
@@ -116,6 +127,11 @@ export function deliveryAdminController(_config: AppConfig) {
           { phone: pattern },
         ];
       }
+      const region = param(req, "region"), transport = param(req, "transport");
+      if (region && !regions.includes(region)) throw new HttpError(400, "Choose an area from the list");
+      if (transport && !(TRANSPORT_TYPES as readonly string[]).includes(transport)) throw new HttpError(400, "Choose a means of transport from the list");
+      if (region) base.region = region;
+      if (transport) base.transportType = transport;
       const filter = status ? { ...base, applicationStatus: status } : base;
       const page = pageOf(req);
       const limit = limitOf(req);
@@ -152,9 +168,11 @@ export function deliveryAdminController(_config: AppConfig) {
       if (!partner) throw new HttpError(404, "Application not found");
       const workload = (await workloadFor([partner._id])).get(
         String(partner._id),
-      ) ?? { activeDeliveries: 0, completedDeliveries: 0 };
+      ) ?? NO_WORK;
+      // Someone turned down earlier who applied again: when, and what they were told.
+      const before = partner.previousApplication ? await DeliveryPartner.findById(partner.previousApplication).select("createdAt rejectionReason").lean() : null;
       const { __v: _v, ...fields } = partner.toObject();
-      res.json({ application: { ...fields, ...workload } });
+      res.json({ application: { ...fields, ...workload, ...(before && { before: { appliedAt: before.createdAt, reason: before.rejectionReason } }) } });
     },
     review: async (req: Request, res: Response) => {
       validate.bodyObject(req.body);
@@ -258,11 +276,7 @@ export function deliveryAdminController(_config: AppConfig) {
       // Only activated, active partners can sign in, so only they can take a delivery.
       const partners = await DeliveryPartner.find(
         available
-          ? {
-              applicationStatus: "Approved",
-              accountActivated: true,
-              isActive: true,
-            }
+          ? CAN_DELIVER
           : { applicationStatus: { $in: ["Approved", "Suspended"] } },
       ).sort({ fullName: 1 });
       const ids = partners.map((partner) => partner._id);
@@ -274,28 +288,37 @@ export function deliveryAdminController(_config: AppConfig) {
         ...applicationRow(partner),
         cashHeld: finance ? cash(partner) : null,
         atCashLimit: cash(partner) > 0 && cash(partner) >= cashLimit,
-        ...(workload.get(String(partner._id)) ?? {
-          activeDeliveries: 0,
-          completedDeliveries: 0,
-        }),
+        ...(workload.get(String(partner._id)) ?? NO_WORK),
       }));
       if (available)
         rows.sort((a, b) => a.activeDeliveries - b.activeDeliveries);
       res.json({ partners: rows, cashLimit: finance ? cashLimit : null });
     },
 
-    /** GET ?page: confirmed orders nobody carries, the oldest first. */
+    /** GET /delivery/overview: the cards, the choices of the filters, and riders and waiting orders per region. */
+    overview: async (_req: Request, res: Response) => res.json({ overview: await deliveryOverview() }),
+    /** GET /delivery/activity?limit: the latest steps of every delivery, and orders packed for their first rider. */
+    activity: async (req: Request, res: Response) => res.json({ events: await recentActivity(Math.min(limitOf(req), MOST_EVENTS)) }),
+    /** GET /delivery/map: riders who have an order now, and where each was last seen. Each look is in the security log. */
+    map: async (req: Request, res: Response) => {
+      const riders = await ridersOut();
+      if (riders.length) securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
+      res.json({ riders });
+    },
+
+    /**
+     * GET /delivery/orders?issues=&q=&vendor=&area=&payment=&days=&page=&limit= : confirmed orders nobody carries, the
+     * oldest first. issues=true: only those a rider could not deliver or turned down. Each says where it is collected
+     * and, when it came back, who tried last and why it didn't work.
+     */
     waiting: async (req: Request, res: Response) => {
-      const page = pageOf(req), limit = limitOf(req);
-      const [orders, total] = await Promise.all([
-        withPartner(Order.find(NEEDS_RIDER).sort({ createdAt: 1, _id: 1 }).skip((page - 1) * limit).limit(limit)),
-        Order.countDocuments(NEEDS_RIDER),
-      ]);
-      const points = await pickupPoints(orders);
+      const page = pageOf(req), limit = limitOf(req), issues = param(req, "issues") === "true", filters = await filtersOf(req);
+      const [orders, counts] = await Promise.all([waitingPage(filters, issues, page, limit), tabCounts(filters)]);
+      const [points, attempts] = await Promise.all([pickupPoints(orders), lastAttempts(orders)]);
       if (orders.length) securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
       res.json({
-        orders: orders.map((order) => ({ ...forStaff(present(order, "admin"), req.admin), pickupFrom: pickupFor(points, order) })),
-        pagination: pagination(page, total, limit),
+        orders: orders.map((order) => ({ ...forStaff(present(order, "admin"), req.admin), pickupFrom: pickupFor(points, order), lastAttempt: attempts.get(String(order._id)) ?? null })),
+        counts, pagination: pagination(page, issues ? counts.issues! : counts.waiting!, limit),
       });
     },
     /** One order, only if it is or was delivery's work; any other is "not found". */
@@ -327,73 +350,58 @@ export function deliveryAdminController(_config: AppConfig) {
       });
     },
 
+    /**
+     * POST /delivery/assign { orders: [{ orderId, partnerId }], notes }: gives orders that have no rider to riders, one
+     * after another. Each stands on its own: one that can't be given (cancelled meanwhile, a seller hasn't confirmed)
+     * is reported and the others still go through. An order that got another rider meanwhile is never taken from them.
+     * @returns 200 { given: [orderId], refused: [{ id, reason }] }.
+     */
+    assignMany: async (req: Request, res: Response) => {
+      validate.bodyObject(req.body);
+      const notes = validate.text(req.body, "notes", { max: 500 }), { orders: asked } = req.body;
+      if (!Array.isArray(asked) || !asked.length || asked.length > MOST_AT_ONCE) throw new HttpError(400, `Choose 1 to ${MOST_AT_ONCE} orders`);
+      const wanted = new Map(asked.map((row: { orderId?: unknown; partnerId?: unknown } | null) => [validate.id(row?.orderId, "Order ID"), validate.id(row?.partnerId, "Delivery partner")]));
+      const given: string[] = [], refused: { id: string; reason: string }[] = [];
+      for (const [id, partnerId] of wanted) {
+        try {
+          await transaction(async (session) => {
+            const now = await Order.findById(id).select("deliveryPartner").session(session).lean();
+            // The other parts of one customer's checkout go to the rider together, so this one may already be theirs.
+            if (now?.deliveryPartner?.equals(partnerId)) return;
+            if (now?.deliveryPartner) throw new HttpError(409, "Another rider was given this order meanwhile");
+            const { order } = await assignOrder(id, partnerId, notes, req.admin.email, session);
+            await auditPlatformOrder(order, req.admin, 'platform-delivery-assigned', session);
+          });
+          given.push(id);
+        } catch (error) {
+          // Only the rules' own answers are passed on; a real fault stops here and is answered like any other.
+          if (!(error instanceof HttpError)) throw error;
+          refused.push({ id, reason: error.message });
+        }
+      }
+      res.json({ given, refused });
+    },
+
+    /** GET /delivery/assignments?status=&q=&vendor=&area=&payment=&days=&page=&limit= : deliveries, the newest change first. */
     assignments: async (req: Request, res: Response) => {
       const group = param(req, "status");
-      if (group && !TRACKING_GROUPS[group])
-        throw new HttpError(
-          400,
-          `status must be one of ${Object.keys(TRACKING_GROUPS).join(", ")}`,
-        );
-      const base: Record<string, unknown> = {};
-      const search = param(req, "q").replace(/^#/, "").slice(0, 100);
-      if (search) {
-        const pattern = new RegExp(escapeRegex(search), "i");
-        const [orders, partners] = await Promise.all([
-          Order.find({
-            $or: [{ number: pattern }, { "customer.name": pattern }],
-          })
-            .select("_id")
-            .limit(200),
-          DeliveryPartner.find({ fullName: pattern }).select("_id").limit(200),
-        ]);
-        base.$or = [
-          { order: { $in: orders.map((order) => order._id) } },
-          { deliveryPartner: { $in: partners.map((partner) => partner._id) } },
-        ];
-      }
-      // Every assignment has a status from DELIVERY_STATUSES (required, validated). Naming them for "all" lets MongoDB
-      // read the newest changes straight from the { status, updatedAt, _id } index instead of sorting every assignment.
-      const everyStatus = { ...base, status: { $in: [...DELIVERY_STATUSES] } };
-      const filter: Record<string, unknown> = group
-        ? { ...base, status: { $in: TRACKING_GROUPS[group] } }
-        : everyStatus;
-      const page = pageOf(req);
-      const limit = limitOf(req);
-      const [rows, statusCounts] = await Promise.all([
-        DeliveryAssignment.find(filter)
-          .sort({ updatedAt: -1, _id: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .populate("deliveryPartner", PARTNER_FIELDS)
-          .populate("order", ORDER_FIELDS),
-        DeliveryAssignment.aggregate<{ _id: DeliveryStatus; count: number }>([
-          { $match: everyStatus },
-          { $group: { _id: "$status", count: { $sum: 1 } } },
-        ]),
-      ]);
-      // The page's filter is the search plus the group's statuses, so its total is those statuses' counts.
-      const total = statusCounts
-        .filter((row) => !group || TRACKING_GROUPS[group]!.includes(row._id))
-        .reduce((sum, row) => sum + row.count, 0);
-      const counts = Object.fromEntries(
-        Object.entries(TRACKING_GROUPS).map(([key, statuses]) => [
-          key,
-          statusCounts
-            .filter((row) => statuses.includes(row._id))
-            .reduce((sum, row) => sum + row.count, 0),
-        ]),
-      );
-      if (rows.length) securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
+      if (group && !Object.hasOwn(TRACKING_GROUPS, group))
+        throw new HttpError(400, `status must be one of ${Object.keys(TRACKING_GROUPS).join(", ")}`);
+      const page = pageOf(req), limit = limitOf(req), filters = await filtersOf(req);
+      const [ids, counts] = await Promise.all([deliveryIds(filters, group, page, limit), tabCounts(filters)]);
+      const found = await DeliveryAssignment.find({ _id: { $in: ids } })
+        .populate("deliveryPartner", PARTNER_FIELDS)
+        .populate<{ order: Pick<InstanceType<typeof Order>, '_id' | 'vendorId'> | null }>("order", ORDER_FIELDS);
+      const points = await pickupPoints(found.map((row) => row.order));
+      if (found.length) securityLog(req, 'platform-records-read', { account: 'admin', subject: req.admin._id });
       res.json({
-        assignments: rows.map((row) => {
+        assignments: ids.flatMap((id) => {
+          const row = found.find((one) => one._id.equals(id));
+          if (!row) return [];
           const { __v: _v, ...fields } = row.toObject();
-          return fields;
+          return [{ ...fields, pickupFrom: pickupFor(points, row.order) }];
         }),
-        counts: {
-          all: statusCounts.reduce((sum, row) => sum + row.count, 0),
-          ...counts,
-        },
-        pagination: pagination(page, total, limit),
+        counts, pagination: pagination(page, group ? counts[group]! : counts.all!, limit),
       });
     },
     // One delivery with its timeline, plus every earlier attempt on the same order.

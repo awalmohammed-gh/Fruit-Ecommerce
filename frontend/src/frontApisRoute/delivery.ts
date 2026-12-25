@@ -206,10 +206,32 @@ export interface ApplicationDetail extends PartnerApplication {
   statusHistory: { status: ApplicationStatus; note: string; by: string; at: string }[];
   activeDeliveries: number;
   completedDeliveries: number;
+  failedDeliveries: number;
+  lastDeliveredAt: string | null;
+  /** They applied before and were turned down: when, and the reason they were given. */
+  before?: { appliedAt: string; reason: string };
 }
 /** cashHeld: delivered cash orders the rider hasn't handed in yet. Null for staff who don't look after the money. */
-export type PartnerRow = ApplicationRow & { activeDeliveries: number; completedDeliveries: number; cashHeld: number | null; atCashLimit: boolean };
-export type TrackingGroup = "assigned" | "picked-up" | "on-the-way" | "delivered" | "failed" | "closed";
+export type PartnerRow = ApplicationRow & {
+  activeDeliveries: number; completedDeliveries: number; failedDeliveries: number; lastDeliveredAt: string | null; cashHeld: number | null; atCashLimit: boolean;
+};
+/** Tabs of deliveries. open: every delivery a rider still has; failed: every failed attempt ever. */
+export type TrackingGroup = "open" | "assigned" | "picked-up" | "on-the-way" | "delivered" | "failed" | "closed";
+/** waiting: orders without a rider; issues: those of them a rider could not deliver or turned down. */
+export type DeliveryCounts = Record<TrackingGroup | "waiting" | "issues" | "all", number>;
+/** What both lists can be narrowed to. Everything is about the order, except that `q` also finds the rider of a delivery. */
+export interface DeliveryFilters { q?: string; vendor?: string; area?: string; payment?: "collect" | "paid" | ""; days?: string }
+/** An order without a rider. lastAttempt: who tried last and why it didn't work, when it came back. */
+export type WaitingOrder = Order & { lastAttempt: { _id: string; reason: string; at: string | null; riderId: string | null; rider: string } | null };
+export interface AreaNeed { region: string; waiting: number; riders: number }
+export interface DeliveryOverview { counts: DeliveryCounts; sellers: { _id: string; name: string }[]; areas: AreaNeed[] }
+/** One step of a delivery, or ("Ready") an order packed for its first rider. note: why it failed. */
+export interface DeliveryEvent { at: string; kind: DeliveryStatus | "Ready"; number: string; orderId: string; deliveryId: string | null; rider: string; note: string }
+/** A rider with an order now. seen: where their phone was last, only while they are out with it. */
+export interface RiderOut {
+  _id: string; fullName: string; phone: string; transportType: TransportType; seen: { lat: number; lng: number; updatedAt: string } | null;
+  stops: { _id: string; number: string; status: DeliveryStatus; city: string; region: string }[];
+}
 
 /** A delivery assignment with its partner and order, for management tracking. */
 export interface Assignment {
@@ -224,15 +246,17 @@ export interface Assignment {
   history: DeliveryHistoryEntry[];
   createdAt: string;
   updatedAt: string;
+  /** Lists only: where it is collected; null for GreenFarm's own. */
+  pickupFrom?: PickupPoint | null;
   deliveryPartner: { _id: string; fullName: string; phone: string; email?: string; region?: string; transportType?: TransportType; vehicleType?: string } | null;
   order: {
     _id: string; number: string; customer: { name: string }; shippingAddress: OrderAddress; status: OrderStatus; total: number; isPaid: boolean; paymentMethod: "cash"; payment?: { method: PaymentWay; reference?: string };
-    items?: { name: string; unit: string; quantity: number; price: number }[]; createdAt?: string;
+    items?: { name: string; unit: string; quantity: number; price: number }[]; createdAt?: string; trip?: string | null;
   } | null;
 }
 
 export const deliveryAdminApi = {
-  applications: (query: { status?: ApplicationStatus | ""; q?: string; page?: number; limit?: number } = {}) =>
+  applications: (query: { status?: ApplicationStatus | ""; q?: string; region?: string; transport?: string; page?: number; limit?: number } = {}) =>
     apiRequest<{ applications: ApplicationRow[]; counts: Record<ApplicationStatus | "all", number>; pagination: Pagination }>(`/admin/delivery/applications${toQuery(query)}`),
   application: (id: string) => apiRequest<{ application: ApplicationDetail }>(`/admin/delivery/applications/${encodeURIComponent(id)}`),
   review: (id: string, status: ApplicationStatus, reason = "") =>
@@ -240,10 +264,18 @@ export const deliveryAdminApi = {
   // For an approved applicant who lost their reference code; the admin passes the new code on by phone.
   activationCode: (id: string) => apiRequest<{ reference: string; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/activation-code`, json("POST")),
   partners: (available = false) => apiRequest<{ partners: PartnerRow[]; cashLimit: number | null }>(`/admin/delivery/partners${available ? "?available=true" : ""}`),
-  assignments: (query: { status?: TrackingGroup | ""; q?: string; page?: number; limit?: number } = {}) =>
-    apiRequest<{ assignments: Assignment[]; counts: Record<TrackingGroup | "all", number>; pagination: Pagination }>(`/admin/delivery/assignments${toQuery(query)}`),
+  // The cards, the filters' choices and the regions; the latest events; riders with an order now.
+  overview: () => apiRequest<{ overview: DeliveryOverview }>("/admin/delivery/overview"),
+  activity: (limit: number) => apiRequest<{ events: DeliveryEvent[] }>(`/admin/delivery/activity${toQuery({ limit })}`),
+  map: () => apiRequest<{ riders: RiderOut[] }>("/admin/delivery/map"),
+  // Several orders to their riders at once (at most 20 a request); each keeps its own rules, so some can be refused.
+  assignMany: (orders: { orderId: string; partnerId: string }[], notes = "") =>
+    apiRequest<{ given: string[]; refused: { id: string; reason: string }[] }>("/admin/delivery/assign", json("POST", { orders, notes })),
+  assignments: (query: DeliveryFilters & { status?: TrackingGroup | ""; page?: number; limit?: number } = {}) =>
+    apiRequest<{ assignments: Assignment[]; counts: DeliveryCounts; pagination: Pagination }>(`/admin/delivery/assignments${toQuery(query)}`),
   // Confirmed orders nobody carries yet, the oldest first; and one order that is or was delivery's work.
-  waiting: (page = 1, limit?: number) => apiRequest<{ orders: Order[]; pagination: Pagination }>(`/admin/delivery/orders${toQuery({ page, limit })}`),
+  waiting: (query: DeliveryFilters & { issues?: "true" | ""; page?: number; limit?: number } = {}) =>
+    apiRequest<{ orders: WaitingOrder[]; counts: DeliveryCounts; pagination: Pagination }>(`/admin/delivery/orders${toQuery({ ...query })}`),
   order: (id: string) => apiRequest<{ order: Order }>(`/admin/delivery/orders/${encodeURIComponent(id)}`),
   assignment: (id: string) => apiRequest<{ assignment: Assignment; attempts: Assignment[] }>(`/admin/delivery/assignments/${encodeURIComponent(id)}`),
 };

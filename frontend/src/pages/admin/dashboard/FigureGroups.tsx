@@ -46,7 +46,7 @@ export default function FigureGroups({ overview, products, threshold }: { overvi
         { value: number(catalogue.awaitingReview), label: "Waiting for review", note: "Published by sellers", tone: "warning", to: "/admin/marketplace/products?state=review" },
         { value: number(catalogue.reported), label: "Reported", note: "Open shopper reports", tone: "danger", to: "/admin/marketplace/products?state=reported" },
       ]} />}
-      {delivery && <Group icon={TruckIcon} title="Delivery performance" description={`Orders placed in the last ${delivery.windowDays} days`} link="View deliveries" to="/admin/delivery/assignments" figures={[
+      {delivery && <Group icon={TruckIcon} title="Delivery performance" description={`Orders placed in the last ${delivery.windowDays} days`} link="View deliveries" to="/admin/delivery/assignments?status=all" figures={[
         { value: percent(delivery.deliveredRate), label: "Delivered", note: `${plural(delivery.delivered, "order")} · ${number(delivery.cancelled)} cancelled`, tone: "success", to: "/admin/delivery/assignments?status=delivered" },
         { value: delivery.averageDeliveryHours === null ? "–" : `${delivery.averageDeliveryHours} h`, label: "Average time", note: "From order to delivery", tone: "neutral" },
         { value: number(delivery.failedAttempts), label: "Failed attempts", note: `${number(delivery.underWay)} on the way now`, tone: "danger", to: "/admin/delivery/assignments?status=failed" },
