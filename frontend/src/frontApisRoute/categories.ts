@@ -1,8 +1,8 @@
 import { apiRequest } from "./client";
 
 // cover: the newest product image in the category, for categories without their own image.
-export interface StoreCategory { _id: string; name: string; slug: string; image: string; description: string; isActive: boolean; seoTitle?: string; seoDescription?: string; seoImage?: string; cover: string; productCount: number; createdAt: string; updatedAt: string }
-export interface UnlistedCategory { slug: string; productCount: number; cover: string }
+export interface StoreCategory { _id: string; name: string; slug: string; image: string; description: string; isActive: boolean; seoTitle?: string; seoDescription?: string; seoImage?: string; cover: string; productCount: number; /** GreenFarm's own; the rest are sellers'. Only in the staff list. */ ownCount?: number; createdAt: string; updatedAt: string }
+export interface UnlistedCategory { slug: string; productCount: number; ownCount: number; cover: string }
 export interface CategoryInput { name: string; slug?: string; image: string; description: string; isActive: boolean; seoTitle: string; seoDescription: string; seoImage: string }
 type CategoryResponse = { category: StoreCategory; message?: string };
 

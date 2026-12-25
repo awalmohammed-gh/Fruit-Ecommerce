@@ -51,7 +51,8 @@ export interface AdminBadgeCounts {
 }
 /** The older admin counts kept in AdminStats (catalogue and delivery applications). */
 export interface AdminStatCounts {
-  lowStock: number;
+  /** Low or out of stock, each product once. */
+  needsRestock: number;
   outOfStock: number;
   listingsInReview: number;
   listingsReported: number;
@@ -63,11 +64,10 @@ export const GREENFARM_STORE_FILTER = "store=greenfarm";
 
 export function adminBadgeViews(counts: AdminBadgeCounts | null, stats: AdminStatCounts | null): Partial<Record<AdminBadgeKey, BadgeView>> {
   const applications = counts?.vendorApplications, money = counts?.riderPayments, brands = counts?.brandAdverts;
-  const restock = stats ? stats.lowStock + stats.outOfStock : 0;
   const listings = stats ? stats.listingsInReview + stats.listingsReported : 0;
   const payments = money ? money.toCheck + money.problems : 0;
   const entries: [AdminBadgeKey, BadgeView | undefined][] = [
-    ["lowStock", view(restock, !!stats?.outOfStock, (n) => `${plural(n, "product")} ${n === 1 ? "needs" : "need"} restocking${stats?.outOfStock ? `, ${stats.outOfStock} sold out` : ""}`)],
+    ["lowStock", view(stats?.needsRestock, !!stats?.outOfStock, (n) => `${plural(n, "product")} ${n === 1 ? "needs" : "need"} restocking${stats?.outOfStock ? `, ${stats.outOfStock} sold out` : ""}`)],
     ["listingsToCheck", view(listings, false, (n) => `${plural(n, "seller listing")} waiting for review or reported`,
       `/admin/marketplace/products?state=${stats?.listingsInReview ? "review" : "reported"}`)],
     ["pendingApplications", view(stats?.pendingApplications, false, (n) => `${plural(n, "delivery application")} waiting for review`, "/admin/delivery/applications?status=Pending")],

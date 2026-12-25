@@ -1,103 +1,94 @@
 /**
- * Admin product list for the GreenFarm catalogue (/admin/products): search, category and stock filters,
- * sorting, paging, deleting or marking out of stock (with confirmation) and CSV export. Feature: catalogue management (platform side).
- * Filters live in the URL. Reads use the management endpoints (listManaged, allManaged), which need catalogue
- * permission on the server. The table shows loading, error and empty states; failures are reported with a toast.
+ * AdminProducts (/admin/products): GreenFarm's own products (sellers' are on Vendors Products). Module: pages/admin.
+ * The market tags at the top are the common questions (what needs restocking, what is sold out, on a deal or organic),
+ * with counts that match the list they open. Each product shows every selling option with its price and stock.
+ * Search, filters, sort and page live in the address. State: the window that is open, and whether an export runs.
+ * API: productsApi.listManaged, allManaged (export), update and remove. The server needs catalogue permission to look and
+ * catalog:write to change; view-only staff don't see the buttons it would refuse.
  */
-import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { BadgePercentIcon, BoxesIcon, DownloadIcon, LoaderCircleIcon, PackageIcon, PackageXIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowDownUpIcon, DownloadIcon, FolderTreeIcon, LoaderCircleIcon, PackageIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import toast, { errorMessage } from "../../components/toast/toast";
-import PageHeader from "../../components/admin/PageHeader";
 import Panel from "../../components/admin/Panel";
-import DataTable, { type Column } from "../../components/admin/DataTable";
 import Pagination from "../../components/admin/Pagination";
-import ActionMenu from "../../components/admin/ActionMenu";
-import Thumb from "../../components/admin/Thumb";
-import Badge, { OptionsStockBadge } from "../../components/admin/Badge";
 import { ConfirmDialog } from "../../components/admin/Modal";
-import { SearchInput, Select, Toolbar } from "../../components/admin/Filters";
-import { productsApi, type AdminProduct, type ProductQuery, type StockFilter } from "../../frontApisRoute/products";
-import { activeOptions, listPricePrefix, optionRows, unitText } from "../../utils/sellingOptions";
-import StockModal from "./components/StockModal";
-import PricingModal from "./components/PricingModal";
-import { useAdminStats } from "./lib/AdminStats";
-import { useCategories } from "./lib/useCategories";
-import { useLowStockThreshold } from "./lib/settings";
-import { useResource } from "../../hooks/useResource";
+import { SearchInput } from "../../components/admin/Filters";
+import { useAdminPreferences } from "../../context/AdminPreferencesContext";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminCan } from "../../frontApisRoute/auth";
+import { productsApi, type AdminProduct, type ProductQuery, type ProductStats, type StockFilter } from "../../frontApisRoute/products";
+import { useResource } from "../../hooks/useResource";
 import { adminLive, PRODUCT_DUTIES, useLiveChanges } from "../../hooks/useLiveChanges";
-import { optionStatus, productStockState } from "./lib/stock";
+import { activeOptions, optionRows, soldFromStock } from "../../utils/sellingOptions";
+import CatalogueHeader from "./catalogue/CatalogueHeader";
+import ListStates from "./catalogue/ListStates";
+import ProductRow from "./catalogue/ProductRow";
+import { useListParams, useRealPage } from "./catalogue/useListParams";
+import PricingModal from "./components/PricingModal";
+import StockModal from "./components/StockModal";
+import { useAdminStats } from "./lib/AdminStats";
 import { downloadCsv } from "./lib/csv";
-import { money, number, relativeDate } from "./lib/format";
+import { number, plural } from "./lib/format";
+import { useLowStockThreshold } from "./lib/settings";
+import { optionStatus } from "./lib/stock";
+import { useCategories } from "./lib/useCategories";
+import { Pick } from "./orders/OrderFilters";
 import ui from "../../components/admin/ui.module.css";
+import styles from "./catalogue/catalogue.module.css";
 
 const SORTS = [
-  { value: "newest", label: "Newest first" },
-  { value: "updated", label: "Recently updated" },
-  { value: "name", label: "Name A–Z" },
-  { value: "price_asc", label: "Price: low to high" },
-  { value: "price_desc", label: "Price: high to low" },
-  { value: "stock_asc", label: "Stock: lowest first" },
-  { value: "rating", label: "Highest rated" },
+  { value: "", label: "Newest first" }, { value: "updated", label: "Changed last" }, { value: "name", label: "Name A to Z" },
+  { value: "price_asc", label: "Cheapest first" }, { value: "price_desc", label: "Dearest first" },
+  { value: "stock_asc", label: "Lowest stock first" }, { value: "rating", label: "Best rated" },
 ];
 
-type Confirm = { kind: "delete" | "out"; product: AdminProduct } | null;
+/** The market tags: each is one filter of the address, or none. Only one is on at a time, so its count is what it opens. */
+const TAG_KEYS = ["stock", "deal", "organic"];
+const TAGS: { label: string; key?: "stock" | "deal" | "organic"; value?: string; tone?: string; count: (stats: ProductStats) => number }[] = [
+  { label: "Everything", count: (stats) => stats.total },
+  { label: "To restock", key: "stock", value: "restock", tone: "low", count: (stats) => stats.needsRestock },
+  { label: "Sold out", key: "stock", value: "out", tone: "out", count: (stats) => stats.outOfStock },
+  { label: "On a deal", key: "deal", value: "true", tone: "deal", count: (stats) => stats.onSale },
+  { label: "Organic", key: "organic", value: "true", count: (stats) => stats.organic },
+];
+
+type Open = { kind: "stock" | "deal" | "delete" | "out"; product: AdminProduct } | null;
 
 export default function AdminProducts() {
   const { preferences } = useAdminPreferences();
-  const pageSize = preferences.pageSize;
+  const { admin } = useAdminAuth();
+  const canWrite = adminCan(admin, "catalog:write");
   const threshold = useLowStockThreshold();
   const stats = useAdminStats();
   const categories = useCategories();
-  const [params, setParams] = useSearchParams();
-  const [stocking, setStocking] = useState<AdminProduct | null>(null);
-  const [pricing, setPricing] = useState<AdminProduct | null>(null);
-  const [confirm, setConfirm] = useState<Confirm>(null);
+  const { get, set, only, clear, page } = useListParams();
+  const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const filters = {
-    q: params.get("q") ?? "",
-    category: params.get("category") ?? "",
-    stock: (params.get("stock") ?? "") as StockFilter | "",
-    organic: (params.get("organic") ?? "") as "true" | "false" | "",
-    sort: params.get("sort") ?? "newest",
-  };
-  const page = Math.max(1, Number(params.get("page")) || 1);
-  const query: ProductQuery = { ...filters, page, limit: pageSize, lowStockBelow: threshold };
+  const filters = { q: get("q"), category: get("category"), stock: get("stock") as StockFilter | "", organic: get("organic") as "true" | "false" | "", onSale: get("deal") === "true", sort: get("sort") };
+  const query: ProductQuery = { ...filters, page, limit: preferences.pageSize, lowStockBelow: threshold };
   const products = useResource(`products:${JSON.stringify(query)}`, () => productsApi.listManaged(query));
+  const pagination = products.data?.pagination, rows = products.data?.products ?? null;
+  useRealPage(pagination, only);
   // Stock, prices and listings changed by someone else (or by a checkout) show within seconds.
-  const { admin } = useAdminAuth();
   useLiveChanges(adminCan(admin, ...PRODUCT_DUTIES) ? adminLive(admin?._id) : null, "products", products.reload);
-  const hasFilters = Boolean(filters.q || filters.category || filters.stock || filters.organic);
+  const narrowed = !!(filters.q || filters.category || filters.stock || filters.organic || filters.onSale);
+  const clearFilters = () => clear("q", "category", ...TAG_KEYS);
 
-  const setFilter = (key: string, value: string) => {
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      if (value && !(key === "sort" && value === "newest")) next.set(key, value); else next.delete(key);
-      if (key !== "page") next.delete("page");
-      return next;
-    }, { replace: key !== "page" });
-  };
+  const changed = () => { setOpen(null); products.reload(); stats.refresh("products"); };
 
-  const afterChange = () => { products.reload(); stats.refresh("products"); };
-
-  const runConfirm = async () => {
-    if (!confirm) return;
+  const confirm = async () => {
+    if (!open) return;
+    const { kind, product } = open;
     setBusy(true);
     try {
-      if (confirm.kind === "delete") {
-        await productsApi.remove(confirm.product._id);
-        toast.success(`${confirm.product.name} deleted`);
-      } else {
-        await productsApi.update(confirm.product._id, { variants: activeOptions(confirm.product).map((option) => ({ _id: option._id, stock: 0 })) });
-        toast.success(`${confirm.product.name} marked out of stock`);
-      }
-      setConfirm(null);
-      afterChange();
+      if (kind === "delete") await productsApi.remove(product._id);
+      // Only what is sold from stock: an option on pre-order keeps its bookings and the goods set aside for them.
+      else await productsApi.update(product._id, { variants: activeOptions(product).filter(soldFromStock).map((option) => ({ _id: option._id, stock: 0 })) });
+      toast.success(kind === "delete" ? `${product.name} deleted` : `${product.name} is now sold out`);
+      changed();
     } catch (error) {
       toast.error(errorMessage(error, "Something went wrong"));
     } finally {
@@ -108,12 +99,11 @@ export default function AdminProducts() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const rows = await productsApi.allManaged({ ...filters, lowStockBelow: threshold });
+      const all = await productsApi.allManaged({ ...filters, lowStockBelow: threshold }), lines = optionRows(all);
       downloadCsv("greenfarm-products", ["Name", "Category", "Unit", "SKU", "Price (GHS)", "Original price (GHS)", "Discount %", "Stock", "Stock status", "Organic", "Rating", "Updated"],
-        // One line per selling option.
-        optionRows(rows).map(({ product, option }) => [product.name, categories.nameOf(product.category), option.label, option.sku ?? "", option.price, option.originalPrice ?? option.price, option.discount ?? 0, option.stock,
+        lines.map(({ product, option }) => [product.name, categories.nameOf(product.category), option.label, option.sku ?? "", option.price, option.originalPrice ?? option.price, option.discount ?? 0, option.stock,
           optionStatus(option, threshold), product.isOrganic ? "Yes" : "No", product.rating, product.updatedAt]));
-      toast.success(`Exported ${number(rows.length)} products`);
+      toast.success(`Exported ${plural(all.length, "product")}, one line for each of ${plural(lines.length, "selling option")}`);
     } catch (error) {
       toast.error(errorMessage(error, "Export failed"));
     } finally {
@@ -121,106 +111,54 @@ export default function AdminProducts() {
     }
   };
 
-  const columns: Column<AdminProduct>[] = [
-    {
-      key: "product", header: "Product", primary: true, render: (product) => (
-        <div className={ui.productCell}>
-          <Thumb src={product.image} />
-          <div className={ui.cellStack}>
-            <Link to={`/admin/products/${product._id}/edit`} className={ui.cellPrimary} style={{ textDecoration: "none" }}>{product.name}</Link>
-            <span className={ui.cellSecondary}>{unitText(product)}{product.isOrganic ? " · Organic" : ""}</span>
-          </div>
-        </div>
-      ),
-    },
-    { key: "category", header: "Category", render: (product) => categories.nameOf(product.category) },
-    {
-      key: "price", header: "Price", align: "right", render: (product) => (
-        <div className={ui.cellStack} style={{ alignItems: "flex-end" }}>
-          <span className={ui.num}><strong>{listPricePrefix(product)}{money(product.price)}</strong>{product.discount > 0 && <span className={ui.strike}>{money(product.originalPrice)}</span>}</span>
-          {product.discount > 0 && <Badge tone="deal" dot={false}>{product.discount}% off</Badge>}
-        </div>
-      ),
-    },
-    { key: "stock", header: "Stock", align: "right", render: (product) => <span className={ui.num}>{number(product.stock)}</span> },
-    { key: "status", header: "Status", render: (product) => <OptionsStockBadge product={product} threshold={threshold} /> },
-    { key: "updated", header: "Updated", render: (product) => <span className={ui.cellSecondary} title={product.updatedAt}>{relativeDate(product.updatedAt)}</span> },
-    {
-      key: "actions", header: "", align: "right", render: (product) => (
-        <div className={ui.actions}>
-          <Link to={`/admin/products/${product._id}/edit`} className={ui.iconButton} aria-label={`Edit ${product.name}`} title="Edit"><PencilIcon aria-hidden="true" /></Link>
-          <ActionMenu label={`More actions for ${product.name}`} actions={[
-            { label: "Update stock", icon: BoxesIcon, onSelect: () => setStocking(product) },
-            { label: product.discount > 0 ? "Edit deal" : "Create deal", icon: BadgePercentIcon, onSelect: () => setPricing(product) },
-            ...(product.stock > 0 ? [{ label: "Mark out of stock", icon: PackageXIcon, onSelect: () => setConfirm({ kind: "out", product }) }] : []),
-            { label: "Delete product", icon: Trash2Icon, danger: true, separated: true, onSelect: () => setConfirm({ kind: "delete", product }) },
-          ]} />
-        </div>
-      ),
-    },
-  ];
-
-  const pagination = products.data?.pagination;
-  const total = stats.products?.total;
-
+  const addProduct = canWrite && <Link to="/admin/products/new" className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link>;
   return (
     <>
-      <PageHeader
-        title="Products"
-        description="Manage products, pricing and inventory."
-        count={total !== undefined ? `${number(total)} total` : undefined}
-        actions={
-          <>
-            <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={exporting || !pagination?.total}>
-              {exporting ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <DownloadIcon aria-hidden="true" />} Export
+      <CatalogueHeader icon={PackageIcon} title="Products" count={stats.products ? plural(stats.products.total, "product") : undefined} text="GreenFarm's own goods, with every size, price and what is left. Vendors' goods have their own page.">
+        <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={exportCsv} disabled={exporting || !pagination?.total}>
+          {exporting ? <LoaderCircleIcon className={ui.spin} aria-hidden="true" /> : <DownloadIcon aria-hidden="true" />} Export
+        </button>
+        {addProduct}
+      </CatalogueHeader>
+
+      <div className={styles.tags} role="group" aria-label="Quick filters">
+        {TAGS.map(({ label, key, value, tone, count }) => {
+          const on = key ? (key === "deal" ? filters.onSale : filters[key] === value) : !filters.stock && !filters.organic && !filters.onSale;
+          return (
+            <button key={label} type="button" className={styles.tag} data-tone={tone} aria-pressed={on} onClick={() => only(TAG_KEYS, on ? undefined : key, value)}>
+              <span>{label}</span><strong>{stats.products ? number(count(stats.products)) : "–"}</strong>
             </button>
-            <Link to="/admin/products/new" className={`${ui.button} ${ui.primary}`}><PlusIcon aria-hidden="true" /> Add product</Link>
-          </>
-        }
-      />
+          );
+        })}
+      </div>
 
       <Panel flush>
-        <Toolbar end={hasFilters ? <button type="button" className={`${ui.button} ${ui.ghost} ${ui.small}`} onClick={() => setParams(filters.sort === "newest" ? {} : { sort: filters.sort })}>Clear filters</button> : undefined}>
-          <SearchInput label="Search products" placeholder="Search by name or description" value={filters.q} onChange={(value) => setFilter("q", value)} />
-          <Select label="Category" value={filters.category} onChange={(value) => setFilter("category", value)} options={[{ value: "", label: "All categories" }, ...categories.options]} />
-          <Select label="Stock" value={filters.stock} onChange={(value) => setFilter("stock", value)} options={[
-            { value: "", label: "Any stock" }, { value: "in", label: "In stock" }, { value: "low", label: "Low stock" }, { value: "out", label: "Out of stock" },
-          ]} />
-          <Select label="Type" value={filters.organic} onChange={(value) => setFilter("organic", value)} options={[
-            { value: "", label: "Organic & regular" }, { value: "true", label: "Organic only" }, { value: "false", label: "Non-organic only" },
-          ]} />
-          <Select label="Sort" value={filters.sort} onChange={(value) => setFilter("sort", value)} options={SORTS} />
-        </Toolbar>
-        <DataTable
-          label="Products"
-          columns={columns}
-          rows={products.data?.products ?? null}
-          rowKey={(product) => product._id}
-          loading={products.loading}
-          error={products.error}
-          onRetry={products.reload}
-          rowTone={(product) => { const state = productStockState(product, threshold); return state === "out" ? "danger" : state === "low" ? "warning" : undefined; }}
-          empty={hasFilters
-            ? { icon: PackageIcon, title: "No products match these filters", text: "Try a different search or clear the filters." }
-            : { icon: PackageIcon, title: "No products yet", text: "Add your first product to start selling.", action: <Link to="/admin/products/new" className={`${ui.button} ${ui.primary} ${ui.small}`}><PlusIcon aria-hidden="true" /> Add product</Link> }}
-        />
-        {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={pageSize} noun="products" onChange={(next) => setFilter("page", String(next))} />}
+        <div className={styles.filters}>
+          <SearchInput label="Search products" placeholder="Search by name or description" value={filters.q} onChange={(value) => set("q", value)} />
+          <Pick icon={FolderTreeIcon} name="Category" plain value={filters.category} options={[{ value: "", label: "All categories" }, ...categories.options]} onChange={(value) => set("category", value)} />
+          <Pick icon={ArrowDownUpIcon} name="Sort" plain value={filters.sort} options={SORTS} onChange={(value) => set("sort", value)} />
+          {narrowed && <button type="button" className={styles.clear} onClick={clearFilters}><RotateCcwIcon aria-hidden="true" /> Clear filters</button>}
+        </div>
+        <ListStates rows={rows} error={products.error} onRetry={products.reload} empty={narrowed
+          ? { icon: PackageIcon, title: "No products match", text: "Try another word, or clear the filters." }
+          : { icon: PackageIcon, title: "No products yet", text: "Add GreenFarm's first product to start selling.", action: addProduct || undefined }}>
+          <ul className={styles.rows} aria-label="Products" aria-busy={products.loading} data-compact={preferences.tableDensity === "compact" || undefined}>
+            {rows?.map((product) => (
+              <ProductRow key={product._id} product={product} category={categories.nameOf(product.category)} threshold={threshold} canWrite={canWrite}
+                onStock={() => setOpen({ kind: "stock", product })} onDeal={() => setOpen({ kind: "deal", product })} onSoldOut={() => setOpen({ kind: "out", product })} onDelete={() => setOpen({ kind: "delete", product })} />
+            ))}
+          </ul>
+        </ListStates>
+        {pagination && <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} pageSize={preferences.pageSize} noun="products" onChange={(next) => set("page", String(next))} />}
       </Panel>
 
-      {stocking && <StockModal product={stocking} threshold={threshold} onClose={() => setStocking(null)} onSaved={() => { setStocking(null); afterChange(); }} />}
-      {pricing && <PricingModal product={pricing} onClose={() => setPricing(null)} onSaved={() => { setPricing(null); afterChange(); }} />}
-      <ConfirmDialog
-        open={!!confirm}
-        busy={busy}
-        onClose={() => setConfirm(null)}
-        onConfirm={runConfirm}
-        title={confirm?.kind === "delete" ? "Delete product?" : "Mark out of stock?"}
-        confirmLabel={confirm?.kind === "delete" ? "Delete product" : "Set stock to 0"}
-        tone={confirm?.kind === "delete" ? "danger" : "primary"}
-        message={confirm?.kind === "delete"
-          ? <><strong>{confirm.product.name}</strong> will be removed from the store permanently. To stop selling it for now, set its stock to 0 instead.</>
-          : <><strong>{confirm?.product.name}</strong> stays listed but customers won't be able to order it until you add stock.</>}
-      />
+      {open?.kind === "stock" && <StockModal product={open.product} threshold={threshold} onClose={() => setOpen(null)} onSaved={changed} />}
+      {open?.kind === "deal" && <PricingModal product={open.product} onClose={() => setOpen(null)} onSaved={changed} />}
+      <ConfirmDialog open={open?.kind === "delete" || open?.kind === "out"} busy={busy} onClose={() => setOpen(null)} onConfirm={confirm}
+        title={open?.kind === "delete" ? "Delete product?" : "Mark as sold out?"} confirmLabel={open?.kind === "delete" ? "Delete product" : "Set stock to 0"} tone={open?.kind === "delete" ? "danger" : "primary"}
+        message={open?.kind === "delete"
+          ? <><strong>{open.product.name}</strong> and its reviews are removed for good. To stop selling it for now, mark it as sold out instead.</>
+          : <><strong>{open?.product.name}</strong> stays in the shop, but nobody can order it until you add stock. Sizes on pre-order don't change.</>} />
     </>
   );
 }

@@ -79,7 +79,7 @@ export default function AdminDashboard() {
       {stats.error && !stats.products && <ErrorState message={stats.error} onRetry={() => stats.refresh()} />}
       {overview.error && !figures && <ErrorState message={overview.error} onRetry={overview.reload} />}
 
-      <UrgentStrip items={urgentItems(figures, products && products.lowStock + products.outOfStock)} />
+      <UrgentStrip items={urgentItems(figures, products && products.needsRestock)} />
       {!superAdmin && <StaffPages admin={admin} />}
       {/* The Super Admin has Money Overview in the menu and the whole marketplace below. */}
       {!superAdmin && adminCan(admin, "finance:read", "finance:write") && <FinanceSummary />}

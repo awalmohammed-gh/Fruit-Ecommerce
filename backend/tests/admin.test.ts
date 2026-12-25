@@ -125,10 +125,10 @@ test("categories: public list with product counts, admin-only writes, slugs fixe
   );
   const before = await admin.get("/api/categories/manage").expect(200);
   assert.deepEqual(before.body.unlisted, [
-    { slug: "bakery", productCount: 1, cover: "https://example.com/item.png" },
+    { slug: "bakery", productCount: 1, ownCount: 1, cover: "https://example.com/item.png" },
     {
       slug: "dairy-eggs",
-      productCount: 2,
+      productCount: 2, ownCount: 2,
       cover: "https://example.com/item.png",
     },
   ]);
@@ -184,7 +184,7 @@ test("categories: public list with product counts, admin-only writes, slugs fixe
     ["dairy-eggs"],
   );
   assert.deepEqual(after.body.unlisted, [
-    { slug: "bakery", productCount: 1, cover: "https://example.com/item.png" },
+    { slug: "bakery", productCount: 1, ownCount: 1, cover: "https://example.com/item.png" },
   ]);
 });
 

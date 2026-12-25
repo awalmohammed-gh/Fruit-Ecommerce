@@ -111,6 +111,7 @@ const AdminSellingUnits = lazyPage(() => import("./pages/admin/AdminSellingUnits
 const AdminProductTypes = lazyPage(() => import("./pages/admin/AdminProductTypes"));
 const AdminCustomers = lazyPage(() => import("./pages/admin/AdminCustomers"));
 const AdminInventory = lazyPage(() => import("./pages/admin/AdminInventory"));
+const AdminLowStock = lazyPage(() => import("./pages/admin/AdminLowStock"));
 const AdminPreorders = lazyPage(() => import("./pages/admin/AdminPreorders"));
 const AdminDeals = lazyPage(() => import("./pages/admin/AdminDeals"));
 const AdminRevenue = lazyPage(() => import("./pages/admin/AdminRevenue"));
@@ -318,7 +319,7 @@ const App = () => {
             <Route path="delivery/assignments" element={<AdminDeliveryAssignments />} />
             <Route path="delivery-partners" element={<Navigate to="/admin/delivery/partners" replace />} />
             <Route path="inventory" element={<AdminInventory />} />
-            <Route path="inventory/low-stock" element={<AdminInventory lowStockOnly />} />
+            <Route path="inventory/low-stock" element={<AdminLowStock />} />
             <Route path="deals" element={<AdminDeals />} />
             <Route path="banners" element={<Navigate to="/admin/settings?section=banners" replace />} />
             <Route path="revenue" element={<AdminRevenue />} />

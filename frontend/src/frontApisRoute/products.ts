@@ -37,7 +37,12 @@ export interface ProductQuery {
 }
 export interface Pagination { page: number; limit: number; total: number; totalPages: number }
 export interface ProductStats {
-  total: number; inStock: number; lowStock: number; outOfStock: number; onSale: number; organic: number;
+  total: number; inStock: number; lowStock: number; outOfStock: number;
+  /** Low or out, each product once: what the Low Stock page lists. */
+  needsRestock: number;
+  /** Selling options sold from stock, for the stock pages, which show options. */
+  optionsTotal: number; optionsLow: number; optionsOut: number;
+  onSale: number; organic: number;
   stockUnits: number; inventoryValue: number; averageDiscount: number | null; biggestDiscount: number; lowStockBelow: number;
 }
 type ProductResponse = { product: AdminProduct; message?: string };
