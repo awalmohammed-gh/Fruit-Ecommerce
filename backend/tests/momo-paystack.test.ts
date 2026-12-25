@@ -326,10 +326,12 @@ test('a new rider checks the code again; a paid order cannot be cancelled; the o
   const order = await onTheWay(yaw, yawId);
   await codeCheck(yaw, order).expect(200);
   const reassigned = (await admin.patch(`/api/admin/orders/${order.id}/partner`).set(header).send({ partnerId: efuaId }).expect(200)).body.order;
-  const moved = { ...order, delivery: reassigned.assignment as string };
+  const moved = { ...order, delivery: reassigned.assignment as string, otp: (await ama.get(`/api/orders/${order.id}`).expect(200)).body.order.deliveryOtp as string };
+  assert.notEqual(moved.otp, order.otp, 'Yaw was out with it, so his code is gone (services/trips.ts, renewCode)');
   await ask(yaw, order).expect(404); // Yaw's old delivery is closed
   for (const status of ['Accepted', 'Picked Up', 'On The Way']) await efua.patch(`/api/delivery/deliveries/${moved.delivery}/status`).set(header).send({ status }).expect(200);
   assert.match((await ask(efua, moved).expect(409)).body.message, /code first/, 'a new rider checks the code again');
+  await codeCheck(efua, { ...moved, otp: order.otp }).expect(400);
   await codeCheck(efua, moved).expect(200);
   await ask(efua, moved).expect(200);
   assert.equal(String((await MomoPayment.findOne({ reference: lastReference(order) }))!.partner), efuaId);

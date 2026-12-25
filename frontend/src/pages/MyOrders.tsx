@@ -198,7 +198,7 @@ const MyOrders = () => {
         )}
         <div className="flex items-center gap-4">
           <span className="text-ui-caption text-app-text-light">Total</span>
-          <span className="text-ui-card font-semibold text-app-orange">
+          <span className="text-ui-card font-semibold text-app-orange-dark">
             {order.total.toLocaleString("en-GH", {
               style: "currency",
               currency: "GHS",
@@ -338,7 +338,7 @@ const MyOrders = () => {
               <p className="text-ui-caption text-app-text-light">Total Orders</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center border border-app-border/50">
-              <p className="text-ui-stat font-bold text-orange-500">
+              <p className="text-ui-stat font-bold text-app-orange-dark">
                 {summary?.byStatus["Out for Delivery"] ?? 0}
               </p>
               <p className="text-ui-caption text-app-text-light">In Transit</p>

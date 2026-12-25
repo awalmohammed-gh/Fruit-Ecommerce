@@ -16,7 +16,7 @@
 .promo-campaign-card:focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
 .promo-campaign-shade { position: absolute; inset: 0; background: linear-gradient(100deg, rgba(9, 27, 16, .9) 0%, rgba(9, 27, 16, .7) 50%, rgba(9, 27, 16, .25) 100%); }
 .promo-campaign-copy { position: relative; display: grid; gap: .3rem; padding: 1.1rem 1.25rem; max-width: 34rem; }
-.promo-campaign-ends { justify-self: start; padding: .15rem .55rem; border-radius: 999px; background: #f97316; color: #fff; font-size: var(--gf-type-caption, .8rem); font-weight: 700; }
+.promo-campaign-ends { justify-self: start; padding: .15rem .55rem; border-radius: 999px; background: var(--color-app-orange-dark); color: #fff; font-size: var(--gf-type-caption, .8rem); font-weight: 700; }
 .promo-campaign-name { font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.2rem, 2vw, 1.55rem); line-height: 1.15; }
 .promo-campaign-headline { color: rgba(255, 253, 248, .82); font-size: var(--gf-type-body, .95rem); line-height: 1.4; }
 .promo-campaign-cta { display: inline-flex; align-items: center; gap: .35rem; margin-top: .25rem; color: #fed7aa; font-weight: 600; }
@@ -34,9 +34,9 @@
 .promo-hero h1 { margin: 0; font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.75rem, 3.4vw, 2.6rem); line-height: 1.1; }
 .promo-eyebrow, .promo-ends { display: inline-flex; align-items: center; gap: .4rem; margin: 0; font-size: var(--gf-type-caption, .8rem); font-weight: 700; letter-spacing: .04em; }
 .promo-eyebrow { color: #fed7aa; text-transform: uppercase; }
-.promo-ends { justify-self: start; padding: .25rem .65rem; border-radius: 999px; background: #f97316; color: #fff; letter-spacing: 0; }
+.promo-ends { justify-self: start; padding: .25rem .65rem; border-radius: 999px; background: var(--color-app-orange-dark); color: #fff; letter-spacing: 0; }
 .promo-headline { margin: 0; color: rgba(255, 253, 248, .85); font-size: var(--gf-type-body, 1rem); line-height: 1.5; }
-.promo-count { margin: 0 0 .75rem; color: #6b7280; font-size: var(--gf-type-caption, .875rem); }
+.promo-count { margin: 0 0 .75rem; color: #5b6360; font-size: var(--gf-type-caption, .875rem); }
 .promo-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 
 @media (max-width: 1279px) { .promo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

@@ -498,8 +498,8 @@
   gap: 4px;
 }
 .catalog-discount {
-  background: #ffdec0;
-  color: #fb6713;
+  background: #ffedd5;
+  color: #9a3412;
   border-radius: 12px;
   padding: 2px 11px;
   font-size: var(--gf-type-caption);
@@ -738,7 +738,7 @@
   font-size: var(--gf-type-body);
   line-height: 1.6;
   margin-top: 12px;
-  color: #73776b;
+  color: #5b6360;
 }
 .market-empty button {
   display: inline-flex;
@@ -843,7 +843,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  background: #e96500;
+  background: var(--color-app-orange-dark);
   border-radius: 999px;
   padding: 10px 24px;
   color: #fff;
@@ -854,7 +854,7 @@
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
 }
 .catalog-delivery-cta:hover {
-  background: #ff7612;
+  background: #9a3412;
   transform: translateY(-1px);
 }
 .catalog-extra-promos:not(:empty) {

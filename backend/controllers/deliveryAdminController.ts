@@ -6,7 +6,7 @@
  * Delivery staff don't use the Orders page: orders that need a rider are listed here (waiting), and only orders that are
  * or were delivery's work open (order). The cash a rider holds is Finance's; others only see that the limit is reached.
  * Delivery partners belong to the platform, not to vendors, so they can carry any seller's order.
- * Suspending a partner ends their sessions at once (endAllAccess). Assigning or inspecting an independent
+ * Suspending a partner ends their sessions at once (endAllAccess) and returns their open orders to the office. Assigning or inspecting an independent
  * seller's order is written to that vendor's activity log, and pages of cross-vendor assignments are recorded in
  * the security log. The assignment itself is made by services/delivery.ts inside a transaction.
  * What the lists, cards, activity and map read is in services/deliveryList.ts. Giving several orders at once
@@ -30,12 +30,13 @@ import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
 import {
   CAN_DELIVER, TRACKING_GROUPS, deliveryIds, deliveryOverview, lastAttempts, recentActivity, ridersOut, tabCounts, waitingPage, type DeliveryFilters,
 } from "../services/deliveryList.js";
-import { securityLog } from '../services/securityLog.js';
+import { safeMessage, securityLog } from '../services/securityLog.js';
 import {
   applicationRow,
   assignOrder,
   pickupFor,
   pickupPoints,
+  takeBackDeliveries,
   workloadFor,
   NO_WORK,
 } from "../services/delivery.js";
@@ -226,7 +227,14 @@ export function deliveryAdminController(_config: AppConfig) {
       });
       if (status === "Suspended") await endAllAccess("partner", partner._id);
       await recordOperation(req.admin, "partner-application-reviewed", { kind: "partner", id: String(partner._id), label: partner.fullName }, status);
-      // Suspension blocks the partner at once; anything they still hold needs a new partner.
+      // Suspension blocks the partner at once, and what they still hold goes back to the office. That comes second and on
+      // its own: a problem with one order must never keep somebody signed in. `openDeliveries` is what stayed behind.
+      const returned = status === "Suspended"
+        ? await transaction((session) => takeBackDeliveries(partner, session)).catch((error: unknown) => {
+            console.error("A suspended rider's deliveries could not be taken back:", safeMessage(error));
+            return null;
+          })
+        : null;
       const openDeliveries =
         status === "Suspended"
           ? await DeliveryAssignment.countDocuments({
@@ -242,6 +250,7 @@ export function deliveryAdminController(_config: AppConfig) {
         message,
         application: applicationRow(partner),
         openDeliveries,
+        ...(returned && { returned }),
       });
     },
 

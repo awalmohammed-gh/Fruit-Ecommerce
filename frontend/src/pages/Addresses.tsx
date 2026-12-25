@@ -181,7 +181,7 @@ const Addresses = () => {
               <p className="text-ui-caption text-app-text-light">Total Addresses</p>
             </div>
             <div className="bg-white rounded-xl p-3 text-center border border-app-border/50 shadow-sm">
-              <p className="text-ui-stat font-bold text-orange-500">
+              <p className="text-ui-stat font-bold text-app-orange-dark">
                 {addresses.filter((a) => a.label === "Home").length}
               </p>
               <p className="text-ui-caption text-app-text-light flex items-center justify-center gap-1">

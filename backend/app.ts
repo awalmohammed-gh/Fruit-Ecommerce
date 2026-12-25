@@ -26,7 +26,7 @@ import { wishlistRoutes } from './routes/wishlistRoutes.js';
 import { sellingUnitController } from './controllers/sellingUnitController.js';
 import { productTypeController } from './controllers/productTypeController.js';
 import { seoController } from './controllers/seoController.js';
-import { storefront } from './services/storefront.js';
+import { SHARED_PAGES, sharedPage, storefront } from './services/storefront.js';
 import { requestLimits } from './config/rateLimits.js';
 import { vendorQuotas } from './config/vendorQuotas.js';
 import { requestLog, slowRequestMs } from './middleware/requestLog.js';
@@ -194,6 +194,7 @@ export function createApp(overrides: Partial<AppConfig> = {}) {
   app.get('/robots.txt', seo.robots);
   app.get('/manifest.webmanifest', seo.manifest);
   if (config.storefrontDist) app.use(storefront(config.storefrontDist, config.siteUrl));
+  else app.get(SHARED_PAGES, ipLimit('shared-pages', config.requestLimits.suggestions), sharedPage(config.siteUrl));
   app.use((_req, res) => { res.status(404).json({ message: NOT_FOUND_MESSAGE }); }); app.use(errorHandler);
   return app;
 }

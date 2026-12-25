@@ -91,7 +91,7 @@ const CartModal = () => {
               <ShoppingBag className="size-5 text-app-green" />
             </div>
             <h2 id="cart-modal-title" className="font-serif text-ui-section text-app-green">Your Cart</h2>
-            <span className="px-2.5 py-0.5 text-ui-caption font-bold bg-app-orange text-white rounded-full">
+            <span className="px-2.5 py-0.5 text-ui-caption font-bold bg-app-orange-dark text-white rounded-full">
               {cartCount} {cartCount === 1 ? "item" : "items"}
             </span>
           </div>
@@ -181,7 +181,7 @@ const CartModal = () => {
                       </button>
                     </div>
                     <div className="ml-auto flex items-center gap-2">
-                      <span className="text-ui-body font-semibold text-app-orange">
+                      <span className="text-ui-body font-semibold text-app-orange-dark">
                         {(item.product.price * item.quantity).toLocaleString(
                           "en-GH",
                           {
@@ -251,7 +251,7 @@ const CartModal = () => {
 
               {totals && deliveryFee !== null && deliveryFee > 0 && pricing?.freeDeliveryEnabled !== false && (
                 <div className="bg-orange-50 rounded-lg p-2 text-center">
-                  <p className="text-ui-caption text-orange-600 flex items-center gap-2">
+                  <p className="text-ui-caption text-app-orange-dark flex items-center gap-2">
                     <TruckIcon className="size-4"/> Add GHS {totals.toFreeDelivery.toFixed(2)} more
                     for free delivery
                   </p>
@@ -260,7 +260,7 @@ const CartModal = () => {
 
               <div className="flex justify-between text-ui-body font-semibold pt-3 border-t border-app-border">
                 <span className="text-gray-800">Total{several && <span className="font-normal text-app-text-light"> before delivery</span>}</span>
-                <span className="text-app-orange text-ui-body">
+                <span className="text-app-orange-dark text-ui-body">
                   {(totals?.total ?? cartTotal).toLocaleString("en-GH", {
                     style: "currency",
                     currency: "GHS",
@@ -273,7 +273,7 @@ const CartModal = () => {
                   setIsCartOpen(false);
                   navigate(CHECKOUT_PATH);
                 }}
-                className="w-full py-3.5 bg-app-orange text-white font-semibold rounded-xl hover:bg-orange-600 transition-all duration-300 flex-center gap-2 active:scale-[0.98] shadow-lg hover:shadow-xl group"
+                className="w-full py-3.5 bg-app-orange-dark text-white font-semibold rounded-xl hover:bg-orange-800 transition-all duration-300 flex-center gap-2 active:scale-[0.98] shadow-lg hover:shadow-xl group"
               >
                 Proceed to checkout
                 <ArrowRightIcon className="size-4 group-hover:translate-x-1 transition-transform duration-300" />

@@ -21,9 +21,11 @@ import { paystackOn, type doorRequestFor } from "./paystack.js";
 import { setStatus } from "./orders.js";
 import { createNotification, notifyOrder } from "./notifications.js";
 import type { MobileMoney } from "./riderPayments.js";
-import { openParts, type TripSummary } from "./trips.js";
+import { openParts, renewCode, type TripSummary } from "./trips.js";
 
 type Actor = "management" | "partner";
+// The rider has the goods from here on, and may already know the customer's code.
+const CARRYING: DeliveryStatus[] = ["Picked Up", "On The Way"];
 
 // What the customer sees on their order while a partner works through the delivery.
 const ORDER_STATUS_FOR: Partial<Record<DeliveryStatus, OrderStatus>> = {
@@ -71,12 +73,58 @@ export function syncOrder(order: OrderDocument, assignment: AssignmentDocument, 
   if (target && order.status !== target) setStatus(order, target, note, "rider");
   if (status === "Failed Delivery" || status === "Declined") {
     // Back with management, ready for another partner. deliveryStatus keeps the flag until then.
-    order.deliveryPartner = null;
-    order.assignment = null;
-    order.riderArrivedAt = null;
-    order.set("liveLocation", undefined);
-    setStatus(order, "Packed", note, "rider");
+    backToOffice(order, note);
   }
+}
+
+/** The order has no rider any more and waits for the next one. */
+function backToOffice(order: OrderDocument, note: string) {
+  order.deliveryPartner = null;
+  order.assignment = null;
+  order.riderArrivedAt = null;
+  order.set("liveLocation", undefined);
+  setStatus(order, "Packed", note, "rider");
+}
+
+/**
+ * Takes every open delivery from a rider who was suspended (they can't sign in, so nobody could finish them). Runs inside
+ * the caller's transaction. Not collected yet: the order simply needs a rider again. Collected: it counts as a failed
+ * attempt, so it shows under "Failed / Issues" with what to do first, and the customer gets a new code. A trip is one
+ * delivery: one collected part makes all of it an issue, and the customer hears once.
+ * The customer reads only that another rider is coming, never why.
+ * @returns how many orders came back, by whether the rider had the goods.
+ */
+export async function takeBackDeliveries(partner: Pick<DeliveryPartnerDocument, "_id" | "fullName">, session: ClientSession) {
+  const open = await DeliveryAssignment.find({ deliveryPartner: partner._id, active: true }).sort({ _id: 1 }).session(session);
+  const orders = new Map((await Order.find({ _id: { $in: open.map((assignment) => assignment.order) } }).session(session)).map((order) => [String(order._id), order]));
+  const together = new Map<string, { order: OrderDocument; assignment: AssignmentDocument }[]>();
+  for (const assignment of open) {
+    const order = orders.get(String(assignment.order));
+    if (!order?.assignment?.equals(assignment._id)) continue;
+    const key = String(order.trip ?? order._id);
+    together.set(key, [...(together.get(key) ?? []), { order, assignment }]);
+  }
+  const returned = { waiting: 0, carried: 0 };
+  for (const parts of together.values()) {
+    const carried = parts.some(({ assignment }) => CARRYING.includes(assignment.status as DeliveryStatus));
+    for (const [index, { order, assignment }] of parts.entries()) {
+      if (carried) {
+        assignment.failureReason = `${partner.fullName} was suspended. Get the goods back from them, then choose another rider.`;
+        record(assignment, "Failed Delivery", "management", assignment.failureReason);
+        syncOrder(order, assignment, "The delivery could not be finished. GreenFarm will arrange another attempt.");
+      } else {
+        record(assignment, "Reassigned", "management", `${partner.fullName} was suspended before collecting this order`);
+        backToOffice(order, "GreenFarm is choosing another rider for this order.");
+        order.deliveryStatus = null;
+      }
+      await assignment.save({ session });
+      await order.save({ session });
+      if (carried) await notifyOrder(order, "Failed Delivery", session, index === 0, {}, { customer: index === 0 });
+      returned[carried ? "carried" : "waiting"] += 1;
+    }
+    if (carried) await renewCode(parts[0]!.order, session);
+  }
+  return returned;
 }
 
 /**
@@ -93,7 +141,12 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   if (!READY_FOR_DELIVERY.includes(order.status as OrderStatus)) throw new HttpError(409, "Confirm the order before assigning a delivery partner");
   if (order.fulfilment === "pickup")
     throw new HttpError(409, `The customer's own rider${order.pickup?.riderName ? `, ${order.pickup.riderName},` : ""} is collecting this order. Ask the customer to switch back to delivery first.`);
-  if (!order.trip) return assignPart(order, partner, notes, assignedBy, session);
+  if (!order.trip) {
+    const leaving = await outWithRider([order], session);
+    const done = await assignPart(order, partner, notes, assignedBy, session);
+    if (leaving) await renewCode(order, session);
+    return done;
+  }
 
   const parts = (await openParts(order.trip, session)).map((part) => part._id.equals(order._id) ? order : part);
   const waiting = parts.find((part) => !READY_FOR_DELIVERY.includes(part.status as OrderStatus));
@@ -102,13 +155,19 @@ export async function assignOrder(orderId: string, partnerId: string, notes: str
   const mine = new Set((await DeliveryAssignment.find({ order: { $in: parts.map((part) => part._id) }, active: true, deliveryPartner: partner._id }).select("order").session(session).lean()).map((open) => String(open.order)));
   const moving = parts.filter((part) => !mine.has(String(part._id)));
   if (!moving.length) throw new HttpError(409, `This delivery is already assigned to ${partner.fullName}`);
+  const leaving = await outWithRider(moving, session);
   let result: Awaited<ReturnType<typeof assignPart>> | null = null;
   for (const [index, part] of moving.entries()) {
     const done = await assignPart(part, partner, notes, assignedBy, session, { lead: index === 0, parts: parts.length });
     if (part._id.equals(order._id)) result = done;
   }
+  if (leaving) await renewCode(order, session);
   return result ?? { order, assignment: (await DeliveryAssignment.findOne({ order: order._id, active: true }).session(session))!, partner };
 }
+
+/** Whether a rider already has the goods of one of these orders. */
+const outWithRider = async (orders: OrderDocument[], session: ClientSession) =>
+  !!(await DeliveryAssignment.exists({ order: { $in: orders.map((order) => order._id) }, active: true, status: { $in: CARRYING } }).session(session));
 
 /**
  * Gives one order to `partner`, closing any current assignment, and tells the customer and the rider. For a trip's part,

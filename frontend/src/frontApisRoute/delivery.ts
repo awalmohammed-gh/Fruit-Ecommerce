@@ -260,7 +260,7 @@ export const deliveryAdminApi = {
     apiRequest<{ applications: ApplicationRow[]; counts: Record<ApplicationStatus | "all", number>; pagination: Pagination }>(`/admin/delivery/applications${toQuery(query)}`),
   application: (id: string) => apiRequest<{ application: ApplicationDetail }>(`/admin/delivery/applications/${encodeURIComponent(id)}`),
   review: (id: string, status: ApplicationStatus, reason = "") =>
-    apiRequest<{ application: ApplicationRow; openDeliveries: number; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/status`, json("PATCH", { status, reason })),
+    apiRequest<{ application: ApplicationRow; openDeliveries: number; /** After suspending: orders sent back to the office, by whether the rider had the goods. */ returned?: { waiting: number; carried: number }; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/status`, json("PATCH", { status, reason })),
   // For an approved applicant who lost their reference code; the admin passes the new code on by phone.
   activationCode: (id: string) => apiRequest<{ reference: string; message: string }>(`/admin/delivery/applications/${encodeURIComponent(id)}/activation-code`, json("POST")),
   partners: (available = false) => apiRequest<{ partners: PartnerRow[]; cashLimit: number | null }>(`/admin/delivery/partners${available ? "?available=true" : ""}`),

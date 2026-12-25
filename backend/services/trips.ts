@@ -25,6 +25,7 @@ import DeliveryAssignment, { type AssignmentDocument } from '../models/DeliveryA
 import Order, { type OrderDocument } from '../models/Order.js';
 import { roundMoney } from '../config/pricing.js';
 import { sameId } from '../config/filledIndex.js';
+import { newDeliveryOtp } from './orders.js';
 
 export interface TripPart { order: OrderDocument; assignment: AssignmentDocument }
 
@@ -35,6 +36,15 @@ export const tripNumber = (receipt: Types.ObjectId | null | undefined) => receip
 /** The trip's parts still on their way (not delivered, not cancelled), oldest first. */
 export const openParts = (trip: Types.ObjectId, session: ClientSession | null, select = '') =>
   Order.find({ trip: sameId(trip), status: { $nin: ['Delivered', 'Cancelled'] } }).select(select).sort({ _id: 1 }).session(session);
+
+/**
+ * Gives the customer a new delivery code, for every part of the trip still on its way (they share one). Used when a rider
+ * who was out with the order no longer has it: they may have heard the old code, and it must not finish the next attempt.
+ */
+export async function renewCode(order: Pick<OrderDocument, '_id' | 'trip'>, session: ClientSession) {
+  await Order.updateMany(order.trip ? { trip: sameId(order.trip), status: { $nin: ['Delivered', 'Cancelled'] } } : { _id: order._id },
+    { deliveryOtp: newDeliveryOtp() }).session(session);
+}
 
 /**
  * Whether `order` speaks to the customer for its trip: the trip's first part that wasn't cancelled. An order that

@@ -112,3 +112,34 @@ test("a shop can't take an address that GreenFarm's own pages use", async () => 
   await save(esi, 'business', { ...business, slug: 'mine' }).expect(409);
   await save(esi, 'business', { ...business, slug: 'mine-2' }).expect(200);
 });
+
+test('an invitation nobody accepted yet can be cancelled, and the answer never says whether the email has an account', async () => {
+  const invite = (body: object) => ama.post(`${shop}/members/invitations`).set(header).send({ email: 'esi@example.test', role: 'manager', ...body }).expect(202);
+  const cancel = (agent: Agent, email: string) => agent.post(`${shop}/members/invitations/cancel`).set(header).send({ email });
+  const waiting = async () => (await esi.get('/api/vendors/invitations').expect(200)).body.invitations as { _id: string }[];
+  const cancelled = () => VendorActivity.countDocuments({ vendorId: shopId, action: 'member-invitation-cancelled' });
+
+  await invite({});
+  const [invitation] = await waiting();
+  assert.ok(invitation);
+  await cancel(esi, 'esi@example.test').expect(404);
+  await cancel(kofi, 'esi@example.test').expect(403);
+  await cancel(ama, 'not an email').expect(400);
+  assert.equal((await waiting()).length, 1, 'only the owner can cancel it');
+
+  const answers = await Promise.all(['Esi@Example.test', 'nobody@example.test'].map((email) => cancel(ama, email).expect(200)));
+  assert.deepEqual(answers[0]!.body, answers[1]!.body);
+  assert.equal((await waiting()).length, 0);
+  await esi.post(`/api/vendors/invitations/${invitation._id}/accept`).set(header).expect(404);
+  await cancel(ama, 'esi@example.test').expect(200);
+  assert.equal(await cancelled(), 1, 'recorded once');
+  const { members } = (await ama.get(`${shop}/members`).expect(200)).body as { members: { email: string }[] };
+  assert.equal(members.some(({ email }) => email === 'esi@example.test'), false, 'the team list still does not show who has an account');
+
+  // Someone who already joined is not touched, and a cancelled invitation can be sent again.
+  await cancel(ama, 'kofi@example.test').expect(200);
+  assert.equal((await VendorMembership.findOne({ vendorId: shopId, userId: kofiId }).lean())?.status, 'active');
+  await invite({ role: 'catalog' });
+  assert.equal((await waiting()).length, 1);
+  await cancel(ama, 'esi@example.test').expect(200);
+});

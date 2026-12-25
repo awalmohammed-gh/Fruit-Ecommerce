@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import express, { Router } from 'express';
-import { pageMeta, renderHead } from './seo.js';
+import express, { Router, type Request, type Response } from 'express';
+import { escapeHtml, pageMeta, renderHead } from './seo.js';
 
 // Optional: serve the built storefront (frontend/dist) from this server, set with STOREFRONT_DIST.
 // Every page is sent with its real title, description, sharing tags and structured data already in the
@@ -16,6 +16,22 @@ const PAGE_POLICY = [
   "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob: https:", "connect-src 'self' https://res.cloudinary.com",
   "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
+
+/** The pages people share. Everything else (accounts, baskets, dashboards) has nothing to preview. */
+export const SHARED_PAGES = ['/', '/products', '/categories', '/deals', '/vendors', '/sell', '/promote-your-brand', '/products/:slug', '/category/:slug', '/vendors/:slug', '/promotions/:slug'];
+
+/**
+ * What WhatsApp, Facebook and the like get for a shared link when the storefront is hosted elsewhere (Vercel, where
+ * vercel.json sends only their link readers here): the page's own name, words and picture, without the app. They don't
+ * run the storefront's script, so before this every link looked the same. The same tags as every other page: pageMeta.
+ * Answers stay no-store (app.ts), so this page can never be kept and shown to a shopper.
+ */
+export const sharedPage = (siteUrl: string) => async (req: Request, res: Response) => {
+  const meta = await pageMeta(req.path, req.query as Record<string, unknown>, siteUrl);
+  const address = meta.tags.find(({ attributes }) => attributes.rel === 'canonical')?.attributes.href ?? `${siteUrl}/`;
+  res.status(meta.status).set('X-Robots-Tag', meta.robots).type('html')
+    .send(`<!doctype html>\n<html lang="en-GH">\n  <head>\n    <meta charset="UTF-8">\n    ${renderHead(meta)}\n  </head>\n  <body><p><a href="${escapeHtml(address)}">${escapeHtml(meta.title)}</a></p></body>\n</html>\n`);
+};
 
 export function storefront(dist: string, siteUrl: string) {
   const indexFile = path.join(dist, 'index.html');
