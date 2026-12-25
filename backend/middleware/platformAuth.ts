@@ -25,6 +25,9 @@ export const requireFinanceOwner: RequestHandler = superAdminOnly('change the fi
 /** Adverts from outside brands: what goes on the store is the owner's decision. No permission can be given for it. */
 export const requireAdvertApproval: RequestHandler = superAdminOnly('approve adverts, send them back or set their prices');
 
+/** The boost flyer on sellers' dashboards, and its picture. No permission can be given for it. */
+export const requireFlyerOwner: RequestHandler = superAdminOnly("change the flyer on sellers' dashboards");
+
 /** GreenFarm's mobile money number and the riders' cash limit. Customers send money to this number, so no permission can be given for it. */
 export const requirePaymentOwner: RequestHandler = superAdminOnly("change GreenFarm's mobile money number and the cash limit");
 

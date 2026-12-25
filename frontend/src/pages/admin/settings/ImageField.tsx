@@ -9,7 +9,7 @@
  * thoroughly, and rebuilds it. Shows the upload's progress, then "Checking file…" until the server answers: the new
  * picture appears only once the server has accepted it. Problems are reported with a toast.
  */
-import { useId, useRef, useState, type ChangeEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   ImageIcon,
   LoaderCircleIcon,
@@ -23,11 +23,12 @@ import {
   uploadsApi,
   type UploadFolder,
 } from "../../../frontApisRoute/customers";
+import { pictureSize } from "../../../utils/pictureSize";
 import ui from "../../../components/admin/ui.module.css";
 import s from "./settings.module.css";
 
 // The upload category of each admin folder, when the field doesn't name one.
-const FOLDER_CATEGORY: Record<UploadFolder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon", brands: "brand-picture" };
+const FOLDER_CATEGORY: Record<UploadFolder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon", brands: "brand-picture", flyer: "hero-banner" };
 
 interface ImageFieldProps {
   label: string;
@@ -43,23 +44,16 @@ interface ImageFieldProps {
   uploadedHint?: string;
   /** Shows the box for an image address at once, instead of behind "Use an image address instead". */
   addressShown?: boolean;
+  /** Only pictures uploaded here: no box for an address from another website. The form judges the picture's size itself. */
+  uploadOnly?: boolean;
+  /** Another button beside Replace and Remove. */
+  extra?: ReactNode;
   onBusy?: (busy: boolean) => void;
   /** Which upload this is: its formats and size limit. Defaults to the folder's. */
   category?: UploadCategory;
   folder?: UploadFolder;
   /** Replaces the admin upload call. The seller workspace passes its own, vendor-scoped upload route. */
   upload?: (file: File, onProgress: (percent: number) => void) => Promise<{ url: string }>;
-}
-
-async function imageSize(file: File) {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const size = { width: bitmap.width, height: bitmap.height };
-    bitmap.close();
-    return size;
-  } catch {
-    return null;
-  }
 }
 
 // Upload, preview, replace or remove a content image. Uses the same upload endpoint as product photos.
@@ -75,6 +69,8 @@ export default function ImageField({
   onBusy,
   uploadedHint = "Save to publish it on the store.",
   addressShown = false,
+  uploadOnly = false,
+  extra,
   category,
   folder = "content",
   upload: uploadFile,
@@ -94,7 +90,7 @@ export default function ImageField({
     if (!file || uploading) return;
     const problem = uploadProblem(file, rule);
     if (problem) return void toast.error(problem);
-    const size = await imageSize(file);
+    const size = uploadOnly ? null : await pictureSize(file);
     if (
       size &&
       (size.width < recommended.width * 0.75 ||
@@ -235,8 +231,9 @@ export default function ImageField({
                 <Trash2Icon aria-hidden="true" /> Remove
               </button>
             )}
+            {extra}
           </div>
-          {addressShown ? (
+          {uploadOnly ? null : addressShown ? (
             <div className={s.address}>
               <span className={ui.hint}>Is the picture already on a website? Paste its address here instead.</span>
               {address}

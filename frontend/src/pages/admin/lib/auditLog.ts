@@ -102,6 +102,7 @@ const TITLES: Record<string, string> = {
   "advert-deleted": "Deleted from the adverts",
   "advert-restored": "Brought back a deleted advert",
   "boost-settings-saved": "Changed the boost packages",
+  "boost-flyer-saved": "Changed the sellers' boost flyer",
   "boost-stopped": "Stopped a paid boost",
 };
 const DOCUMENT: Record<string, string> = {

@@ -35,7 +35,7 @@ import { promotionController as promotions } from '../controllers/promotionContr
 import { moderationLogController as moderationLog } from '../controllers/moderationLogController.js';
 import { vendorOnboardingController as onboarding } from '../controllers/vendorOnboardingController.js';
 import { adminSellerApplicationController as applications } from '../controllers/adminSellerApplicationController.js';
-import { requirePlatformPermission as can, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner, requireAdvertApproval } from '../middleware/platformAuth.js';
+import { requirePlatformPermission as can, requireFlyerOwner, requireSuperAdmin, requireFinanceOwner, requirePaymentOwner, requireAdvertApproval } from '../middleware/platformAuth.js';
 import { adminBoostController as adminBoosts } from '../controllers/boostController.js';
 import { brandController as brands } from '../controllers/brandController.js';
 import { platformAdministrators } from '../controllers/platformAdministrators.js';
@@ -215,6 +215,7 @@ export function adminRoutes(config: AppConfig) {
   // Product Boosts (paid Sponsored Products): staff see and stop them; only the Super Admin sets packages and prices.
   router.get('/marketplace/boosts', marketplace, adminBoosts.list);
   router.put('/marketplace/boosts/settings', requireSuperAdmin, vendorChanges, adminBoosts.saveSettings);
+  router.put('/marketplace/boosts/flyer', requireFlyerOwner, vendorChanges, adminBoosts.saveFlyer);
   router.post('/marketplace/boosts/:id/stop', marketplace, vendorChanges, adminBoosts.stop);
   router.delete('/marketplace/boosts/:id', requireSuperAdmin, vendorChanges, adminBoosts.remove);
   router.post('/marketplace/boosts/:id/restore', requireSuperAdmin, vendorChanges, adminBoosts.restore);

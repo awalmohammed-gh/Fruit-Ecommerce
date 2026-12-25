@@ -50,6 +50,7 @@ import { notifyAdmin, notifyVendor } from './notifications.js';
 import { publicCardFields, publicListings, publicListingSummary, type PublicProduct } from './publicCatalogue.js';
 import { publicVendorsInOrder, publicVendorText } from './publicVendors.js';
 import { resultsFor } from './boostCounts.js';
+import { flyerOf, sellerFlyer } from './boostFlyer.js';
 import { chargeCall, maskPhone, MOMO_NETWORKS, paystackOn, verifyTransaction, type ChargeData, type MomoNetwork } from './paystack.js';
 import { sameText } from '../config/filledIndex.js';
 
@@ -104,7 +105,7 @@ export function boostDeletion(advert: Pick<AdvertFields, 'status' | 'endsAt' | '
 /** The saved settings, or the starting ones (boosts off, no packages) before the Super Admin saves any. */
 export async function boostSettings() {
   const saved = await BoostSettings.findById('boost').lean();
-  if (!saved) return { _id: 'boost', enabled: false, packages: [], storePackages: [], maxPerSeller: 3, updatedBy: '' };
+  if (!saved) return { _id: 'boost', enabled: false, packages: [], storePackages: [], maxPerSeller: 3, updatedBy: '', flyer: undefined };
   // Settings saved before Official Store adverts existed have no store packages.
   return { ...saved, storePackages: saved.storePackages ?? [] };
 }
@@ -223,11 +224,11 @@ export async function sellerBoosts(vendorId: Types.ObjectId) {
 const SUMMARY_SHOWN = 2;
 
 /**
- * For the card on the seller's Home page: its running boosts, the one ending first on top, and which kinds it could buy
- * now (a plan on sale, a way to pay, and a product or store that qualifies). Only reads, and never asks Paystack: the
+ * For the seller's Home page: its running boosts, the one ending first on top, which kinds it could buy now (a plan on
+ * sale, a way to pay, and a product or store that qualifies), and the promotional flyer for the owner. Only reads, and never asks Paystack: the
  * Boosts page brings payments up to date, and buying checks everything again.
  */
-export async function boostSummary(vendorId: Types.ObjectId, now = new Date()) {
+export async function boostSummary(vendorId: Types.ObjectId, owner: boolean, now = new Date()) {
   const fields = 'product productName storeName package status startsAt endsAt counted';
   const [settings, rows, finance, products, stores] = await Promise.all([
     boostSettings(), homeRows(), financeSettings(),
@@ -249,8 +250,10 @@ export async function boostSummary(vendorId: Types.ObjectId, now = new Date()) {
     forSale('product') && boosted.length < settings.maxPerSeller ? Product.exists({ ...own, _id: { $nin: boosted } }) : null,
     forSale('store') && !open.some((boost) => boost.kind === 'store') ? Product.exists(own) : null,
   ]);
+  const canBoost = { product: !!product, store: !!store };
   return {
-    canBoost: { product: !!product, store: !!store },
+    canBoost,
+    flyer: owner ? await sellerFlyer(flyerOf(settings.flyer), vendorId, canBoost, new Set(running.map((boost) => boost.kind))) : null,
     runningCount: running.length,
     running: shown.map(({ _id, kind, package: pack, startsAt, endsAt, counted, ...boost }) => ({
       _id, kind, ...('storeName' in boost ? { storeName: boost.storeName } : { productName: boost.productName }),

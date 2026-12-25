@@ -11,6 +11,10 @@
  * - maxPerSeller: boosts one seller may have waiting for payment or running at the same time.
  * - storePackages: the same, for an Official Store advert (models/StoreBoost.ts): the seller's store and its products
  *   in their own row on the home page. One per seller at a time. Missing in documents saved before it existed.
+ * - flyer: the promotional flyer on sellers' Home pages (services/boostFlyer.ts): whether it is shown, its words, picture
+ *   and buttons, a version that grows when any of those change, and who changed it when. Missing until it is first saved;
+ *   the starting flyer is used then. It has its own updatedAt: saving it leaves the document's alone, so a page with the
+ *   packages open isn't refused because of the flyer, or the other way round.
  * A boost keeps a copy of the package it was bought with (models/ProductBoost.ts), so changing prices never changes a
  * boost already paid for. Module: promotions.
  */
@@ -32,12 +36,28 @@ const pack = new mongoose.Schema({
   places: { type: [{ type: String, enum: BOOST_PLACES }], default: undefined },
 });
 
+export const FLYER_LIMITS = { headline: 80, description: 200, label: 24 } as const;
+const flyerButton = new mongoose.Schema({ enabled: { type: Boolean, required: true }, label: { type: String, required: true, trim: true, maxlength: FLYER_LIMITS.label } }, { _id: false });
+const flyer = new mongoose.Schema({
+  enabled: { type: Boolean, required: true },
+  headline: { type: String, required: true, trim: true, maxlength: FLYER_LIMITS.headline },
+  description: { type: String, required: true, trim: true, maxlength: FLYER_LIMITS.description },
+  image: { type: String, default: '', maxlength: 600 },
+  wide: { type: Boolean, default: true },
+  product: { type: flyerButton, required: true },
+  store: { type: flyerButton, required: true },
+  version: { type: Number, required: true, min: 1 },
+  updatedAt: { type: Date, required: true },
+  updatedBy: { type: String, default: '', maxlength: 254 },
+}, { _id: false });
+
 const schema = new mongoose.Schema({
   _id: { type: String, default: 'boost' },
   enabled: { type: Boolean, default: false },
   packages: { type: [pack], default: [], validate: { validator: (entries: unknown[]) => entries.length <= MAX_PACKAGES, message: `At most ${MAX_PACKAGES} packages` } },
   storePackages: { type: [pack], default: [], validate: { validator: (entries: unknown[]) => entries.length <= MAX_PACKAGES, message: `At most ${MAX_PACKAGES} packages` } },
   maxPerSeller: { type: Number, default: 3, min: BOOST_LIMITS.maxPerSeller[0], max: BOOST_LIMITS.maxPerSeller[1], validate: Number.isInteger },
+  flyer: { type: flyer, default: undefined },
   updatedBy: { type: String, default: '', maxlength: 254 },
 }, { timestamps: true, optimisticConcurrency: true });
 

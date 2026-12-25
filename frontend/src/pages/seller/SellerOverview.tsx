@@ -7,12 +7,14 @@
  * "Gross sales" is labelled as the product value before fees: what the seller receives is on SellerEarnings.
  * Seller Center Phase C: a rejected self-service application links to /sell/apply to update and resubmit it.
  * Phase D: a pending one links to the application status page (/sell/status).
- * A business that can sell starts with the tasks sellers come for (QuickTasks.tsx), then its figures.
+ * A business that can sell starts with GreenFarm's promotional flyer for boosts (FlyerSpot.tsx), below the notices, then the
+ * tasks sellers come for (QuickTasks.tsx) and its figures. The flyer and the running boosts share one request, repeated every 5 minutes while the page is in view, so a flyer
+ * that GreenFarm switched off also leaves a page that stays open.
  * Then "Withdraw cash" (earnings/OverviewWithdrawal.tsx) for members who may see earnings: what is ready, and asking for it.
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  * Below the figures, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): orders to confirm, being packed and
  * recently packed, late pre-orders and stock to restock, by the member's permissions (GET /api/vendors/:slug/attention).
- * Then the boost card (BoostPromo.tsx): the running boosts, or an invitation to boost.
+ * Then the boosts that are running (BoostPromo.tsx).
  * Then "How shoppers see your store": the seller score, followers and the three scores with tips for any low one
  * (components/vendor/SellerScores.tsx), from the overview's standing.
  *
@@ -62,6 +64,9 @@ import { useSellerWorkspace } from "./lib/SellerWorkspace";
 import GettingStarted from "./GettingStarted";
 import QuickTasks from "./QuickTasks";
 import BoostPromo from "./BoostPromo";
+import FlyerSpot from "./FlyerSpot";
+import { boostsApi } from "../../frontApisRoute/boosts";
+import { useVisiblePolling } from "../../hooks/useVisiblePolling";
 import OverviewWithdrawal from "./earnings/OverviewWithdrawal";
 import ActionCenter from "../../components/dashboard/ActionCenter";
 import SellerScores from "../../components/vendor/SellerScores";
@@ -69,6 +74,7 @@ import { followersText } from "../../utils/sellerStanding";
 import { vendorPath } from "../../utils/links";
 import styles from "./SellerLayout.module.css";
 
+const BOOSTS_EVERY_MS = 5 * 60_000;
 type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
 
 /** What a pending, rejected, suspended, paused or incomplete business needs to know first. Null when selling normally. */
@@ -137,6 +143,9 @@ export default function SellerOverview() {
     setRound((value) => value + 1);
   });
   const data = overview.data;
+  const seesBoosts = sellerReady(seller) && seller.permissions.includes("catalog:read");
+  const boosts = useResource(seesBoosts ? `seller-boost-summary:${seller.slug}` : null, () => boostsApi.summary(seller.slug), seller.slug);
+  useVisiblePolling(boosts.reload, BOOSTS_EVERY_MS, seesBoosts);
   const loadingValue = (
     <span
       className={ui.skeletonCell}
@@ -186,6 +195,8 @@ export default function SellerOverview() {
         description={`How ${seller.name} is doing today.`}
       />
       <StatusNotice seller={seller} profilePath={path("profile")} />
+      {/* Not shown when the last answer failed: whether it is still switched on is then unknown. */}
+      {seesBoosts && <FlyerSpot key={seller.slug} slug={seller.slug} flyer={boosts.error ? null : boosts.data?.flyer ?? null} loading={boosts.loading} path={path} />}
       {sellerReady(seller) && (
         <QuickTasks seller={seller} path={path} toPack={data?.orders ? data.orders.needsAction : null} />
       )}
@@ -273,7 +284,7 @@ export default function SellerOverview() {
             scope={seller.slug} base={`/seller/${encodeURIComponent(seller.slug)}`} unreadTo={path("notifications")}
             description={`What ${seller.name} needs to do, newest first, with anything late or sold out on top.`} />
 
-          {sellerReady(seller) && seller.permissions.includes("catalog:read") && <BoostPromo key={seller.slug} seller={seller} path={path} />}
+          {seesBoosts && boosts.data && <BoostPromo key={seller.slug} data={boosts.data} path={path} />}
 
           {/* Following and seller scores: what shoppers see on the store's pages, with tips for any low score. */}
           {data?.standing && (
