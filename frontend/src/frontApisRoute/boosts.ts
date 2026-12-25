@@ -50,8 +50,18 @@ export interface SellerBoosts {
 export interface BoostSummary {
   canBoost: Record<BoostKind, boolean>;
   runningCount: number;
+  /** The promotional flyer for this member, or null: switched off, not the owner, or nothing it offers can be bought now. */
+  flyer: BoostFlyer | null;
   running: (Pick<ProductBoost, "_id" | "kind" | "productName" | "storeName"> & { package: { name: string; days: number }; startsAt: string; endsAt: string; results: { views: number; clicks: number } | null })[];
 }
+/** One button of the flyer. to "view": this seller already has such a boost running, so it opens that instead of buying. */
+export interface FlyerButton { kind: BoostKind; label: string; to: "boost" | "view" }
+/** The flyer as it is drawn. image: "" is no picture. wide: a banner-shaped picture that fills the whole flyer. */
+export interface BoostFlyer { headline: string; description: string; image: string; wide: boolean; version: number; buttons: FlyerButton[] }
+/** What the Super Admin can change about it. */
+export interface FlyerContent { headline: string; description: string; image: string; wide: boolean; product: { enabled: boolean; label: string }; store: { enabled: boolean; label: string } }
+/** As saved. version: grows when what sellers see changes. updatedAt is missing until it is first saved. */
+export interface FlyerSettings extends FlyerContent { enabled: boolean; version: number; updatedAt?: string; updatedBy?: string }
 export type BoostAnswer = { state: "active" | "pending" | "code" | "failed" | "problem"; message: string; boost: ProductBoost | null };
 /** seenPrice, seenDays and seenPlaces: what the page showed. The server uses the saved package and refuses when they differ. */
 export interface BuyBoost { kind?: "store"; productId?: string; packageId: string; seenPrice: number; seenDays: number; seenPlaces: BoostPlace[]; method: "momo" | "earnings"; phone?: string; network?: string }
@@ -90,8 +100,10 @@ export const boostsApi = {
   /** q: a search on the Vendors page. */
   sponsoredStores: (q = "") => apiRequest<{ vendors: PublicVendor[] }>(`/home/sponsored-stores${toQuery({ q })}`),
   officialStore: (limit: number) => apiRequest<OfficialStore>(`/home/official-store?limit=${limit}`),
-  adminList: (status = "") => apiRequest<{ settings: BoostSettings; sold: SoldPackages; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean } }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
+  adminList: (status = "") => apiRequest<{ settings: BoostSettings; sold: SoldPackages; boosts: ProductBoost[]; onHome: Record<BoostKind, boolean>; payWith: { momo: boolean }; flyer: FlyerSettings | null }>(`/admin/marketplace/boosts${status ? `?status=${status}` : ""}`),
   saveSettings: (settings: BoostSettingsInput) => apiRequest<{ settings: BoostSettings; message: string }>("/admin/marketplace/boosts/settings", { method: "PUT", body: JSON.stringify(settings) }),
+  /** seenUpdatedAt: which saved flyer the page showed (null: none), so an old page can't undo a newer change. */
+  saveFlyer: (flyer: Omit<FlyerContent, "wide"> & { enabled: boolean; seenUpdatedAt: string | null }) => apiRequest<{ flyer: FlyerSettings; message: string }>("/admin/marketplace/boosts/flyer", { method: "PUT", body: JSON.stringify(flyer) }),
   deleteAdvert: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}`, { method: "DELETE" }),
   restore: (id: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/restore`, post()),
   stop: (id: string, reason: string) => apiRequest<{ message: string }>(`/admin/marketplace/boosts/${id}/stop`, post({ reason })),

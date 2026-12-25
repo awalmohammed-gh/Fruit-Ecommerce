@@ -48,6 +48,26 @@ label.setting { cursor: pointer; }
 .limit { display: flex; flex: none; gap: 8px; }
 .limit input { width: 84px; font-weight: 600; }
 
+/* ---------- The sellers' flyer ---------- */
+.flyerSwitch { border: 1px solid var(--gf-border); border-radius: 14px; }
+.preview { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 14px; background: var(--gf-surface-2); }
+.previewBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.previewBar p { margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-label); }
+.previewBar b { margin-right: 6px; color: var(--gf-ink); }
+.previewBar .pill { display: inline-flex; align-items: center; gap: 8px; border-color: var(--gf-border); background: var(--gf-surface); }
+.previewBar .pill[aria-pressed="true"] { background: var(--gf-solid); }
+.previewBar .pill svg { width: 16px; height: 16px; }
+.previewFrame { display: flex; justify-content: center; min-width: 0; min-height: 80px; overflow: hidden; }
+.flyerForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px 28px; }
+.flyerForm > :nth-child(n + 5) { grid-column: 1 / -1; }
+.flyerFields { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.flyerButton { display: flex; align-items: center; gap: 16px; }
+.flyerButton > label { flex: 1; min-width: 0; }
+.flyerButton[data-off] > label { opacity: .7; }
+.flyerSave { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-top: 16px; border-top: 1px solid var(--gf-border); }
+.flyerSave p { flex: 1 1 240px; margin: 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.5; }
+@container (max-width: 760px) { .flyerForm { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- Packages ---------- */
 .add { height: 44px; padding: 0 18px; }
 .packageBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }

@@ -257,13 +257,12 @@ Second of the five steps. It sits below "Needs Your Attention", so waiting work 
 | --- | --- |
 | Boosts are running | Up to two, the one ending first on top: name, package, time left, seen and opened, "View campaign". Older boosts say their views aren't counted. |
 | A boost is in its last day | The time left is marked, with "It doesn't renew by itself. You can boost again when it is over." |
-| None is running | "Get More Visibility for Your Products and Store" with **Boost a Product** and **Boost My Store**. |
-| Nothing can be bought | Nothing. |
+| None is running | Nothing here. The flyer near the top of the page invites the seller (next section). |
 
-- The invitation is only for the owner, because only the owner can pay. Staff who may see products see the running boosts.
-- Each button shows only if it could really be used now: boosting on, a plan on sale (not one for a hidden home page row), a
+- Staff who may see products see the running boosts.
+- `canBoost` in the answer says what could really be bought now: boosting on, a plan on sale (not one for a hidden home page row), a
   way to pay, a public product in stock that isn't boosted yet, below the limit, and for the store no open Store Boost.
-- Closing the invitation hides it for 14 days, for that business on that device. Running boosts can't be closed.
+- Running boosts can't be closed.
 - The Home page never waits for the card. If its request fails, the card is left out.
 
 `GET /api/vendors/:slug/boosts/summary` (`catalog:read`) only reads: it never asks Paystack, ends a boost or sends a notice.
@@ -273,8 +272,51 @@ Buying checks everything again. No database field, index, migration, package or 
 | --- | --- |
 | `backend/services/boosts.ts` (`boostSummary`), `controllers/boostController.ts`, `routes/vendorRoutes.ts` | The summary and its address. |
 | `frontend/src/pages/seller/BoostPromo.tsx`, `.module.css` (new), `SellerOverview.tsx` | The card and its place. |
-| `frontend/src/utils/boostPromo.ts` (new), `frontApisRoute/boosts.ts` | The 14 days, "ends soon", the request. |
+| `frontend/src/utils/boostPromo.ts` (new), `frontApisRoute/boosts.ts` | "Ends soon", the request. |
 | `backend/tests/product-boosts.test.ts`, `frontend/tests/boost-promo.test.ts` (new) | Tests. |
+
+## The flyer on sellers' dashboards (built 2026-12-25)
+
+A banner near the top of the seller's Home page, below the heading and notices and above the quick buttons, money and figures. It
+replaces the invitation that was in the card above. The picture is only a background; the words and buttons are real text, so
+the Super Admin changes a promotion without a developer: **Admin > Boosts > Seller Dashboard Promotion**.
+
+| The Super Admin can | Rules |
+| --- | --- |
+| Show or hide it | Saved at once. Hidden: nothing is left on the dashboard, and boosts already bought keep running. |
+| Change the headline, description and button names | Plain words, at most 80, 200 and 24 characters. |
+| Switch each button on or off | At least one stays on. They only open the seller's own Boosts page; no other link is possible. |
+| Upload, replace or remove the picture, or use the default | JPG, PNG or WebP, at least 600 × 300. Banner shapes (2.2 times as wide as high, or more) fill the flyer; other shapes stand beside the words; none leaves plain green. |
+| See it first | The preview is the same component sellers get, for desktop and mobile. Nothing changes until **Save and publish**. |
+
+The flyer only announces a discount. The price itself is changed in the boost packages.
+
+**Who gets it.** The server decides, in `GET /api/vendors/:slug/boosts/summary` (`flyer`, or null): it is on, the person is the
+business's owner (only the owner can pay), the business is selling, and something it offers can really be bought now. When a
+boost of one kind is already running, its button becomes "View My Product Boosts" or "View My Store Boost".
+
+**Closing.** × hides that version, for that business on that device. The version grows when the words, picture or buttons
+change, so a new promotion shows again; switching off and on doesn't bring it back. The browser keeps only the closed version
+and the flyer's height (to hold its place while loading), never the flyer itself, so one that is off can't come back from
+the browser. An open page asks again every 5 minutes.
+
+**Saved** in the boost settings record (`BoostSettings.flyer`, optional). No new collection, index or migration: until the first
+save the starting flyer is used. It has its own `updatedAt`, so saving packages and saving the flyer never undo each other, and
+a page left open that is out of date is refused (409). Every save is in the audit log ("boost-flyer-saved").
+
+**Only the Super Admin** can read the settings, save them (`PUT /api/admin/marketplace/boosts/flyer`) or upload to the `flyer`
+folder. The server accepts only the default picture or one uploaded to that folder, and measures it itself.
+
+| File | What it does |
+| --- | --- |
+| `backend/services/boostFlyer.ts` | Reads, checks and saves the flyer, and decides which seller gets it. |
+| `backend/models/BoostSettings.ts`, `controllers/boostController.ts`, `routes/adminRoutes.ts`, `middleware/platformAuth.ts`, `controllers/uploadController.ts` | Its place in the record, the address, and the Super Admin check. |
+| `frontend/src/components/boosts/BoostFlyer.tsx`, `.module.css` | The flyer, for the dashboard and the preview. |
+| `frontend/src/pages/seller/FlyerSpot.tsx` | Its place on the Home page, and closing it. |
+| `frontend/src/pages/admin/boosts/FlyerSettings.tsx`, `FlyerPreview.tsx` | The form and the preview. |
+| `frontend/src/utils/boostFlyer.ts`, `pictureSize.ts` | The rules the form checks, and a picture's size. |
+| `frontend/public/content/boost-flyer.jpg`, `optimized/boost-flyer-*.webp` | The default picture, in five sizes. |
+| `backend/tests/boost-flyer.test.ts`, `frontend/tests/boost-flyer.test.ts` | Tests. |
 
 ## Sponsored in the search box (built 2026-12-23)
 

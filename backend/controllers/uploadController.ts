@@ -14,22 +14,27 @@ import type { Request, RequestHandler, Response } from "express";
 import cloudinary from "../config/cloudinary.js";
 import type { UploadCategory } from "../config/uploadPolicies.js";
 import { HttpError } from "../middleware/errors.js";
-import { requirePlatformPermission } from '../middleware/platformAuth.js';
+import { requireFlyerOwner, requirePlatformPermission } from '../middleware/platformAuth.js';
 import { authorizedVendor } from '../middleware/vendorAuth.js';
+import { FLYER_FOLDER } from "../services/boostFlyer.js";
 import { storeUpload } from "../services/uploadedFiles.js";
 import { checkUpload } from "../services/uploadSecurity.js";
 
 // ?folder=content keeps hero and banner pictures apart from product photos; ?folder=favicon is the tab icon;
-// ?folder=brands is for brand adverts, the only pictures that may move (GIF).
-const FOLDERS = { products: "greenfarm/products", content: "greenfarm/content", favicon: "greenfarm/favicon", brands: "greenfarm/brands" } as const;
+// ?folder=brands is for brand adverts, the only pictures that may move (GIF); ?folder=flyer is the boost flyer on
+// sellers' dashboards (the Super Admin only; services/boostFlyer.ts accepts no picture from anywhere else).
+const FOLDERS = { products: "greenfarm/products", content: "greenfarm/content", favicon: "greenfarm/favicon", brands: "greenfarm/brands", flyer: FLYER_FOLDER } as const;
 type Folder = keyof typeof FOLDERS;
-const CATEGORY: Record<Folder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon", brands: "brand-picture" };
-export const folderOf = (value: unknown): Folder => value === "content" || value === "favicon" || value === "brands" ? value : "products";
+const CATEGORY: Record<Folder, UploadCategory> = { products: "product-image", content: "hero-banner", favicon: "favicon", brands: "brand-picture", flyer: "hero-banner" };
+export const folderOf = (value: unknown): Folder => value === "content" || value === "favicon" || value === "brands" || value === "flyer" ? value : "products";
 /** The upload category of a platform upload, from its ?folder=. */
 export const platformCategory = (req: Request) => CATEGORY[folderOf(req.query.folder)];
 
-const authorize: RequestHandler = (req, res, next) =>
-  requirePlatformPermission(folderOf(req.query.folder) === 'products' ? 'catalog:write' : 'marketplace:manage')(req, res, next);
+const authorize: RequestHandler = (req, res, next) => {
+  const folder = folderOf(req.query.folder);
+  const guard = folder === 'flyer' ? requireFlyerOwner : requirePlatformPermission(folder === 'products' ? 'catalog:write' : 'marketplace:manage');
+  return guard(req, res, next);
+};
 
 const configured = () => {
   if (!cloudinary.config().cloud_name)

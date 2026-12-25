@@ -769,7 +769,9 @@ test('the Home page summary: running boosts, and only what the seller could real
   const can = async () => (await summary()).canBoost;
   const storePackages = [{ name: 'Store week', days: 7, price: 90 }], both = { enabled: true, maxPerSeller: 3, packages, storePackages };
   await saveBoosts(both).expect(200);
-  assert.deepEqual(await summary(), { canBoost: { product: true, store: true }, runningCount: 0, running: [] });
+  const { flyer, ...start } = await summary();
+  assert.deepEqual(start, { canBoost: { product: true, store: true }, runningCount: 0, running: [] });
+  assert.equal(flyer.version, 1, 'the flyer has its own tests: boost-flyer.test.ts');
   // Who may see it.
   await summary(lakeManager);
   await lakePacker.get('/api/vendors/lake-farm/boosts/summary').expect(403);

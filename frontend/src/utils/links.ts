@@ -39,6 +39,8 @@ export const STATIC_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/content/seller-market-stall.png": HERO,
   "/content/offers-hero.jpg": BANNER,
   "/content/delivery-banner.jpg": BANNER,
+  // The promotional flyer on the seller's Home page, until the Super Admin uploads another picture (utils/boostFlyer.ts).
+  "/content/boost-flyer.jpg": BANNER,
   "/content/offers-basket.jpg": BANNER,
   "/content/offers-fresh.jpg": BANNER,
   "/content/offers-pantry.jpg": BANNER,
