@@ -1,14 +1,97 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import net from 'node:net'
-import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Connect, type Plugin, type Rolldown } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { ROUTE_HINTS } from './src/utils/routeHints.ts'
+  
+/** The chunk `name` and every chunk it imports straight away, added to `into`. */
+function importsOf(bundle: Rolldown.OutputBundle, name: string, into = new Set<string>()) {
+  const chunk = bundle[name]
+  if (!chunk || chunk.type !== 'chunk' || into.has(name)) return into
+  into.add(name)
+  chunk.imports.forEach((next: string) => importsOf(bundle, next, into))
+  return into
+}
+
+/**
+ * Builds the route hints script (src/utils/routeHints.ts, build only) and loads it first thing in index.html: for the
+ * address being opened it asks for that page's own scripts and styles, and its main picture, while the main script is
+ * still downloading. Scripts the main script brings anyway are left out. A separate file, not inline: the site's
+ * Content-Security-Policy (vercel.json) allows scripts from the site only. It is placed before the stylesheet, which
+ * would otherwise hold it back until the styles arrive. The links match the ones Vite adds when the page loads
+ * (crossorigin, rel), so each file is downloaded once.
+ */
+function routeHints(): Plugin {
+  return {
+    name: 'greenfarm-route-hints',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((file): file is Rolldown.OutputChunk => file.type === 'chunk')
+      const entry = chunks.find((chunk) => chunk.isEntry)
+      if (!entry) return this.error('No entry script for the route hints')
+      const loaded = importsOf(bundle, entry.fileName)
+      const hints = ROUTE_HINTS.map((hint) => {
+        const page = chunks.find((chunk) => chunk.facadeModuleId?.replaceAll('\\', '/').endsWith(`/src/${hint.page}`))
+        if (!page) return this.error(`Route hints: no separate chunk for src/${hint.page}. Is it still loaded with lazyPage in App.tsx?`)
+        const scripts = [...importsOf(bundle, page.fileName)].filter((name) => !loaded.has(name))
+        const styles = [...new Set(scripts.flatMap((name) => [...((bundle[name] as Rolldown.OutputChunk).viteMetadata?.importedCss ?? [])]))]
+        return [hint.path, scripts.map((name) => `/${name}`), styles.map((name) => `/${name}`), hint.image ?? null, hint.data ?? null]
+      })
+      const source = `/* GreenFarm route hints: see src/utils/routeHints.ts. */
+(function () {
+  var hints = ${JSON.stringify(hints)}, path = location.pathname, head = document.head;
+  function link(rel, href, as, crossOrigin) {
+    var element = document.createElement("link");
+    element.rel = rel;
+    if (as) element.as = as;
+    if (crossOrigin) element.crossOrigin = "";
+    element.href = href;
+    return element;
+  }
+  for (var i = 0; i < hints.length; i++) {
+    var match = path.match(new RegExp(hints[i][0]));
+    if (!match) continue;
+    var data = hints[i][4];
+    if (data && window.fetch) {
+      // The page's first API read, with the headers the app sends (frontApisRoute/client.ts), for earlyRead.ts.
+      var read = data.replace("$1", match[1] || "");
+      window.__greenfarmEarlyRead = { path: read, at: Date.now(), response: fetch("/api" + read, {
+        credentials: "include", headers: { "Content-Type": "application/json", "X-GreenFarm-Request": "true" }
+      }).catch(function () { return null; }) };
+    }
+    var image = hints[i][3];
+    if (image) {
+      var picture = link("preload", image.href, "image", false);
+      if (image.srcset) picture.setAttribute("imagesrcset", image.srcset);
+      if (image.sizes) picture.setAttribute("imagesizes", image.sizes);
+      picture.setAttribute("fetchpriority", "high");
+      head.appendChild(picture);
+    }
+    hints[i][1].forEach(function (href) { head.appendChild(link("modulepreload", href, null, true)); });
+    hints[i][2].forEach(function (href) { head.appendChild(link("preload", href, "style", true)); });
+    return;
+  }
+})();
+`
+      const fileName = `assets/route-hints-${createHash('sha256').update(source).digest('hex').slice(0, 8)}.js`
+      this.emitFile({ type: 'asset', fileName, source })
+      const html = bundle['index.html']
+      if (!html || html.type !== 'asset') return this.error('No index.html for the route hints')
+      const before = String(html.source)
+      html.source = before.replace(/(<meta name="viewport"[^>]*>)/, `$1\n    <!-- Route hints: the opened page's own code and main picture, asked for early (vite.config.ts). -->\n    <script src="/${fileName}"></script>`)
+      if (html.source === before) return this.error('Route hints: index.html has no viewport tag to place the script after')
+    },
+  }
+}
 
 /**
  * Builds dist/sw.js from pwa/service-worker.js (build only; the dev server never registers a worker). It fills in:
  *   - SHELL: what a fresh start needs offline: the start page, the main script with the scripts and styles it imports
- *     straight away, the offline page and the logo. Pages' own code is stored the first time each page is opened.
+ *     straight away, the route hints script, the offline page and the logo. Pages' own code is stored the first time
+ *     each page is opened. It runs after routeHints (both "post"), so the hints script is in the bundle.
  *   - RELEASE: a fingerprint of every built file name and of the worker itself, so each deployment that changes
  *     anything installs as a new version (and an unchanged one doesn't).
  */
@@ -16,6 +99,7 @@ function serviceWorker(): Plugin {
   return {
     name: 'greenfarm-service-worker',
     apply: 'build',
+    enforce: 'post',
     generateBundle(_options, bundle) {
       const entry = Object.values(bundle).find((file) => file.type === 'chunk' && file.isEntry)
       if (!entry || entry.type !== 'chunk') return this.error('No entry script for the service worker to store')
@@ -32,6 +116,9 @@ function serviceWorker(): Plugin {
       const motion = Object.values(bundle).find((file) => file.type === 'chunk' && !!file.facadeModuleId?.endsWith('/motionFeatures.ts'))
       if (!motion) return this.error('No animation engine chunk for the service worker to store')
       visit(motion.fileName)
+      const hints = Object.keys(bundle).find((name) => name.startsWith('assets/route-hints-'))
+      if (!hints) return this.error('No route hints script for the service worker to store')
+      startup.add(`/${hints}`)
       const template = readFileSync(new URL('./pwa/service-worker.js', import.meta.url), 'utf8')
       // The launch screen's logo (index.html) too, so the installed app starts the same way offline.
       const shell = ['/index.html', '/offline.html', '/favicon.png', '/icons/pwa-192.png', ...startup]
@@ -102,7 +189,8 @@ export default defineConfig(({ mode }) => {
  const target = { target: api, changeOrigin: !localApi }
  const proxy = { '/api': target, '/sitemap.xml': target, '/robots.txt': target, '/manifest.webmanifest': target }
  return {
-  plugins: [react(), tailwindcss(), serviceWorker(), waitForApi(api, Object.keys(proxy))],
+  // routeHints before serviceWorker: the worker stores the hints script it emits.
+  plugins: [react(), tailwindcss(), routeHints(), serviceWorker(), waitForApi(api, Object.keys(proxy))],
   server:{port:5174, proxy},
   preview:{proxy}
  }
