@@ -147,6 +147,14 @@ test('only the Super Admin sets prices; a business sees them and is charged what
   assert.deepEqual(options.packages.map((entry: { key: string; price: number }) => [entry.key, entry.price]), [['starter', 90], ['standard', 200.5], ['full', 900]], 'one that is switched off is not offered');
   assert.deepEqual([options.packages[1], options.designFee], [{ key: 'standard', name: 'Standard', places: ['home-row'], days: 14, price: 200.5, full: [] }, 50]);
   assert.ok(!JSON.stringify(options).includes('@'), 'not who set them');
+  // At most one is recommended; brands see which, and saving without it takes the badge away.
+  const recommend = (...keys: string[]) => savePrices(admin, { ...good, packages: good.packages.map((entry) => ({ ...entry, recommended: keys.includes(entry.key) })) });
+  const badges = async () => (await visitor.get('/api/content/brand-options').expect(200)).body.packages.filter((entry: { recommended?: boolean }) => entry.recommended).map((entry: { key: string }) => entry.key);
+  assert.match((await recommend('starter', 'full').expect(400)).body.message, /Only one package can be recommended/);
+  await recommend('full').expect(200);
+  assert.deepEqual(await badges(), ['full']);
+  await savePrices(admin, { ...good, packages: good.packages.map((entry) => ({ ...entry, active: entry.key !== 'premium' })) }).expect(200);
+  assert.deepEqual(await badges(), []);
   assert.match((await ask(enquiry({ price: 200.5 })).expect(409)).body.message, /has just changed/, 'the design fee belongs in it');
   assert.match((await ask(enquiry({ price: 250.5, days: 30 })).expect(409)).body.message, /has just changed/);
   await ask(enquiry({ package: 'premium' })).expect(400);

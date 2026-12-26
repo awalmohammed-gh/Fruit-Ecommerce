@@ -18,7 +18,7 @@ const PAGE_POLICY = [
 ].join('; ');
 
 /** The pages people share. Everything else (accounts, baskets, dashboards) has nothing to preview. */
-export const SHARED_PAGES = ['/', '/products', '/categories', '/deals', '/vendors', '/sell', '/promote-your-brand', '/products/:slug', '/category/:slug', '/vendors/:slug', '/promotions/:slug'];
+export const SHARED_PAGES = ['/', '/products', '/categories', '/deals', '/vendors', '/sell', '/promote-your-brand', '/promote', '/products/:slug', '/category/:slug', '/vendors/:slug', '/promotions/:slug'];
 
 /**
  * What WhatsApp, Facebook and the like get for a shared link when the storefront is hosted elsewhere (Vercel, where

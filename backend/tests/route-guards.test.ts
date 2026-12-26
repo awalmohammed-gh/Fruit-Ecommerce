@@ -30,7 +30,7 @@ const PUBLIC = new Set([
   'GET /api/products', 'GET /api/products/offers/summary', 'GET /api/products/:id', 'GET /api/products/:id/reviews', 'GET /api/categories',
   'GET /api/vendors', 'GET /api/vendors/:vendorSlug/profile', 'GET /api/vendors/application/agreements', 'GET /api/orders/pricing', 'POST /api/orders/quote',
   'GET /api/content', 'GET /api/content/featured/sellers', 'GET /api/content/promotions', 'GET /api/content/promotions/:slug', 'POST /api/content/promotions/:slug/count',
-  'GET /api/home/affordable', 'GET /api/home/popular', 'GET /api/home/products', 'GET /api/home/sponsored', 'GET /api/home/sponsored-stores', 'GET /api/home/official-store', 'POST /api/home/shown',
+  'GET /api/home/affordable', 'GET /api/home/popular', 'GET /api/home/products', 'GET /api/home/sponsored', 'GET /api/home/sponsored-stores', 'GET /api/home/official-store', 'GET /api/home/boost-plans', 'POST /api/home/shown',
   // Brands asking for adverts, and paying with their private link.
   'GET /api/content/brand-pictures', 'POST /api/content/brand-pictures/:id/seen', 'POST /api/content/brand-pictures/:id/opened', 'GET /api/content/brand-options',
   'POST /api/content/brand-enquiries', 'POST /api/content/brand-pay', 'POST /api/content/brand-pay/start', 'POST /api/content/brand-pay/renew', 'POST /api/content/brand-results',

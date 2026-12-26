@@ -395,6 +395,15 @@ boosts never get them.
 No new field, index, collection, migration, package or variable: the saved `places` and the daily counts accept two more
 values.
 
+## The public page with all the plans (built 2026-12-26)
+`/promote` shows every advertising plan in three tabs: Product Boost, Store Boost and Brand Advertising
+(BRAND_ADVERTISING.md). Files: `frontend/src/pages/promote/`; the rules are in `planRules.ts`.
+- The boost packages come from `GET /api/home/boost-plans`: public, only packages a seller could buy now, kept 30 seconds.
+- Nothing is bought there. "Choose plan" opens the seller's own Boosts page with `?plan=`, which opens the usual payment
+  window; the server checks everything as before. A seller with several stores picks the store first. Signed out, the
+  sellers' sign-in comes back to the plans.
+- Left out: monthly payments and a length the seller types in (packages have fixed days), and "Most Popular".
+
 ## Left out on purpose
 
 Orders or sales credited to a boost, paying per view or click, and bidding.

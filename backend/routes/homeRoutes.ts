@@ -28,6 +28,8 @@ export function homeRoutes(config: AppConfig) {
   router.get('/sponsored-stores', sponsoredController.stores);
   // Paid Official Store adverts running now: one store and its products.
   router.get('/official-store', sponsoredController.officialStore);
+  // The boost packages on sale, for the page with all the plans (/promote).
+  router.get('/boost-plans', sponsoredController.plans);
   // Paid boosts seen or opened: daily totals only, nothing about the shopper (services/boostCounts.ts).
   router.post('/shown', ipLimit('boost-count', config.requestLimits.boostCount), sponsoredController.count);
   return router;

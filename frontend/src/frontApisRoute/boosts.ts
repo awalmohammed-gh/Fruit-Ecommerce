@@ -6,7 +6,8 @@
  * - Staff (/api/admin/marketplace/boosts): the list and stopping a boost (marketplace:manage); packages, prices and
  *   deleting (Super Admin only).
  * - Shoppers: /api/home/sponsored (Sponsored Products; also for one category or search), /api/home/official-store (one
- *   paid store and its products) and /api/home/sponsored-stores (the Vendors page).
+ *   paid store and its products) and /api/home/sponsored-stores (the Vendors page). /api/home/boost-plans: the packages
+ *   on sale, for /promote.
  * Paystack is called by the server only; no payment key is ever in the browser.
  */
 import type { Product } from "../types";
@@ -84,6 +85,8 @@ const workspace = (slug: string) => `/vendors/${encodeURIComponent(slug)}/boosts
 const post = (body: object = {}) => ({ method: "POST", body: JSON.stringify(body) });
 
 export const boostsApi = {
+  /** Anyone: the packages on sale now, for the page with all the plans (/promote). */
+  plans: () => apiRequest<Record<BoostKind, BoostPackage[]>>("/home/boost-plans"),
   mine: (slug: string) => apiRequest<SellerBoosts>(workspace(slug)),
   summary: (slug: string) => apiRequest<BoostSummary>(`${workspace(slug)}/summary`),
   buy: (slug: string, input: BuyBoost) => apiRequest<BoostAnswer>(workspace(slug), post(input)),

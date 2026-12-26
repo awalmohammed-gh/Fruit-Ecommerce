@@ -4,12 +4,13 @@
  * - × closes it on this device for this business, until GreenFarm publishes a changed flyer (a new version).
  * - While loading, a seller who saw it last time gets an empty space of the same height, so nothing jumps. The flyer
  *   itself is never kept in the browser: one that was switched off can't come back from there.
- * Props: slug, flyer (null: none), loading, path (builds workspace links). The buttons open the Boosts page as it is.
+ * Props: slug, flyer (null: none), loading, path (builds workspace links). "Boost" opens the plans
+ * for this store (/promote), and choosing one opens its questions on the Boosts page; "View" opens the Boosts page.
  */
 import { useEffect, useRef, useState } from "react";
 import BoostFlyer from "../../components/boosts/BoostFlyer";
 import type { BoostFlyer as Flyer } from "../../frontApisRoute/boosts";
-import { closedKey, heightKey, isClosed, savedHeight } from "../../utils/boostFlyer";
+import { closedKey, flyerLink, heightKey, isClosed, savedHeight } from "../../utils/boostFlyer";
 
 const read = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string | null) => {
@@ -31,7 +32,7 @@ export default function FlyerSpot({ slug, flyer, loading, path }: { slug: string
   const close = () => { const version = String(flyer.version); write(closedKey(slug), version); setClosed(version); };
   return (
     <div ref={box}>
-      <BoostFlyer flyer={flyer} hrefOf={({ kind }) => (kind === "store" ? `${path("boosts")}?type=store` : path("boosts"))} onClose={close} />
+      <BoostFlyer flyer={flyer} hrefOf={(button) => flyerLink(button, slug, path("boosts"))} onClose={close} />
     </div>
   );
 }

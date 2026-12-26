@@ -81,6 +81,7 @@ export function seoController(config: AppConfig) {
         entry('/sell'),
         entry('/sell/terms'),
         entry('/promote-your-brand'),
+        entry('/promote'),
         entry('/delivery-partner/apply'),
         ...categories.map((category) => entry(`/category/${category.slug}`, day(category.updatedAt), category.seoImage || category.image || undefined)),
         ...vendors.map((vendor) => entry(`/vendors/${vendor.slug}`, day(vendor.updatedAt))),

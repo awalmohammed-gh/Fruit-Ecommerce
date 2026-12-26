@@ -110,7 +110,7 @@ export default function BrandResults() {
           <p>This page is private. Only share its link with people who may see these numbers.</p>
         </div>
         <div className={styles.footButtons}>
-          {state === "ended" && <Link to="/promote-your-brand/start" className={shared.primary}>Advertise again</Link>}
+          {state === "ended" && <Link to="/promote?for=brand" className={shared.primary}>Advertise again</Link>}
           <button type="button" className={styles.refresh} disabled={busy} onClick={() => { void refresh(); }}><RefreshCwIcon className={busy ? shared.spin : undefined} aria-hidden="true" />{busy ? "Refreshing…" : "Refresh the numbers"}</button>
           <p role="status">Updated {moment(view.asOf)}</p>
         </div>

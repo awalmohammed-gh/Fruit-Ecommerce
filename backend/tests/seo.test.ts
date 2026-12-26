@@ -169,6 +169,10 @@ test('homepage, listing, deals, search, private areas and unknown pages', async 
   const promote = await meta('/promote-your-brand');
   assert.equal(tag(promote, 'robots')!.content, 'index,follow');
   assert.match(promote.title, /Advertise your brand/);
+  // All the advertising plans: public, whichever tab is open.
+  const plans = await meta('/promote?for=store');
+  assert.equal(tag(plans, 'robots')!.content, 'index,follow');
+  assert.match(plans.title, /Advertising plans/);
 
   for (const privatePath of ['/login', '/cart', '/checkout', '/account', '/my-orders/abc', '/my-address', '/following', '/recently-viewed', '/wishlist', '/notifications', '/admin', '/admin/settings', '/delivery-partner/dashboard', '/delivery-partner/login', '/delivery-partner/status', '/sell/apply', '/sell/sign-in', '/sell/status', '/seller', '/promote-your-brand/start', '/promote-your-brand/pay', '/promote-your-brand/results']) {
     const page = await meta(privatePath);

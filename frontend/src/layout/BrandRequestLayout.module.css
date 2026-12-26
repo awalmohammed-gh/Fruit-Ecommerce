@@ -7,3 +7,15 @@
   .start { display: inline-flex; align-items: center; min-height: 2.4rem; padding: 0 1.05rem; border-radius: .7rem; background: var(--sc-green); color: white; font-size: .88rem; font-weight: 600; text-decoration: none; }
   .start:hover { background: #2d4a35; }
 }
+
+/* The form (/promote-your-brand/start) follows the plans page: the same dark green behind it and in its header. */
+.night:global(.sc-shell) { background: #0b2418; }
+.night :global(.ob-header) { border-color: #2b5140; background: #0b2418; }
+.night :global(.ob-brand) { color: #f3f7ef; }
+.night :global(.ob-brand-name strong) { color: #8edb5f; }
+.night :global(.ob-brand-divider) { background: #2b5140; }
+.night :global(.ob-brand-tag) { color: #b4cbbb; }
+.night :global(.ob-header-button) { border-color: #2b5140; background: none; color: #f3f7ef; }
+.night :global(.ob-header-button:hover) { border-color: #8edb5f; }
+.night :global(.ob-header-button svg) { color: #8edb5f; }
+.night :global(.ob-header) :is(a, button):focus-visible { outline-color: #f4cf63; }

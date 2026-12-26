@@ -2,8 +2,8 @@
  * BrandInvite: the home page's banner that invites businesses to advertise, right below the popular products (the
  * owner's choice), and BrandHeroSlide, the same invitation as a slide in the hero. Module: components/landing.
  * BrandScene is the drawn laptop and phone; in the banner an example advert moves through the three places it can
- * stand in (usePlaceTour), and the buttons show each one. Both lead to /promote-your-brand, which explains it before
- * the request form. The pictures load lazily, and their space is kept, so nothing jumps.
+ * stand in (usePlaceTour), and the buttons show each one. Both lead to the plans (/promote), and choosing
+ * one opens the request form. The pictures load lazily, and their space is kept, so nothing jumps.
  * Phones don't show the banner (BrandInvite.module.css); there the hero slide and "Advertise Your Brand" in the What
  * we offer row lead to the page. Staff hide each one in Admin → Settings → Homepage sections: the banner is
  * "brandInvite", the slide "brandSlide".
@@ -65,7 +65,7 @@ function BrandScene({ place }: { place?: BrandPlace }) {
 
 export function BrandHeroSlide({ active }: { active: boolean }) {
   const Heading = active ? "h1" : "h2";
-  return <Link to="/promote-your-brand" className={styles.heroSlide} draggable={false} data-hero-swipe>
+  return <Link to="/promote?for=brand" className={styles.heroSlide} draggable={false} data-hero-swipe>
     <div className={styles.heroWords}>
       <StoreBrand className={styles.logo} />
       <Heading>Advertise your brand on GreenFarm</Heading>
@@ -113,7 +113,7 @@ export default function BrandInvite() {
             );
           })}
         </div>
-        <Link to="/promote-your-brand" className={styles.go}>
+        <Link to="/promote?for=brand" className={styles.go}>
           Advertise your brand
           <ArrowRight size={18} />
         </Link>

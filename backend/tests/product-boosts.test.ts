@@ -492,6 +492,27 @@ test('deleting: running ones stay, paid ones only leave the list, unpaid ones ar
   await clearBoosts();
 });
 
+test('the public page with all the plans: what sellers can buy now, in the saved order, and nothing about anyone', async () => {
+  await clearBoosts();
+  const plans = async () => (await request(app).get('/api/home/boost-plans').expect(200)).body as Record<'product' | 'store', { name: string; price: number; places: string[] }[]>;
+  const names = async () => { const { product, store } = await plans(); return [product, store].map((list) => list.map((entry) => entry.name)); };
+  const body = { enabled: true, maxPerSeller: 3, storePackages: [{ name: 'Store trial', days: 5, price: 30 }], packages: [
+    { name: 'Searches', days: 14, price: 70, places: ['search'], recommended: true }, { name: 'One week', days: 7, price: 40 }, { name: 'Old', days: 3, price: 10, active: false }] };
+  await saveBoosts(body).expect(200);
+  const { product: [first, second] } = await plans();
+  assert.deepEqual(Object.keys(first!).sort(), ['_id', 'days', 'description', 'name', 'places', 'price', 'recommended'], 'not who set them, and not whether one is off sale');
+  assert.deepEqual([first!.price, first!.places, second!.places], [70, ['search'], ['home', 'category', 'search']], 'one from before places existed says where it is shown');
+  assert.deepEqual(await names(), [['Searches', 'One week'], ['Store trial']]);
+  // A plan the server would refuse isn't offered: its home page row is hidden, or boosts are off.
+  const { home } = (await admin.get('/api/admin/content').expect(200)).body.content;
+  const hide = (hidden: string[]) => admin.put('/api/admin/content/home').set(header).send({ ...home, hidden }).expect(200);
+  await hide(['sponsored', 'officialStore']);
+  assert.deepEqual(await names(), [['Searches'], []]);
+  await hide([]);
+  await saveBoosts({ ...body, enabled: false }).expect(200);
+  assert.deepEqual(await names(), [[], []]);
+  await saveBoosts({ enabled: true, maxPerSeller: 3, packages }).expect(200);
+});
 test('Package Management: order, description, one recommended, number sold, and an old page never undoes a newer change', async () => {
   await clearBoosts();
   type Saved = { _id: string; name: string; description?: string; recommended?: boolean };

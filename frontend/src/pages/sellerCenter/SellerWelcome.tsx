@@ -4,7 +4,7 @@
  * Sections: hero with "Start selling" and "Sign in", how the marketplace works, the benefits of selling, what an
  * applicant needs, the four steps of "How it works", "Advertise with us" (#advertise, linked from the home page's
  * services box: Product Boosts and Official Store adverts, and for businesses that don't sell here a link to the
- * request page /promote-your-brand), and a closing call to action with a link back to the store.
+ * page /promote-your-brand; every plan is on /promote), and a closing call to action with a link back to the store.
  * Props: none. Hooks: useCustomerAuth only, so a signed-in visitor sees "Your businesses" instead of "Sign in".
  * No API calls, so the page has no loading or error states of its own.
  * Wording is kept to what the marketplace really does today: no promises about fees, payouts or approval times.
@@ -163,9 +163,7 @@ export default function SellerWelcome() {
           ))}
         </ul>
         <div className="sc-actions sc-actions-center">
-          <Link to={user ? "/seller" : "/sell/apply"} className="sc-button sc-button-primary">
-            {user ? "Go to your businesses" : "Start selling to advertise"} <ArrowRightIcon aria-hidden="true" />
-          </Link>
+          <Link to="/promote" className="sc-button sc-button-primary">See plans and prices <ArrowRightIcon aria-hidden="true" /></Link>
           <Link to="/promote-your-brand" className="sc-button sc-button-ghost">I have a brand, but I don't sell here</Link>
         </div>
       </section>

@@ -37,7 +37,8 @@ export interface Enquiry {
   status: "new" | "contacted" | "approved" | "sent-back" | "closed"; reason?: string; handledBy: string; createdAt: string;
 }
 export type PackageKey = "starter" | "standard" | "premium" | "full";
-export interface BrandPackage { key: PackageKey; name: string; places: BrandPlace[]; days: number; price: number; active: boolean }
+/** recommended: the badge on the page with all the plans, on at most one package. */
+export interface BrandPackage { key: PackageKey; name: string; places: BrandPlace[]; days: number; price: number; active: boolean; recommended?: boolean }
 /** A package on the request page. No price: "We send you the price". `full`: when one of its places has no room. */
 export type OfferedPackage = Omit<BrandPackage, "price" | "active"> & { price: number | null; full: FullTime[] };
 /** `price` and `days` are what the business saw (null: no price yet): the server refuses the request if they have changed. */

@@ -23,7 +23,7 @@ export default function StoreOffers({ affordable }: { affordable: { min: number;
     { label: "Flash Deals", to: "/deals", icon: Tag, tone: "red" },
     { label: "New Arrivals", to: "/products?sort=newest", icon: Sparkles, tone: "gold" },
     { label: "Affordable Finds", to: `/products?minPrice=${affordable.min}&maxPrice=${affordable.max}&stock=in&sort=price_asc`, icon: Coins, tone: "green" },
-    { label: "Advertise Your Brand", to: "/promote-your-brand", icon: Megaphone, tone: "orange" },
+    { label: "Advertise Your Brand", to: "/promote?for=brand", icon: Megaphone, tone: "orange" },
     { label: "Pre-order", to: "/products?availability=preorder", icon: CalendarClock, tone: "blue" },
     { label: "Organic", to: "/products?organic=true", icon: Leaf, tone: "green" },
     { label: "Local Sellers", to: "/vendors", icon: Store, tone: "orange" },

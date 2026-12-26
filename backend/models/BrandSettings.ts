@@ -4,6 +4,7 @@
  * (services/brandSettings.ts). Until it is first saved there are the four usual packages without a price: the request
  * page then says "We send you the price".
  * - packages: always the same four keys; name, places, days, price and whether it is offered can change. Price 0: none yet.
+ *   recommended: a badge on at most one of them (2026-12-26); missing in packages saved before that.
  * - designFee: added when GreenFarm makes the picture for the brand; 0 means no price yet.
  * - room: how many adverts may run in one place at the same time, so each brand gets the turns it paid for.
  * A request and a campaign keep the price they were made with, so a new price never changes an old agreement.
@@ -16,7 +17,7 @@ export const BRAND_ROOM = { usual: 3, max: 10 } as const;
 export const MAX_PACKAGE_PRICE = 100_000;
 export const PACKAGE_KEYS = ['starter', 'standard', 'premium', 'full'] as const;
 export type PackageKey = typeof PACKAGE_KEYS[number];
-export interface BrandPackage { key: PackageKey; name: string; places: (typeof BRAND_PLACES[number])[]; days: number; price: number; active: boolean }
+export interface BrandPackage { key: PackageKey; name: string; places: (typeof BRAND_PLACES[number])[]; days: number; price: number; active: boolean; recommended?: boolean }
 export const USUAL_PACKAGES: BrandPackage[] = [
   { key: 'starter', name: 'Starter', places: ['category'], days: 7, price: 0, active: true },
   { key: 'standard', name: 'Standard', places: ['home-row'], days: 14, price: 0, active: true },
@@ -31,6 +32,7 @@ const packageSchema = new mongoose.Schema({
   days: { type: Number, required: true, min: 1, max: BRAND_CAMPAIGN_LIMITS.days, validate: Number.isInteger },
   price: { type: Number, default: 0, min: 0, max: MAX_PACKAGE_PRICE },
   active: { type: Boolean, default: true },
+  recommended: { type: Boolean },
 }, { _id: false });
 
 const each = (type: object) => Object.fromEntries(BRAND_PLACES.map((place) => [place, type])) as Record<typeof BRAND_PLACES[number], object>;

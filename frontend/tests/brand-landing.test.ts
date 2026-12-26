@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { firstAnswers, problemsOf } from "../src/pages/promoteBrand/form.ts";
+import { firstAnswers, PLANS, problemsOf, STEPS } from "../src/pages/promoteBrand/form.ts";
 import { NAME_MAX, nextPlace, shownName, TOUR } from "../src/utils/brandTour.ts";
 import { HOME_SECTIONS } from "../src/utils/homeSections.ts";
 
@@ -29,7 +29,19 @@ test("the form opens with the package and the name chosen before, and ignores an
   assert.deepEqual([known.package, known.company], ["premium", "Golden Oil"]);
   assert.equal(firstAnswers("unsure", "").package, "unsure");
   for (const wrong of [null, "", "PREMIUM", "free", "<script>"]) assert.equal(firstAnswers(wrong, "").package, "", String(wrong));
-  assert.ok(problemsOf(0, firstAnswers("free", ""), { wide: null, phone: null }, null).package, "it still has to be chosen");
+});
+
+test("the plan is chosen only on the plans page; the form sends anyone without one there, and changing it loses no answers", () => {
+  const form = read("pages/promoteBrand/PromoteBrand.tsx");
+  assert.equal(PLANS, "/promote?for=brand");
+  assert.match(form, /if \(!form\.package\) return <Navigate to=\{PLANS\} replace \/>/);
+  assert.doesNotMatch(form + read("pages/promoteBrand/Steps.tsx"), /name="package"/, "no second list of packages");
+  assert.deepEqual([...STEPS], ["Picture", "Details"]);
+  const before = { ...firstAnswers("starter", "Golden Oil"), message: "Our new oil", email: "a@b.com" };
+  const after = firstAnswers("full", "Golden Oil", before);
+  assert.deepEqual([after.package, after.message, after.email], ["full", "Our new oil", "a@b.com"]);
+  assert.deepEqual(Object.keys(problemsOf(0, firstAnswers("full", ""), { wide: null, phone: null }, null)), ["picture", "message"]);
+  assert.ok(problemsOf(1, firstAnswers("full", ""), { wide: null, phone: null }, null).email);
 });
 
 test("the pages for brands are outside the store: their own layout, without the store's header", () => {
@@ -39,7 +51,7 @@ test("the pages for brands are outside the store: their own layout, without the 
   assert.doesNotMatch(read("layout/BrandRequestLayout.tsx"), /import .*(Navbar|Header|Footer|BottomNav|StoreLayout)/);
 });
 
-test("the invitation stands right below the popular products, can be hidden, and leads to the page before the form", () => {
+test("the invitation stands right below the popular products, can be hidden, and leads to the plans", () => {
   const home = read("pages/Home.tsx");
   const popular = home.indexOf('show("popular")'), invite = home.indexOf('show("brandInvite") &&');
   assert.ok(popular > 0 && popular < invite);
@@ -47,9 +59,9 @@ test("the invitation stands right below the popular products, can be hidden, and
   const keys = HOME_SECTIONS.map(({ key }) => key as string);
   assert.equal(keys.indexOf("popular") + 1, keys.indexOf("brandInvite"));
   assert.match(read("components/landing/BrandInvite.module.css"), /@media\s*\(max-width:\s*767px\)\s*\{[^}]*\.invite\s*\{\s*display:\s*none/, "the banner is not on phones");
-  for (const file of ["components/landing/BrandInvite.tsx", "components/landing/StoreOffers.tsx", "components/landing/ServicesAndCategories.tsx"]) {
-    assert.match(read(file), /"\/promote-your-brand"/, file);
-    assert.doesNotMatch(read(file), /promote-your-brand\/start/, file);
+  for (const file of ["components/landing/BrandInvite.tsx", "components/landing/StoreOffers.tsx", "components/landing/ServicesAndCategories.tsx", "layout/Footer.tsx"]) {
+    assert.match(read(file), /"\/promote\?for=brand"/, file);
+    assert.doesNotMatch(read(file), /"\/promote-your-brand/, file);
   }
 });
 

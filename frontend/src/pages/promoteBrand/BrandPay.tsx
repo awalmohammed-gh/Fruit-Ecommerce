@@ -134,7 +134,7 @@ export default function BrandPay() {
             <p>You pay on the next page. If you don't renew, it ends by itself and nothing is charged.</p>
           </>}
           {view.next && <button type="button" className={styles.primary} onClick={() => open(view.next!)}>See your next advert</button>}
-          {view.paid && !view.renew && !view.next && view.state === "ended" && <Link to="/promote-your-brand/start" className={styles.primary}>Advertise again</Link>}
+          {view.paid && !view.renew && !view.next && view.state === "ended" && <Link to="/promote?for=brand" className={styles.primary}>Advertise again</Link>}
           {problem && <p role="alert" className={styles.alert}>{problem}</p>}
         </aside>
       </div>
