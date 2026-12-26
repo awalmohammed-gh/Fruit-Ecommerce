@@ -70,7 +70,7 @@ export default function Home() {
   return (
     <div className="greenfarm-home">
       <div className="home-container home-hero-wrap">
-        <Hero />
+        <Hero showBrandInvite={show("brandSlide")} />
       </div>
       <div className="home-container home-sections">
         <StoreOffers affordable={{ min, max }} />

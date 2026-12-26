@@ -4,6 +4,7 @@
  * arrive, so a card never waits for them.
  */
 export const HOME_SECTIONS = [
+  { key: "brandSlide", label: "Advertise your brand slide (in the top slider)" },
   { key: "deals", label: "Flash Deals" },
   { key: "affordable", label: "Affordable Finds" },
   { key: "recent", label: "Recently Viewed" },
@@ -11,7 +12,7 @@ export const HOME_SECTIONS = [
   { key: "services", label: "Explore our services and main categories" },
   { key: "officialStore", label: "Official Store (paid adverts)" },
   { key: "popular", label: "Popular Products" },
-  { key: "brandInvite", label: "Advertise your brand (invites businesses; not on phones)" },
+  { key: "brandInvite", label: "Advertise your brand banner (invites businesses; not on phones)" },
   { key: "vegetables", label: "Fresh Vegetables & Herbs" },
   { key: "grains", label: "Rice, Grains & Foodstuffs" },
   { key: "fruits", label: "Fresh Fruits" },
