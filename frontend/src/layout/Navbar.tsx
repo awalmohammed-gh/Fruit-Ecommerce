@@ -126,7 +126,7 @@ const Navbar = ({ mobileNavigation, selling }: { mobileNavigation: boolean; sell
 
       <CategoryNav />
 
-      <MobileMenu open={mobileMenuOpen} onClose={closeMobileMenu} isAuthenticated={isAuthenticated || authLoading || !!authError} />
+      <MobileMenu open={mobileMenuOpen} onClose={closeMobileMenu} isAuthenticated={isAuthenticated || authLoading || !!authError} selling={selling.link} />
     </nav>
     <div ref={searchSlotRef} className="nav-search-slot">
       <div className={`nav-search-row${hideSearch ? " is-hidden" : ""}${scrolled ? " is-scrolled" : ""}`} inert={hideSearch}>
