@@ -74,3 +74,11 @@ test("the build places the hints script before the stylesheet, and the worker st
   // A file from the site: the Content-Security-Policy blocks inline scripts.
   assert.match(read("../vercel.json"), /script-src 'self';/);
 });
+
+test("the product breadcrumb stays on one line, so the category name arriving after the product moves nothing", () => {
+  const css = read("src/pages/product.css");
+  assert.match(css, /\.pd-crumbs \{\r?\n {2}display: flex;\r?\n {2}flex-wrap: nowrap;/);
+  assert.match(css, /\.pd-crumbs a \{\r?\n {2}min-width: 0;\r?\n {2}overflow: hidden;\r?\n {2}text-overflow: ellipsis;\r?\n {2}white-space: nowrap;\r?\n\}/);
+  assert.match(css, /\.pd-crumbs a:not\(:last-of-type\) \{\r?\n {2}flex-shrink: 0;\r?\n\}/);
+  assert.doesNotMatch(css, /\.pd-crumbs \{[^}]*flex-wrap: wrap/);
+});
