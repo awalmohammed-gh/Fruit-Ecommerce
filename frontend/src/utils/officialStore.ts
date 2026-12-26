@@ -4,7 +4,7 @@
  * components/vendor/StoreCover and components/vendor/StoreAbout; the server's page titles and descriptions
  * (backend/services/seo.ts) use the same description.
  * Only the official store gets these, and only for fields it leaves empty: independent sellers always show exactly
- * what they saved.
+ * what they saved. storeCover gives the official store the market photo as its cover (the vendors page's cards).
  */
 import type { PublicVendor } from "../frontApisRoute/vendors";
 
@@ -13,6 +13,9 @@ export const OFFICIAL_STORE_DEFAULTS = {
   businessCategory: "Groceries",
   location: "Accra, Ghana",
 } as const;
+
+/** The store's cover photo, the market photo for GreenFarm's own store without one, or "" (a soft pattern shows). */
+export const storeCover = (vendor: PublicVendor) => vendor.coverImage || (vendor.official ? "/content/market-hero.jpg" : "");
 
 /**
  * The vendor with GreenFarm's default description, category and location filled in where they are empty, when it

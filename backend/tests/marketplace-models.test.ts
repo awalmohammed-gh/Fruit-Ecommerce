@@ -282,6 +282,37 @@ test('storefront discovery pages vendor profiles, combined product filters and d
   assert.equal(summary.body.categories.find((item: { slug: string }) => item.slug === 'market-test').count, 4);
 });
 
+test('the vendors page finds a store by what it sells or its business category, and counts the stores', async () => {
+  await Category.create({ name: 'Zebrafruit Shelf', slug: 'zebrafruit-shelf' });
+  const [sells, drafts, describes, shelved, hidden] = await Vendor.create([
+    { slug: 'asante-pantry', name: 'Asante Pantry', status: 'approved' },
+    { slug: 'bono-larder', name: 'Bono Larder', status: 'approved' },
+    { slug: 'volta-growers', name: 'Volta Growers', status: 'approved', businessCategory: 'Zebrafruit farming' },
+    { slug: 'ashanti-stall', name: 'Ashanti Stall', status: 'approved' },
+    { slug: 'quiet-zebrafruit', name: 'Quiet Counter', status: 'pending' },
+  ]);
+  const listing = { ...fields, publicationStatus: 'published', moderationStatus: 'approved' } as const;
+  await Product.create({ ...listing, vendorId: sells!._id, name: 'Zebrafruit jam' });
+  await Product.create({ ...listing, vendorId: drafts!._id, name: 'Zebrafruit draft', publicationStatus: 'draft' });
+  await Product.create({ ...listing, vendorId: shelved!._id, name: 'Plain jar', category: 'zebrafruit-shelf' });
+  await Product.create({ ...listing, vendorId: hidden!._id, name: 'Zebrafruit hidden' });
+  const slugs = (body: { vendors: { slug: string }[] }) => body.vendors.map((vendor) => vendor.slug).sort();
+
+  // A published product's name, a business category and (through the category's name) a product's category; never a
+  // draft, and never a store that isn't public.
+  const found = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'zebrafruit' }).expect(200)).body;
+  assert.deepEqual(slugs(found), ['ashanti-stall', 'asante-pantry', 'volta-growers'].sort());
+  assert.equal(found.total, 3);
+  assert.equal(found.pages, 1);
+  const byCategory = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Zebrafruit shelf' }).expect(200)).body;
+  assert.deepEqual(slugs(byCategory), ['ashanti-stall']);
+  assert.ok(![sells, drafts, describes, shelved, hidden].some((vendor) => JSON.stringify(found).includes(String(vendor!._id))), 'no database IDs');
+  // Other lists still match the business name only.
+  assert.deepEqual((await visitor.get('/api/vendors').query({ q: 'zebrafruit' }).expect(200)).body.vendors, []);
+  const paged = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'zebrafruit', limit: 2, page: 2 }).expect(200)).body;
+  assert.deepEqual([paged.total, paged.pages, paged.vendors.length], [3, 2, 1]);
+});
+
 test('vendor directory cards preview in-stock public listings and profiles list the seller categories', async () => {
   const [shop] = await Vendor.create([
     { slug: 'preview-basket', name: 'Preview Basket', status: 'approved', location: 'Tema', description: 'Fresh herbs', coverImage: 'https://example.com/shop.jpg' },
@@ -325,11 +356,15 @@ test('vendor directory cards preview in-stock public listings and profiles list 
   assert.equal(directory.vendors[0].vendorId, undefined);
   const excluded = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Preview', category: 'roots' }).expect(200)).body;
   assert.deepEqual(excluded.vendors, []);
-  // Numbered pages: both Preview sellers, one per page, fill two pages; an empty result still reports one page.
-  const paged = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Preview', limit: 1, page: 2 }).expect(200)).body;
-  assert.equal(paged.pages, 2);
+  // Numbered pages: both Preview sellers and GreenFarm (it sells "Preview Legacy"), one per page, fill three pages;
+  // an empty result still reports one page.
+  const paged = (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Preview', limit: 1, page: 3 }).expect(200)).body;
+  assert.deepEqual([paged.total, paged.pages], [3, 3]);
   assert.equal(paged.vendors.length, 1);
   assert.equal(paged.hasNext, false);
+  const everyPage = await Promise.all([1, 2, 3].map(async (number) =>
+    (await visitor.get('/api/vendors').query({ view: 'directory', q: 'Preview', limit: 1, page: number }).expect(200)).body.vendors[0].slug));
+  assert.deepEqual(everyPage.sort(), ['greenfarm', 'preview-basket', 'quiet-basket']);
   assert.equal(excluded.pages, 1);
 
   const page = (await visitor.get('/api/vendors/preview-basket/profile').expect(200)).body;

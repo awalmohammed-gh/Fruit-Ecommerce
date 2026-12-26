@@ -14,11 +14,15 @@
  * The profile (publicVendorPage) adds the same catalogueStats, for the product page's "Sold by" card.
  * Vendors page redesign: the directory view also returns pages (how many pages the filtered list fills), counted in
  * the same aggregation as the page itself ($facet), so the storefront can show numbered pages.
+ * Vendors page redesign 2 (2026-12-26): the directory also returns total (how many stores match, for "Showing N
+ * stores"), and its search finds a store by its name, its business category, or what it sells: a public listing
+ * whose name or category matches (sellersSelling). Other views still match the business name only.
  * Phase 10 step 4: publicVendorsInOrder returns the featured sellers (services/featured.ts) as directory cards, in the
  * admin's order, starting from the same availableVendorStatus rule, so a hidden seller drops out on its own.
  * Every filter value is validated by the controller before it reaches a query.
  */
 import type { PipelineStage, QueryFilter, Types } from "mongoose";
+import Category from "../models/Category.js";
 import Vendor, { availableVendorStatus, vendorSlug } from "../models/Vendor.js";
 import { standingOf, type PublicStanding } from "./vendorStanding.js";
 import Product, {
@@ -106,6 +110,28 @@ function publicListingsOf(
     ],
     ...listingAvailability(vendorId),
   };
+}
+
+/**
+ * The directory's search by product: the sellers with a public listing whose name, category slug or category name
+ * contains the visitor's words ("tomatoes", "fruits"). Independent sellers' listings must be published and approved
+ * (listingAvailability) and owned by exactly one vendor; GreenFarm's own store also counts its older listings saved
+ * before ownership existed. Only IDs come back, and the caller still keeps just the public sellers among them.
+ * @param text the literal, case-insensitive pattern from publicVendorText (bounded by the controller).
+ */
+async function sellersSelling(text: RegExp) {
+  const slugs = await Category.distinct("slug", { name: text });
+  const matching = { $or: [{ name: text }, { category: text }, ...(slugs.length ? [{ category: { $in: slugs } }] : [])] };
+  const [independent, greenfarm] = await Promise.all([
+    Product.distinct("vendorId", {
+      ...matching,
+      vendorId: { $type: "objectId" as const },
+      publicationStatus: "published",
+      moderationStatus: "approved",
+    }),
+    Product.exists({ $and: [matching, publicListingsOf(GREENFARM_VENDOR_ID)] }),
+  ]);
+  return greenfarm ? [...independent, GREENFARM_VENDOR_ID] : independent;
 }
 
 /**
@@ -344,12 +370,13 @@ export async function publicVendorsInOrder(vendorIds: Types.ObjectId[]): Promise
  * Bounded seller directory, newest sellers first, with product previews.
  * Reads one extra vendor to tell whether another page exists, then fetches previews for the vendors on this page
  * only. The vendor ID is used internally to fetch previews and removed before the response.
- * @param name optional literal business-name filter (already trimmed and length-limited by the controller).
+ * @param name optional literal search (already trimmed and length-limited by the controller): the business name,
+ * or in the directory also the business category and what the store sells (sellersSelling).
  * @param independent true to leave out GreenFarm's own store.
  * @param home the home page's vendor section: cover photos and catalogue totals, no product previews.
  * @param directory the directory's validated filters and sort; also returns the list of seller locations.
  * @returns the page of public sellers (never their database IDs), whether there is a next page and, for the
- * directory, how many pages the filtered list fills (pages, at least 1).
+ * directory, how many stores match (total) and how many pages they fill (pages, at least 1).
  */
 export async function browsePublicVendors({
   name,
@@ -383,12 +410,16 @@ export async function browsePublicVendors({
           ? ({ verified: -1, official: -1, ...newest } as const)
           : newest;
   type Row = PublicVendor & { vendorId: Types.ObjectId };
-  // Which sellers qualify: public status, name, location and (when needed) listing filters.
+  const text = name ? publicVendorText(name) : undefined;
+  const searched = text && (directory
+    ? { $or: [{ name: text }, { businessCategory: text }, { _id: { $in: await sellersSelling(text) } }] }
+    : { name: text });
+  // Which sellers qualify: public status, the search, location and (when needed) listing filters.
   const matchStages: PipelineStage[] = [
     {
       $match: {
         ...availableVendorStatus,
-        ...(name && { name: publicVendorText(name) }),
+        ...searched,
         ...(independent && { _id: { $ne: GREENFARM_VENDOR_ID } }),
         ...(directory?.location && { location: directory.location }),
       },
@@ -469,7 +500,7 @@ export async function browsePublicVendors({
   return {
     vendors,
     hasNext: rows.length > limit,
-    ...(directory && { pages: Math.max(1, Math.ceil(total / limit)) }),
+    ...(directory && { total, pages: Math.max(1, Math.ceil(total / limit)) }),
     ...(locations && {
       locations: locations.sort((a, b) => a.localeCompare(b, "en-GH")),
     }),
