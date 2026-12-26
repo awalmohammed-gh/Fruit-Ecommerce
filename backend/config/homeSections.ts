@@ -1,11 +1,11 @@
 /**
  * The home page's sections that staff can hide (2026-12-22 redesign; "services" and "officialStore" and the new order
- * added the same day), in the order shoppers see them, and the starting values of
+ * added the same day; "brandSlide", the hero's slide for brands, 2026-12-26), in the order shoppers see them, and the starting values of
  * their settings (Admin → Settings → Homepage sections, SiteContent.home). The storefront has the same list
  * (frontend/src/utils/homeSections.ts). Changing a key here needs the same change there.
  */
 export const HOME_SECTIONS = [
-  'deals', 'affordable', 'recent', 'sponsored', 'services', 'officialStore', 'popular', 'brandInvite', 'vegetables', 'grains', 'fruits',
+  'brandSlide', 'deals', 'affordable', 'recent', 'sponsored', 'services', 'officialStore', 'popular', 'brandInvite', 'vegetables', 'grains', 'fruits',
   'meatFish', 'vendors', 'explore',
 ] as const;
 export type HomeSection = typeof HOME_SECTIONS[number];

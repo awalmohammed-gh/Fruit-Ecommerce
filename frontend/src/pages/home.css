@@ -94,6 +94,11 @@
 }
 .home-hero-wrap .home-hero-dot { padding: .55rem .25rem; }
 .home-hero-wrap .home-hero-dot[aria-current="true"] span { width: .45rem; background: #25df60; }
+/* The brand slide is cream: pale dots would vanish on it. Phones draw the dots under the card, so only wider screens. */
+@media (min-width: 768px) {
+  .home-hero-wrap .home-hero-controls.is-light .home-hero-dot span { background: rgba(25, 47, 24, 0.3); }
+  .home-hero-wrap .home-hero-controls.is-light .home-hero-dot[aria-current="true"] span { background: #1f7a3d; }
+}
 .home-hero-wrap .home-hero-arrows {
   position: absolute;
   inset: 50% 0 auto;

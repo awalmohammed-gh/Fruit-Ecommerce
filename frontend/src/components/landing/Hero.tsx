@@ -11,9 +11,13 @@
  * and it can still be swiped: a drag is not a click. Autoplay waits while the keyboard is on something in the banner (its
  * slide would leave, and the keyboard's place with it) and never runs when the device asks for less
  * motion. When the admin has hidden every slide, a brand's advert stands alone.
+ * GreenFarm's own invitation to brands (BrandHeroSlide) can come second too, after a paid advert when there is one;
+ * staff switch it on and off in Admin → Settings → Homepage sections ("brandSlide"). Its background is light, so the
+ * dots turn dark while it shows.
  */
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type TransitionEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf } from "lucide-react";
+import { BrandHeroSlide } from "./BrandInvite";
 import BrandAdvert from "../brands/BrandAdvert";
 import ContentLink from "../common/ContentLink";
 import { useBrandPicture } from "../../hooks/useBrandPicture";
@@ -27,6 +31,7 @@ import "./hero.css";
 interface HeroViewProps {
   slides: HeroSlide[];
   partner?: ShownPicture | null;
+  showBrandInvite?: boolean;
   autoplaySeconds: number;
   preview?: boolean;
   start?: number;
@@ -61,14 +66,20 @@ function resolveSlideImage(image: string) {
   return LEGACY_HERO_IMAGES.has(image) ? PREVIOUS_HERO_IMAGE : image;
 }
 
-type Slide = HeroSlide & { partner?: ShownPicture };
+type Slide = HeroSlide & { partner?: ShownPicture; brandInvite?: boolean };
 const partnerSlide = (partner: ShownPicture): Slide => ({
   _id: `partner-${partner.id}`, image: "", label: "", heading: "", highlight: "", description: "", primaryText: "", primaryLink: "", secondaryText: "", secondaryLink: "", active: true, partner,
 });
 
-export function HeroView({ slides: own, partner = null, autoplaySeconds, preview = false, start = 0 }: HeroViewProps) {
+export function HeroView({ slides: own, partner = null, showBrandInvite = false, autoplaySeconds, preview = false, start = 0 }: HeroViewProps) {
   const [joined, setJoined] = useState<ShownPicture | null>(partner);
-  const slides: Slide[] = joined ? [own[0]!, partnerSlide(joined), ...own.slice(1)] : own;
+  const slides: Slide[] = [...own];
+  if (showBrandInvite) slides.splice(1, 0, {
+    _id: "greenfarm-brand-invite", brandInvite: true, active: true, image: "", label: "",
+    heading: "Advertise your brand on GreenFarm", highlight: "", description: "",
+    primaryText: "", primaryLink: "", secondaryText: "", secondaryLink: "",
+  });
+  if (joined) slides.splice(1, 0, partnerSlide(joined));
   const count = slides.length;
   const isSlider = count > 1;
   const safeStart = Math.min(Math.max(start, 0), Math.max(count - 1, 0));
@@ -221,7 +232,7 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
   };
   const swipeStart = (event: PointerEvent) => {
     dragged.current = false;
-    if (!isSlider || (event.target as HTMLElement).closest("a:not(.home-hero-partner), button")) return;
+    if (!isSlider || (event.target as HTMLElement).closest("a:not(.home-hero-partner):not([data-hero-swipe]), button")) return;
     swipeFrom.current = event.clientX;
   };
   const swipeMove = (event: PointerEvent<HTMLElement>) => {
@@ -298,7 +309,7 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
                   }
                 : {})}
             >
-              {item.partner ? (
+              {item.brandInvite ? <BrandHeroSlide active={isActiveReal} /> : item.partner ? (
                 <>
                   {isActiveReal && <h1 className="sr-only">GreenFarm</h1>}
                   {stepsFromStart(photoIndex) <= reach && (
@@ -373,7 +384,7 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
       </div>
 
       {isSlider && (
-        <div className="home-hero-controls" role="group" aria-label="Slide navigation">
+        <div className={`home-hero-controls${slides[activeIndex]?.brandInvite ? " is-light" : ""}`} role="group" aria-label="Slide navigation">
           <div className="home-hero-dots">
             {slides.map((item, position) => (
               <button
@@ -403,7 +414,7 @@ export function HeroView({ slides: own, partner = null, autoplaySeconds, preview
   );
 }
 
-const Hero = () => {
+const Hero = ({ showBrandInvite }: { showBrandInvite: boolean }) => {
   const { data } = useSiteContent();
   const partner = useBrandPicture("home-banner");
   if (data?.hero.slides.length === 0) {
@@ -411,7 +422,7 @@ const Hero = () => {
   }
   const slides = shownSlides(data?.hero.slides);
   // The key holds only what shoppers see: the same slides coming back from the server with IDs don't start it again.
-  return <HeroView key={JSON.stringify(slides, SEEN)} slides={slides} partner={partner} autoplaySeconds={data?.hero.autoplaySeconds ?? DEFAULT_AUTOPLAY_SECONDS} />;
+  return <HeroView key={JSON.stringify(slides, SEEN) + showBrandInvite} showBrandInvite={showBrandInvite} slides={slides} partner={partner} autoplaySeconds={data?.hero.autoplaySeconds ?? DEFAULT_AUTOPLAY_SECONDS} />;
 };
 
 export default Hero;

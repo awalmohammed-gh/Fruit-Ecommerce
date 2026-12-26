@@ -41,13 +41,23 @@ test("the pages for brands are outside the store: their own layout, without the 
 
 test("the invitation stands right below the popular products, can be hidden, and leads to the page before the form", () => {
   const home = read("pages/Home.tsx");
-  const popular = home.indexOf('show("popular")'), invite = home.indexOf('show("brandInvite")');
+  const popular = home.indexOf('show("popular")'), invite = home.indexOf('show("brandInvite") &&');
   assert.ok(popular > 0 && popular < invite);
   assert.equal((home.slice(popular, invite).match(/<[A-Z]\w+/g) ?? []).join(), "<ProductShelf", "nothing between the two");
   const keys = HOME_SECTIONS.map(({ key }) => key as string);
   assert.equal(keys.indexOf("popular") + 1, keys.indexOf("brandInvite"));
+  assert.match(read("components/landing/BrandInvite.module.css"), /@media\s*\(max-width:\s*767px\)\s*\{[^}]*\.invite\s*\{\s*display:\s*none/, "the banner is not on phones");
   for (const file of ["components/landing/BrandInvite.tsx", "components/landing/StoreOffers.tsx", "components/landing/ServicesAndCategories.tsx"]) {
     assert.match(read(file), /"\/promote-your-brand"/, file);
     assert.doesNotMatch(read(file), /promote-your-brand\/start/, file);
   }
+});
+
+test("the slide for brands in the hero has its own switch, so hiding the banner doesn't hide it", () => {
+  const home = read("pages/Home.tsx");
+  assert.match(home, /<Hero showBrandInvite=\{show\("brandSlide"\)\} \/>/);
+  assert.equal(home.match(/show\("brandInvite"\)/g)?.length, 1, "the banner's switch is used once, for the banner");
+  assert.equal(HOME_SECTIONS[0].key, "brandSlide", "first in the list, like the hero on the page");
+  const server = readFileSync(new URL("../../backend/config/homeSections.ts", import.meta.url), "utf8");
+  assert.match(server, /'brandSlide', 'deals'/, "the server accepts the same switch");
 });
