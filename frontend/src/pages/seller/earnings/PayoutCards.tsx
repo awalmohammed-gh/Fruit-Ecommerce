@@ -9,7 +9,7 @@ import Panel from "../../../components/admin/Panel";
 import ui from "../../../components/admin/ui.module.css";
 import type { PayoutDetails, SellerEarnings } from "../../../frontApisRoute/earnings";
 import { money, number, plural } from "../../admin/lib/format";
-import { shortName } from "../lib/earnings";
+import { payoutStatus, shortName } from "../lib/earnings";
 import styles from "./earnings.module.css";
 
 export function AccountCard({ details, isOwner, onEdit }: { details: PayoutDetails | null; isOwner: boolean; onEdit: () => void }) {
@@ -25,13 +25,13 @@ export function AccountCard({ details, isOwner, onEdit }: { details: PayoutDetai
   );
 }
 
-export function SummaryCard({ data: { payments, balance, holdDays, withdrawal } }: { data: SellerEarnings }) {
-  const coming = balance ? Math.round((balance.waiting.amount + balance.holding.amount) * 100) / 100 : 0;
+export function SummaryCard({ data }: { data: SellerEarnings }) {
+  const { payments, balance, holdDays } = data, { pending, coming } = payoutStatus(data);
   return (
     <Panel className={styles.sideCard} title="Payout summary">
       <dl className={styles.summary}>
         <div><dt>Total withdrawn</dt><dd>{money(payments.paid)}</dd></div>
-        <div><dt>Pending withdrawals</dt><dd>{money(payments.sending || (withdrawal?.request?.amount ?? 0))}</dd></div>
+        <div><dt>Pending withdrawals</dt><dd>{money(pending)}</dd></div>
         <div><dt>Successful withdrawals</dt><dd>{number(payments.paidCount)}</dd></div>
         <div><dt>Failed withdrawals</dt><dd>{number(payments.failedCount)}</dd></div>
         {balance && <div><dt>Coming next <small>Ready {plural(holdDays, "day")} after the customer paid</small></dt><dd>{money(coming)}</dd></div>}
