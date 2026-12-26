@@ -15,14 +15,26 @@
   padding-block: 20px 64px;
   color: var(--pd-text);
 }
+/* One line, whatever the names: the category's name arrives with the category list, often after the product, and a
+   breadcrumb that wrapped then would push the whole page down. Long names end in "…"; the heading below has it whole. */
 .pd-crumbs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   font-size: var(--gf-type-body);
   color: var(--pd-muted);
   margin-bottom: 22px;
+}
+.pd-crumbs a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Home and Products stay whole; the category and the product name shorten. */
+.pd-crumbs a:not(:last-of-type) {
+  flex-shrink: 0;
 }
 .pd-crumbs a:hover {
   color: var(--pd-green);
@@ -30,10 +42,12 @@
 .pd-crumbs svg {
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
 }
 .pd-crumbs [aria-current] {
   color: var(--pd-text);
   font-weight: 600;
+  min-width: 3rem;
   max-width: 16rem;
   overflow: hidden;
   text-overflow: ellipsis;
