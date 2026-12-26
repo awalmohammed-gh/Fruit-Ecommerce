@@ -29,6 +29,8 @@ export default function PackagesTab({ part, settings, onChanged }: { part: "pack
   const locked = !owner || busy, packages = part === "packages";
   const set = (key: string, patch: Partial<Row>) => setRows((previous) => previous.map((row) => row.key === key ? { ...row, ...patch } : row));
   const toggle = (row: Row, place: BrandPlace) => set(row.key, { places: BRAND_PLACES.map(({ value }) => value).filter((value) => value === place ? !row.places.includes(value) : row.places.includes(value)) });
+  // At most one package has the badge, so giving it to one takes it from the others.
+  const recommend = (chosen: Row) => setRows((previous) => previous.map((row) => ({ ...row, recommended: row.key === chosen.key && !chosen.recommended })));
   // The server saves both parts at once and says "Packages saved"; on Settings the message names what was changed.
   const save = () => submit(async () => {
     const saved = await brandsApi.saveSettings({ packages: rows.map((row) => ({ ...row, days: Number(row.days), price: Number(row.price || 0) })), designFee: Number(designFee || 0), room });
@@ -41,7 +43,10 @@ export default function PackagesTab({ part, settings, onChanged }: { part: "pack
         {packages && rows.map((row) => (
           <fieldset key={row.key} className={styles.priceRow} disabled={locked}>
             <legend className={styles.requestName}>{row.name || "Package"}</legend>
-            <label className={styles.check}><input type="checkbox" checked={row.active} onChange={() => set(row.key, { active: !row.active })} /> Offered to brands</label>
+            <div className={styles.checks}>
+              <label className={styles.check}><input type="checkbox" checked={row.active} onChange={() => set(row.key, { active: !row.active })} /> Offered to brands</label>
+              <label className={styles.check}><input type="checkbox" checked={!!row.recommended} onChange={() => recommend(row)} /> Recommended</label>
+            </div>
             <div className={styles.three}>
               <TextField label="Name" value={row.name} onChange={(name) => set(row.key, { name })} max={30} disabled={locked} />
               <NumberField label="Number of days" unit="days" value={row.days} onChange={(days) => set(row.key, { days })} disabled={locked} />

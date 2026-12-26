@@ -1,6 +1,6 @@
 /**
- * PlaceSketch: a tiny page with a package's places filled in, so nobody has to imagine them. Module: promoteBrand.
- * Used by the form's package step (Steps.tsx) and the packages on the page for brands (BrandLanding.tsx).
+ * PlaceSketch: a tiny page with an advert's places filled in, so nobody has to imagine them. Module: promoteBrand.
+ * Used by the results page (PlaceResults.tsx).
  */
 import type { BrandPlace } from "../../frontApisRoute/brands";
 import styles from "./PromoteBrand.module.css";

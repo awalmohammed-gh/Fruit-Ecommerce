@@ -4,7 +4,7 @@
  * Reuses the store's own sign-in and sign-up form (components/auth/CustomerAuthForm, with the emailed code for new
  * accounts), so there is one GreenFarm account for shopping and selling and no second sign-in system.
  * After signing in it goes back to the Seller Center page that sent the visitor here (router state `from`, checked
- * by customerDestination and limited to Seller Center pages), or to /seller (your businesses).
+ * by customerDestination and limited to Seller Center pages and /promote), or to /seller (your businesses).
  * A visitor who is already signed in is sent straight on. Loading: the session check shows a spinner.
  * Reusable: no. Security: authentication is the normal customer session; seller access is still decided by the
  * server from the user's vendor membership.
@@ -15,10 +15,10 @@ import Loading from "../../components/card/Loading";
 import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { customerDestination } from "../../utils/customerRedirect";
 
-/** Only Seller Center pages are valid destinations from here; anything else falls back to /seller. */
+/** Only Seller Center pages and the advertising plans are valid destinations from here; anything else falls back to /seller. */
 function sellerDestination(requested: unknown) {
   const destination = customerDestination(requested);
-  return destination && /^\/sell(?:er)?(?:[/?#]|$)/.test(destination) ? destination : "/seller";
+  return destination && /^\/(?:sell|seller|promote)(?:[/?#]|$)/.test(destination) ? destination : "/seller";
 }
 
 export default function SellerSignIn() {

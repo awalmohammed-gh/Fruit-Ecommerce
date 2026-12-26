@@ -28,7 +28,7 @@ export async function brandSettings(session?: ClientSession) {
   return {
     packages: USUAL_PACKAGES.map((usual): BrandPackage => {
       const own = saved?.packages?.find((entry) => entry.key === usual.key);
-      return own ? { key: usual.key, name: own.name, places: [...own.places], days: own.days, price: own.price, active: own.active } : usual;
+      return own ? { key: usual.key, name: own.name, places: [...own.places], days: own.days, price: own.price, active: own.active, ...(own.recommended && { recommended: true }) } : usual;
     }),
     designFee: Number(saved?.designFee ?? 0), room: perPlace((place) => Number(saved?.room?.[place] ?? BRAND_ROOM.usual)),
     updatedBy: saved?.updatedBy ?? '', updatedAt: saved?.updatedAt ?? null,
@@ -55,7 +55,7 @@ export async function saveBrandSettings(body: unknown, admin: { _id: string; ema
       if (!places.length) throw new HttpError(400, `${name}: choose at least one place`);
       const { days } = entry;
       if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > LIMITS.days) throw new HttpError(400, `${name}: choose from 1 to ${LIMITS.days} days`);
-      return { key, name, places, days, price: price(entry.price, `${name}: the price`), active: entry.active !== false };
+      return { key, name, places, days, price: price(entry.price, `${name}: the price`), active: entry.active !== false, ...(entry.recommended === true && { recommended: true }) };
     }),
     designFee: price(designFee, 'The design fee'),
     room: perPlace((place) => {
@@ -64,6 +64,7 @@ export async function saveBrandSettings(body: unknown, admin: { _id: string; ema
       return value;
     }),
   };
+  if (fields.packages.filter((entry) => entry.recommended).length > 1) throw new HttpError(400, 'Only one package can be recommended');
   await BrandSettings.findByIdAndUpdate('brands', { $set: { ...fields, updatedBy: admin.email } }, { upsert: true, runValidators: true });
   await recordOperation(admin, 'brand-prices-saved', { kind: 'brand', id: 'prices', label: 'Brand advert packages' });
   return brandSettings();
@@ -131,8 +132,8 @@ export async function requestOptions(now = new Date()) {
     [place, fullTimes((await booked(place, now)).filter((row) => place !== 'category' || !row.category), room[place])] as const))) as Record<BrandPlace, ReturnType<typeof fullTimes>>;
   return {
     // A package is full when any of its places is.
-    packages: packages.filter((entry) => entry.active).map(({ key, name, places, days, price }) => ({
-      key, name, places, days, price: price || null, full: places.flatMap((place) => full[place]).sort((one, two) => one.from.getTime() - two.from.getTime()),
+    packages: packages.filter((entry) => entry.active).map(({ key, name, places, days, price, recommended }) => ({
+      key, name, places, days, price: price || null, ...(recommended && { recommended }), full: places.flatMap((place) => full[place]).sort((one, two) => one.from.getTime() - two.from.getTime()),
     })),
     designFee: designFee || null, leadDays: LEAD_DAYS, aheadDays: AHEAD_DAYS,
   };

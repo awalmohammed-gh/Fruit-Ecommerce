@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { firstAnswers, problemsOf } from "../src/pages/promoteBrand/form.ts";
+import { firstAnswers, PLANS, problemsOf, STEPS } from "../src/pages/promoteBrand/form.ts";
 import { NAME_MAX, nextPlace, shownName, TOUR } from "../src/utils/brandTour.ts";
 import { HOME_SECTIONS } from "../src/utils/homeSections.ts";
 
@@ -29,7 +29,19 @@ test("the form opens with the package and the name chosen before, and ignores an
   assert.deepEqual([known.package, known.company], ["premium", "Golden Oil"]);
   assert.equal(firstAnswers("unsure", "").package, "unsure");
   for (const wrong of [null, "", "PREMIUM", "free", "<script>"]) assert.equal(firstAnswers(wrong, "").package, "", String(wrong));
-  assert.ok(problemsOf(0, firstAnswers("free", ""), { wide: null, phone: null }, null).package, "it still has to be chosen");
+});
+
+test("the plan is chosen only on the plans page; the form sends anyone without one there, and changing it loses no answers", () => {
+  const form = read("pages/promoteBrand/PromoteBrand.tsx");
+  assert.equal(PLANS, "/promote?for=brand");
+  assert.match(form, /if \(!form\.package\) return <Navigate to=\{PLANS\} replace \/>/);
+  assert.doesNotMatch(form + read("pages/promoteBrand/Steps.tsx"), /name="package"/, "no second list of packages");
+  assert.deepEqual([...STEPS], ["Picture", "Details"]);
+  const before = { ...firstAnswers("starter", "Golden Oil"), message: "Our new oil", email: "a@b.com" };
+  const after = firstAnswers("full", "Golden Oil", before);
+  assert.deepEqual([after.package, after.message, after.email], ["full", "Our new oil", "a@b.com"]);
+  assert.deepEqual(Object.keys(problemsOf(0, firstAnswers("full", ""), { wide: null, phone: null }, null)), ["picture", "message"]);
+  assert.ok(problemsOf(1, firstAnswers("full", ""), { wide: null, phone: null }, null).email);
 });
 
 test("the pages for brands are outside the store: their own layout, without the store's header", () => {

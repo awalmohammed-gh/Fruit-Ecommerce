@@ -1,0 +1,113 @@
+/* The page with all the advertising plans (Plans.tsx): the store's dark green, one leaf green for what is chosen or
+   included, and maize only for the recommended plan. Flat colours on purpose: no glows and no gradients. */
+.page {
+  --night: #0b2418; --pane: #113122; --line: #2b5140; --text: #f3f7ef; --soft: #b4cbbb; --quiet: #8fab99; --leaf: #8edb5f; --maize: #f4cf63;
+  min-height: 100dvh; padding-bottom: clamp(2.5rem, 5vw, 4.5rem); background: var(--night); color: var(--text);
+}
+.page :where(a, button):focus-visible { outline: 3px solid var(--maize); outline-offset: 3px; }
+.page :where(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+.page :where(ul, ol) { list-style: none; }
+.page a:not([class]) { color: var(--leaf); font-weight: 600; text-decoration: underline; text-underline-offset: .22em; }
+.header, .page main { width: min(80rem, 92%); margin-inline: auto; }
+
+.header { display: flex; align-items: center; justify-content: space-between; min-height: 4.5rem; }
+.logo { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.75rem; color: var(--text); font-size: 1.3rem; font-weight: 500; letter-spacing: -.02em; text-decoration: none; }
+.logo strong { color: var(--leaf); font-weight: 700; }
+.how { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); font-size: var(--gf-type-body); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: .4em; }
+.how:hover { text-decoration-color: var(--leaf); }
+
+.intro { padding-top: clamp(.75rem, 2vw, 1.75rem); text-align: center; }
+.intro h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 3.1rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.08; text-wrap: balance; }
+.intro p { max-width: 54rem; margin: .8rem auto 0; color: var(--soft); font-size: clamp(1rem, .95rem + .25vw, 1.15rem); line-height: 1.5; text-wrap: balance; }
+
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: min(46rem, 100%); margin: clamp(1.4rem, 3vw, 2.25rem) auto 0; border: 1px solid var(--line); border-radius: .9rem; background: var(--pane); }
+.tabs button { display: flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.35rem; padding: .4rem .5rem; border: 0; border-radius: .8rem; background: none; color: var(--text); font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+.tabs button:hover { background: #1a4230; }
+.tabs button[aria-pressed=true] { background: var(--leaf); color: var(--night); }
+.tabs svg { flex: none; width: 1.25rem; height: 1.25rem; }
+.about, .note { max-width: 46rem; margin-inline: auto !important; color: var(--soft); font-size: 1rem; line-height: 1.55; text-align: center; text-wrap: balance; }
+.about { margin-top: 1.1rem !important; }
+.note { margin-top: .35rem !important; }
+
+.stores { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; margin-top: 1rem; color: var(--soft); font-size: var(--gf-type-body); }
+.stores button { min-height: 2.75rem; padding: .3rem 1rem; border: 1.5px solid var(--line); border-radius: .7rem; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.stores button[aria-pressed=true] { border-color: var(--leaf); color: var(--leaf); }
+
+/* The cards share their rows, so prices, lists and buttons line up whatever the length of the words. */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr)); gap: 1.6rem 1.1rem; margin-top: clamp(2rem, 3.5vw, 2.75rem) !important; }
+.cards[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cards[data-count="1"] { max-width: 24rem; margin-inline: auto; }
+.cards[data-count="2"] { max-width: 48rem; margin-inline: auto; }
+.card { position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 0; padding: 1.35rem 1.35rem 1.25rem; border: 1px solid var(--line); border-radius: 1.1rem; background: var(--pane); }
+.card[data-recommended] { border: 2px solid var(--maize); padding: calc(1.35rem - 1px) calc(1.35rem - 1px) calc(1.25rem - 1px); }
+.badge { position: absolute; top: 0; right: 1.35rem; padding: .22rem .75rem !important; border-radius: .5rem; background: var(--maize); color: #2b2205; font-size: var(--gf-type-label); font-weight: 700; transform: translateY(-50%); }
+.cardTop { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: start; gap: 1rem; padding-bottom: 1.15rem; border-bottom: 1px solid var(--line); }
+.cardTop h3 { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.cardTop p { margin-top: .3rem; color: var(--soft); font-size: var(--gf-type-body); line-height: 1.45; }
+.price { padding-top: 1.1rem !important; color: var(--soft); font-size: 1rem; }
+.price strong { margin-right: .2rem; color: var(--text); font-size: clamp(1.8rem, 1.1rem + 1.1vw, 2.15rem); font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.price b { display: block; color: var(--text); font-size: 1.15rem; font-weight: 700; }
+.included { display: grid; align-content: start; gap: .65rem; padding-block: 1.1rem 1.4rem !important; }
+.included li { display: flex; align-items: flex-start; gap: .65rem; font-size: 1rem; line-height: 1.35; }
+.included svg { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .1rem; color: var(--leaf); stroke-width: 3; }
+.included .without { color: var(--quiet); }
+.without svg { color: var(--quiet); stroke-width: 2; }
+.choose { display: flex; align-items: center; justify-content: center; min-height: 3rem; padding: .4rem 1rem; border: 2px solid var(--leaf); border-radius: .8rem; color: var(--text); font-size: 1rem; font-weight: 700; text-align: center; text-decoration: none; }
+.choose:hover, .card[data-recommended] .choose { background: var(--leaf); color: var(--night); }
+.card[data-recommended] .choose:hover { background: #a6ea7b; }
+
+.unsure { margin-top: 1.4rem !important; color: var(--soft); text-align: center; }
+.unsure a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; }
+.unsure svg { width: 1.1rem; height: 1.1rem; }
+.empty { max-width: 34rem; margin: 2.25rem auto 0 !important; padding: 1.75rem !important; border: 1px dashed var(--line); border-radius: 1.1rem; color: var(--soft); line-height: 1.55; text-align: center; }
+.empty strong { display: block; color: var(--text); font-size: 1.1rem; }
+.empty button { min-height: 2.75rem; border: 0; background: none; color: var(--leaf); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.loading { height: 26rem; margin-top: 2.5rem; border-radius: 1.1rem; background: var(--pane); }
+
+/* The drawings: a sheet of the store, with the advert in leaf green. */
+.drawing { display: block; width: 100%; height: auto; }
+.sheet { fill: #eef3ea; }
+.nearSheet { fill: #a9c4ae; stroke: var(--pane); stroke-width: 2.5; }
+.farSheet { fill: #6d9079; stroke: var(--pane); stroke-width: 2.5; }
+.sheetBar { fill: #cfdccf; }
+.sheetMark { fill: #6d9079; }
+.still { fill: #d3ded2; }
+.lit { fill: #2f9e4b; }
+
+.where, .steps { margin-top: clamp(2.5rem, 5vw, 4rem); }
+.page h2 { font-size: clamp(1.3rem, 1.1rem + .9vw, 1.75rem); font-weight: 700; letter-spacing: -.025em; }
+.where > p { max-width: 34rem; text-wrap: balance; margin-top: .4rem; color: var(--soft); line-height: 1.5; }
+.where ul { display: flex; gap: 1.75rem clamp(1rem, 2vw, 1.75rem); margin-top: 1.25rem; }
+.where li { flex: 1 1 0; min-width: 0; max-width: 21rem; }
+.where h3 { margin-top: .85rem; font-size: 1rem; font-weight: 650; }
+.where li p { margin-top: .15rem; color: var(--soft); font-size: var(--gf-type-body); line-height: 1.45; }
+
+.steps { padding-top: clamp(1.75rem, 3vw, 2.5rem); border-top: 1px solid var(--line); scroll-margin-top: 1rem; }
+.steps ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem clamp(1rem, 2.5vw, 2rem); margin-top: 1.25rem; counter-reset: step; }
+.steps li { counter-increment: step; }
+.steps h3 { font-size: 1.05rem; font-weight: 650; }
+.steps h3::before { content: counter(step) ". "; color: var(--leaf); }
+.steps li p { margin-top: .3rem; color: var(--soft); font-size: var(--gf-type-body); line-height: 1.55; }
+
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Four plans: four beside each other, or two and two, never three and one. */
+@media (max-width: 1279px) { .cards[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .cards[data-count="4"] { grid-template-columns: minmax(0, 1fr); } }
+/* Four beside each other on a laptop: a little smaller, so a price and its days stay on one line. */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .cards[data-count="4"] .price strong { font-size: 1.7rem; }
+  .cards[data-count="4"] .included li { gap: .5rem; font-size: var(--gf-type-body); }
+}
+/* Wide screens: the words stand beside the drawings, so three places fill the row as well as five. */
+@media (min-width: 1100px) {
+  .where { display: grid; grid-template-columns: 15rem minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 3rem; }
+  .where ul { grid-column: 2; grid-row: 1 / 3; margin-top: 0; }
+}
+@media (max-width: 900px) { .steps ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .header { min-height: 3.75rem; }
+  .tabs button { flex-direction: column; gap: .3rem; min-height: 4.4rem; font-size: .875rem; line-height: 1.2; }
+}
+@media (max-width: 760px) { .where ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 1rem; } }
+@media (max-width: 420px) { .steps ol { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; } }

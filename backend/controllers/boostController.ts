@@ -15,6 +15,7 @@
  * (services/boostFlyer.ts) are for the Super Admin only.
  * Public (routes/homeRoutes.ts): /api/home/sponsored (the Sponsored Products row) and /api/home/official-store (one paid
  * store and its products). POST /api/home/shown counts how often boosts are seen and opened (services/boostCounts.ts).
+ * GET /api/home/boost-plans: the packages on sale, for the page with all the plans (/promote).
  * Security: the business always comes from vendorAuth, never from the request; a boost is looked up with its vendorId.
  * The full phone number is sent to Paystack only and never stored or returned.
  */
@@ -40,7 +41,7 @@ import { typeFilter } from '../services/productTypes.js';
 import { searchFilter } from '../services/publicCatalogue.js';
 import {
   boostDeletion, boostSettings, boostSummary, buyBoost, buyStoreAd, cancelBoost, cleanSettings, earningsForBoosts, findAdvert, homeRows, kindOf, officialStore,
-  sellerBoosts, settleBoostPayment, soldPackages, sponsoredCards, stopBoost, submitBoostCode, sponsoredStores,
+  plansOnSale, sellerBoosts, settleBoostPayment, soldPackages, sponsoredCards, stopBoost, submitBoostCode, sponsoredStores,
 } from '../services/boosts.js';
 
 /** One of this seller's adverts (a boost or a store advert), or 404 (another seller's is never found). */
@@ -184,6 +185,12 @@ export const adminBoostController = {
 const SEARCH_SPOTS = 2;
 
 export const sponsoredController = {
+  /** GET /api/home/boost-plans: { product, store }, the packages sellers can buy now, in the Super Admin's order. */
+  plans: async (_req: Request, res: Response) => {
+    const plans = await plansOnSale();
+    sharedCache(res, 30, 30);
+    res.json(plans);
+  },
   /** POST /api/home/shown: which sponsored products and stores were seen or opened. The same empty answer whether they counted or not. */
   count: async (req: Request, res: Response) => { await countBoosts(req.body, req.get('user-agent')); res.status(204).end(); },
   /**

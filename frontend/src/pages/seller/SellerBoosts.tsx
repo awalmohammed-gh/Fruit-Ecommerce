@@ -13,6 +13,8 @@
  * Boosts that run now are cards with the time left (RunningBoosts.tsx); those that are over are the history
  * (BoostHistory.tsx). Boost Again opens the same purchase with the product and plan filled in, at today's price; when that
  * plan is no longer on sale, the seller picks another here and the product stays filled in.
+ * A plan chosen on the public page with all the plans (/promote) arrives in the address (?plan=) and opens the same
+ * purchase, if it can be bought now.
  * The notice that a boost ended opens this page at the history (#boost-history).
  * The owner can take adverts that are over off this list, after a question; GreenFarm keeps them.
  * API: frontApisRoute/boosts.ts.
@@ -92,6 +94,8 @@ export default function SellerBoosts() {
   const kind: BoostKind = query.get("type") === "store" ? "store" : "product";
   /** The plan being bought, with the product and the earlier boost when it is bought again. */
   const [buying, setBuying] = useState<{ kind: BoostKind; packageId: string; productId?: string; last?: ProductBoost["package"] } | null>(null);
+  /** The ?plan= that has opened its purchase, so it opens only once. */
+  const [opened, setOpened] = useState<string | null>(null);
   /** Boost Again for a plan no longer on sale: the seller picks another plan for this product. */
   const [picking, setPicking] = useState<{ kind: BoostKind; name: string; productId?: string } | null>(null);
   const plansTitle = useRef<HTMLHeadingElement>(null);
@@ -141,6 +145,10 @@ export default function SellerBoosts() {
   const blocked = boostBlocked(data, kind, { owner, ready: sellerReady(seller) });
   const { current, past } = splitBoosts(data.boosts);
   const picked = picking?.kind === kind ? picking : null;
+  const asked = query.get("plan"), askedPlan = blocked ? undefined : packages.find((pack) => pack._id === asked && !homeHidden(data, kind, pack));
+  // Opened once, then kept like any other purchase: paying can block a second one, and the answer must stay on the screen.
+  if (askedPlan && opened !== asked) { setOpened(asked); setBuying({ kind, packageId: askedPlan._id }); }
+  const closePurchase = () => { setBuying(null); if (asked) setQuery(kind === "store" ? { type: "store" } : {}, { replace: true }); };
   const again = (boost: ProductBoost) => boostAgain(data, boost, boostBlocked(data, boost.kind, { owner, ready: sellerReady(seller) }));
   const repeat = (boost: ProductBoost) => {
     const { packageId, productId } = again(boost);
@@ -175,6 +183,7 @@ export default function SellerBoosts() {
         <h2 id="boost-plans" ref={plansTitle} tabIndex={-1} className={styles.plansTitle}>{kind === "store" ? "Store Boost plans" : "Product Boost plans"}</h2>
         {blocked && <Notice tone="info">{blocked}</Notice>}
         {!blocked && packages.some((pack) => homeHidden(data, kind, pack)) && <Notice tone="info">The {kind === "store" ? "Official Store" : "Sponsored Products"} row isn't on the home page right now, so plans that include it can't be bought.</Notice>}
+        {asked && !buying && !askedPlan && !blocked && <Notice tone="info">The plan you chose isn't on sale any more. Choose another one here.</Notice>}
         {picked && !blocked && <Notice tone="info">That plan is no longer on sale. Choose another plan for {picked.name}.</Notice>}
         {packages.length > 0
           ? <PackageGrid label={kind === "store" ? "Store Boost plans" : "Product Boost plans"}>{packages.map((pack) => (
@@ -197,7 +206,7 @@ export default function SellerBoosts() {
         </ol>
         <p className={ui.hint} style={{ marginBottom: 0 }}>A product that is out of stock isn't shown until you add stock, and its days keep counting. You have {openProductBoosts(data)} of {data.maxPerSeller} product boosts running or waiting, and a store can have one at a time.</p>
       </Panel>
-      {buying && <BoostPurchaseDialog slug={seller.slug} storeName={seller.name} data={data} {...buying} onClose={() => setBuying(null)} onDone={reload} onAnswer={(answer) => { setPicking(null); announce(answer); }} />}
+      {buying && <BoostPurchaseDialog slug={seller.slug} storeName={seller.name} data={data} {...buying} onClose={closePurchase} onDone={reload} onAnswer={(answer) => { setPicking(null); announce(answer); }} />}
     </div>
   );
 }

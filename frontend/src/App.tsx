@@ -44,6 +44,7 @@ const Cart = lazyPage(() => import("./pages/Cart"));
 const FlashDeals = lazyPage(() => import("./pages/FlashDeals"));
 const Categories = lazyPage(() => import("./pages/Categories"));
 const Wishlist = lazyPage(() => import("./pages/Wishlist"));
+const Plans = lazyPage(() => import("./pages/promote/Plans"));
 const BrandLanding = lazyPage(() => import("./pages/promoteBrand/BrandLanding"));
 const PromoteBrand = lazyPage(() => import("./pages/promoteBrand/PromoteBrand"));
 const BrandPay = lazyPage(() => import("./pages/promoteBrand/BrandPay"));
@@ -344,6 +345,9 @@ const App = () => {
           <Route path="/promote-your-brand/pay" element={<BrandPay />} />
           <Route path="/promote-your-brand/results" element={<BrandResults />} />
         </Route>
+
+        {/* Every advertising plan, for sellers and for brands: outside the store, with its own small header. */}
+        <Route path="/promote" element={<Plans />} />
 
         {/* Delivery partners: their own accounts and sign-in, separate from customers. The layout checks the partner session. */}
         <Route path="/delivery-partner/login" element={<DeliveryLogin />} />

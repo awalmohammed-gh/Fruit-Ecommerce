@@ -116,6 +116,22 @@ export async function homeRows(): Promise<Record<AdvertKind, boolean>> {
   return { product: !hidden.includes('sponsored'), store: !hidden.includes('officialStore') };
 }
 
+/**
+ * The packages sellers can buy now, for the public page with all the plans (/promote): none while boosts are off, and
+ * none that would be refused because the home page hides its row. Prices are public; who bought what never is.
+ */
+export async function plansOnSale() {
+  const settings = await boostSettings();
+  if (!settings.enabled) return { product: [], store: [] };
+  const rows = await homeRows();
+  const list = (kind: AdvertKind, packages: typeof settings.packages) => packages
+    .map(({ _id, name, days, price, active, description, recommended, places }) =>
+      ({ _id, name, days, price, active, description: description ?? '', recommended: recommended === true, places: placesOf(kind, places) }))
+    .filter((pack) => pack.active !== false && (rows[kind] || !pack.places.includes('home')))
+    .map(({ active: _active, ...pack }) => pack);
+  return { product: list('product', settings.packages), store: list('store', settings.storePackages) };
+}
+
 /** Checks one list of packages ("Package 1" or "Store package 1" in messages). */
 function cleanPackages(list: unknown, kind: AdvertKind) {
   const word = kind === 'store' ? 'Store package' : 'Package';

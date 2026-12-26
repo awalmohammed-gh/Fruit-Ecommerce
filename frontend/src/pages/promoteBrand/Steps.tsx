@@ -1,17 +1,16 @@
 /**
- * The three steps of the brand request page: the package, the picture, and the start with the business's details.
+ * The two steps of the brand request page: the picture, and the start with the business's details.
  * Module: promoteBrand. Used by PromoteBrand.tsx, which holds the answers. Each step only shows boxes and reports
  * changes; form.ts says what is wrong with them.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ImagePlusIcon, Trash2Icon } from "lucide-react";
 import BrandPicture from "../../components/brands/BrandPicture";
-import { BRAND_PLACES, PHONE_PICTURE, placeName, WIDE_PICTURE, type BrandOptions } from "../../frontApisRoute/brands";
+import { PHONE_PICTURE, WIDE_PICTURE, type BrandOptions } from "../../frontApisRoute/brands";
 import { useUploadRule } from "../../hooks/useUploadRule";
 import { cedis, dayFromNow, endOf, moment, startOf } from "../../utils/brandTimes";
 import { acceptOf, limitLabel, uploadProblem } from "../../utils/uploadRules";
 import { packageOf, type Answers, type Key, type Pictures, type Problems } from "./form";
-import PlaceSketch from "./PlaceSketch";
 import styles from "./PromoteBrand.module.css";
 
 export interface StepProps { form: Answers; problems: Problems; busy: boolean; options: BrandOptions | null; change: (key: Key, value: string) => void }
@@ -26,29 +25,6 @@ function Field({ name, label, optional, hint, problem, children }: FieldProps) {
       {children({ id, name, className: styles.box!, ...(problem && { "aria-invalid": true as const }), ...(note && { "aria-describedby": `${id}-note` }) })}
       {note && <p id={`${id}-note`} className={problem ? styles.problem : styles.hint}>{note}</p>}
     </div>
-  );
-}
-
-export function PackageStep({ form, problems, busy, options, change }: StepProps) {
-  const choice = (value: Answers["package"], title: string, detail: string, price: ReactNode, art: ReactNode) => (
-    <label key={value} className={`${styles.place} ${form.package === value ? styles.chosen : ""}`}>
-      <input type="radio" name="package" value={value} checked={form.package === value} disabled={busy} onChange={() => change("package", value)} aria-describedby={problems.package ? "brand-package-note" : undefined} />
-      {art}
-      <span className={styles.placeText}><strong>{title}</strong><span>{detail}</span></span>
-      <span className={styles.price}>{price}</span>
-    </label>
-  );
-  return (
-    <>
-      <fieldset className={styles.places} id="brand-package" tabIndex={-1}>
-        <legend className={styles.srOnly}>Which package?</legend>
-        {options?.packages.map(({ key, name, places, days, price }) => choice(key, `${name}, ${days} days`,
-          places.length === BRAND_PLACES.length ? "In all three places: the home page banner, between its rows, and the category pages." : places.map((place) => places.length > 1 ? placeName(place) : BRAND_PLACES.find((entry) => entry.value === place)!.hint).join(", "),
-          price ? <strong>{cedis(price)}</strong> : "We send you the price", <PlaceSketch places={places} />))}
-        {choice("unsure", "Help me choose", "We look at your advert and choose the best package. You see the price before you pay.", "", <span className={`${styles.sketch} ${styles.question}`} aria-hidden="true">?</span>)}
-      </fieldset>
-      {problems.package && <p id="brand-package-note" className={styles.problem} role="alert">{problems.package}</p>}
-    </>
   );
 }
 
@@ -94,7 +70,7 @@ const size = ({ width, height }: { width: number; height: number }) => `${width}
 export function PictureStep({ form, problems, busy, options, change, pictures, onPictures }: StepProps & { pictures: Pictures; onPictures: (pictures: Partial<Pictures>) => void }) {
   const design = form.design === "yes", shared = { busy, brand: form.company.trim() || "Your brand" };
   const who = (value: Answers["design"], title: string, detail: string) => (
-    <label className={`${styles.place} ${styles.who} ${form.design === value ? styles.chosen : ""}`}>
+    <label className={`${styles.place} ${form.design === value ? styles.chosen : ""}`}>
       <input type="radio" name="design" checked={form.design === value} disabled={busy} onChange={() => change("design", value)} />
       <span className={styles.placeText}><strong>{title}</strong><span>{detail}</span></span>
     </label>

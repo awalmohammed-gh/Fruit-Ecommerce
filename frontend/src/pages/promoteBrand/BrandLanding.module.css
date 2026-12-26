@@ -47,18 +47,6 @@
 .steps li:not(:last-child)::after { content: ""; position: absolute; top: 1.1rem; left: 2.35rem; right: 0; height: 2px; background: #c9d3cb; }
 .steps p { margin-top: .3rem; color: var(--sc-muted); }
 
-.packages { display: grid; margin-top: 1rem; padding: 0; list-style: none; }
-.packages li { display: grid; grid-template-columns: 68px minmax(0, 1fr) 5.5rem minmax(7rem, auto) auto; align-items: center; gap: .5rem 1.25rem; padding-block: 1.1rem; border-top: 1px solid #d6ddd5; }
-.packages li:last-child { border-bottom: 1px solid #d6ddd5; }
-.packageText p, .days, .page .price { color: var(--sc-muted); }
-.page .price { font-size: var(--gf-type-label); }
-.price strong { color: var(--sc-ink); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-.packages li:last-child .packageText { grid-column: 2 / 5; }
-.unsure { display: grid; place-items: center; width: 68px; height: 52px; border: 1.5px dashed #9fb0a4; border-radius: 8px; color: var(--sc-leaf); font-size: 1.4rem; font-weight: 700; }
-.choose { display: inline-flex; align-items: center; justify-content: center; min-width: 6.25rem; min-height: 2.75rem; padding: .3rem 1rem; border: 1.5px solid var(--sc-green); border-radius: .7rem; color: var(--sc-green); font-size: var(--gf-type-body); font-weight: 600; text-decoration: none; }
-.choose:hover { background: var(--sc-green); color: #fff; }
-.loading { height: 24rem; margin-top: 1rem; border-radius: 1rem; background: #e9ede8; }
-
 /* The two shapes, drawn in their real proportions. */
 .pictures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem); }
 .pictures > div > p { margin-top: .6rem; color: var(--sc-muted); }
@@ -94,11 +82,6 @@
   .pictures { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .packages li { grid-template-columns: 68px minmax(0, 1fr) auto; row-gap: 0; }
-  .packages .days { grid-column: 2; grid-row: 2; }
-  .packages .price { grid-column: 2; grid-row: 3; }
-  .packages .choose { grid-column: 3; grid-row: 1 / 4; min-width: 5.25rem; }
-  .packages li:last-child .packageText { grid-column: 2; }
   .shapes { flex-direction: column; align-items: stretch; }
   .phoneShape { width: 60%; }
   .leadLinks .primary, .last .primary { width: 100%; }

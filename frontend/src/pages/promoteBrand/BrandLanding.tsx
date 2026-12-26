@@ -1,36 +1,34 @@
 /**
  * BrandLanding (/promote-your-brand, 2026-12-24): the page a business reads before it asks to advertise. Module:
- * promoteBrand (brand advertising). Linked from the home page's banner and "What we offer", the seller page and the footer.
- * Public, in the brands' own layout (layout/BrandRequestLayout.tsx). The form is one step on: /promote-your-brand/start.
+ * promoteBrand (brand advertising). First of two pages: here a business sees how it would look; then it chooses a plan on
+ * /promote (pages/promote/Plans.tsx), where all the prices are. Linked from the home page's banner and "What we
+ * offer", the seller page and the footer. Public, in the brands' own layout (layout/BrandRequestLayout.tsx).
+ * The form comes after the plan: /promote-your-brand/start.
  *
  * The business types its name, or tries its own picture, and sees it in the example store (components/brands/
- * StoreStage.tsx) in each place and on both screens. Then: how it goes, the packages with their prices, the picture, and
- * questions. Everything said here follows BRAND_ADVERTISING.md; prices and limits come from the server.
+ * StoreStage.tsx) in each place and on both screens. Then: how it goes, the picture, and questions. Everything said here
+ * follows BRAND_ADVERTISING.md; the limits of a picture come from the server.
  * State: the name, the picture (kept on the device; draft.ts carries both to the form), the place and the screen.
- * API: brandsApi.options.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon, ImagePlusIcon, MonitorIcon, SmartphoneIcon, Trash2Icon } from "lucide-react";
 import PlaceButtons from "../../components/brands/PlaceButtons";
 import StoreStage, { type StageDevice } from "../../components/brands/StoreStage";
-import { brandsApi, PHONE_PICTURE, placeName, WIDE_PICTURE } from "../../frontApisRoute/brands";
+import { PHONE_PICTURE, placeName, WIDE_PICTURE } from "../../frontApisRoute/brands";
 import { usePlaceTour } from "../../hooks/usePlaceTour";
-import { useResource } from "../../hooks/useResource";
 import { useUploadRule } from "../../hooks/useUploadRule";
-import { cedis } from "../../utils/brandTimes";
 import { NAME_MAX, shownName } from "../../utils/brandTour";
 import { acceptOf, limitLabel, uploadProblem } from "../../utils/uploadRules";
 import { readDraft, saveDraft } from "./draft";
-import PlaceSketch from "./PlaceSketch";
 import styles from "./BrandLanding.module.css";
 
-const FORM = "/promote-your-brand/start";
+const PLANS = "/promote?for=brand";
 const SCREENS: { value: StageDevice; label: string; icon: typeof MonitorIcon | null }[] = [
   { value: "both", label: "Both", icon: null }, { value: "wide", label: "Computer", icon: MonitorIcon }, { value: "phone", label: "Phone", icon: SmartphoneIcon },
 ];
 const STEPS = [
-  { title: "Choose a package and send your picture", text: "Pick the day and time it starts. If you have no picture, we can design one." },
+  { title: "Choose a plan and send your picture", text: "Pick the day and time it starts. If you have no picture, we can design one." },
   { title: "We check it", text: "If something has to change, we email you why, and you send it again." },
   { title: "You pay", text: "We email you a private link with the price. You have 3 days to pay, and your place is kept until then." },
   { title: "It shows by itself", text: "It starts on your day and stops after your last one. Nothing is renewed or charged by itself." },
@@ -48,7 +46,7 @@ function TryIt() {
   const rule = useUploadRule("brand-picture");
   const picture = useMemo(() => (file ? URL.createObjectURL(file) : ""), [file]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
-  useEffect(() => { saveDraft({ name: name.trim(), picture: file }); }, [name, file]);
+  useEffect(() => { saveDraft({ ...readDraft(), name: name.trim(), picture: file }); }, [name, file]);
 
   const pick = async (next: File | undefined) => {
     if (!next) return;
@@ -88,30 +86,6 @@ function TryIt() {
   );
 }
 
-function Packages() {
-  const { data, error, reload } = useResource("brand-options", () => brandsApi.options());
-  if (error && !data) return <p role="alert" className={styles.problem}>We couldn't load the packages. {error} <button type="button" onClick={reload}>Try again</button></p>;
-  if (!data) return <div className={styles.loading} role="status" aria-label="Loading the packages" />;
-  return (
-    <ul className={styles.packages}>
-      {data.packages.map(({ key, name, places, days, price }) => (
-        <li key={key}>
-          <PlaceSketch places={places} />
-          <div className={styles.packageText}><h3>{name}</h3><p>{places.map(placeName).join(", ")}</p></div>
-          <p className={styles.days}>{days} days</p>
-          <p className={styles.price}>{price ? <strong>{cedis(price)}</strong> : "We send you the price"}</p>
-          <Link to={`${FORM}?package=${key}`} className={styles.choose} aria-label={`Choose ${name}`}>Choose</Link>
-        </li>
-      ))}
-      <li>
-        <span className={styles.unsure} aria-hidden="true">?</span>
-        <div className={styles.packageText}><h3>Help me choose</h3><p>We look at what you want to promote and pick the best package. You see the price before you pay.</p></div>
-        <Link to={`${FORM}?package=unsure`} className={styles.choose} aria-label="Let GreenFarm choose">Ask us</Link>
-      </li>
-    </ul>
-  );
-}
-
 export default function BrandLanding() {
   const rule = useUploadRule("brand-picture");
   return (
@@ -120,12 +94,12 @@ export default function BrandLanding() {
         <div className={styles.inner}>
           <header className={styles.head}>
             <h1 id="brand-title">See your brand on GreenFarm</h1>
-            <p>Type your name and watch where shoppers will see you. If you like it, choose a package and send us your picture. You don't need to sell here.</p>
+            <p>Type your name and watch where shoppers will see you. If you like it, choose a plan and send us your picture. You don't need to sell here.</p>
           </header>
           <TryIt />
           <div className={styles.leadLinks}>
-            <Link to={FORM} className={styles.primary}>Advertise my brand<ArrowRightIcon aria-hidden="true" /></Link>
-            <a href="#packages" className={styles.textLink}>See the packages</a>
+            <Link to={PLANS} className={styles.primary}>See plans and prices<ArrowRightIcon aria-hidden="true" /></Link>
+            <a href="#how" className={styles.textLink}>How it goes</a>
           </div>
         </div>
       </section>
@@ -133,11 +107,6 @@ export default function BrandLanding() {
       <section className={styles.inner} id="how" aria-labelledby="how-title">
         <h2 id="how-title">How it goes</h2>
         <ol className={styles.steps}>{STEPS.map(({ title, text }) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>
-      </section>
-
-      <section className={styles.inner} id="packages" aria-labelledby="packages-title">
-        <h2 id="packages-title">Packages</h2>
-        <Packages />
       </section>
 
       <section className={`${styles.inner} ${styles.pictures}`} aria-labelledby="picture-title">
@@ -158,7 +127,7 @@ export default function BrandLanding() {
           <details><summary>What happens when someone taps it?</summary><p>They go to the website or page you give us: your own site, Facebook, Instagram or WhatsApp. It opens in a new tab.</p></details>
           <details><summary>Will other brands be in the same place?</summary><p>Maybe. A few brands can share a place, and then you take turns: each time a page opens, the next one shows.</p></details>
           <details><summary>Do you promise how many people see it?</summary><p>No. You pay for the days it shows, not for views or taps.</p></details>
-          <details><summary>I already sell on GreenFarm. Is this for me?</summary><p>It can be, but you can also promote your products and your store from your seller dashboard. <Link to="/sell#advertise">Read about advertising for sellers</Link>.</p></details>
+          <details><summary>I already sell on GreenFarm. Is this for me?</summary><p>It can be, but you can also promote your products and your store with a boost. <Link to="/promote?for=product">See the plans for sellers</Link>.</p></details>
         </div>
       </section>
 
@@ -166,7 +135,7 @@ export default function BrandLanding() {
         <div className={styles.inner}>
           <h2 id="last-title">Ready to show your brand?</h2>
           <p>You pay only after we have approved your picture.</p>
-          <Link to={FORM} className={styles.primary}>Advertise my brand<ArrowRightIcon aria-hidden="true" /></Link>
+          <Link to={PLANS} className={styles.primary}>See plans and prices<ArrowRightIcon aria-hidden="true" /></Link>
         </div>
       </section>
     </div>
