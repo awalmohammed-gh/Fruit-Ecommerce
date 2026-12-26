@@ -3,7 +3,7 @@
  * The money itself is worked out by the server; here it is only turned into percentages, names and a spreadsheet.
  * Used by pages/seller/earnings/. Tests: frontend/tests/seller-earnings.test.ts.
  */
-import type { EarningsOrder, MoneyState } from "../../../frontApisRoute/earnings";
+import type { EarningsOrder, MoneyState, SellerEarnings } from "../../../frontApisRoute/earnings";
 
 /** How GreenFarm's and the seller's parts of the sales look as percentages. They always add up to 100. */
 export function sharesOf(sales: number, commission: number) {
@@ -33,6 +33,24 @@ export const labelEvery = (columns: number) => (columns > 14 ? 5 : columns > 8 ?
 export function shortName(provider: string) {
   const [first = "", ...rest] = provider.trim().split(/\s+/);
   return first.length <= 3 ? first.toUpperCase() : [first, ...rest].slice(0, 2).map((word) => word[0]!.toUpperCase()).join("");
+}
+
+export type PayoutState = "closed" | "sending" | "requested" | "late" | "refused" | "scheduled" | "none";
+/**
+ * What the payout card on Home tells, the most important first: money being sent, a request, a late payment, a request
+ * GreenFarm refused, a payment that comes by itself, or nothing. `pending` was asked for or is being sent, `coming`
+ * is earned but not ready yet, and `last` is the newest payment the seller got.
+ */
+export function payoutStatus({ withdrawal, balance, payments, payouts, details }: Pick<SellerEarnings, "withdrawal" | "balance" | "payments" | "payouts" | "details">) {
+  const byItself = !!balance?.payBy && !!details;
+  const state: PayoutState = !withdrawal ? "closed" : withdrawal.sending ? "sending" : withdrawal.request ? "requested"
+    : byItself && balance.late ? "late" : withdrawal.refused ? "refused" : byItself ? "scheduled" : "none";
+  return {
+    state,
+    pending: payments.sending || (withdrawal?.request?.amount ?? 0),
+    coming: balance ? Math.round((balance.waiting.amount + balance.holding.amount) * 100) / 100 : 0,
+    last: payouts.find((payment) => payment.status === "paid") ?? null, // the server sends the newest first
+  };
 }
 
 export const SHEET_HEADER = ["Order", "Paid on", "Total sales (GHS)", "GreenFarm fee (GHS)", "Net earnings (GHS)", "Customer paid by", "Payout status"];

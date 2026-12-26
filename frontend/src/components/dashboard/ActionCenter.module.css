@@ -61,7 +61,7 @@ a.unread:hover { background: var(--ac-soft); }
   .action { margin-left: 52px; }
 }
 
-.empty, .problem { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; color: var(--ac-text); font-size: var(--gf-type-body); text-align: center; }
+.empty, .problem { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 20px; color: var(--ac-text); font-size: var(--gf-type-body); text-align: center; }
 .empty svg { width: 26px; height: 26px; color: var(--ac-accent); }
 .retry, .more { min-height: 36px; padding: 0 14px; border: 1px solid var(--ac-border); border-radius: 10px; background: var(--ac-surface); color: var(--ac-ink); font: inherit; font-size: var(--gf-type-button); font-weight: 600; cursor: pointer; }
 .retry:hover, .more:hover { background: var(--ac-soft); }
@@ -88,6 +88,7 @@ a.unread:hover { background: var(--ac-soft); }
 .rows .tab[aria-selected="true"] { background: var(--gf-solid, #1b3022); color: var(--gf-on-solid, #fff); }
 .rows .tab[aria-selected="true"]::after { display: none; }
 .rows .tab .count, .rows .tab[aria-selected="true"] .count { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
+.rows :is(.empty, .problem) { padding-block: 28px; }
 .rows .pillUrgent { background: var(--gf-danger-bg, #fceeee); color: var(--gf-danger, #aa4141); }
 @media (max-width: 560px) {
   .rows .head, .rows .tabs { padding-left: 16px; padding-right: 16px; }

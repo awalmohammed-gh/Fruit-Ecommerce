@@ -54,7 +54,7 @@ export default function GettingStarted({ seller, productCount, path }: {
               ? <CircleCheckIcon aria-hidden="true" style={{ width: 20, height: 20, color: "var(--gf-accent)", flex: "none" }} />
               : <CircleIcon aria-hidden="true" style={{ width: 20, height: 20, color: "var(--gf-faint)", flex: "none" }} />}
             <span className={pages.listMain}>
-              <span className={pages.name} style={item.done ? { textDecoration: "line-through", color: "var(--gf-muted)" } : undefined}>{item.title}</span>
+              <span className={pages.name} style={{ whiteSpace: "normal", ...(item.done && { textDecoration: "line-through", color: "var(--gf-muted)" }) }}>{item.title}</span>
               <span className={pages.meta} style={{ whiteSpace: "normal" }}>{item.done ? "Done" : item.text}</span>
             </span>
             {!item.done && <Link className={`${ui.button} ${ui.secondary} ${ui.small}`} to={item.to}>{item.action}</Link>}
@@ -63,7 +63,7 @@ export default function GettingStarted({ seller, productCount, path }: {
         <li className={pages.listItem}>
           <ExternalLinkIcon aria-hidden="true" style={{ width: 20, height: 20, color: "var(--gf-faint)", flex: "none" }} />
           <span className={pages.listMain}>
-            <span className={pages.name}>See your shop as shoppers do</span>
+            <span className={pages.name} style={{ whiteSpace: "normal" }}>See your shop as shoppers do</span>
             <span className={pages.meta} style={{ whiteSpace: "normal" }}>Your public page on the GreenFarm marketplace.</span>
           </span>
           <Link className={`${ui.button} ${ui.ghost} ${ui.small}`} to={`/vendors/${encodeURIComponent(seller.slug)}`} target="_blank" rel="noopener">View shop</Link>

@@ -1,7 +1,7 @@
 /** The seller's Earnings page (pages/seller/lib/earnings.ts): shares, dates, names and the downloaded sheet. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { labelEvery, lastDays, sharesOf, sheetRows, SHEET_HEADER, shortName, stateLabel } from '../src/pages/seller/lib/earnings.ts';
+import { labelEvery, lastDays, payoutStatus, sharesOf, sheetRows, SHEET_HEADER, shortName, stateLabel } from '../src/pages/seller/lib/earnings.ts';
 import { columnName } from '../src/pages/admin/lib/incomeSources.ts';
 
 test('the two shares always add up to 100', () => {
@@ -27,6 +27,24 @@ test('chart columns are named by day, week and month, and long charts write fewe
   assert.deepEqual(name('2026-12-14', '2026-12-21', 'week'), ['14 Dec', '14 Dec to 20 Dec']);
   assert.deepEqual(name('2026-11-01', '2026-12-01', 'month'), ['Nov', 'November 2026']);
   assert.deepEqual([7, 13, 30].map(labelEvery), [1, 2, 5]);
+});
+
+test('the payout card on Home tells the most important thing first', () => {
+  type Money = Parameters<typeof payoutStatus>[0];
+  const none = { orders: 0, amount: 0 }, request = { amount: 90, at: '2026-12-24T09:00:00Z' }, refused = { amount: 40, reason: 'Wrong name', at: '2026-12-20T09:00:00Z' };
+  const balance = { waiting: { orders: 1, amount: 20.1 }, holding: { orders: 1, amount: 10.2 }, ready: none, corrections: 0, available: 0, payBy: null, late: false };
+  const details = {} as Money['details'], due = { ...balance, payBy: '2026-12-30T09:00:00Z' };
+  const paid = (at: string, status = 'paid') => ({ at, status, amount: 30 }) as Money['payouts'][number];
+  const status = (change: Partial<Money> & { ask?: object }) => payoutStatus({ withdrawal: { amount: 0, minimum: 10, request: null, sending: false, refused: null, whyNot: null, ...change.ask }, balance, payments: { paid: 0, sending: 0, paidCount: 0, failedCount: 0 }, payouts: [], details, ...change });
+  assert.deepEqual(status({}), { state: 'none', pending: 0, coming: 30.3, last: null });
+  assert.equal(status({ withdrawal: null, balance: null }).state, 'closed');
+  assert.deepEqual([status({ ask: { request } }).state, status({ ask: { request } }).pending], ['requested', 90]);
+  const sending = status({ ask: { request, sending: true }, payments: { paid: 30, sending: 95, paidCount: 1, failedCount: 0 }, payouts: [paid('2026-12-25', 'sending'), paid('2026-12-21'), paid('2026-12-01')] });
+  assert.deepEqual([sending.state, sending.pending, sending.last?.at], ['sending', 95, '2026-12-21'], 'one on its way is not the last payout yet');
+  assert.equal(status({ balance: due }).state, 'scheduled');
+  assert.equal(status({ balance: due, details: null }).state, 'none', 'nothing comes by itself without an account');
+  assert.equal(status({ balance: due, ask: { refused } }).state, 'refused');
+  assert.equal(status({ balance: { ...due, late: true }, ask: { refused } }).state, 'late');
 });
 
 test('names and the downloaded sheet', () => {

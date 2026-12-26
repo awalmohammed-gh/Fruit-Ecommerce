@@ -50,12 +50,16 @@
 .withdraw { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: 14px; background: #1b3022; color: #cfdcd2; font-size: var(--gf-type-label); line-height: 1.5; }
 .withdraw p { margin: 0; }
 .withdrawPart { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.withdrawPart > a { align-self: flex-start; padding: 4px 0; color: #dcebd9; font-weight: 600; text-underline-offset: 3px; }
-.withdrawPart > a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .withdraw h2 { display: flex; align-items: center; gap: 10px; margin: 0; color: #fff; font-size: var(--gf-type-section); font-weight: 600; }
 .withdraw h2 svg { width: 22px; height: 22px; color: #a9cdb1; stroke-width: 1.8; }
 .withdrawBox { container-type: inline-size; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--gf-surface); color: var(--gf-text-2); font-size: var(--gf-type-caption); }
 .withdrawBox > strong { color: var(--gf-ink); font-size: clamp(1.125rem, 11.4cqi, var(--gf-type-stat)); /* fits millions on one line */ font-weight: 700; letter-spacing: -.6px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.withdrawBox summary { display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer; list-style: none; }
+.withdrawBox summary::-webkit-details-marker { display: none; }
+.withdrawBox summary svg { width: 15px; height: 15px; }
+.withdrawBox summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 4px; }
+.withdrawBox details p { padding: 4px 0; line-height: 1.5; }
+@media (pointer: coarse) { .withdrawBox summary { min-height: 44px; margin-block: -10px; } }
 .withdrawBox > ol { gap: 6px 10px; margin-top: 8px; font-size: var(--gf-type-caption); }
 .withdrawBox > ol li { gap: 6px; }
 .withdrawPart > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border: 1px solid transparent; border-radius: 10px; background: #dcebd9; color: #1b3022; font: inherit; font-size: var(--gf-type-body); font-weight: 600; cursor: pointer; transition: background .15s; }
@@ -67,12 +71,55 @@
 .withdrawPart > button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .withdraw [role="alert"] { color: #ffc9c2; }
 
-/* On the seller's Home page: one wide card, the text, the amount and the button beside each other. */
-@media (min-width: 768px) {
-  .withdrawWide { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 24px; padding: 22px 24px; }
-  .withdrawWide .withdrawPart { gap: 8px; }
+/* ---------- The money on the seller's Home page (OverviewWithdrawal): this card and the payout card ----------
+   They look at their own room, not the window's, because the sidebar takes some of it. */
+.money { container-type: inline-size; }
+.moneyCards { display: grid; gap: 16px; }
+.withdrawLoading { height: 214px; border-radius: 14px; background: var(--gf-skeleton); }
+.withdrawWide { position: relative; overflow: hidden; isolation: isolate; gap: 18px; background: linear-gradient(115deg, #123b25, #1e5b39); color: #d8e7dc; }
+/* Two leaves in the corner. */
+.withdrawWide::before, .withdrawWide::after { content: ""; position: absolute; z-index: -1; top: -46px; right: -34px; width: 210px; height: 150px; border-radius: 100% 0; background: rgba(255, 255, 255, .05); }
+.withdrawWide::after { top: 26px; right: -70px; width: 150px; height: 106px; }
+.withdrawWide > .withdrawPart:first-child { position: relative; justify-content: center; gap: 4px; min-height: 52px; padding-left: 68px; }
+.withdrawWide h2 svg { position: absolute; top: 0; left: 0; width: 52px; height: 52px; padding: 13px; border-radius: 14px; background: rgba(255, 255, 255, .12); color: #fff; }
+.withdrawWide .withdrawBox { justify-content: center; background: rgba(255, 255, 255, .1); color: #d8e7dc; }
+.withdrawWide .withdrawBox > strong { color: #fff; font-size: clamp(1.25rem, 13cqi, 2.25rem); }
+.withdrawWide > .withdrawPart:last-child { justify-content: center; gap: 10px; }
+.withdrawWide .withdrawPart > button:not(.quiet) { background: #fff; color: #123b25; }
+.withdrawWide .withdrawPart > button:hover:not(:disabled, .quiet) { background: #e6f1e4; }
+.withdrawWide .withdrawPart > button:disabled { border-color: transparent; background: rgba(255, 255, 255, .16); color: #c3d6c9; }
+.withdrawWide .withdrawPart > a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border: 1px solid rgba(255, 255, 255, .38); border-radius: 10px; color: #fff; font-weight: 600; text-decoration: none; }
+.withdrawWide .withdrawPart > a:hover { background: rgba(255, 255, 255, .1); }
+.withdrawWide .withdrawPart > a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.withdrawWide .withdrawPart > a svg { width: 16px; height: 16px; }
+
+/* What is happening with the money now, then three rows. */
+.payout { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--gf-border); border-radius: 14px; background: var(--gf-surface); }
+.payoutNow { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 10px; background: var(--gf-accent-soft); }
+.payoutNow > div { min-width: 0; }
+.payoutNow h2 { margin: 0; color: var(--gf-accent); font-size: var(--gf-type-body); font-weight: 600; line-height: 1.4; }
+.payoutNow p { margin: 2px 0 0; color: var(--gf-text-2); font-size: var(--gf-type-label); line-height: 1.45; overflow-wrap: anywhere; }
+.payoutNowIcon { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--gf-surface); color: var(--gf-accent); }
+.payoutNowIcon svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.payoutNow[data-careful] { background: var(--gf-warning-bg); }
+.payoutNow[data-careful] :is(h2, .payoutNowIcon) { color: var(--gf-warning); }
+.payout > ol { padding: 4px 12px; font-size: var(--gf-type-label); }
+.payoutRows { display: flex; flex: 1; flex-direction: column; justify-content: space-evenly; margin: 0; padding: 0 12px; font-size: var(--gf-type-label); }
+.payoutRows > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; }
+.payoutRows > div + div { border-top: 1px solid var(--gf-border-soft); }
+.payoutRows dt { display: flex; flex: none; align-items: center; gap: 14px; color: var(--gf-ink); font-weight: 500; }
+.payoutRows dt svg { width: 18px; height: 18px; color: var(--gf-accent); stroke-width: 1.8; }
+.payoutRows small { display: block; color: var(--gf-muted); font-size: var(--gf-type-caption); font-weight: 400; }
+.payoutRows dd { min-width: 0; margin: 0; color: var(--gf-ink); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.payoutRows a { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 44px; color: var(--gf-text); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.payoutRows a:hover { color: var(--gf-accent); text-decoration: underline; }
+.payoutRows a:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; border-radius: 4px; }
+.payoutRows a svg { flex: none; width: 16px; height: 16px; }
+@container (min-width: 520px) {
+  .withdrawWide { display: grid; grid-template: auto 1fr / minmax(0, 1.25fr) minmax(0, 1fr); padding: 22px; }
+  .withdrawWide > .withdrawPart:first-child { grid-column: 1 / -1; }
 }
-.withdrawLoading { height: 150px; border-radius: 14px; background: var(--gf-skeleton); }
+@container (min-width: 880px) { .moneyCards { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); } }
 
 /* ---------- The small cards beside it ---------- */
 .sideCard > div:first-child { padding: 14px 16px; }

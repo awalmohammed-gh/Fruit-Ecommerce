@@ -1,0 +1,45 @@
+/* The seller's Home page (SellerOverview.tsx). The cards are the shared admin ones; here they only sit closer together
+   and take less height, so more of the day fits on one screen. */
+.home { display: flex; flex-direction: column; gap: 16px; }
+.stats > * { padding: 16px 20px; }
+.stats p { margin-top: 4px; }
+.stats > * > :last-child { margin-top: 6px; }
+/* A card's title bar, and the body of one that isn't edge to edge. */
+.card > div:first-child { flex-wrap: nowrap; padding: 14px 20px; }
+.card > div:first-child p { margin-top: 2px; }
+.card > div:first-child > a { flex: none; }
+.scores > div:last-child { padding: 14px 20px; }
+/* Listings and Orders, beside each other once their figures have the room. */
+.pair { display: grid; gap: 16px; }
+@media (min-width: 1200px) { .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The lines between the figures reach the bottom, also beside a taller card. */
+.figures { display: flex; flex-direction: column; }
+.figures > div:last-child { flex: 1; }
+.figures > div:last-child > * { gap: 3px; padding: 12px 20px 14px; }
+
+/* Recent activity: one line each, what happened and when. */
+.activity { margin: 0; padding: 4px 20px; list-style: none; }
+.activity li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 0; font-size: var(--gf-type-label); line-height: 1.45; }
+.activity li + li { border-top: 1px solid var(--gf-border-soft); }
+.activity span { min-width: 0; color: var(--gf-ink); font-weight: 500; overflow-wrap: anywhere; }
+.activity time { flex: none; color: var(--gf-muted); font-size: var(--gf-type-caption); }
+
+/* Recent orders on a phone: two lines each. The number and status, then the date, items and amount. */
+@media (max-width: 767px) {
+  .card > div:first-child, .activity, .scores > div:last-child { padding-inline: 16px; }
+  .orders thead { display: none; }
+  .orders :is(table, tbody) { display: block; }
+  .orders tr { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--gf-border-soft); }
+  .orders tr:last-child { border-bottom: 0; }
+  .orders td { padding: 0; border: 0; font-size: var(--gf-type-label); }
+  .orders td[colspan] { grid-column: 1 / -1; }
+  .orders td:is([data-col="subtotal"], [data-col="status"]) { justify-self: end; }
+  .orders td[data-col="number"] { grid-area: 1 / 1; }
+  .orders td[data-col="status"] { grid-area: 1 / 2 / 2 / 4; }
+  .orders td[data-col="status"] > * { height: auto; min-height: 22px; white-space: normal; }
+}
+@media (max-width: 479px) {
+  .stats > * { padding: 14px; }
+  .figures > div:last-child > * { padding: 12px 6px 12px 10px; }
+  .figures > div:last-child > * > :first-child { gap: 4px; font-size: var(--gf-type-caption); }
+}

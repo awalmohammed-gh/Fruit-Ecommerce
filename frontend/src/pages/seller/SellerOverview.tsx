@@ -10,7 +10,8 @@
  * A business that can sell starts with GreenFarm's promotional flyer for boosts (FlyerSpot.tsx), below the notices, then the
  * tasks sellers come for (QuickTasks.tsx) and its figures. The flyer and the running boosts share one request, repeated every 5 minutes while the page is in view, so a flyer
  * that GreenFarm switched off also leaves a page that stays open.
- * Then "Withdraw cash" (earnings/OverviewWithdrawal.tsx) for members who may see earnings: what is ready, and asking for it.
+ * Then the money (earnings/OverviewWithdrawal.tsx) for members who may see earnings: "Withdraw cash", and a card with
+ * what is on its way, the last payout and where the money goes.
  * Seller onboarding redesign: a ready business also sees the optional getting-started checklist (GettingStarted.tsx).
  * Below the figures, "Needs Your Attention" (components/dashboard/ActionCenter.tsx): orders to confirm, being packed and
  * recently packed, late pre-orders and stock to restock, by the member's permissions (GET /api/vendors/:slug/attention).
@@ -72,7 +73,7 @@ import ActionCenter from "../../components/dashboard/ActionCenter";
 import SellerScores from "../../components/vendor/SellerScores";
 import { followersText } from "../../utils/sellerStanding";
 import { vendorPath } from "../../utils/links";
-import styles from "./SellerLayout.module.css";
+import styles from "./SellerOverview.module.css";
 
 const BOOSTS_EVERY_MS = 5 * 60_000;
 type RecentOrder = NonNullable<Overview["recentOrders"]>[number];
@@ -189,7 +190,7 @@ export default function SellerOverview() {
   ];
 
   return (
-    <div className={styles.page}>
+    <div className={styles.home}>
       <PageHeader
         title="Home"
         description={`How ${seller.name} is doing today.`}
@@ -227,7 +228,7 @@ export default function SellerOverview() {
         <ErrorState message={overview.error} onRetry={overview.reload} />
       ) : (
         <>
-          <section className={ui.statGrid} aria-label="Key figures">
+          <section className={`${ui.statGrid} ${styles.stats}`} aria-label="Key figures">
             {(!data || data.products) && (
               <StatCard
                 label="Products"
@@ -289,6 +290,7 @@ export default function SellerOverview() {
           {/* Following and seller scores: what shoppers see on the store's pages, with tips for any low score. */}
           {data?.standing && (
             <Panel
+              className={`${styles.card} ${styles.scores}`}
               title="How shoppers see your store"
               description={`${data.standing.sellerScore != null ? `${data.standing.sellerScore}% seller score` : "New seller"} · ${followersText(data.standing.followers)}`}
               actions={
@@ -301,10 +303,11 @@ export default function SellerOverview() {
             </Panel>
           )}
 
-          <div className={pages.overviewGrid}>
+          <div className={styles.pair}>
             {(!data || data.products) && (
               <Panel
                 flush
+                className={`${styles.card} ${styles.figures}`}
                 title="Listings"
                 description={
                   data?.products
@@ -353,6 +356,7 @@ export default function SellerOverview() {
             {(!data || data.orders) && (
               <Panel
                 flush
+                className={`${styles.card} ${styles.figures}`}
                 title="Orders"
                 description="By fulfilment stage"
                 actions={
@@ -398,6 +402,7 @@ export default function SellerOverview() {
           {(!data || data.recentOrders) && (
             <Panel
               flush
+              className={styles.card}
               title="Recent orders"
               description="The latest orders for your products"
               actions={
@@ -408,6 +413,8 @@ export default function SellerOverview() {
             >
               <DataTable
                 label="Recent orders"
+                className={`${ui.compactTable} ${styles.orders}`}
+                stack={false}
                 columns={orderColumns}
                 rows={data?.recentOrders ?? null}
                 rowKey={(order) => order._id}
@@ -426,6 +433,7 @@ export default function SellerOverview() {
           {(!data || data.activity) && (
             <Panel
               flush
+              className={styles.card}
               title="Recent activity"
               description="Changes to your business and listings"
             >
@@ -434,17 +442,11 @@ export default function SellerOverview() {
                   <span className={ui.skeletonCell} />
                 </div>
               ) : data.activity.length ? (
-                <ul className={pages.list}>
+                <ul className={styles.activity}>
                   {data.activity.map((event) => (
-                    <li key={event._id} className={pages.listItem}>
-                      <div className={pages.listMain}>
-                        <span className={pages.name}>
-                          {activityText(event)}
-                        </span>
-                        <span className={pages.meta}>
-                          {relativeDate(event.createdAt)}
-                        </span>
-                      </div>
+                    <li key={event._id}>
+                      <span>{activityText(event)}</span>
+                      <time dateTime={event.createdAt} title={date(event.createdAt, true)}>{relativeDate(event.createdAt)}</time>
                     </li>
                   ))}
                 </ul>
