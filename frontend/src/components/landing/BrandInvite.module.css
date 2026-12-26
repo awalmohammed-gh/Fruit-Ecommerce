@@ -43,14 +43,19 @@
 }
 @media(prefers-reduced-motion:reduce) { .reel { transition:none; } }
 
-.heroSlide { position:absolute; inset:0; display:grid; grid-template-columns:40% minmax(0,1fr); align-items:center; padding:1rem clamp(1rem,3.2vw,3rem) 2.8rem; background:#fcf1df; color:#192918; }
-.heroSlide .scene { align-self:center; width:min(100%,54vh); max-width:100%; justify-self:center; }
-.heroWords { position:relative; z-index:1; }
+/* The words start where the other slides' words do (pages/home.css), clear of the left arrow. */
+.heroSlide { position:absolute; inset:0; display:flex; align-items:center; padding:1rem clamp(3rem,5.5vw,5.2rem) 2.8rem; background:#fcf1df; color:#192918; }
+/* As tall as the slide and against its right edge, so the picture never ends inside the slide. */
+.heroSlide .scene { position:absolute; inset:0 0 0 auto; width:auto; height:100%; }
+.heroWords { position:relative; z-index:1; max-width:40%; }
 .heroWords :is(h1,h2) { font:700 clamp(1.6rem,3.6vw,3.6rem)/.98 Georgia,serif; letter-spacing:-.045em; text-wrap:balance; }
 .heroSlide:focus-visible { outline:3px solid #267046; outline-offset:-4px; }
-@media(min-width:768px) { .heroSlide .scene { width:min(100%,clamp(30rem,45vw,43rem)); } }
 @media(max-width:767px) {
-  .heroSlide { padding:.75rem; grid-template-columns:46% minmax(0,1fr); gap:.25rem; }
+  .heroSlide { padding:.75rem; }
+  .heroWords { max-width:46%; }
+  /* Too narrow for a full-height picture: it stands in the bottom corner and its top fades into the slide. */
+  .heroSlide .scene { top:auto; width:58%; height:auto; }
+  .heroSlide .scene::after { height:30%; }
   .heroWords .logo { font-size:.85rem; margin-bottom:.4rem; }
   .heroWords .logo > span { max-width:1.5rem; max-height:1.5rem; }
   .heroWords :is(h1,h2) { font-size:clamp(1.05rem,4.9vw,1.75rem); }
