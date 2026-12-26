@@ -242,6 +242,8 @@ function customerNotice(order: OrderDocument, status: string, details: OrderUpda
     message: `Your pre-order ${number} is now expected ${details.expected}.${details.note ? ` The seller says: ${details.note}` : ''} If you'd rather not wait, you can cancel it free of charge from your order page.`,
   };
   if (status === 'Cancelled' && order.preorder && order.cancelCode !== 'customer') return { title: 'Pre-order cancelled', message: `${order.cancelCode === 'seller' ? `The seller cancelled your pre-order ${number}: ${order.cancelReason}.` : `GreenFarm had to cancel your pre-order ${number}.`} You haven't been charged.` };
+  // GreenFarm cancelled it with a reason for the customer (a suspended seller's orders, cancelAsGreenFarm).
+  if (status === 'Cancelled' && order.cancelCode === 'greenfarm' && details.note) return { title: 'Order cancelled', message: `We're sorry: GreenFarm had to cancel your order ${number} because ${details.note}. You haven't been charged.` };
   if (status === 'Order Placed') return { title: 'Order received', message: `Your order ${number} has been received.` };
   if (status === 'Declined') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}.` };
   if (status === 'Failed Delivery') return { title: 'Delivery needs attention', message: `GreenFarm is arranging another delivery attempt for order ${number}. The old delivery code no longer works: a new one shows on your order page once the next rider has your order.` };

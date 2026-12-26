@@ -207,6 +207,6 @@ test('a seller\'s counts cover only their own business and what their role may s
   await Product.updateOne({ _id: few._id }, { stock: 30 });
   assert.deepEqual((await sellerBadges(alice)).restock, { low: 0, out: 1 });
   // A suspended business has no workspace, so no counts.
-  await admin.patch(`/api/admin/vendors/${farmA._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${farmA._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   await alice.get('/api/vendors/farm-a/badges').expect(404);
 });

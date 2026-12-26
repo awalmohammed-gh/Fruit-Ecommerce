@@ -228,7 +228,7 @@ test('discovery applies the same visibility gate to search, category covers and 
   const publicCategory = categories.body.categories.find((item: { slug: string }) => item.slug === category.slug);
   assert.equal(publicCategory.productCount, 1);
   assert.equal(publicCategory.cover, visible!.image);
-  await admin.patch(`/api/admin/vendors/${sellerId}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${sellerId}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   await visitor.get(`/api/products/${visible!._id}`).expect(404);
   await owner.get(`${workspace}/products`).expect(404);
   await owner.get(`${workspace}/history`).expect(200);

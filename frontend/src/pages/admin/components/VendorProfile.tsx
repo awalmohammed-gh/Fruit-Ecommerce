@@ -2,8 +2,8 @@
  * One seller's profile panel for the admin (Phase 14: the Profile tab of /admin/vendors/:vendorId, moved here from
  * AdminVendors.tsx unchanged in behaviour): business details and private contact details, verification documents
  * (five-minute viewing links, vendors:manage only, every opening recorded), the status decisions (approve, reject,
- * suspend, reinstate, reopen; a rejection needs a reason), the trusted-seller switch and the pre-orders switch (each
- * needs a reason).
+ * suspend, reinstate, reopen; a rejection or suspension needs a reason, and a suspension asks what happens to the
+ * orders still at the shop), the trusted-seller switch and the pre-orders switch (each needs a reason).
  * The backend enforces vendors:manage for every change, records it in the seller's activity log and emails the
  * seller; these checks only hide controls. Not reusable outside the admin seller page.
  */
@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Panel from '../../../components/admin/Panel';
 import { errorMessage } from '../../../components/toast/toast';
-import { confirmUnscanned, sellerStatusLabel, vendorReviewApi, type DocumentCheck, type SellerReview, type SellerReviewDocument, type SellerStatus } from '../../../frontApisRoute/vendors';
+import { confirmUnscanned, sellerStatusLabel, vendorReviewApi, type DocumentCheck, type SellerReview, type SellerReviewDocument, type SellerStatus, type SuspendedOrders } from '../../../frontApisRoute/vendors';
 import { adminPreorders, type PreordersSuspended } from '../../../frontApisRoute/preorders';
 import { fileSize } from '../../../utils/sellerApplicationForm';
 import type { useResource } from '../../../hooks/useResource';
@@ -171,6 +171,32 @@ function ApplicationDocuments({ vendorId, documents, canOpen }: { vendorId: stri
   </section>;
 }
 
+const count = (number: number, word: string) => `${number} ${word}${number === 1 ? '' : 's'}`;
+
+/**
+ * Before a suspension: how many orders are still at the shop, and the choice of what happens to them (only asked
+ * when there are some). Orders already out for delivery, or paid, carry on either way.
+ * Props: open (the detail's openOrders counts), choice, onChoice. Not reusable outside the seller profile.
+ */
+function SuspensionOrders({ open, choice, onChoice }: { open: SellerReview['openOrders']; choice: SuspendedOrders | ''; onChoice: (next: SuspendedOrders) => void }) {
+  const atSeller = open?.atSeller ?? 0;
+  const later = (open?.open ?? 0) - atSeller;
+  const onTheWay = later > 0 ? ` ${count(later, 'order')} already out for delivery ${later === 1 ? 'carries' : 'carry'} on.` : '';
+  if (!atSeller) return <p>Suspension stops new orders and listing changes. This seller has no orders waiting at their shop.{onTheWay}</p>;
+  return <fieldset className="space-y-2 rounded-lg border border-current/20 p-3">
+    <legend className="px-1 font-semibold">If you suspend: {count(atSeller, 'open order')} still at their shop</legend>
+    <p>The seller can't prepare or hand over orders once suspended.{onTheWay}</p>
+    <label className="flex items-start gap-2">
+      <input type="radio" name="suspension-orders" className="mt-1" checked={choice === 'cancel'} onChange={() => onChoice('cancel')} />
+      <span>Cancel {atSeller === 1 ? 'it' : 'them'}. Each customer is told the seller can't fulfil orders right now, and the stock goes back on sale. A paid order stays open for a refund.</span>
+    </label>
+    <label className="flex items-start gap-2">
+      <input type="radio" name="suspension-orders" className="mt-1" checked={choice === 'keep'} onChange={() => onChoice('keep')} />
+      <span>Keep {atSeller === 1 ? 'it' : 'them'}. GreenFarm staff finish {atSeller === 1 ? 'it' : 'them'} from the Orders tab.</span>
+    </label>
+  </fieldset>;
+}
+
 /**
  * The seller's business details, verification documents and the decisions an operator with vendors:manage can take
  * (approve, reject, suspend, reinstate, reopen; trusted seller). Props: id, detail (the page's loaded
@@ -180,23 +206,31 @@ export default function VendorProfile({ id, detail, onChanged }: { id: string; d
   const { admin } = useAdminAuth();
   const canManage = adminCan(admin, 'vendors:manage');
   const [reason, setReason] = useState('');
+  const [orders, setOrders] = useState<SuspendedOrders | ''>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   async function decide(status: SellerStatus) {
     if (busy) return;
     if (status === 'rejected' && !reason.trim()) { setError('Add a reason to show the applicant.'); return; }
+    const suspending = status === 'suspended';
+    if (suspending && !reason.trim()) { setError('Add a reason for the suspension. The seller sees it.'); return; }
+    if (suspending && (detail.data?.openOrders?.atSeller ?? 0) > 0 && !orders) { setError('Choose what happens to the open orders first.'); return; }
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const { vendor } = await vendorReviewApi.review(id, status, reason.trim());
+      const { vendor, openOrders } = await vendorReviewApi.review(id, status, reason.trim(), suspending && orders ? orders : undefined);
       detail.update(current => ({ ...current, vendor }));
       setReason('');
-      setMessage('Seller status updated.');
+      setOrders('');
+      setMessage(openOrders ? ['Seller suspended.', openOrders.cancelled ? `${count(openOrders.cancelled, 'order')} cancelled and the customers told.` : '',
+        openOrders.open ? `${count(openOrders.open, 'order')} still open: finish them on the Orders tab.` : ''].filter(Boolean).join(' ') : 'Seller status updated.');
       onChanged();
     } catch (failure) {
       setError(errorMessage(failure, 'Unable to update this seller'));
+      // An order may have come in since the page loaded: fresh counts show the choice the server asks for.
+      if (suspending) detail.reload();
     } finally {
       setBusy(false);
     }
@@ -229,9 +263,9 @@ export default function VendorProfile({ id, detail, onChanged }: { id: string; d
           {vendor.reviewReason && <div><dt className="font-semibold">Previous review note</dt><dd>{vendor.reviewReason}</dd></div>}
         </dl>
         <ApplicationDocuments vendorId={vendor._id} documents={contact?.documents ?? []} canOpen={canManage} />
-        {canManage && <>{vendor.status === 'approved' && <p>Suspension stops new orders and listing changes. Use Orders and Delivery Assignments to handle work already in progress.</p>}
+        {canManage && <>{vendor.status === 'approved' && <SuspensionOrders open={detail.data?.openOrders} choice={orders} onChoice={setOrders} />}
         <label className="block space-y-1">
-          <span>Note for the seller {vendor.status === 'pending' ? '(required for rejection)' : '(optional)'}. It is included in the email and notification they receive.</span>
+          <span>Note for the seller {vendor.status === 'pending' ? '(required for rejection)' : vendor.status === 'approved' ? '(required for suspension)' : '(optional)'}. It is included in the email and notification they receive.</span>
           <textarea value={reason} onChange={event => setReason(event.target.value)} rows={3} maxLength={500} className="block w-full rounded-lg border border-current/20 bg-transparent p-2" />
         </label>
         {error && <p role="alert">{error}</p>}

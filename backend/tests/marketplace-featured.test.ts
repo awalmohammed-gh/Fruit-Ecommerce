@@ -97,7 +97,7 @@ test('admins curate featured sellers that shoppers see only while open', async (
   assert.deepEqual(await shown(), ['greenfarm', 'ama-farm']);
 
   // Suspending the seller hides it from shoppers without touching the saved list.
-  await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${vendor._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   assert.deepEqual(await shown(), ['greenfarm']);
   const adminView = (await admin.get('/api/admin/marketplace/featured').expect(200)).body;
   assert.deepEqual(adminView.sellers.map((item: { slug: string; live: boolean }) => [item.slug, item.live]), [['greenfarm', true], ['ama-farm', false]]);

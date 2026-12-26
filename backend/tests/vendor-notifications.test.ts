@@ -135,7 +135,7 @@ test('seller notices reach only the right business and the members allowed to se
   assert.equal((await feed(alice)).notifications[0]!.title, 'Order cancelled');
 
   // A suspended business can still read its notices.
-  await admin.patch(`/api/admin/vendors/${vendorA._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${vendorA._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   assert.equal((await feed(alice)).notifications.length, 4);
 
   // The model keeps seller notices and other audiences apart.

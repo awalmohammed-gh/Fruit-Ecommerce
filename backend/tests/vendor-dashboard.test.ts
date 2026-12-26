@@ -105,7 +105,7 @@ test('the seller overview counts only the member\'s own business and follows the
   await alice.get('/api/vendors/farm-b/overview').set('X-Vendor-Id', vendorA._id).expect(404);
   await alice.get(`/api/vendors/farm-a/overview?vendorId=${vendorB._id}`).expect(200)
     .then(response => assert.equal(response.body.orders.total, 3));
-  await admin.patch(`/api/admin/vendors/${vendorA._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${vendorA._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   await alice.get('/api/vendors/farm-a/overview').expect(404);
 });
 
@@ -239,7 +239,7 @@ test('sellers see their own orders by stage and order details with only the cust
   await seller.get('/api/vendors/akos-market/history/not-an-id').expect(400);
   await seller.patch(`/api/vendors/akos-market/orders/${rivalOrder._id}/status`).set(header).send({ status: 'Confirmed' }).expect(404);
   // A suspended business can still read its own order details.
-  await admin.patch(`/api/admin/vendors/${shop._id}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${shop._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   await seller.get(`/api/vendors/akos-market/history/${placed._id}`).expect(200);
 });
 
