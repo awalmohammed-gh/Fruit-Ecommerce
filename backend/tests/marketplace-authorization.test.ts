@@ -124,7 +124,7 @@ test('seller staff accept only their own invitations and lose vendor access with
   assert.equal(changed.customer, undefined);
   assert.equal((await owner.get(`${base}/analytics`).expect(200)).body.orders, 1);
 
-  await root.patch(`/api/admin/vendors/${ownVendor}/status`).set(header).send({ status: 'suspended' }).expect(200);
+  await root.patch(`/api/admin/vendors/${ownVendor}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents.', openOrders: 'keep' }).expect(200);
   await staff.get(`${base}/history`).expect(200);
   await staff.patch(`${base}/orders/${order._id}/status`).set(header).send({ status: 'Packed' }).expect(404);
   await root.patch(`/api/admin/vendors/${ownVendor}/status`).set(header).send({ status: 'approved' }).expect(200);

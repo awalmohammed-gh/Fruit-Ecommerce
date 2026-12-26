@@ -177,7 +177,7 @@ test("a seller's mark moves only for their own business's orders", async () => {
   // Another business's address, a forged vendor ID, and a suspended business are refused.
   await bob.get('/api/vendors/farm-live-a/changes').expect(404);
   await alice.get('/api/vendors/farm-live-b/changes').set('X-Vendor-Id', farmA._id).expect(404);
-  await admin.patch(`/api/admin/vendors/${farmB._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${farmB._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.', openOrders: 'keep' }).expect(200);
   await bob.get('/api/vendors/farm-live-b/changes').expect(404);
 });
 
@@ -339,7 +339,7 @@ test("a member's business mark follows their own business's decisions, whatever 
   assert.deepEqual(await mine(kwesi), k0, 'never another business\'s decisions');
   // Suspended: still answered (the workspace's own address is refused while suspended), and it moves.
   await tick();
-  await admin.patch(`/api/admin/vendors/${farmE._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${farmE._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.', openOrders: 'keep' }).expect(200);
   await abena.get('/api/vendors/farm-live-e/changes').expect(404);
   const b2 = await mine(abena);
   assert.notEqual(b2.business, b1.business, 'a suspension reaches the member, even though their workspace is closed');

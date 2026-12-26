@@ -134,8 +134,9 @@ function managementStatus(value: unknown): OrderStatus {
 /**
  * Moves one order to a status staff may set, in its own transaction: the rules, the stock of a cancelled order, the
  * audit record and the notices. An order that already has the status is returned as it is.
+ * `why`: for a cancellation, the reason the customer reads in the notice and the email (cancelAsGreenFarm).
  */
-function changeStatus(id: string, status: OrderStatus, admin: AdminProfile) {
+function changeStatus(id: string, status: OrderStatus, admin: AdminProfile, why = "") {
   return transaction(async (session) => {
     const found = await Order.findById(id).session(session);
     if (!found) throw new HttpError(404, "Order not found");
@@ -150,15 +151,23 @@ function changeStatus(id: string, status: OrderStatus, admin: AdminProfile) {
     if (status !== "Cancelled" && (await DeliveryAssignment.exists({ order: found._id, active: true }).session(session)))
       throw new HttpError(409, "A delivery partner has this order. Reassign the delivery or cancel the order instead.");
     if (status === "Cancelled") await closeForCancelledOrder(found, session);
-    setStatus(found, status, status === "Cancelled" ? "Cancelled by GreenFarm" : `Status updated to ${status}`, "admin");
-    if (status === "Cancelled") { found.cancelReason = "Cancelled by GreenFarm"; found.cancelCode = "greenfarm"; }
+    const cancelNote = why ? `Cancelled by GreenFarm: ${why}` : "Cancelled by GreenFarm";
+    setStatus(found, status, status === "Cancelled" ? cancelNote : `Status updated to ${status}`, "admin");
+    if (status === "Cancelled") { found.cancelReason = cancelNote; found.cancelCode = "greenfarm"; }
     await found.save({ session });
     if (status === "Cancelled") await restoreStock(found, session);
     await auditPlatformOrder(found, admin, 'platform-order-status', session, status);
-    await notifyOrder(found, status, session);
+    await notifyOrder(found, status, session, false, why ? { note: why } : {});
     return found;
   });
 }
+
+/**
+ * GreenFarm cancels one order the way staff do on the Orders page, with a reason the customer reads: used for a
+ * suspended seller's open orders (controllers/vendorController.ts status). Same rules, stock, rider and audit record.
+ * @throws 409 when the order can't be cancelled any more (delivered, or paid and waiting for a refund).
+ */
+export const cancelAsGreenFarm = (id: string, admin: AdminProfile, why: string) => changeStatus(id, "Cancelled", admin, why);
 
 export const adminOrderController = {
   /** GET /orders/overview: the cards, the "to confirm" strip and the seller filter of the Orders page (services/orderList.ts). */

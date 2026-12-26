@@ -49,7 +49,7 @@ test('vendor membership scopes private resources and preserves the existing Gree
   const provision = (slug: string) => admin.post('/api/admin/vendors').set(header).send({ name: slug, slug }).expect(201);
   const vendorA = (await provision('farm-a')).body.vendor;
   const vendorB = (await provision('farm-b')).body.vendor;
-  const status = (vendorId: string, status: string) => admin.patch(`/api/admin/vendors/${vendorId}/status`).set(header).send({ status }).expect(200);
+  const status = (vendorId: string, status: string) => admin.patch(`/api/admin/vendors/${vendorId}/status`).set(header).send({ status, ...(status === 'suspended' && { reason: 'Checking documents.', openOrders: 'keep' }) }).expect(200);
   const grant = (vendorId: string, userId: string, active: boolean) => admin.put(`/api/admin/vendors/${vendorId}/members/${userId}`)
     .set(header).send({ active }).expect(200);
   await grant(vendorA._id, aliceId, true);

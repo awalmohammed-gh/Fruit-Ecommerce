@@ -349,7 +349,7 @@ function updateWording(update: OrderUpdate, number: string, total: string, hours
     case 'cancelled-by-vendor': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
       lines: [`The seller cancelled your order #${number} before dispatch.`, NOT_CHARGED] };
     case 'cancelled-by-greenfarm': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
-      lines: [`We're sorry: GreenFarm had to cancel your order #${number}.`, NOT_CHARGED] };
+      lines: [`We're sorry: GreenFarm had to cancel your order #${number}${details.note ? ` because ${details.note}` : ''}.`, NOT_CHARGED] };
     case 'cancelled-automatically': return { subject: `Your GreenFarm order #${number} was cancelled`, heading: 'Your order was cancelled', button: 'View your order',
       lines: [`We're sorry: we weren't able to confirm your order #${number} within ${hours} hours, so it has been cancelled.`, NOT_CHARGED, 'You are welcome to place it again at any time.'] };
   }

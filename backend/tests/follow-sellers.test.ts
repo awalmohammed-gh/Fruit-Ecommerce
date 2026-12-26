@@ -148,7 +148,7 @@ test('customers follow stores, and followers who asked hear about new products',
   assert.equal((await bell(ama)).filter((notice) => notice.type === 'followed-store').length, 2);
 
   // A hidden store can't be followed, but can be unfollowed, and leaves the customer's list.
-  await admin.patch(`/api/admin/vendors/${vendorId}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${vendorId}/status`).set(header).send({ status: 'suspended', reason: 'Checking documents', openOrders: 'keep' }).expect(200);
   assert.deepEqual((await kojo.delete('/api/follows/nyame-ye').set(header).expect(200)).body, { following: false, followers: 1 });
   await kojo.put('/api/follows/nyame-ye').set(header).expect(404);
   assert.deepEqual((await ama.get('/api/follows').expect(200)).body.stores, []);

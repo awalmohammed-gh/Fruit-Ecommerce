@@ -296,7 +296,11 @@ export interface SellerReview {
     /** Verification documents, by kind and file details only; open one with vendorReviewApi.documentLink. */
     documents?: SellerReviewDocument[];
   } | null;
+  /** atSeller: orders still at the shop, which a suspension asks about; open: every order not delivered or cancelled. */
+  openOrders?: { atSeller: number; open: number };
 }
+/** Suspending a seller with orders still at their shop: cancel them (customers told) or keep them for staff. */
+export type SuspendedOrders = "cancel" | "keep";
 export interface SellerReviewDocument {
   /** ghana-card: the older form; id-front, id-back and other come from sellers approved through the new onboarding. */
   kind: "ghana-card" | "business-certificate" | "id-front" | "id-back" | "other";
@@ -438,10 +442,11 @@ export const vendorReviewApi = {
     ),
   detail: (id: string) =>
     apiRequest<SellerReview>(`/admin/vendors/${encodeURIComponent(id)}`),
-  review: (id: string, status: SellerStatus, reason: string) =>
-    apiRequest<{ vendor: SellerReview["vendor"] }>(
+  /** A suspension needs a reason and, when orders are still at the shop, openOrders; it answers what happened to them. */
+  review: (id: string, status: SellerStatus, reason: string, openOrders?: SuspendedOrders) =>
+    apiRequest<{ vendor: SellerReview["vendor"]; openOrders?: { cancelled: number; open: number } }>(
       `/admin/vendors/${encodeURIComponent(id)}/status`,
-      json("PATCH", { status, reason }),
+      json("PATCH", { status, reason, ...(openOrders && { openOrders }) }),
     ),
   /**
    * Seller Center Phase C: a link to one private verification document that works for five minutes. Needs

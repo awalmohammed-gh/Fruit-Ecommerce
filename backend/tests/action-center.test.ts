@@ -294,7 +294,7 @@ test('a seller sees only their own business, and only what their role covers', a
   await bob.get('/api/vendors/farm-ac-a/attention').expect(404);
   await alice.get('/api/vendors/farm-ac-b/attention').set('X-Vendor-Id', farmA._id).expect(404);
   assert.deepEqual(kinds(await seller(bob, 'farm-ac-b')), ['order', 'restock']);
-  await admin.patch(`/api/admin/vendors/${farmB._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.' }).expect(200);
+  await admin.patch(`/api/admin/vendors/${farmB._id}/status`).set(header).send({ status: 'suspended', reason: 'Checking the business documents.', openOrders: 'keep' }).expect(200);
   await bob.get('/api/vendors/farm-ac-b/attention').expect(404);
 });
 

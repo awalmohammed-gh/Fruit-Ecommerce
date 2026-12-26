@@ -12,10 +12,13 @@
  *   private document and records who opened which document in the seller's activity log.
  * - status sends the owner an email (services/sellerEmails.ts) after an approval, rejection, suspension or
  *   reinstatement commits; a rejection's notification points to /sell/status (Phase D), where the owner can resubmit.
+ * - A suspension needs a reason, and staff choose what happens to orders still at the shop (openOrders "cancel" or
+ *   "keep"; audit 2026-12-26 GF-19). Cancelled ones go through the Orders page's own cancel; the admin is told what
+ *   is still open, so no order waits for a seller who can no longer act.
  */
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
-import { GREENFARM_VENDOR_ID } from "../config/vendorOwnership.js";
+import { GREENFARM_VENDOR_ID, vendorData } from "../config/vendorOwnership.js";
 import Vendor, {
   vendorSlug,
   reservedVendorSlugs,
@@ -28,7 +31,7 @@ import VendorMembership, {
   type VendorPermission,
   type VendorRole,
 } from "../models/VendorMembership.js";
-import Order from "../models/Order.js";
+import Order, { FINAL_STATUSES, type OrderStatus } from "../models/Order.js";
 import User from "../models/User.js";
 import { HttpError } from "../middleware/errors.js";
 import { catalogueCache } from "../middleware/cache.js";
@@ -36,7 +39,9 @@ import { pageOffset } from "../middleware/pagination.js";
 import { authorizedVendor } from "../middleware/vendorAuth.js";
 import { bodyObject, email, id, phone, text } from "../middleware/validate.js";
 import { ensureVendorEmailAvailable, vendorRegistrationConflict } from "./vendorOnboardingController.js";
-import { createNotification } from "../services/notifications.js";
+import { createNotification, notifyAdmin } from "../services/notifications.js";
+import { cancelAsGreenFarm } from "./adminOrderController.js";
+import type { AdminProfile } from "../middleware/auth.js";
 import { tellTeamChange, type TeamChange } from "../services/sellerNotices.js";
 import { sellerDecision, sendSellerDecision } from "../services/sellerEmails.js";
 import { documentChecks, vendorDocumentKind as documentKind, reviewDocumentLink, UNSCANNED_VIEW_REASON } from "../services/sellerApplication.js";
@@ -79,6 +84,42 @@ const reviewTransitions: Record<string, readonly string[]> = {
   suspended: ['approved'],
 };
 
+/** Orders whose goods are still at the seller's shop: nobody can prepare or hand them over once it is suspended. */
+const AT_SELLER: OrderStatus[] = ["Pre-ordered", "Order Placed", "Confirmed", "Packed", "Assigned"];
+/** What the customer reads when GreenFarm cancels such an order (never the staff's reason, which is for the seller). */
+const SELLER_UNAVAILABLE = "the seller can't fulfil orders right now";
+const ordersOf = (vendorId: mongoose.Types.ObjectId, statuses: { $in: OrderStatus[] } | { $nin: OrderStatus[] }) =>
+  vendorData(vendorId).where({ status: statuses });
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/**
+ * After a suspension commits: cancels the seller's orders still at the shop when staff chose "cancel", one at a time
+ * so one that can't be cancelled (paid, or delivered meanwhile) never stops the others, then tells the admin what is
+ * still open (out for delivery, paid or kept) with a link to the seller's Orders tab.
+ * @returns how many were cancelled and how many are still open.
+ */
+async function settleOpenOrders(vendor: { _id: mongoose.Types.ObjectId; name: string }, choice: "cancel" | "keep" | undefined, admin: AdminProfile) {
+  let cancelled = 0;
+  if (choice === "cancel") {
+    const waiting = await Order.find(ordersOf(vendor._id, { $in: AT_SELLER })).select("_id").sort({ createdAt: 1 }).lean();
+    for (const { _id } of waiting) {
+      const done = await cancelAsGreenFarm(String(_id), admin, SELLER_UNAVAILABLE).then(() => true, (error: unknown) => {
+        if (!(error instanceof HttpError)) console.error(`Unable to cancel order ${_id} of a suspended seller:`, error instanceof Error ? error.message : error);
+        return false;
+      });
+      if (done) cancelled += 1;
+    }
+  }
+  const open = await Order.countDocuments(ordersOf(vendor._id, { $nin: FINAL_STATUSES }));
+  if (cancelled || open) await notifyAdmin("systemAlerts", {
+    title: `${vendor.name} suspended`,
+    message: [cancelled && `${plural(cancelled, "order")} cancelled and the customers told.`,
+      open && `${plural(open, "order")} still open (out for delivery, paid or kept): finish them on the seller's Orders tab.`].filter(Boolean).join(" "),
+    link: `/admin/vendors/${vendor._id}?tab=orders`,
+  });
+  return { cancelled, open };
+}
+
 export const vendorAdminController = {
   /** Platform activity permission exposes an explicitly selected vendor's audit trail. */
   activity: async (req: Request, res: Response) => {
@@ -97,10 +138,16 @@ export const vendorAdminController = {
     if (!vendor) throw new HttpError(404, "Vendor not found");
     await VendorActivity.create({ vendorId, actor: req.admin.email, platformActorId: req.admin._id, action: 'platform-vendor-inspected' });
     const administration = vendor.toObject().administration ?? null;
-    // The malware scan state of each document (approved, pending or rejected).
-    const checks = await documentChecks((administration?.documents ?? []).map((item) => item.publicId));
+    // The malware scan state of each document (approved, pending or rejected), and the orders a suspension would
+    // leave without a seller (the Profile tab asks what happens to them).
+    const [checks, atSeller, open] = await Promise.all([
+      documentChecks((administration?.documents ?? []).map((item) => item.publicId)),
+      Order.countDocuments(ordersOf(vendorId, { $in: AT_SELLER })),
+      Order.countDocuments(ordersOf(vendorId, { $nin: FINAL_STATUSES })),
+    ]);
     res.json({
       vendor: registrySummary(vendor),
+      openOrders: { atSeller, open },
       administration: administration && {
         ...administration,
         // Kind, name and size only: a document is opened through the signed-link route below.
@@ -250,10 +297,12 @@ export const vendorAdminController = {
   status: async (req: Request, res: Response) => {
     const vendorId = independentVendorId(req.params.vendorId);
     bodyObject(req.body);
-    const { status, operationalStatus, verificationStatus } = req.body;
+    const { status, operationalStatus, verificationStatus, openOrders } = req.body;
     if (status !== undefined && status !== "pending" && status !== "approved" && status !== "suspended" && status !== "rejected")
       throw new HttpError(400, "Choose a valid application status");
-    const reason = text(req.body, 'reason', { required: status === 'rejected', max: 500 });
+    if (openOrders !== undefined && openOrders !== "cancel" && openOrders !== "keep")
+      throw new HttpError(400, "Choose to cancel or keep the open orders");
+    const reason = text(req.body, 'reason', { required: status === 'rejected' || status === 'suspended', max: 500 });
     if (
       operationalStatus !== undefined &&
       operationalStatus !== "active" &&
@@ -274,8 +323,10 @@ export const vendorAdminController = {
     )
       throw new HttpError(400, "Choose a vendor status to update");
     let decision: ReturnType<typeof sellerDecision> = null;
+    let suspended = false;
     const vendor = await mongoose.connection.transaction(async (session) => {
       decision = null;
+      suspended = false;
       const found = await Vendor.findById(vendorId)
         .select("+administration +ownerId +reviewReason +registrationEmail")
         .session(session);
@@ -284,6 +335,13 @@ export const vendorAdminController = {
       if (statusChanged) decision = sellerDecision(found.status, status);
       if (statusChanged && !reviewTransitions[found.status]?.includes(status))
         throw new HttpError(409, 'This application cannot move to that status');
+      if (statusChanged && status === "suspended") {
+        suspended = true;
+        // Counted inside the transaction, so an order placed a moment ago is part of the choice.
+        const waiting = await Order.countDocuments(ordersOf(vendorId, { $in: AT_SELLER })).session(session);
+        if (waiting && !openOrders) throw new HttpError(409,
+          `This seller has ${plural(waiting, "open order")} still at their shop. Choose whether to cancel ${waiting === 1 ? "it" : "them"} or keep ${waiting === 1 ? "it" : "them"} for GreenFarm staff to finish.`);
+      }
       const changedVerification =
         verificationStatus !== undefined &&
         (found.administration?.verificationStatus ?? "unverified") !==
@@ -330,7 +388,8 @@ export const vendorAdminController = {
     });
     // After the commit: tell a self-service owner by email. A failure is logged and never undoes the decision.
     if (decision && vendor.selfService) void sendSellerDecision(vendor, decision, reason);
-    res.json({ vendor: registrySummary(vendor) });
+    const orders = suspended ? await settleOpenOrders(vendor, openOrders, req.admin) : null;
+    res.json({ vendor: registrySummary(vendor), ...(orders && { openOrders: orders }) });
   },
 
   /**

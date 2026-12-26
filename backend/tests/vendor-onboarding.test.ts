@@ -111,7 +111,7 @@ test('profile updates and suspension protect publishing and preserve existing or
     items: [{ product: product._id, name: listing.name, image: listing.image, unit: 'kg', price: 20, quantity: 1 }],
     paymentMethod: 'cash', subtotal: 20, tax: 2, deliveryFee: 23, total: 45, deliveryOtp: '123456',
   });
-  await admin.patch(statusRoute).set(headers).send({ status: 'suspended', reason: 'Reviewing business details' }).expect(200);
+  await admin.patch(statusRoute).set(headers).send({ status: 'suspended', reason: 'Reviewing business details', openOrders: 'keep' }).expect(200);
   await owner.patch(`${workspace}/products/${product._id}`).set(headers).send({ publicationStatus: 'published' }).expect(404);
   await visitor.get(`${workspace}/profile`).expect(404);
   assert.equal((await quoteCart(seller, lines)).problems.length, 1);
