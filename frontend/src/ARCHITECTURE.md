@@ -12,7 +12,7 @@ to the area it belongs to, next to its neighbours.
 | Area | Pages | Components and logic |
 |---|---|---|
 | Marketplace (browse, product, cart, checkout) | `pages/` (Product, ProductPage, Cart, Checkout, FlashDeals, Promotion) | `components/landing`, `components/product`, `components/card`, `components/cart`, `components/Checkout` |
-| Vendor discovery | `pages/MarketplaceVendors.tsx`, `VendorDirectory.tsx`, `VendorStore.tsx` | `components/vendor` (shop page parts), `components/common/VendorCard.tsx`, `VendorLink.tsx` |
+| Vendor discovery | `pages/MarketplaceVendors.tsx`, `VendorDirectory.tsx`, `VendorStore.tsx` | `components/vendor` (shop page parts), `components/common/VendorCard.tsx`, `components/vendor/StoreTile.tsx` (the featured and sponsored rows), `VendorLink.tsx` |
 | Customer account | `pages/MyOrders.tsx`, `OrderTracking.tsx`, `CheckoutOrder.tsx`, `Addresses.tsx`, `MyAccount.tsx` | `layout/CustomerAccountLayout.tsx`, `components/settings`, `components/OrderTracking` |
 | Seller onboarding (Seller Center) | `pages/sellerCenter` | `pages/sellerCenter/onboarding`, `layout/SellerCenterLayout.tsx`, `layout/SellerOnboardingLayout.tsx` |
 | Vendor dashboard (seller workspace) | `pages/seller` | `pages/seller/lib` (navigation, workspace context, activity wording) |
