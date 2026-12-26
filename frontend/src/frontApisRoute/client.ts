@@ -14,6 +14,7 @@
 import { endLocalSession, SESSION_CHANGED_EVENT, SESSION_ENDED_EVENT, type Account } from "./session";
 import { apiBaseUrl, reportNetworkFailure, reportNetworkSuccess, unreachableMessage } from "../pwa/connection";
 import { activityHeader } from "./activity";
+import { takeEarlyRead } from "./earlyRead";
 
 export class ApiError extends Error {
   status: number;
@@ -78,7 +79,8 @@ async function send<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    // Asked for by the route hints script before the app had loaded (earlyRead.ts); asked again here if it failed.
+    response = await takeEarlyRead(path, options) ?? await fetch(`${baseUrl}${path}`, {
       ...options,
       // Send the HTTP-only sign-in cookies, also when VITE_API_URL points at another origin.
       credentials: "include",

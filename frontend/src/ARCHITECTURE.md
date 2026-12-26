@@ -24,6 +24,7 @@ to the area it belongs to, next to its neighbours.
 | Context providers | | `context/` (customer, admin and partner sessions; cart; addresses; admin preferences) |
 | Utilities | | `utils/` (plain functions, most of them tested in `frontend/tests`) |
 | App shell and offline support | `App.tsx`, `main.tsx` | `layout/`, `components/pwa`, `pwa/`, `components/seo` |
+| First-visit speed | | `utils/routeHints.ts` (what the main public pages need first; `vite.config.ts` builds it into a script that runs before the app), `frontApisRoute/earlyRead.ts` (hands an early API answer to the page) |
 
 ## Shared components
 

@@ -42,6 +42,7 @@ import { useResource } from "../hooks/useResource";
 import { useStoreCategories } from "../hooks/useStoreCategories";
 import { categoryPhoto, inHomeOrder } from "../utils/categoryPhotos";
 import { responsiveImage } from "../utils/links";
+import { VENDOR_HERO } from "../utils/routeHints";
 import { sponsoredStoresFor } from "../utils/sponsoredPlaces";
 import "./vendors.css";
 
@@ -57,7 +58,6 @@ const maxPage = 5000;
 const PER_PAGE = 12;
 /** Featured stores shown before "View all featured". */
 const FEATURED_FIRST = 3;
-const HERO_PHOTO = "/content/hero-seller-market.jpg";
 const RECRUIT_PHOTO = "/content/market-hero.jpg";
 const promises = [
   { icon: ShieldCheck, title: "Verified Sellers", text: "Trusted and approved businesses" },
@@ -169,7 +169,7 @@ export default function VendorDirectory() {
     <div className="vendor-directory">
       <div className="vendor-directory-inner">
         <section className="vendor-hero" aria-labelledby="vendor-hero-heading">
-          <img className="vendor-hero-photo" {...responsiveImage(HERO_PHOTO, 960, "(max-width: 767px) 38rem, 46rem")} alt="" width={960} height={540} fetchPriority="high" decoding="async" />
+          <img className="vendor-hero-photo" {...responsiveImage(VENDOR_HERO.url, VENDOR_HERO.width, VENDOR_HERO.sizes)} alt="" width={960} height={540} fetchPriority="high" decoding="async" />
           <div className="vendor-hero-copy">
             <nav aria-label="Breadcrumb" className="vendor-breadcrumb"><Link to="/">Home</Link><span aria-hidden="true">›</span><span aria-current="page">Vendors</span></nav>
             <p className="vendor-hero-eyebrow">GreenFarm marketplace</p>
