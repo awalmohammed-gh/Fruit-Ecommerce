@@ -4,7 +4,7 @@
  * pages/seller/FlyerSpot.tsx and pages/admin/boosts/FlyerSettings.tsx. The server has the same limits and checks
  * everything again (backend/services/boostFlyer.ts).
  */
-import type { BoostFlyer, FlyerContent } from "../frontApisRoute/boosts";
+import type { BoostFlyer, FlyerButton, FlyerContent } from "../frontApisRoute/boosts";
 
 /** GreenFarm's own picture, used until another is uploaded. */
 export const DEFAULT_PICTURE = "/content/boost-flyer.jpg";
@@ -23,6 +23,10 @@ export function savedHeight(saved: string | null) {
   const height = Number(saved);
   return height >= 100 && height <= 900 ? height : 0;
 }
+
+/** Where a button goes: "boost" to the page with all the plans, for this store; "view" (one is running) to the Boosts page. */
+export const flyerLink = ({ kind, to }: Pick<FlyerButton, "kind" | "to">, slug: string, boosts: string) =>
+  to === "boost" ? `/promote?for=${kind}&store=${encodeURIComponent(slug)}` : kind === "store" ? `${boosts}?type=store` : boosts;
 
 /** The flyer a seller with nothing running would see, for the admin's preview. */
 export const previewOf = (content: FlyerContent): BoostFlyer => ({

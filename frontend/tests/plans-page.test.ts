@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { boostPlans, brandPlans, describe, kindOf, planLink } from "../src/pages/promote/planRules.ts";
+import { boostPlans, brandPlans, describe, kindOf, planLink, storeFor } from "../src/pages/promote/planRules.ts";
+import { flyerLink } from "../src/utils/boostFlyer.ts";
 import { PLACES } from "../src/utils/boostPlaces.ts";
 
 const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -39,6 +40,15 @@ test("Choose leads each visitor to their next step, with the plan already chosen
   assert.deepEqual([planLink("product", "p1", signedIn([])), planLink("product", "p1", signedIn([store("new", "pending")])), planLink("product", "p1", signedIn())], ["/sell", "/sell/status", "/seller"]);
 });
 
+test("the flyer's boost buttons open the plans with that store chosen; a running boost still opens the Boosts page", () => {
+  const boosts = "/seller/hill/boosts";
+  assert.equal(flyerLink({ kind: "product", to: "boost" }, "hill", boosts), "/promote?for=product&store=hill");
+  assert.equal(flyerLink({ kind: "store", to: "boost" }, "hill", boosts), "/promote?for=store&store=hill");
+  assert.deepEqual([flyerLink({ kind: "product", to: "view" }, "hill", boosts), flyerLink({ kind: "store", to: "view" }, "hill", boosts)], [boosts, `${boosts}?type=store`]);
+  const mine = [store("new", "pending"), store("lake-farm"), store("hill")];
+  assert.deepEqual([storeFor(mine, "hill")?.slug, storeFor(mine, "new")?.slug, storeFor(mine)?.slug, storeFor([], "hill")], ["hill", "lake-farm", "lake-farm", undefined]);
+});
+
 test("every place that is sold has a drawing, so a new one can't be forgotten", () => {
   const drawings = read("pages/promote/PlaceDrawing.tsx"), brands = read("frontApisRoute/brands.ts");
   const part = (from: string, to: string) => drawings.slice(drawings.indexOf(from), drawings.indexOf(to));
@@ -49,7 +59,7 @@ test("every place that is sold has a drawing, so a new one can't be forgotten", 
   assert.deepEqual(drawn(part("  store: {", "const boxes")), PLACES.store.map(({ place }) => place).sort());
 });
 
-test("the two pages are joined: a brand sees itself first, then the plans; prices are only on the plans page", () => {
+test("the two pages are joined both ways, and prices are only on the plans page", () => {
   const landing = read("pages/promoteBrand/BrandLanding.tsx");
   assert.match(landing, /const PLANS = "\/promote\?for=brand"/);
   assert.doesNotMatch(landing, /cedis|brandsApi/);

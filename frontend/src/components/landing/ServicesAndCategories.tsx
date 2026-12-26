@@ -19,7 +19,7 @@ import { responsiveImage } from "../../utils/links";
 const SERVICES: { icon: LucideIcon; title: string; text: string; to: string; action: string }[] = [
   { icon: Store, title: "Become a seller", text: "Open your shop on GreenFarm and reach shoppers across Ghana.", to: "/sell", action: "Start selling" },
   { icon: Bike, title: "Become a delivery partner", text: "Deliver GreenFarm orders to homes near you.", to: "/delivery-partner/apply", action: "Apply to deliver" },
-  { icon: Megaphone, title: "Advertise with us", text: "Show your brand to people while they shop for food. See how it will look.", to: "/promote-your-brand", action: "See how" },
+  { icon: Megaphone, title: "Advertise with us", text: "Show your brand to people while they shop for food. Choose a plan to start.", to: "/promote?for=brand", action: "See plans" },
 ];
 
 export default function ServicesAndCategories() {

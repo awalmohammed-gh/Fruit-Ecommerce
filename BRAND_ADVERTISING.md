@@ -21,10 +21,12 @@ A company that calls or writes instead: staff press **New campaign** (Brand Adve
 and type its details in the same form. The company and the draft are saved together, or neither. After that it goes the
 same way: send for approval, approve, private payment link.
 
-## Two pages before the form (2026-12-26)
-1. `/promote-your-brand`: the business types its name and sees itself in an example store. No prices here.
-2. `/promote?for=brand`: the packages as cards, with their prices, days and places. "Choose plan" opens the form with the
-   package chosen.
+## The plans, then the form (2026-12-26)
+Every "advertise" button (the home page's slide, banner, services and tile, and the footer) opens the plans.
+`/promote-your-brand`, where a business types its name and sees itself in an example store, is linked from there.
+
+`/promote?for=brand`: the packages as cards, with their prices, days and places. "Choose plan" opens the form with
+the package chosen.
 
 The form (`/promote-your-brand/start?package=…`) then has two steps, the picture and the details, beside the chosen plan.
 It has no list of packages of its own: "Change plan" goes back to `/promote` and keeps what was typed, and the form

@@ -51,7 +51,7 @@ test("the pages for brands are outside the store: their own layout, without the 
   assert.doesNotMatch(read("layout/BrandRequestLayout.tsx"), /import .*(Navbar|Header|Footer|BottomNav|StoreLayout)/);
 });
 
-test("the invitation stands right below the popular products, can be hidden, and leads to the page before the form", () => {
+test("the invitation stands right below the popular products, can be hidden, and leads to the plans", () => {
   const home = read("pages/Home.tsx");
   const popular = home.indexOf('show("popular")'), invite = home.indexOf('show("brandInvite") &&');
   assert.ok(popular > 0 && popular < invite);
@@ -59,9 +59,9 @@ test("the invitation stands right below the popular products, can be hidden, and
   const keys = HOME_SECTIONS.map(({ key }) => key as string);
   assert.equal(keys.indexOf("popular") + 1, keys.indexOf("brandInvite"));
   assert.match(read("components/landing/BrandInvite.module.css"), /@media\s*\(max-width:\s*767px\)\s*\{[^}]*\.invite\s*\{\s*display:\s*none/, "the banner is not on phones");
-  for (const file of ["components/landing/BrandInvite.tsx", "components/landing/StoreOffers.tsx", "components/landing/ServicesAndCategories.tsx"]) {
-    assert.match(read(file), /"\/promote-your-brand"/, file);
-    assert.doesNotMatch(read(file), /promote-your-brand\/start/, file);
+  for (const file of ["components/landing/BrandInvite.tsx", "components/landing/StoreOffers.tsx", "components/landing/ServicesAndCategories.tsx", "layout/Footer.tsx"]) {
+    assert.match(read(file), /"\/promote\?for=brand"/, file);
+    assert.doesNotMatch(read(file), /"\/promote-your-brand/, file);
   }
 });
 

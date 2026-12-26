@@ -56,7 +56,7 @@ const navGroups = [
     title: "Partner With Us",
     links: [
       { label: "Become a Seller", to: "/sell" },
-      { label: "Advertise Your Brand", to: "/promote-your-brand" },
+      { label: "Advertise Your Brand", to: "/promote?for=brand" },
       { label: "Seller Sign In", to: "/sell/sign-in" },
       { label: "Seller Application Status", to: "/sell/status" },
       { label: "Become a Delivery Partner", to: "/delivery-partner/apply" },

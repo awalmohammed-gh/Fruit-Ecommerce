@@ -3,11 +3,11 @@
  * (models/BoostSettings.ts, "flyer"); used by services/boosts.ts (the seller's summary) and controllers/boostController.ts.
  * - The Super Admin changes it (PUT /api/admin/marketplace/boosts/flyer): on or off, words, picture, both buttons.
  * - Sellers get only what is needed to draw it: every owner of a business that is selling (only the owner can pay), as
- *   soon as it is on, also before boosts can be bought (the owner's choice, 2026-12-25). Its buttons open the Boosts
- *   page, which says why a boost can't be bought yet.
+ *   soon as it is on, also before boosts can be bought (the owner's choice, 2026-12-25). Its buttons open the
+ *   plans for that store (/promote), or the Boosts page while one is running.
  * Security: the words are plain text without < or >, and are drawn as text. The picture is GreenFarm's own one, none, or
  * one uploaded to the flyer's own folder, which passed the upload checks; never an address from the request alone.
- * The buttons have no address here: they always open the seller's own Boosts page.
+ * The buttons have no address here: the website decides it (flyerLink in frontend/src/utils/boostFlyer.ts).
  */
 import type { Types } from 'mongoose';
 import BoostSettings, { FLYER_LIMITS, type BoostSettingsFields } from '../models/BoostSettings.js';

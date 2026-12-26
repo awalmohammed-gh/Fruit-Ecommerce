@@ -1,8 +1,7 @@
 /**
  * BrandLanding (/promote-your-brand, 2026-12-24): the page a business reads before it asks to advertise. Module:
- * promoteBrand (brand advertising). First of two pages: here a business sees how it would look; then it chooses a plan on
- * /promote (pages/promote/Plans.tsx), where all the prices are. Linked from the home page's banner and "What we
- * offer", the seller page and the footer. Public, in the brands' own layout (layout/BrandRequestLayout.tsx).
+ * promoteBrand (brand advertising). Here a business sees how it would look, before or after it looks at the plans on /promote
+ * (pages/promote/Plans.tsx), where all the prices are. Linked from there, the form and the seller page. Public, in the brands' own layout (layout/BrandRequestLayout.tsx).
  * The form comes after the plan: /promote-your-brand/start.
  *
  * The business types its name, or tries its own picture, and sees it in the example store (components/brands/

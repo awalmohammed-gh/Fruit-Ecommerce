@@ -42,6 +42,12 @@ export interface Visitor { signedIn: boolean; businesses: readonly OwnBusiness[]
 export const openStores = <T extends OwnBusiness>(businesses: readonly T[] | undefined): T[] =>
   (businesses ?? []).filter(({ status }) => status === "approved" || status === "suspended");
 
+/** The store the plan is for: the one chosen, if it is theirs and open, or their first. */
+export const storeFor = <T extends OwnBusiness>(businesses: readonly T[] | undefined, slug = ""): T | undefined => {
+  const stores = openStores(businesses);
+  return stores.find((store) => store.slug === slug) ?? stores[0];
+};
+
 /**
  * Where "Choose" goes. Brands: their form. Sellers: their own Boosts page, which opens the payment window for the plan.
  * Signed out: the sellers' sign-in, which comes back here. Without an open store: the application, or how to open one.
@@ -50,7 +56,7 @@ export function planLink(kind: Kind, plan: string, { signedIn, businesses, slug 
   const chosen = encodeURIComponent(plan);
   if (kind === "brand") return `/promote-your-brand/start?package=${chosen}`;
   if (!signedIn) return "/sell/sign-in";
-  const stores = openStores(businesses), store = stores.find((entry) => entry.slug === slug) ?? stores[0];
+  const store = storeFor(businesses, slug);
   if (!store) return sellerDestination(true, businesses).path;
   return `/seller/${encodeURIComponent(store.slug)}/boosts?${kind === "store" ? "type=store&" : ""}plan=${chosen}`;
 }

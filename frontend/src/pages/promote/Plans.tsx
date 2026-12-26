@@ -8,6 +8,8 @@
  * - sellers choose here, and pay on their own Boosts page (pages/seller/SellerBoosts.tsx).
  * Names, days, prices and places are the Super Admin's (Admin → Boosts and Admin → Brand Advertising); nothing is typed
  * in here, and nothing is bought here. Rules: planRules.ts.
+ * Every "advertise" button in the store opens it, and the "boost" buttons on a seller's Home page (with ?store=, so their
+ * store is already chosen).
  * State: the store a seller with several chose. API: boostsApi.plans, brandsApi.options, and sellerApi.mine when signed in.
  */
 import { useState, type ReactNode } from "react";
@@ -22,7 +24,7 @@ import { useResource } from "../../hooks/useResource";
 import { PLACES } from "../../utils/boostPlaces";
 import PlaceDrawing from "./PlaceDrawing";
 import PlanCard from "./PlanCard";
-import { boostPlans, brandPlans, kindOf, openStores, planLink, type Kind, type Place, type Plan } from "./planRules";
+import { boostPlans, brandPlans, kindOf, openStores, planLink, storeFor, type Kind, type Place, type Plan } from "./planRules";
 import styles from "./Plans.module.css";
 
 const ALL_PLACES: Record<Kind, Place[]> = {
@@ -64,7 +66,7 @@ function ForSellers({ signedIn, businesses, slug, from, onPick }: { signedIn: bo
   return (
     <div className={styles.stores} role="group" aria-label="Which store is it for?">
       <span>Which store is it for?</span>
-      {stores.map((store) => <button key={store.slug} type="button" aria-pressed={store.slug === (slug || stores[0]!.slug)} onClick={() => onPick(store.slug)}>{store.name}</button>)}
+      {stores.map((store) => <button key={store.slug} type="button" aria-pressed={store.slug === slug} onClick={() => onPick(store.slug)}>{store.name}</button>)}
     </div>
   );
 }
@@ -73,7 +75,7 @@ export default function Plans() {
   const [query, setQuery] = useSearchParams();
   const kind = kindOf(query.get("for")), brand = kind === "brand";
   const { user } = useCustomerAuth();
-  const [slug, setSlug] = useState("");
+  const [slug, setSlug] = useState(query.get("store") ?? "");
   const boosts = useResource(brand ? null : "boost-plans", boostsApi.plans);
   const brands = useResource(brand ? "brand-options" : null, brandsApi.options);
   const mine = useResource(user && !brand ? `plans-stores:${user._id}` : null, sellerApi.mine, user?._id ?? null);
@@ -83,7 +85,7 @@ export default function Plans() {
   let plans: Plan[] | null = null;
   if (kind === "brand") plans = brands.data && brandPlans(brands.data.packages, places);
   else plans = boosts.data && boostPlans(kind, boosts.data[kind], places);
-  const businesses = mine.data?.vendors, visitor = { signedIn: !!user, businesses, slug };
+  const businesses = mine.data?.vendors, visitor = { signedIn: !!user, businesses, slug }, planStore = storeFor(businesses, slug);
   const here = `/promote?for=${kind}`;
 
   return (
@@ -105,7 +107,7 @@ export default function Plans() {
           ))}
         </div>
         <p className={styles.about}>{about}</p>
-        {!brand && <ForSellers signedIn={!!user} businesses={businesses} slug={slug} from={here} onPick={setSlug} />}
+        {!brand && <ForSellers signedIn={!!user} businesses={businesses} slug={planStore?.slug ?? ""} from={here} onPick={setSlug} />}
 
         <section aria-label={`${name} plans`} aria-busy={!plans && !error}>
           {plans?.length ? <ul className={styles.cards} data-count={plans.length}>
