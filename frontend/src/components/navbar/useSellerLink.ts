@@ -2,10 +2,12 @@
  * The storefront's selling link, shared by the header button, the account menu and the phone's Account page, so the user's
  * seller businesses are fetched once per page load. Module: components/navbar.
  *
- * Labels: "Become a Seller" (/sell) when signed out, while the check runs, or for a shopper with no business;
- * "Seller Application" (/sell/status, the status page) while their application is pending or turned down; "Seller Dashboard" (/seller)
- * once a business is approved or suspended. If the check fails, "Sell on GreenFarm" opens /seller, which shows each
- * user the right next step.
+ * Labels: "Become a Seller" (/sell, the landing page) when signed out or for a shopper with no business; "Seller
+ * Application" (/sell/status, the status page) while their application is pending or turned down; "Seller Dashboard"
+ * once a business is approved or suspended: straight to its workspace (/seller/:slug/overview) when there is one, or
+ * the list of businesses (/seller) when there are several. While the check runs for a signed-in user, or if it fails,
+ * "Sell on GreenFarm" opens /seller, which takes a seller to their dashboard and shows anyone else the right next step:
+ * a seller who clicks before the answer arrives never lands on the landing page.
  *
  * Hooks: useResource (sellerApi.mine, GET /api/vendors/mine, only when signed in), useLocation (checks again on
  * entering the seller pages, where an application is sent or its status changes). refresh() checks again on demand
@@ -23,20 +25,25 @@ import { setOwnStores } from "../../hooks/useBoostCount";
 import { useResource } from "../../hooks/useResource";
 import { sellerApi, type Seller } from "../../frontApisRoute/vendors";
 import type { AuthUser } from "../../context/CustomerAuthContext";
+import { sellerDestination, type SellerStep } from "../../utils/sellerLink";
 
 export interface SellerLink { name: string; path: string; icon: LucideIcon }
 /** What useSellerLink returns: the link, and refresh() to check again. */
 export interface Selling { link: SellerLink; refresh: () => void }
 
-const becomeSeller: SellerLink = { name: "Become a Seller", path: "/sell", icon: StoreIcon };
+/** The label and icon for each step (where each step goes: utils/sellerLink.ts). */
+const LABELS: Record<SellerStep, { name: string; icon: LucideIcon }> = {
+  become: { name: "Become a Seller", icon: StoreIcon },
+  application: { name: "Seller Application", icon: ClipboardListIcon },
+  dashboard: { name: "Seller Dashboard", icon: LayoutDashboardIcon },
+  // Signed in, businesses not known yet (or not loadable): /seller decides, so a seller still reaches their dashboard.
+  home: { name: "Sell on GreenFarm", icon: StoreIcon },
+};
 
-/** The link for the user's businesses: [] for none (or signed out), undefined when they couldn't be loaded. */
-export function sellerLinkFor(vendors: Seller[] | undefined): SellerLink {
-  if (!vendors) return { name: "Sell on GreenFarm", path: "/seller", icon: StoreIcon };
-  if (vendors.some((vendor) => vendor.status === "approved" || vendor.status === "suspended"))
-    return { name: "Seller Dashboard", path: "/seller", icon: LayoutDashboardIcon };
-  if (vendors.length) return { name: "Seller Application", path: "/sell/status", icon: ClipboardListIcon };
-  return becomeSeller;
+/** The link for a visitor: signed in or not, and their businesses (undefined while unknown). */
+export function sellerLinkFor(signedIn: boolean, vendors: Seller[] | undefined): SellerLink {
+  const { step, path } = sellerDestination(signedIn, vendors);
+  return { ...LABELS[step], path };
 }
 
 /** The selling link for the signed-in user (or the default when signed out), and a way to check again. */
@@ -59,8 +66,5 @@ export function useSellerLink(user: AuthUser | null): Selling {
   useEffect(() => { setOwnStores(own?.map((vendor) => vendor.slug) ?? []); }, [own]);
 
   // data is only ever this user's answer (the scope); error only belongs to this user's current request.
-  let link = becomeSeller;
-  if (businesses.data) link = sellerLinkFor(businesses.data.vendors);
-  else if (user && businesses.error) link = sellerLinkFor(undefined);
-  return { link, refresh: reload };
+  return { link: sellerLinkFor(Boolean(user), businesses.data?.vendors), refresh: reload };
 }
